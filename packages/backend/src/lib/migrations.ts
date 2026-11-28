@@ -3846,6 +3846,16 @@ export const migrations: Migration[] = [
       `ALTER TABLE usage_events DROP COLUMN pack_id`,
     ],
   },
+  {
+    // **겹친 구글 로그인 색인을 지운다**(2026-11-29, 안 쓰는 스키마 감사의 남은 한 줄). #2 가 users 를 다시 만들며 칸 정의를
+    // `google_id TEXT UNIQUE` 로 두었고, 같은 회차에 부분 고유 색인 `idx_users_google_id`(… WHERE google_id IS NOT NULL)도 만들었다.
+    // SQLite 의 UNIQUE 는 NULL 을 여럿 허용하므로 둘은 **같은 제약**이고, 조회도 자동 색인(`sqlite_autoindex_users_2`)이 받는다.
+    // 운영·dev DB 를 2026-11-29 에 읽기 전용으로 읽어 두 DB 모두 그 자동 색인이 google_id 의 고유 색인으로 있는 것을 확인했다 —
+    // 이 색인을 지워도 중복 가입을 막는 장치는 남는다. 코드는 이 색인을 이름으로 부르지 않는다(배포 → 마이그레이션 창 무관).
+    id: 155,
+    name: 'drop-duplicate-users-google-id-index',
+    statements: [`DROP INDEX IF EXISTS idx_users_google_id`],
+  },
 ];
 // Errors that mean the statement was already applied — safe to ignore so
 // we can recover databases whose `_migrations` ledger is out of sync with
