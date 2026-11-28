@@ -85,7 +85,7 @@
 | 표 `message_library` | 표는 쓴다(저장 문구·목소리 삭제 정리). 쓰기만 하던 칸 셋만 지웠다 |
 | 표 `voice_draft_attempt_usage` | **지웠다**(위) — 두 앱(출시본 포함)이 그 수를 읽지 않는 것을 확인했다 |
 | `admin_push_jobs.finished_at`·`plan_grants.granted_by`·`revoked_by`·`subscriptions.next_plan_id` | 남김 — 지금은 읽는 곳이 있다(관리자 화면·구독 응답) |
-| 색인 `idx_users_google_id` | 남김 — 새 DB 에서는 `google_id` 의 UNIQUE 자동 색인과 겹치지만, 운영 DB 에도 자동 색인이 있는지 읽어 보기 전에는 지우지 않는다(없으면 중복 가입을 막는 장치가 사라진다) |
+| 색인 `idx_users_google_id` | **지웠다(#155, 2026-11-29)** — 운영·dev DB 를 읽기 전용으로 읽어 두 DB 모두 `google_id` 의 고유 자동 색인(`sqlite_autoindex_users_2`)이 있는 것을 확인했다. 중복 가입을 막는 제약은 그대로다(회귀 `migration-155-drop-duplicate-google-index.test.ts`) |
 | `voice_uploads.size_bytes`·`generated_audio_assets.model_id`·`store_report_instances.report` | 남김 — 기본값 없는 NOT NULL 이라 배포 → 마이그레이션 창에 쓰기가 실패한다. 두 번에 나눠 지운다 |
 | 표 `promo_codes`·`promo_code_redemptions` | 남김 — 스펙 "이력은 남긴다"(받은 사람의 구독 근거). 오너 결정 |
 
@@ -151,4 +151,9 @@
   종료 전환을 다시 돌릴 크론이 이제 없다. Sentry 에는 종료 작업 경보가 없었다(2026-11-23 확인).
 - 운영 워커의 `PERSONAL_PROMO_STARTS_AT`(prod·dev)·`PERSONAL_PROMO_ENDS_AT`(dev)은 코드가 읽지 않는다 — 치울 거면
   `wrangler secret delete … --env <dev|production>`.
+
+## 4차 — 2026-11-29 (#155)
+
+- 운영·dev DB 읽기 전용 확인: `users` 의 고유 색인은 `id`·`google_id` 자동 색인 둘과 `idx_users_email_unique`·`idx_users_google_id`·`idx_users_apple_id`. `idx_users_google_id` 는 `google_id` 자동 색인과 같은 제약이라 #155 로 지웠다.
+- 같은 날 확인: 보관 행 없이 목소리를 든 원시 무료 계정 0, `paid_voice_retention` 0, `pending_external_deletions` 0, `promo_code_redemptions` 17·`promo_codes` 3(남김).
 
