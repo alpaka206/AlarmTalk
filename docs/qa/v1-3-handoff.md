@@ -30,14 +30,14 @@
 | W06 다음 알람 상태 | #950 → **오너 결정으로 제거(2026-11-09)**. 홈은 1.2.16 처럼 권한 배너만 둔다 | 로컬·CI | 운영·스토어에 나간 적 없음 | 없음 |
 | W07 보상형 광고 | #959(#141 승인 세션·SSV 대조, GMA·UMP 양 앱) | 로컬·CI. 실광고 시청 없음 | **노출 꺼짐**(오너 지시 — `ADMOB_REWARDED_ADS_ENABLED` 미설정) | AdMob 앱·단위 ID(워커 `ADMOB_REWARDED_AD_UNITS`, Android `alarmTalk{Dev,Prod}AdmobAppId`·`…RewardedAdUnitId`, iOS `ADMOB_APP_ID`·`ADMOB_REWARDED_AD_UNIT_ID`), SSV URL·app-ads.txt·GDPR 메시지, 스토어 데이터 공개, 처리방침 개정 |
 | W08 계측 | #958(#142 사용 기록 2판, 관리자 사용 지표), #962(응원 선택 사건. 같이 심은 아침 소식 사건은 W14 와 함께 제거), 팩 선택은 W13 과 함께 제거(2026-11-23), #955 의 날짜 알람 저장 사건은 W10 과 함께 제거 | 로컬·CI | 2판 칸은 **처리방침 8판 동의자부터만 저장**(지금 7판 — 그래서 지금은 쌓이지 않는다) | 처리방침 8판. 체험 출처(`trial`)는 구독 행에 표식이 없어 아직 `paid` 로 섞인다. 고정한 응원 문구 id 는 칸이 없어 싣지 않는다(필요하면 서버 먼저 칸 추가) |
-| W09 응원 변주·기상 인사 | #961(#143) | 로컬·CI | develop 만. 스톡 클립 미게시 | 세 언어 문장 검수 → `cost:stock` → `preview:stock -- --category cheer_v2`(와 `wake`) → 청취 검수 → 게시·공개(§4-1 의 명령 — 새 묶음은 `--category` 를 대야 올라간다) |
+| W09 응원 변주·기상 인사 | #961(#143) | 로컬·CI | **운영 공개**(2026-11-30 — 오너 검수 문장으로 cheer_v2·wake_v1 에 사주 운세·새 날씨·약까지 다섯 묶음, dev·운영 게시·공개) | 없음 — 공개 뒤 문장을 고치려면 새 묶음을 만든다(§3 표) |
 | W10 날짜 지정 알람 | #955(#140, Room 30→31) → **오너 결정으로 제거(2026-11-09)**. 두 앱·서버·shared·사용 기록·문서·법무 8판에서 걷어 냈다. Room 칸 `targetDate`·`targetTimezone` 은 쓰지 않은 채 남는다 | 로컬 | 운영·스토어에 나간 적 없음 | Room 칸 둘은 안 쓰는 DB 정리가 Room 버전을 올리며 지운다 |
 | W11 녹음 품질 | #953 | 로컬·CI | develop 만 | VAD 실기기 |
 | W12 렌더 지문·예산 | #954(#139) | 로컬·CI. 합성 API 호출 없음 | develop 만. 예산 값 미설정 = 제한 없음 | 오너가 정할 값 넷: `TTS_DEV_MONTHLY_CHAR_BUDGET`·`TTS_RERENDER_BATCH_MAX_CHARS`·`TTS_RERENDER_CONCURRENCY`·`TTS_PROVIDER_REMAINING_ALERT_CHARS`. ElevenLabs 구독 응답 실측 |
 | W13 음성팩 | #960(#144) → **오너 결정으로 제거(2026-11-23)**. 서버·두 앱·shared·관리자 콘솔·문서·법무 8판에서 걷어 냈고, #154 가 #144 의 표를 지운다 | 로컬 | 운영·스토어에 나간 적 없음(팩 0개, 2026-10-27 부터 화면에서 숨김) | 없음. 다시 하려면 새로 설계한다(옛 스펙 voice-packs 는 저장소 이력 — 9581b8e66 — 에 남아 있다) |
 | W14 공시·정책뉴스 | #951 서버, #957 앱 화면 → **오너 결정으로 제거(2026-10-27)**. 서버·두 앱·shared·문서·법무 8판에서 걷어 냈고, 마이그레이션 #145 가 #137 의 표 넷을 지운다(#137 은 append-only 라 그대로) | 로컬·CI | 운영·스토어에 나간 적 없음 | 없음. 다시 하려면 새로 설계한다(옛 스펙은 #951 이 더한 스펙 문서로 저장소 이력에 남아 있다) |
 | W15 문구 평가 도구 | #947 | 로컬·CI | 운영 경로 없음(오프라인 도구) | Jev SDK 이름·버전·라이선스, `JEV_API_KEY`, 외부 전송 가부 |
-| W16 Apple 서버 알림 V2 | #948(#136) | 로컬·CI. 실제 Apple G3→G6 인증서로 서명 검증 | ASC 미설정 → 아직 받지 않음 | ASC → App Store 서버 알림 V2: 운영 `https://api.alarm-talk.com/api/billing/apple/notifications`, 샌드박스 `https://api-dev.alarm-talk.com/api/billing/apple/notifications`, Request a Test Notification |
+| W16 Apple 서버 알림 V2 | #948(#136) | 로컬·CI. 실제 Apple G3→G6 인증서로 서명 검증. 운영 테스트 알림 `SUCCESS`(2026-11-30) | **ASC 설정 끝** — 샌드박스 `https://api-dev.alarm-talk.com/api/billing/apple/notifications`, 운영 `https://api.alarm-talk.com/api/billing/apple/notifications`(2026-11-30, `.claude/release-tools/asc-notify-url.mjs --production`) | 없음 |
 | W17 공개 문구·캠페인 | #956 | 로컬·CI | develop 만 — 랜딩이 develop 에서 배포되면 이미 공개됐다(확인 필요) | 광고 보상 문장은 켜는 회차에 더한다(`ad-rewards.md` §6-7, 두 앱 해당). 촬영·캠페인 게시는 하지 않았다 |
 | 관리자 다운로드 수(추가) | #946(#138) | 로컬·CI | 키 없음 → 빈 칸 | `PLAY_REPORTS_BUCKET` + 서비스 계정 권한, ASC 팀 키 세 값 |
 | W18 인계 | 이 문서 | — | — | — |
@@ -122,7 +122,7 @@
       done
       ```
       (Node 는 사내 TLS 검사 때문에 `NODE_EXTRA_CA_CERTS=.claude/certs/eprism-ssl.pem` 을 붙여 돌린다.)
-- [ ] **응원·기상 인사 스톡**: 세 언어 문장 검수 → `cost:stock` → `preview:stock -- --category cheer_v2`(와 `wake`) → 청취 검수 →
+- [x] **응원·기상 인사 스톡**(2026-11-30 — 위 '새 스톡 묶음' 항목으로 dev·운영 모두 끝냈다. 아래는 그때의 옛 절차 기록): 세 언어 문장 검수 → `cost:stock` → `preview:stock -- --category cheer_v2`(와 `wake`) → 청취 검수 →
       게시·공개를 환경마다 한다(`packages/backend` 에서 — R2·DB 가 환경별이라 **두 번**이다). 새 묶음은 기본 게시에서 빠지므로
       `--category` 를 꼭 댄다. 공개(`--release`)는 묶음 이름이다(카테고리 `wake` → 묶음 `wake_v1`).
       ```
