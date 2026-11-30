@@ -113,7 +113,7 @@ async function prerenderDb(): Promise<{ db: Client; path: string }> {
     INSERT INTO voice_prerender_queue (voice_profile_id, owner_user_id, status, claim_token, refresh_existing)
       VALUES ('vp1', 'u1', 'pending', 'TOKEN-1', 1);
     INSERT INTO user_consents (id, user_id, consent_type, policy_version, agreed)
-      VALUES ('c1','u1','voice_biometric','5',1), ('c2','u1','overseas_transfer','5',1);
+      VALUES ('c1','u1','voice_biometric','5',1), ('c2','u1','overseas_transfer','8',1);
   `);
   return { db, path };
 }

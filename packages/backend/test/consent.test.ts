@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, afterAll } from 'vitest';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../src/types';
 import { createMockDB } from './helpers';
@@ -94,7 +94,22 @@ function consentRow(type: string, agreed = 1, version = CURRENT_POLICY_VERSION) 
  * 박아 두면 최소 버전을 올릴 때마다 무관한 테스트가 무더기로 깨진다(2026-09-09 실제로
  * 19개가 깨졌다). 시나리오가 '유효한 기존 동의' 를 뜻하면 이 값을 쓴다.
  */
-const BASELINE_MIN_VERSION: Record<string, number> = { ...CONSENT_MIN_POLICY_VERSION };
+const SHIPPED_MIN_VERSION: Record<string, number> = { ...CONSENT_MIN_POLICY_VERSION };
+/**
+ * ⚠ 아래 시나리오 대부분은 **8판 재동의(2026-11-30) 전 최소 버전**으로 짠 판정 논리 회귀다(v3 기록 유효·처리방침만 재동의·
+ * 마케팅 재유도·사용 기록 시각 경계). 값이 아니라 논리를 보므로 그 값으로 고정해 돌린다 — 지금 값은
+ * '최소 버전은 …' 테스트가 [SHIPPED_MIN_VERSION] 으로 고정하고, 8판 재동의 자체는 '8판 재동의' 묶음이 본다.
+ */
+const PRE_RECONSENT_MIN_VERSION: Record<string, number> = {
+  terms: 3, privacy: 5, age14: 3, marketing: 3, voice_biometric: 3, overseas_transfer: 3,
+};
+const BASELINE_MIN_VERSION: Record<string, number> = { ...PRE_RECONSENT_MIN_VERSION };
+beforeEach(() => {
+  Object.assign(CONSENT_MIN_POLICY_VERSION, PRE_RECONSENT_MIN_VERSION);
+});
+afterAll(() => {
+  Object.assign(CONSENT_MIN_POLICY_VERSION, SHIPPED_MIN_VERSION);
+});
 
 function minVersionOf(type: string): string {
   // ⚠ **기준선 스냅샷을 읽는다.** 일부 테스트는 `CONSENT_MIN_POLICY_VERSION` 을 직접
@@ -179,14 +194,16 @@ describe('lib/consent — config', () => {
     // 8(2026-10-26)은 확대 개정이지만 재동의는 8판 앱 게재·옛 앱 차단 뒤에 정한다 — 아직 어느 최소 버전도 올리지 않는다.
     expect(CURRENT_POLICY_VERSION).toBe('8');
     // 서버 먼저 — 스토어의 두 앱은 7 을 싣고 있어 7 도 받는다.
-    expect([...ACCEPTED_POLICY_VERSIONS]).toEqual(['8', '7']);
-    expect(CONSENT_MIN_POLICY_VERSION).toEqual({
-      terms: 3,
-      privacy: 5,
+    // 7 은 8판 앱(안드로이드 39·iOS 15)을 minSupported 로 강제하며 지웠다(2026-11-30).
+    expect([...ACCEPTED_POLICY_VERSIONS]).toEqual(['8']);
+    // 8판 재동의(2026-10-27 오너 결정, 2026-11-30 냄) — terms·privacy·overseas_transfer 만 8. 나머지는 내용이 그대로다.
+    expect(SHIPPED_MIN_VERSION).toEqual({
+      terms: 8,
+      privacy: 8,
       age14: 3,
       marketing: 3,
       voice_biometric: 3,
-      overseas_transfer: 3,
+      overseas_transfer: 8,
     });
     expect(USAGE_EVENT_MIN_PRIVACY_VERSION).toBe(5);
   });
@@ -515,19 +532,17 @@ describe('POST /user/consents — 저장되는 정책 버전', () => {
     ]);
   });
 
-  it('받는 문서 버전은 8·7 이다 — 6·5·4·9·999 는 409, 받은 값은 보낸 그대로 기록한다', async () => {
-    // 6 은 2026-10-26 에 지웠다 — 7 을 실은 두 앱(안드로이드 36·iOS 14)을 minSupported 로 강제한 뒤다.
-    // 7 은 8판 개정 동안 함께 받는다(서버 먼저 — 스토어의 앱이 7 을 싣고 있다).
+  it('받는 문서 버전은 8 하나다 — 7·6·5·4·9·999 는 409, 받은 값은 보낸 그대로 기록한다', async () => {
+    // 7 은 2026-11-30 에 지웠다 — 8 을 실은 두 앱(안드로이드 39·iOS 15)을 minSupported 로 강제한 회차다.
     expect((await postConsents([{ type: 'terms', agreed: true }], '8')).status).toBe(200);
-    expect((await postConsents([{ type: 'terms', agreed: true }], '7')).status).toBe(200);
-    for (const v of ['6', '5', '4', '9', '999']) {
+    for (const v of ['7', '6', '5', '4', '9', '999']) {
       const res = await postConsents([{ type: 'terms', agreed: true }], v);
       expect(res.status, v).toBe(409);
       expect(((await res.json()) as { error_code: string }).error_code).toBe(
         'POLICY_VERSION_MISMATCH',
       );
     }
-    expect(mockConsentInserts.map((r) => r.version)).toEqual(['8', '7']);
+    expect(mockConsentInserts.map((r) => r.version)).toEqual(['8']);
   });
 
   it('version 필드는 호환을 위해 받기만 하고 무시한다 — 400 으로 깨지 않는다', async () => {
@@ -889,5 +904,45 @@ describe('#91 — 미래 버전으로 저장된 동의 기록은 영구 격리�
     // 정상 버전과 숫자가 아닌 값(이미 0 으로 읽힌다)은 건드리지 않는다.
     expect(byType.get('privacy')).toBe('4');
     expect(byType.get('age14')).toBe('v-nonsense');
+  });
+});
+
+// ---- 8판 재동의(2026-10-27 오너 결정, 2026-11-30 냄) — 지금 값으로 본다 ----
+describe('lib/consent — 8판 재동의', () => {
+  let mockDB: ReturnType<typeof createMockDB>;
+  beforeEach(() => {
+    Object.assign(CONSENT_MIN_POLICY_VERSION, SHIPPED_MIN_VERSION);
+    mockDB = createMockDB();
+    mockDB.setConsentMissing(true);
+  });
+
+  it('7판까지 동의한 사람은 이용약관·처리방침·국외 이전만 다시 받는다 — 만 14세·생체정보·마케팅은 그대로', async () => {
+    mockDB.pushResult([
+      consentRow('terms', 1, '7'),
+      consentRow('privacy', 1, '7'),
+      consentRow('age14', 1, '3'),
+      consentRow('overseas_transfer', 1, '5'),
+      consentRow('voice_biometric', 1, '3'),
+      consentRow('marketing', 1, '3'),
+    ]);
+    expect(
+      await missingConsentTypes(mockDB.client as never, 'pk-1', [
+        ...REQUIRED_CONSENT_TYPES,
+        'voice_biometric',
+        'marketing',
+      ]),
+    ).toEqual(['terms', 'privacy', 'overseas_transfer']);
+  });
+
+  it('8판으로 동의한 사람은 다시 묻지 않는다', async () => {
+    mockDB.pushResult([
+      consentRow('terms', 1, '8'),
+      consentRow('privacy', 1, '8'),
+      consentRow('age14', 1, '3'),
+      consentRow('overseas_transfer', 1, '8'),
+    ]);
+    expect(
+      await missingConsentTypes(mockDB.client as never, 'pk-1', REQUIRED_CONSENT_TYPES),
+    ).toEqual([]);
   });
 });

@@ -61,7 +61,12 @@ vi.mock('../src/lib/vertex-translate', async (importOriginal) => {
   };
 });
 
-import { runPrerenderBatch } from '../src/lib/stock-clips';
+import {
+  deferPrerenderForReconsent,
+  PRERENDER_AWAITING_CONSENT_CLAIMED_AT,
+  resumePrerenderAfterReconsent,
+  runPrerenderBatch,
+} from '../src/lib/stock-clips';
 
 const ENV = { VOICE_BUCKET: {}, ELEVENLABS_API_KEY: 'k' } as never;
 
@@ -109,7 +114,7 @@ async function prerenderDb(pitch: { semitones: number; modelId: string } | null)
     INSERT INTO voice_prerender_queue (voice_profile_id, owner_user_id, status)
       VALUES ('vp1', 'u1', 'pending');
     INSERT INTO user_consents (id, user_id, consent_type, policy_version, agreed)
-      VALUES ('c1','u1','voice_biometric','5',1), ('c2','u1','overseas_transfer','5',1);
+      VALUES ('c1','u1','voice_biometric','5',1), ('c2','u1','overseas_transfer','8',1);
   `);
   await db.execute({
     sql: `INSERT INTO voice_profiles (id, user_id, name, elevenlabs_voice_id, pitch_semitones, pitch_model_id)
@@ -209,6 +214,77 @@ describe('사전렌더 — 목소리 높이', () => {
     } finally {
       cleanup(tuned.db, tuned.path);
       cleanup(plain.db, plain.path);
+    }
+  });
+});
+
+describe('사전렌더 — 재동의 대기(최소 버전 상향 회차)', () => {
+  it('국외 이전 동의가 최소 버전 아래면 굽지 않고, 실패 횟수도 쓰지 않은 채 재동의 대기로 뺀다', async () => {
+    pitchesSeen.length = 0;
+    const { db, path } = await prerenderDb(null);
+    try {
+      await db.execute(`UPDATE user_consents SET policy_version = '5' WHERE consent_type = 'overseas_transfer'`);
+      for (let tick = 0; tick < 6; tick += 1) await runPrerenderBatch(db as never, ENV, { maxClips: 4, maxVoices: 1 });
+      const q = await db.execute(
+        `SELECT status, attempts, claim_token, claimed_at FROM voice_prerender_queue WHERE voice_profile_id = 'vp1'`,
+      );
+      // 실패로 세지 않고 재동의 대기로 뺀다 — 클레임 조회에서 빠지므로 다른 사람의 몫을 막지 않는다(앱에는 '준비 중').
+      expect(q.rows[0]).toMatchObject({ status: 'pending', attempts: 0, claim_token: null, claimed_at: PRERENDER_AWAITING_CONSENT_CLAIMED_AT });
+      expect(pitchesSeen).toHaveLength(0);
+
+      // 재동의하면 곧바로 다시 잡힌다.
+      await db.execute(`UPDATE user_consents SET policy_version = '8' WHERE consent_type = 'overseas_transfer'`);
+      await resumePrerenderAfterReconsent(db, 'u1');
+      const result = await runPrerenderBatch(db as never, ENV, { maxClips: 4, maxVoices: 1 });
+      expect(result.claimed).toBe(1);
+      expect(pitchesSeen.length).toBeGreaterThan(0);
+    } finally {
+      cleanup(db, path);
+    }
+  });
+
+  it('재동의 대기 항목은 클레임 한도를 차지하지 않는다 — 뒤의 다른 목소리가 잡힌다', async () => {
+    const { db, path } = await prerenderDb(null);
+    try {
+      await db.execute(`UPDATE voice_prerender_queue SET claimed_at = ? WHERE voice_profile_id = 'vp1'`, [PRERENDER_AWAITING_CONSENT_CLAIMED_AT]);
+      await db.execute(`INSERT INTO voice_profiles (id, user_id, name, elevenlabs_voice_id) VALUES ('vp2', 'u2', '아빠 목소리', 'eleven-2')`);
+      await db.execute(`INSERT INTO voice_prerender_queue (voice_profile_id, owner_user_id, status, requested_at) VALUES ('vp2', 'u2', 'pending', datetime('now', '+1 minute'))`);
+      await db.execute(`INSERT INTO user_consents (id, user_id, consent_type, policy_version, agreed) VALUES ('c3','u2','voice_biometric','5',1), ('c4','u2','overseas_transfer','8',1)`);
+      const result = await runPrerenderBatch(db as never, ENV, { maxClips: 4, maxVoices: 1 });
+      expect(result.claimed).toBe(1);
+      const vp1 = await db.execute(`SELECT claimed_at FROM voice_prerender_queue WHERE voice_profile_id = 'vp1'`);
+      expect(vp1.rows[0]?.claimed_at).toBe(PRERENDER_AWAITING_CONSENT_CLAIMED_AT);
+    } finally {
+      cleanup(db, path);
+    }
+  });
+
+  it('국외 이전을 거절했으면 예전대로 실패로 센다', async () => {
+    const { db, path } = await prerenderDb(null);
+    try {
+      await db.execute(`UPDATE user_consents SET agreed = 0 WHERE consent_type = 'overseas_transfer'`);
+      await runPrerenderBatch(db as never, ENV, { maxClips: 4, maxVoices: 1 });
+      const q = await db.execute(`SELECT status, attempts FROM voice_prerender_queue WHERE voice_profile_id = 'vp1'`);
+      expect(q.rows[0]).toMatchObject({ status: 'pending', attempts: 1 });
+    } finally {
+      cleanup(db, path);
+    }
+  });
+});
+
+describe('사전렌더 — 재동의 대기와 재동의의 경합', () => {
+  it('크론이 옛 동의를 읽은 뒤 재동의가 먼저 기록돼도, 대기로 옮긴 직후 다시 읽어 곧바로 pending 으로 되돌린다', async () => {
+    const { db, path } = await prerenderDb(null);
+    try {
+      // 크론이 이 행을 잡은 상태(옛 동의를 읽은 직후)에 사람이 재동의를 마쳤다.
+      await db.execute(`UPDATE voice_prerender_queue SET claim_token = 'tok', claimed_at = datetime('now') WHERE voice_profile_id = 'vp1'`);
+      await db.execute(`UPDATE user_consents SET policy_version = '8' WHERE consent_type = 'overseas_transfer'`);
+      await resumePrerenderAfterReconsent(db, 'u1'); // 재동의 요청 — 아직 클레임 중이라 아무것도 못 푼다
+      await deferPrerenderForReconsent(db, 'vp1', 'tok', 'u1'); // 크론이 옛 판단으로 미룬다
+      const q = await db.execute(`SELECT status, claim_token, claimed_at FROM voice_prerender_queue WHERE voice_profile_id = 'vp1'`);
+      expect(q.rows[0]).toMatchObject({ status: 'pending', claim_token: null, claimed_at: null });
+    } finally {
+      cleanup(db, path);
     }
   });
 });

@@ -83,8 +83,13 @@ describe('appVersionPolicy', () => {
   });
 
   // 1.2.16 게재 확인 뒤 하한을 올린다 — 빌드 13 이하는 커플·가족 카드와 초대 코드 칸을 그린다(2026-10-26).
-  it('ios minSupported 는 커플·가족 이용권을 지운 1.2.16 빌드 14다', () => {
-    expect(appVersionPolicy('ios').minSupported).toBe(14);
+  it('ios minSupported 는 8판을 실은 1.3.0 빌드 15다', () => {
+    expect(appVersionPolicy('ios').minSupported).toBe(15);
+  });
+
+  it('android minSupported 는 8판을 실은 1.3.0(39)이다 — 8판 재동의와 한 회차', () => {
+    expect(appVersionPolicy('android').minSupported).toBe(39);
+    expect(appVersionPolicy('android').latest).toBe(39);
   });
 
   // iOS 클라는 `latest` 를 읽지 않는다 — `AppVersionGate.checkAppVersion()` 이
