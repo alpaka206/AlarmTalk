@@ -17,6 +17,11 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
+    # date-holidays 3.39 부터 한국 설날이 '전날부터 3일' 한 건으로 바뀌어 우리 계산(당일을 가운데로 펼친다)이 연휴를 하루
+    # 당긴다(테스트 6건, #999·#1000). 계산을 새 규칙에 맞추기 전에는 3.38 까지만 받는다 — 그 일을 하면 이 줄을 지운다.
+    ignore:
+      - dependency-name: "date-holidays"
+        versions: [">=3.39.0"]
     groups:
       dev-dependencies:
         dependency-type: "development"

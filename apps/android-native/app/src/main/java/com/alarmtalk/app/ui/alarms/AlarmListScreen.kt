@@ -66,24 +66,20 @@ internal fun AlarmListScreen(
     alarmsLoaded: Boolean,
     authSession: AuthSession?,
     voiceProfiles: List<VoiceProfile>,
+    /** 교체 정리가 끝나지 않은 목소리 — 목소리 탭 목록에 보이지 않는다(`VoiceProfileManagementPanel`). */
+    settlingVoiceProfileIds: Set<String> = emptySet(),
     pendingVoiceDraft: VoiceProfile?,
     voiceProfileBusy: Boolean,
+    // 목소리 탭에서 한 일이 안 됐다는 이유(`MainViewModel.voiceTabError`) — 탭 맨 위에 빨간 글자로.
+    voiceTabError: String? = null,
     billingBusy: Boolean,
     subscriptionResponse: BillingSubscriptionResponse?,
     /** 스토어가 **지금** 유효하다고 확인해 준 상태인가(기한까지 반영된 값). */
     storeEntitledNow: Boolean,
-    /**
-     * 이용권 화면에 보일 프로모(`MainViewModel.planScreenPersonalPromo`) — 계정 응답과 구독 응답 중
-     * **나중에 받은 답**의 것. 여기서 세션·구독 응답을 OR 로 다시 고르지 말 것. 개인 카드에 앉을지
-     * 카드 위 한 줄일지는 이용권 화면이 정한다(`planScreenCurrentOf`).
-     */
-    planScreenPersonalPromo: com.alarmtalk.app.network.PersonalPromo?,
     voiceDraftQuotaExhausted: Boolean = false,
     // 이번 달 목소리 생성 쿼터(추가 버튼 옆 '남은/전체' 표시).
     voiceDraftQuota: com.alarmtalk.app.network.VoiceDraftQuotaResponse? = null,
-    onCreateVoiceProfile: (VoiceProfileCreationDraft, Boolean) -> Boolean,
-    // 목소리 등록 화면의 인라인 동의 항목에 그대로 넘긴다.
-    sensitiveConsentMissing: List<String> = emptyList(),
+    onCreateVoiceProfile: (VoiceProfileCreationDraft) -> Boolean,
     onGenerateTts: suspend (TtsGenerateRequest) -> TtsGenerateResponse,
     stockClips: List<com.alarmtalk.app.network.StockClip>,
     /** 카테고리별 완전한 세트 크기(서버 제공). 앱에 개수를 박지 않는다. */
@@ -119,11 +115,14 @@ internal fun AlarmListScreen(
     onVoiceRegistrationFailureShown: () -> Unit = {},
     onRegistrationWindowOpenChange: (Boolean) -> Unit = {},
     planPrices: Map<String, String>,
+    /** 플랜 key → 지금 받을 수 있는 무료 체험 기간(ISO 8601). 없으면 빈 표. */
+    planTrials: Map<String, String> = emptyMap(),
     onPurchasePlay: (android.app.Activity, String) -> Unit,
     onCancelSubscription: (Boolean) -> Unit,
     onRestorePurchases: () -> Unit,
-    permissions: PermissionSnapshot,
     onCreateAlarm: () -> Unit,
+    /** 목소리 탭의 '이 목소리로 새 알람 만들기' — 그 목소리를 처음 고른 새 알람 편집기를 연다. */
+    onCreateAlarmWithVoice: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
     onDeleteAccount: () -> Unit,
     themeMode: ThemeMode,
@@ -131,8 +130,6 @@ internal fun AlarmListScreen(
     onToggleEnabled: (String, Boolean) -> Unit,
     onEditAlarm: (AlarmEntity) -> Unit,
     onDeleteAlarm: (String) -> Unit,
-    /** 배너에서 곧장 그 권한 요청/설정으로 보낸다(모달을 거치지 않는다). */
-    onRequestAlarmPermission: (PermissionTarget) -> Unit = {},
     // 선택 모드 진입/이탈을 알린다 — 상위 Scaffold 가 ＋ FAB 를 감추는 데 쓴다.
     onAlarmSelectionModeChange: (Boolean) -> Unit = {},
 ) {
@@ -150,6 +147,16 @@ internal fun AlarmListScreen(
 
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    // 결제 화면을 열었다(`paywall_viewed`, `docs/spec/usage-events.md` §7.1) — 이 탭에 들어온 순간 한 번.
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == NativeTab.Billing) {
+            com.alarmtalk.app.data.UsageSignals.record(
+                context,
+                com.alarmtalk.app.data.UsageEvents.PAYWALL_VIEWED,
+                props = com.alarmtalk.app.data.UsageEventProps(surface = "billing"),
+            )
+        }
+    }
 
     val homeGradient = homeGradientBrush()
     // 다중 선택 삭제 — 롱프레스로 들어가고, 하나도 안 남으면 자동으로 빠져나온다.
@@ -224,6 +231,22 @@ internal fun AlarmListScreen(
                 modifier = Modifier.padding(top = 24.dp),
             )
         }
+    // ⚠ **이용권은 목록(LazyColumn) 밖에서 그린다**(2026-11-15 A안 — 시작 버튼·결제 안내를 화면 아래에 고정한다).
+    // 목록 안 `item` 으로는 바닥에 붙일 수 없다. 남은 높이를 주고(`weight(1f)`) 패널이 스크롤 영역과 고정 영역을 나눈다.
+    if (selectedTab == NativeTab.Billing) {
+        SubscriptionPanel(
+            billingBusy = billingBusy,
+            subscriptionResponse = subscriptionResponse,
+            planPrices = planPrices,
+            planTrials = planTrials,
+            onPurchasePlay = onPurchasePlay,
+            onCancelSubscription = onCancelSubscription,
+            onRestorePurchases = onRestorePurchases,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        )
+    } else {
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -249,16 +272,27 @@ internal fun AlarmListScreen(
             NativeTab.Voices -> {
                 // 페이지 대제목('목소리')은 두지 않는다 — 하단 탭 라벨이 이미 위치를 말해주고,
                 // 첫 섹션 제목('내 목소리')이 곧바로 내용을 연다(알람 탭의 무제목과 일관).
+                voiceTabError?.let { reason ->
+                    item {
+                        Text(
+                            text = reason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
                 item {
                     VoiceProfileManagementPanel(
+                        onCreateAlarmWithVoice = onCreateAlarmWithVoice,
                         voiceProfiles = voiceProfiles,
+                        settlingVoiceProfileIds = settlingVoiceProfileIds,
                         pendingVoiceDraft = pendingVoiceDraft,
                         voiceProfileBusy = voiceProfileBusy,
                         subscriptionResponse = subscriptionResponse,
                         voiceDraftQuotaExhausted = voiceDraftQuotaExhausted,
                         authSession = authSession,
                         onCreateVoiceProfile = onCreateVoiceProfile,
-                        sensitiveConsentMissing = sensitiveConsentMissing,
                         onGenerateTts = onGenerateTts,
                         stockClips = stockClips,
                         expectedVariants = expectedVariants,
@@ -296,30 +330,8 @@ internal fun AlarmListScreen(
                         EmptyAlarmHeroCard(onCreateAlarm = onCreateAlarm)
                     }
                 }
-                // 권한 안내는 '이미 알람이 있는데 권한이 모자란' 경우에만. 새 유저에겐 홈에서
-                // 미리 조르지 않는다 — 알람 만들기 시점에 요청한다.
-                // 헤드라인이 이미 '안 울린다'를 말했으므로, 배너는 같은 말을 반복하지 않고
-                // 각각 **왜 그런지 / 무엇을 하면 되는지**를 말한다.
-                permissions.firstMissingAlarmTarget()?.takeIf { hasAnyAlarm }?.let { missing ->
-                    item {
-                        AlarmPermissionWarningBanner(
-                            // 헤드라인(남은 시간/경고)과 붙어 있으면 한 덩어리로 읽힌다.
-                            // 목록 기본 간격(16)에 더해 한 칸 더 띄운다.
-                            modifier = Modifier.padding(top = 8.dp),
-                            // **어떤 권한인지** 말한다. '권한' 이라고만 하면 어디를 켜야 하는지
-                            // 모른 채 설정 화면에서 헤맨다. 결과도 권한마다 다르다.
-                            //
-                            textResId = when (missing) {
-                                PermissionTarget.Notifications -> R.string.hs_perm_banner_notifications
-                                PermissionTarget.ExactAlarms -> R.string.hs_perm_banner_exact_alarm
-                                else -> R.string.hs_perm_banner_full_screen
-                            },
-                            // 탭하면 우리 모달을 한 번 더 거치지 않고 바로 그 권한 요청/설정으로
-                            // 보낸다 — 배너가 이미 무엇을 왜 켜야 하는지 말했다.
-                            onClick = { onRequestAlarmPermission(missing) },
-                        )
-                    }
-                }
+                // 권한 안내 배너는 없앴다(2026-11-16 오너) — 알람 권한이 모자라면 앱에 들어오기 전에 권한 게이트가 막는다
+                // (`AlarmTalkApp` 의 진입 게이트). 그래서 이 목록이 그려질 때는 셋이 다 있다.
                 items(sortedAlarms, key = { it.id }) { alarm ->
                     // TTS 알람만 프로필 이름을 찾는다(녹음·파일 알람은 이름 없이 날짜만).
                     // 시스템이 '알람' 모드로 바꿔 둔 옛 잠금·강등 행은 더는 그 목소리로 울리지 않으므로
@@ -364,21 +376,10 @@ internal fun AlarmListScreen(
                 }
             }
 
-            NativeTab.Billing -> {
-                // 상단바는 목록 **밖**에 고정돼 있다(위 Column 참조).
-                item {
-                    SubscriptionPanel(
-                        billingBusy = billingBusy,
-                        subscriptionResponse = subscriptionResponse,
-                        planPrices = planPrices,
-                        onPurchasePlay = onPurchasePlay,
-                        onCancelSubscription = onCancelSubscription,
-                        onRestorePurchases = onRestorePurchases,
-                        personalPromo = planScreenPersonalPromo,
-                    )
-                }
-            }
+            // 이용권은 목록 밖에서 그린다(아래 고정 버튼 — 위 `if (selectedTab == NativeTab.Billing)`).
+            NativeTab.Billing -> Unit
         }
+    }
     }
     }
     }

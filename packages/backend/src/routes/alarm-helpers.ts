@@ -1,5 +1,5 @@
 import { UUID_RE } from '../lib/validate';
-import type { ErrorCode } from '@alarmtalk/shared';
+import { CHEER_CONTENT_IDS, CHEER_MODES, type CheerMode, type ErrorCode } from '@alarmtalk/shared';
 import {
   FREE_BUCKET_CATEGORIES,
   CLONE_PRERENDER_CATEGORIES,
@@ -39,52 +39,6 @@ export type VibrationPattern = (typeof VIBRATION_PATTERNS)[number];
 export const WAKE_MODES = ['sound_then_voice', 'voice_only'] as const;
 export type WakeMode = (typeof WAKE_MODES)[number];
 
-export type AlarmRow = Record<string, unknown> & {
-  repeat_days?: unknown;
-  is_active?: unknown;
-  mode?: unknown;
-  vibration_pattern?: unknown;
-  wake_mode?: unknown;
-  voice_profile_id?: unknown;
-};
-
-export function normalizeAlarmRow(row: AlarmRow) {
-  const rawRepeat = row.repeat_days;
-  let repeatDays: number[] = [];
-  if (typeof rawRepeat === 'string' && rawRepeat.length > 0) {
-    try {
-      const parsed: unknown = JSON.parse(rawRepeat);
-      if (Array.isArray(parsed)) repeatDays = parsed.filter((n): n is number => Number.isInteger(n));
-    } catch {
-      repeatDays = [];
-    }
-  } else if (Array.isArray(rawRepeat)) {
-    repeatDays = rawRepeat.filter((n): n is number => Number.isInteger(n));
-  }
-
-  const mode: AlarmMode =
-    row.mode === 'sound-only' || row.mode === 'tts' ? row.mode : 'tts';
-
-  const vibrationPattern: VibrationPattern = VIBRATION_PATTERNS.includes(row.vibration_pattern as VibrationPattern)
-    ? (row.vibration_pattern as VibrationPattern)
-    : 'default';
-
-  const wakeMode: WakeMode =
-    row.wake_mode === 'sound_then_voice' || row.wake_mode === 'voice_only'
-      ? row.wake_mode
-      : 'sound_then_voice';
-
-  return {
-    ...row,
-    repeat_days: repeatDays,
-    is_active: row.is_active === 1 || row.is_active === true,
-    mode,
-    vibration_pattern: vibrationPattern,
-    wake_mode: wakeMode,
-    voice_profile_id: (row.voice_profile_id ?? null) as string | null,
-  };
-}
-
 // error_code 는 **목록에 있는 코드**여야 한다 — 이 객체가 그대로 400 본문이 된다.
 type FieldError = { error: string; error_code: ErrorCode };
 
@@ -99,7 +53,26 @@ export function validateAlarmFields(body: {
   message_id?: string | null;
   is_active?: boolean;
   bucket_id?: string | null;
+  cheer_mode?: unknown;
+  cheer_pinned_content_id?: unknown;
 }): FieldError | null {
+  // 응원 테마의 '다양하게 / 이 문구로 고정'(스펙 voice-and-message §5-4). 둘 다 선택 필드이고 null 은 '없음'(= 다양하게).
+  // 고정 문구는 카탈로그의 응원 ID 여야 한다(옛 응원 포함 — 옛 알람이 고정해 둔 값). 길이·형식은 ID 집합이 막는다.
+  if (
+    body.cheer_mode !== undefined &&
+    body.cheer_mode !== null &&
+    !CHEER_MODES.includes(body.cheer_mode as CheerMode)
+  ) {
+    return { error: `cheer_mode must be one of: ${CHEER_MODES.join(', ')}`, error_code: 'INVALID_CHEER_SETTING' };
+  }
+  if (
+    body.cheer_pinned_content_id !== undefined &&
+    body.cheer_pinned_content_id !== null &&
+    (typeof body.cheer_pinned_content_id !== 'string' || !CHEER_CONTENT_IDS.has(body.cheer_pinned_content_id))
+  ) {
+    return { error: 'Unknown cheer_pinned_content_id', error_code: 'INVALID_CHEER_SETTING' };
+  }
+
   if (body.message_id != null && !UUID_RE.test(body.message_id)) {
     return { error: 'Invalid message_id format', error_code: 'INVALID_MESSAGE_ID' };
   }

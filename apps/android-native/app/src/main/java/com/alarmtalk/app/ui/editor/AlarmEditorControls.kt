@@ -119,7 +119,9 @@ internal fun RepeatSelector(
         // 요일을 하나라도 고른 경우에만 노출한다.
         if (holidayEnabled) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                // 요일 칩 → 이 줄은 16(위 간격 10 + 6) — 10 이면 줄이 칩에 붙어 칩의 일부처럼 보였다(2026-11-22 오너 "공휴일에는 끄기
+                // 위 간격"). 요약 줄 → 칩은 한 덩어리라 10 그대로다. iOS `AlarmEditorSheet.repeatCard` 와 같다.
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -385,6 +387,8 @@ internal fun PlayModeSelector(
             }
         },
         lockedValues = if (voiceLocked) setOf(AlarmPlayModes.VOICE_ONLY) else emptySet(),
+        // ⚠ **칸에 아이콘을 두지 않는다 — 글자만**(2026-11-22 오너 "목소리, 알람 앞에 이모지 떼"). 11-09 고르기 시안 A 로
+        // 사람 + 음파·종 아이콘을 붙였다가 걷었다. iOS `VoicePlayModePicker` 도 같다.
     )
 }
 
@@ -392,7 +396,8 @@ internal fun PlayModeSelector(
 //
 // ⚠ 주석에 적혀 있던 '목소리/녹음·파일 소스' 는 **더 이상 없다.** 그 세그먼트는 없앴고
 // '직접 녹음' 은 목소리 목록의 마지막 항목이 됐다(`VoiceAudioCard` 의 `recordingOption`).
-// 지금 쓰는 곳은 `PlayModeSelector`(재생 방식)와 `VoiceProfileManagementPanel` 이다.
+// 지금 쓰는 곳은 `PlayModeSelector`(재생 방식)·날씨 지역 시트의 나라·목소리 만들기의 녹음/파일
+// (`VoiceCaptureModeSelector`, 2026-11-15 오너 — 나라 고르기처럼)이다.
 @Composable
 internal fun EditorSegmentedSelector(
     options: List<Pair<String, String>>,
@@ -401,6 +406,8 @@ internal fun EditorSegmentedSelector(
     modifier: Modifier = Modifier,
     /// 자물쇠 배지를 달 값들(무료 등급에서 못 고르는 칸). 눌리기는 하되 호출부가 안내를 띄운다.
     lockedValues: Set<String> = emptySet(),
+    /// false 면 흐리게 그리고 눌러도 바꾸지 않는다(녹음 중에 방식을 못 바꾸게 하는 자리).
+    enabled: Boolean = true,
 ) {
     // ⚠ **선택 표시는 배경 하나가 미끄러져 옮겨간다.** 예전에는 칸마다 색이 즉시
     // 바뀌어(`Surface(color=...)`) 전환이 툭 끊겼다 — iOS 는 `matchedGeometryEffect` 로
@@ -415,7 +422,9 @@ internal fun EditorSegmentedSelector(
         label = "play-mode-thumb",
     )
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.38f),
         shape = WakerButtonShape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         border = wakerCardBorder(),
@@ -457,7 +466,7 @@ internal fun EditorSegmentedSelector(
                             label = label,
                             selected = selected == value,
                             locked = lockedValues.contains(value),
-                            onClick = { onSelect(value) },
+                            onClick = { if (enabled) onSelect(value) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -502,6 +511,13 @@ internal fun PlayModeChip(
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
+            val chipColor = if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else if (locked) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
             Text(
                 text = label,
                 modifier = Modifier.fillMaxWidth(),
@@ -511,13 +527,7 @@ internal fun PlayModeChip(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else if (locked) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                color = chipColor,
             )
             if (locked && !selected) {
                 FeatureLockBadge(
@@ -575,6 +585,8 @@ internal val RandomPromptContexts: List<Pair<String, Int>> = listOf(
     // 추가 정보 없이 바로 쓰는 고정 문구 풀 — 새 알람의 기본값(사전 렌더). 무료 플랜도 이것만.
     // 화면에 그려지는 라벨은 VoiceAudioCard 가 쓰는 editor_msg_mode_preset 하나로 통일한다.
     "preset" to R.string.editor_msg_mode_preset,
+    // 기상 인사(스펙 voice-and-message §5-4) — 기본 목소리 전용 스톡 클립(`wake`). 클론의 같은 자리는 위 preset 이다.
+    "wake" to R.string.editor2_ctx_wake,
     "wake_weather" to R.string.editor2_ctx_wake_weather,
     "wake_fortune" to R.string.editor2_ctx_wake_fortune,
     "cheer" to R.string.editor2_ctx_love,
@@ -586,12 +598,17 @@ internal val RandomPromptContexts: List<Pair<String, Int>> = listOf(
 // '직접 입력'(랜덤 끄고 사용자가 문구를 직접 타이핑) 을 나타내는 특수 선택값.
 internal const val ManualMessageContext = "manual"
 
+// 기상 인사 — 기본 목소리 전용 스톡 클립 `wake`(스펙 voice-and-message §5-4). 클론 목록에서는 뺀다.
+internal const val WakeMessageContext = "wake"
+
 // 편집기 '문구' 선택기(유료) 노출 옵션 — 기본 인사말 + 날씨·운세·사랑(동적) + 약(고정 프리셋)
 // + 직접 입력. preset 을 목록에 노출하는 이유: 새 알람의 기본값이자 '마지막에 고른 문구 종류'로
 // 기억될 수 있는 값이라, 목록에 없으면 요약 행은 '기본 인사말'인데 선택기를 열면 아무것도(또는
 // 엉뚱한 항목이) 체크돼 보인다. 사용자에겐 선택이 리셋된 것으로 읽힌다. 되돌아올 길도 필요하다.
 internal val EditorMessageContexts: List<Pair<String, Int>> = listOf(
     "preset" to R.string.editor_msg_mode_preset,
+    // 기상 인사(스펙 voice-and-message §5-4) — 기본 목소리 전용 스톡 클립(`wake`). 클론의 같은 자리는 위 preset 이다.
+    "wake" to R.string.editor2_ctx_wake,
     "wake_weather" to R.string.editor2_ctx_wake_weather,
     "wake_fortune" to R.string.editor2_ctx_wake_fortune,
     "cheer" to R.string.editor2_ctx_love,
@@ -615,6 +632,13 @@ internal val EditorMessageContexts: List<Pair<String, Int>> = listOf(
  * 있으면 그쪽이 우선한다(AlarmEditorScreen 의 lastFreeBucket). '항상 적용되는 기본값' 으로
  * 되돌리면 날씨로 저장해도 새 알람이 매번 첫 값으로 돌아간다.
  */
+/**
+ * **고른 적이 없을 때 추천하는 첫 테마 — 응원**(2026-10-26 v1.3 지시). 추가 입력이 없어도 되고 날짜를 타지 않아 첫 알람에 맞다.
+ * 클립이 아직 없으면 [FreeBucketOrder] 의 추가 입력이 필요 없는 첫 값으로 간다(`AlarmEditorScreen` 의 `firstUsable`).
+ * iOS 짝은 `FreeBucket.firstRecommended`.
+ */
+internal const val FirstRecommendedBucket = "cheer"
+
 internal val FreeBucketOrder: List<String> = EditorMessageContexts
     // ⚠ **'직접 입력' 을 먼저 걷어내야 한다.** `clonePrerenderBucketCategoryFor` 는 모르는
     //   값을 `preset` 으로 접으므로(`normalizedRandomPromptContext`), 그냥 흘리면 manual 이
@@ -625,9 +649,9 @@ internal val FreeBucketOrder: List<String> = EditorMessageContexts
     //    1. **내용이 다르다.** 스톡 `greeting` 은 목소리 미리듣기용 자기소개다
     //       ("만나서 반가워요, 앞으로 매일 깨워 드릴게요") — 매일 아침 울릴 문구가 아니다.
     //       클론의 `preset` 은 **생성된 기상 인사**라 같은 이름의 다른 것이다.
-    //    2. **서버가 막는다.** `alarm-mutation.ts` 가 시스템 보이스 + greeting 을
-    //       `INVALID_BUCKET_ID`(400) 로 거절한다 — 미리듣기 클립을 알람으로 돌려 쓰는
-    //       우회를 막는 정책이다. 그대로 뒀으면 알람이 로컬에만 남고 서버 sync 가 영영 실패한다.
+    //    2. **미리듣기 클립을 알람으로 돌려 쓰지 않는다.** 예전에는 서버 알람 쓰기(`alarm-mutation.ts`)도
+    //       시스템 보이스 + greeting 을 `INVALID_BUCKET_ID`(400) 로 거절했다. 서버 알람 사본을 지운 뒤
+    //       (2026-10-29, #147)로는 **막는 곳이 이 목록뿐이다** — 옛 알람 테마 힌트(`legacyBucketHintsOf`)도 이걸로 거른다.
     //   기본 목소리에도 '기본 인사말' 을 주려면 **기상 인사 스톡 클립을 따로 구워야** 한다
     //   (미리듣기 클립을 재사용하는 것이 아니라). 그건 콘텐츠 작업이라 별도로 다룬다.
     .filterNot { (context, _) -> context == ManualMessageContext || context == DefaultRandomPromptContext }

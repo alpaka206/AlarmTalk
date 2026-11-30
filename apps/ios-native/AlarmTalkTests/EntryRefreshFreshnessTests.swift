@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import XCTest
 @testable import AlarmTalk
 
@@ -31,39 +32,63 @@ final class EntryRefreshFreshnessTests: XCTestCase {
         XCTAssertFalse(freshness.isFresh(userID: "u1", entry: 1, now: t0.addingTimeInterval(1)))
     }
 
-    /// 회귀(감사 H3): 키에 토큰이 있으면 `/auth/me` 가 토큰을 굴릴 때마다 스로틀 표가 통째로 무효가 됐다.
-    /// 키를 만드는 함수가 토큰을 받지 않는다 — 계정과 탭만으로 갈린다.
-    func test_탭_스로틀_키는_토큰이_아니라_탭과_계정이다() {
-        let alarmsA = MainTabsView.tabRefreshThrottleKey(tab: .alarms, userID: "u1")
-        XCTAssertEqual(alarmsA, MainTabsView.tabRefreshThrottleKey(tab: .alarms, userID: "u1"))
-        XCTAssertNotEqual(alarmsA, MainTabsView.tabRefreshThrottleKey(tab: .alarms, userID: "u2"))
-        XCTAssertNotEqual(alarmsA, MainTabsView.tabRefreshThrottleKey(tab: .menu, userID: "u1"))
+    // MARK: - 진입 번호·권한 팝업 신호
+
+    /// '앱에 들어왔다' 는 콜드 스타트와 **백그라운드에서 돌아온 것**뿐이다.
+    func test_진입_번호는_콜드_스타트와_백그라운드_복귀만_센다() {
+        var counter = AppEntryCounter()
+        XCTAssertEqual(counter.entry, 0)
+
+        XCTAssertFalse(counter.observe(.inactive))
+        XCTAssertTrue(counter.observe(.active), "콜드 스타트")
+        XCTAssertEqual(counter.entry, 1)
+
+        // 알림 센터·제어 센터·시스템 권한 팝업 — 들어온 것이 아니다.
+        counter.observe(.inactive)
+        XCTAssertFalse(counter.observe(.active))
+        XCTAssertEqual(counter.entry, 1)
+
+        // 홈으로 나갔다가 돌아옴.
+        counter.observe(.inactive)
+        counter.observe(.background)
+        counter.observe(.inactive)
+        XCTAssertTrue(counter.observe(.active))
+        XCTAssertEqual(counter.entry, 2)
+
+        // 같은 active 가 두 번 와도 한 번이다(앱의 두 `onChange` 가 같은 전이를 넘긴다).
+        XCTAssertFalse(counter.observe(.active))
+        XCTAssertEqual(counter.entry, 2)
     }
 
-    /// 회귀(코덱스 #823 7차): 알람 탭 동기화 표는 들여보낼 때 적되(도는 동안의 중복 방지),
-    /// **완결되지 않은 회차는 자기 칸을 지운다** — 오프라인·저장소 로드 전·취소 뒤 60초 동안
-    /// 알람 탭 재진입이 재시도를 건너뛰면 안 된다.
-    func test_알람_탭_스로틀은_완결된_회차만_칸을_남긴다() {
-        var throttle = AlarmTabSyncThrottle()
-        let key = MainTabsView.tabRefreshThrottleKey(tab: .alarms, userID: "u1")
+    /// 앱은 같은 전이를 두 `onChange` 로 넘긴다(콜드 스타트용 `initial` · 전경 복귀 처리) — 두 번 받아도 한 진입이어야
+    /// 한다. 한 번의 복귀가 두 진입이 되면 신선도 창이 어긋난다.
+    func test_같은_전이를_두_번_받아도_한_진입이다() {
+        let signal = AppEntrySignal()
+        for phase in [ScenePhase.inactive, .inactive, .active, .active] { signal.observe(phase) }
+        XCTAssertEqual(signal.counter.entry, 1)
+        for phase in [ScenePhase.inactive, .inactive, .background, .background, .inactive, .active, .active] {
+            signal.observe(phase)
+        }
+        XCTAssertEqual(signal.counter.entry, 2)
+    }
 
-        XCTAssertTrue(throttle.admit(key: key, now: t0))
-        XCTAssertFalse(throttle.admit(key: key, now: t0.addingTimeInterval(1)), "도는 동안 다시 들어와도 두 벌을 내지 않는다")
-        throttle.settle(key: key, admittedAt: t0, completed: false)
-        XCTAssertTrue(throttle.admit(key: key, now: t0.addingTimeInterval(2)), "완결되지 않은 회차 뒤에는 곧바로 다시 돈다")
+    /// 권한 팝업 추적 — 첫 알림 권한 확인이 끝나기 전·요청 중에는 '곧 뜰 수 있다' 다.
+    func test_권한_팝업은_첫_확인_전과_요청_중에_떠_있는_것으로_센다() async {
+        let prompts = SystemPermissionPrompts()
+        XCTAssertTrue(prompts.isPending, "메인 탭의 첫 알림 권한 확인 전")
+        prompts.markNotificationRequestSettled()
+        XCTAssertFalse(prompts.isPending)
 
-        let second = t0.addingTimeInterval(2)
-        throttle.settle(key: key, admittedAt: second, completed: true)
-        XCTAssertFalse(throttle.admit(key: key, now: second.addingTimeInterval(59)), "완결된 회차는 60초 창을 연다")
-        XCTAssertTrue(throttle.admit(key: key, now: second.addingTimeInterval(60)), "60초가 지나면 다시 돈다")
+        var sawPending = false
+        await prompts.track {
+            sawPending = prompts.isPending
+        }
+        XCTAssertTrue(sawPending, "요청이 떠 있는 동안")
+        XCTAssertFalse(prompts.isPending, "끝나면 내린다")
 
-        // 앞 회차가 늦게 실패해도 뒤 회차가 적은 칸은 지우지 않는다.
-        let third = second.addingTimeInterval(60)
-        throttle.settle(key: key, admittedAt: second, completed: false)
-        XCTAssertFalse(throttle.admit(key: key, now: third.addingTimeInterval(1)), "남의 칸은 그 회차의 것이다")
-
-        XCTAssertTrue(throttle.admit(key: MainTabsView.tabRefreshThrottleKey(tab: .alarms, userID: "u2"), now: third), "다른 계정은 다른 칸이다")
-        XCTAssertTrue(throttle.admit(key: key, now: third.addingTimeInterval(-1)), "시계가 뒤로 가면 모른다 — 다시 돈다")
+        struct Denied: Error {}
+        _ = try? await prompts.track { throw Denied() }
+        XCTAssertFalse(prompts.isPending, "실패해도 내린다")
     }
 
     // MARK: - 이용권 새로고침
@@ -154,17 +179,16 @@ final class EntryRefreshFreshnessTests: XCTestCase {
             let before = meCalls()
             await vm.refreshAllThenUserIfIncomplete(auth: auth)
             XCTAssertFalse(vm.entitlementSnapshotComplete)
-            // 이용권 쪽 `/auth/me` 는 구독 조회와 **나란히** 나가고(효율 감사 M7) 그 답은 이 진입의 결과로
-            // 적는다(코덱스 #827) — 스냅샷이 미완이라 사용자 새로고침이 한 번 더 부른다.
+            // 이용권 쪽 `/auth/me` 는 구독 조회와 **나란히** 나가고(효율 감사 M7) 그 답(plan)은 세션에 넘긴다
+            // (코덱스 #827) — 스냅샷이 미완이라 사용자 새로고침이 한 번 더 부른다.
             XCTAssertEqual(meCalls(), before + 2, "이용권 쪽 한 번 + 사용자 새로고침 한 번")
             XCTAssertEqual(auth.session?.user.plan, "plus", "서버의 지금 plan 이 세션에 들어간다")
         }
     }
 
     /// 회귀(코덱스 #827): 두 조회를 한꺼번에 보내므로 구독 조회가 실패해도 `/auth/me` 는 표와 함께
-    /// 이미 나갔다 — 그 답을 **이 진입의 결과로** 적는다(성공 → `onFreshPlan`, 실패 → `onAccountRequestFailed`).
-    /// 버리면 이 진입의 첫 결과가 비어, 뒤에 오는 다른 응답이 세션 한가운데서 종료 안내를 판정한다(D11).
-    /// 권한 스냅샷은 여전히 미완이다(구독 없는 반쪽 스냅샷 금지).
+    /// 이미 나갔다 — 그 답(plan)을 **보내기 전에 뜬 그 표로** 세션에 넘긴다(`onFreshPlan`). `/auth/me` 도 실패했으면
+    /// 넘길 것이 없다. 권한 스냅샷은 여전히 미완이다(구독 없는 반쪽 스냅샷 금지).
     func test_구독_조회가_실패해도_나간_계정_요청의_결과를_적는다() async throws {
         let subscriptionFails = LockedFlag()
         subscriptionFails.value = true
@@ -172,28 +196,24 @@ final class EntryRefreshFreshnessTests: XCTestCase {
         try await withSocialViewModel(
             clock: TestClock(now: t0), meFails: meFails, subscriptionFails: subscriptionFails
         ) { vm, current, meCalls, _ in
-            let ticket = AuthViewModel.AccountRequest(seq: 7, entry: 1)
+            let ticket = AuthViewModel.AccountRequest(seq: 7)
             vm.beginAccountRequest = { ticket }
             var answeredPlans: [String] = []
             var answeredTickets: [AuthViewModel.AccountRequest?] = []
-            var failedTickets: [AuthViewModel.AccountRequest?] = []
-            vm.onFreshPlan = { _, _, plan, _, request in
+            vm.onFreshPlan = { _, _, plan, request in
                 answeredPlans.append(plan)
                 answeredTickets.append(request)
             }
-            vm.onAccountRequestFailed = { _, request in failedTickets.append(request) }
 
             await vm.refreshAll(session: current)
             XCTAssertFalse(vm.entitlementSnapshotComplete, "구독을 못 받았으니 스냅샷은 미완이다")
             XCTAssertEqual(meCalls(), 1)
             XCTAssertEqual(answeredPlans, ["plus"], "나간 `/auth/me` 의 답을 세션에 넘긴다")
             XCTAssertEqual(answeredTickets, [ticket], "보내기 전에 뜬 그 표로 넘긴다")
-            XCTAssertTrue(failedTickets.isEmpty)
 
             meFails.value = true
             await vm.refreshAll(session: current)
-            XCTAssertEqual(answeredPlans, ["plus"])
-            XCTAssertEqual(failedTickets, [ticket], "`/auth/me` 도 실패했으면 그 실패를 이 진입의 결과로 적는다")
+            XCTAssertEqual(answeredPlans, ["plus"], "`/auth/me` 도 실패했으면 넘길 것이 없다")
         }
     }
 
@@ -224,7 +244,7 @@ final class EntryRefreshFreshnessTests: XCTestCase {
             var sentBeforeTicket: [Int] = []
             vm.beginAccountRequest = {
                 sentBeforeTicket.append(meCalls())
-                return AuthViewModel.AccountRequest(seq: sentBeforeTicket.count, entry: 1)
+                return AuthViewModel.AccountRequest(seq: sentBeforeTicket.count)
             }
             await vm.refreshAll(session: current)
             XCTAssertEqual(sentBeforeTicket, [0], "표는 한 번, `/auth/me` 가 서버에 닿기 전에 뜬다")

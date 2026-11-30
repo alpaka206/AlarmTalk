@@ -45,6 +45,11 @@ export interface VoiceProviderAttempt {
    * (`computeTtsCacheKey` 의 `loudnessBoostDb` — 0 이면 빠진다). 올리기 전에 만든 소리를 다시 내주지 않게 한다.
    */
   loudnessBoostDb: number;
+  /**
+   * 끝에 붙인 무음(밀리초, 0 이면 없음). 캐시 키(`computeTtsCacheKey` 의 `tailSilenceMs`)와 렌더 지문에 들어간다 — 0 이면
+   * 빠져 예전 키 그대로다.
+   */
+  tailSilenceMs: number;
   synthesize(): Promise<VoiceProviderSynthesizeResult>;
 }
 
@@ -110,6 +115,11 @@ export function createSynthesisAttempts(params: {
    * §4-3)와 음량(§10) 둘 다.
    */
   pitch?: VoicePitch | null;
+  /**
+   * 끝에 붙이는 무음(밀리초). 붙일지는 부르는 쪽이 `clipTailSilenceMs` 로 정한다 — 사전렌더(새 묶음·클론)만 넘기고 직접
+   * 입력은 넘기지 않는다. 0·없음이면 붙이지 않고 키도 예전 그대로다.
+   */
+  tailSilenceMs?: number;
   /** 테스트용 — 굽는 함수를 바꿔 끼운다(기본 `bakeVoiceMp3`). */
   bake?: (pcm: Uint8Array, recipe: VoiceBake) => Promise<Uint8Array>;
 }): VoiceProviderAttempt[] {
@@ -120,9 +130,12 @@ export function createSynthesisAttempts(params: {
     const modelId = TTS_MODEL_ID;
     // 굽는 것 — 그 목소리의 높이(모델이 바뀌었으면 0)와 **모든 합성에 같은** 음량. 둘 다 캐시 키에 들어가므로
     // 실제로 구운 값을 그대로 attempt 에 싣는다(호출부는 이 값으로 키를 만든다).
+    const tailSilenceMs = params.tailSilenceMs && params.tailSilenceMs > 0 ? params.tailSilenceMs : 0;
     const recipe: VoiceBake = {
       pitchSemitones: appliedPitchSemitones(params.pitch, modelId),
       loudnessBoostDb: TTS_LOUDNESS_BOOST_DB,
+      // 붙일 때만 싣는다 — 안 붙이는 합성의 굽기 설정은 예전과 같은 모양이다.
+      ...(tailSilenceMs > 0 ? { tailSilenceMs } : {}),
     };
     const baked = needsVoiceBake(recipe);
     const bake = params.bake ?? bakeVoiceMp3;
@@ -136,6 +149,7 @@ export function createSynthesisAttempts(params: {
       outputFormat: 'mp3',
       pitchSemitones: recipe.pitchSemitones,
       loudnessBoostDb: recipe.loudnessBoostDb,
+      tailSilenceMs,
       synthesize: async () => {
         const client = new ElevenLabsClient(params.env.ELEVENLABS_API_KEY);
         const audioBuffer = await client.textToSpeech(

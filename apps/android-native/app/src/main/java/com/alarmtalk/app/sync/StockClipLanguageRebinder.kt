@@ -9,6 +9,7 @@ import com.alarmtalk.app.data.AlarmDatabase
 import com.alarmtalk.app.data.AlarmEntity
 import com.alarmtalk.app.data.AlarmPlayModes
 import com.alarmtalk.app.data.VoiceSources
+import com.alarmtalk.app.data.bucketTheme
 import com.alarmtalk.app.data.decodeBucketClipKeys
 import com.alarmtalk.app.data.lockedPaidVoice
 import com.alarmtalk.app.data.encodeBucketClipKeys
@@ -43,6 +44,27 @@ import kotlinx.coroutines.withContext
  *
  * iOS 짝은 `StockClipLanguageRebinder.swift` 다 — **한쪽만 고치지 말 것.**
  */
+/**
+ * **버킷 없이 클립 하나만 물린 옛 알람의 테마 힌트**(messageId → 테마) — 서버가 준 은퇴 클립 힌트와, 지금 목록에 실린
+ * 기본 목소리 클립의 테마를 합친다(서버 힌트가 이긴다).
+ *
+ * ⚠ 예전에는 서버가 그 사용자의 **서버 알람 사본**이 문 클립까지 힌트로 줬다. 사본을 지운 뒤(2026-10-29)로는 기본 목소리의
+ *   무료 테마 프리셋 전부를 주지만, 그중 지금 것은 옛 앱(1.2.16)을 위해서라 1.3 강제 업데이트 뒤 빠진다 — 은퇴하지 않은 클립은
+ *   목록에 테마와 함께 이미 실려 있어 여기서 찾는다. iOS 짝은 `VoiceStudioViewModel.legacyBucketHints(from:)`.
+ * ⚠ **무료 테마([FreeBucketOrder])만 힌트가 된다 — `greeting` 은 빠진다.** 기본 목소리의 `greeting` 은 목소리 소개
+ *   클립이라 테마가 아니다. 예전에는 서버가 같은 목록(`FREE_BUCKET_CATEGORIES`)으로 걸렀다 — 거르지 않으면 그 클립을 문
+ *   '기본 인사말' 알람이 `greeting` 테마로 다시 묶여 소개 문구로 운다. 카테고리가 아니라 테마로 본다(`cheer_v2` → `cheer`).
+ */
+internal fun legacyBucketHintsOf(manifest: com.alarmtalk.app.network.StockClipListResponse): Map<String, String> =
+    manifest.clips
+        .mapNotNull { clip ->
+            clip.bucketTheme
+                ?.takeIf { com.alarmtalk.app.data.isSystemVoiceId(clip.voiceProfileId) && it in FreeBucketOrder }
+                ?.let { theme -> clip.messageId to theme }
+        }
+        .toMap() +
+        manifest.legacyBucketHints.associate { hint -> hint.messageId to hint.category }
+
 object StockClipLanguageRebinder {
 
     /** 다시 묶은 알람 수. */
@@ -288,8 +310,90 @@ object StockClipLanguageRebinder {
         expectedVariants: ExpectedVariantCounts?,
         legacyHints: Map<String, String> = emptyMap(),
     ): Boolean =
-        needsRebind(alarm, language, liveKeys, legacyHints) &&
-            replacementIsComplete(alarm, clips, language, expectedVariants, legacyHints)
+        (
+            needsRebind(alarm, language, liveKeys, legacyHints) &&
+                replacementIsComplete(alarm, clips, language, expectedVariants, legacyHints)
+            ) ||
+            needsUpdatedStockSetUpgrade(alarm, clips, language, legacyHints)
+
+    /**
+     * **옛 묶음을 문 알람이 새 묶음으로 갈아탈 때인가**(스펙 §5-1 「운세 — 사주 일진」·§5-4 「새 날씨·새 약」).
+     *
+     * 업데이트한 앱은 새 묶음(사주 운세·새 날씨·새 약 — `UpdatedStockSets`)으로 간다 — 저장을 다시 하지 않아도 그 목소리·언어의
+     * 새 묶음이 빠짐없이 매니페스트에 있으면, 아직 그 묶음을 물지 않은 테마 알람을 갈아태운다. 판정은 '묶은 키가 전부 새 묶음의
+     * 것인가' 다(날씨는 옛 묶음과 크기가 같아 개수로 가를 수 없다). 언어가 다른 행은 [needsRebind] 가 맡는다(묶는 쪽이
+     * [stockCategoryForBucket] 을 부르므로 그 갈래도 새 묶음으로 간다).
+     */
+    @JvmStatic
+    internal fun needsUpdatedStockSetUpgrade(
+        alarm: AlarmEntity,
+        clips: List<StockClip>,
+        language: String,
+        legacyHints: Map<String, String> = emptyMap(),
+    ): Boolean {
+        val bucket = resolvedBucketId(alarm, legacyHints) ?: return false
+        if (alarm.playMode == AlarmPlayModes.ALARM_ONLY) return false
+        if (alarm.voiceSource == VoiceSources.LOCAL_AUDIO) return false
+        if ((alarm.voiceLanguage ?: "ko") != language) return false
+        val preferred = com.alarmtalk.app.data.stockCategoryForBucket(bucket, clips, alarm.voiceProfileId, language)
+        if (preferred == bucket) return false
+        val preferredKeys = clips
+            .filter {
+                it.voiceProfileId == alarm.voiceProfileId &&
+                    it.category == preferred &&
+                    (it.language ?: "ko") == language
+            }
+            .map { "stock_${it.messageId}" }
+            .toSet()
+        val bound = decodeBucketClipKeys(alarm.bucketClipKeysJson)
+        return bound.isEmpty() || !bound.all { it in preferredKeys }
+    }
+
+    /**
+     * 등록 목소리(클론)의 운세 알람인데 그 클론의 사주 묶음이 아직 없으면 서버에 보충을 부탁한다
+     * (`POST /voice/:id/content-supplement`, 테마 `fortune`). 저장할 때 부탁하는 길([needsCloneContentSupplement])을
+     * 놓친 옛 알람 — 업데이트 전에 저장한 것 — 을 위한 길이다. 서버는 이미 있거나 줄 서 있으면 그렇게 답만 한다.
+     *
+     * 사주 묶음이 이 환경에 아직 공개되지 않았으면(매니페스트에 기본 목소리 사주 클립이 하나도 없다) 묻지 않는다.
+     * 목소리마다 한 번만 묻는다. 반환값은 부탁한 목소리 수.
+     */
+    suspend fun requestMissingSajuFortuneSupplements(
+        context: Context,
+        api: AlarmTalkApi,
+        auth: String,
+        clips: List<StockClip>,
+        language: String,
+        callerUserId: String?,
+    ): Int = withContext(Dispatchers.IO) {
+        val released = clips.any {
+            it.category == com.alarmtalk.app.data.SAJU_FORTUNE_CATEGORY &&
+                com.alarmtalk.app.data.isSystemVoiceId(it.voiceProfileId)
+        }
+        if (!released) return@withContext 0
+        val voices = AlarmDatabase.getInstance(context).alarmDao().getAllAlarms()
+            .asSequence()
+            .filter { ownedBy(it, callerUserId) }
+            .filter { normalizedBucketId(it.bucketId) == com.alarmtalk.app.data.FORTUNE_BUCKET_ID }
+            .filter { it.playMode != AlarmPlayModes.ALARM_ONLY && it.voiceSource != VoiceSources.LOCAL_AUDIO }
+            .mapNotNull { it.voiceProfileId?.takeIf { id -> id.isNotBlank() } }
+            .filterNot { com.alarmtalk.app.data.isSystemVoiceId(it) }
+            .filterNot { com.alarmtalk.app.data.hasCompleteSajuFortuneSet(clips, it, language) }
+            .distinct()
+            .toList()
+        voices.count { voiceId ->
+            runCatching {
+                api.requestVoiceContentSupplement(
+                    auth,
+                    voiceId,
+                    com.alarmtalk.app.network.VoiceContentSupplementRequest(
+                        theme = com.alarmtalk.app.data.FORTUNE_BUCKET_ID,
+                    ),
+                )
+            }.onFailure { error ->
+                if (error is kotlin.coroutines.cancellation.CancellationException) throw error
+            }.isSuccess
+        }
+    }
 
     /**
      * **이 교체 회차가 책임지는 알람인가**(2026-09-03 리뷰 20차).
@@ -468,20 +572,18 @@ object StockClipLanguageRebinder {
      *   `#110` 이 프리셋을 은퇴시킨 뒤 아직 게시(`publish:stock`)하지 않은 구간에서는
      *   매니페스트가 **성공적으로 비어 있다** — 그때 false 를 돌려주면 옛 목소리를 물고
      *   있는 알람이 그대로인데도 차단 화면이 안 뜬다.
-     *   그래서 판정 근거를 [manifestFetched] 로 **호출부가 명시**한다. 못 받았으면
-     *   판정하지 않는다(네트워크가 죽은 것을 '교체 완료' 로 쓰면 안 된다).
+     *   그래서 이 함수는 매니페스트를 **실제로 받은 뒤에만** 부른다(지금 부르는 자리는
+     *   `StockClipPrefetchWorker` 의 받은 뒤 갈래 하나다). 못 받은 회차는 판정하지 않는다 —
+     *   네트워크가 죽은 것을 '교체 완료' 로 쓰면 안 된다(`StockReplacementStatus.report` 가 앞 판정을 지킨다).
      */
     suspend fun hasPendingReplacement(
         context: Context,
         clips: List<StockClip>,
         language: String,
-        /** 이번 회차에 매니페스트를 **실제로 받았는가.** 못 받았으면 판정하지 않는다. */
-        manifestFetched: Boolean,
         legacyHints: Map<String, String> = emptyMap(),
         /** 지금 로그인한 계정. 남의 알람 때문에 이 계정을 가두지 않는다. */
         callerUserId: String? = null,
     ): Boolean = withContext(Dispatchers.IO) {
-        if (!manifestFetched) return@withContext false
         val liveKeys = clips.map { "stock_${it.messageId}" }.toSet()
         AlarmDatabase.getInstance(context).alarmDao().getAllAlarms().any {
             ownedBy(it, callerUserId) &&
@@ -585,17 +687,19 @@ object StockClipLanguageRebinder {
         //   그 알람은 갈아탈 방법이 사라진다.
         // 저장된 값이 없는 옛 알람은 서버 힌트로 해석한다(`resolvedBucketId`).
         val bucket = resolvedBucketId(alarm, legacyHints) ?: return false
+        // 묶는 쪽([bindBucket])과 같은 카테고리를 본다 — 운세는 사주 묶음이 다 있으면 그것.
+        val category = com.alarmtalk.app.data.stockCategoryForBucket(bucket, clips, alarm.voiceProfileId, language)
         val variants = clips
             .filter {
                 it.voiceProfileId == alarm.voiceProfileId &&
-                    it.category == bucket &&
+                    it.category == category &&
                     (it.language ?: "ko") == language
             }
             .map { it.variant }
             .toSet()
         if (variants.isEmpty()) return false
         val expected = expectedVariants?.countFor(
-            bucket,
+            category,
             isSystemVoice = com.alarmtalk.app.data.isSystemVoiceId(alarm.voiceProfileId),
         ) ?: return true
         if (expected <= 0) return true
@@ -671,10 +775,12 @@ object StockClipLanguageRebinder {
         bucket: String,
         language: String,
     ): AlarmEntity? {
+        // 운세는 사주 묶음이 다 있으면 그것(편집기 `bindStockBucketClips` 와 같은 판정). 행의 bucketId 는 그대로다.
+        val category = com.alarmtalk.app.data.stockCategoryForBucket(bucket, clips, alarm.voiceProfileId, language)
         val target = clips
             .filter {
                 it.voiceProfileId == alarm.voiceProfileId &&
-                    it.category == bucket &&
+                    it.category == category &&
                     (it.language ?: "ko") == language
             }
             .sortedBy { it.variant }

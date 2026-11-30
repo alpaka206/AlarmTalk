@@ -1,16 +1,16 @@
 package com.alarmtalk.app
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,6 +39,19 @@ import com.alarmtalk.app.data.WeatherCountry
 import com.alarmtalk.app.data.WeatherRegion
 import com.alarmtalk.app.data.WeatherRegions
 import com.alarmtalk.app.data.weatherRegionFor
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.layout.height
 
 @Composable
 internal fun RandomPromptSettingsPane(
@@ -54,6 +67,10 @@ internal fun RandomPromptSettingsPane(
     // 직접 입력 옵션에 '(남은/총)' 을 붙여 이번 달 남은 만들기 횟수를 보여준다(유료·limit>0 일 때).
     manualRemaining: Int? = null,
     manualLimit: Int? = null,
+    /** 직접 입력 문구의 '변경하기' 를 눌리게 둘까 — 새로 만들 길이 없으면 false(`AdRewardGate.canChangeManualText`). */
+    /** 이번 달 직접 입력 문구를 새로 만들 길이 있는가(`AdRewardGate.canChangeManualText`). 없으면 직접 입력 창이 칸 대신 그 사실을
+     *  말한다 — '변경하기' 를 회색으로 죽이지 않는다(2026-11-22 오너 "못하는 건 직접 입력 창에서, 밖에서 보여 주지 말고"). */
+    manualCreationAvailable: Boolean = true,
     /**
      * 이 목소리로 **실제로 고를 수 있는** 문구 종류(`EditorMessageContexts` 의 부분집합, 순서 유지).
      *
@@ -63,26 +80,18 @@ internal fun RandomPromptSettingsPane(
      *
      * ⚠ **여기서 '무료라서' 빼지 않는다.** 2026-09-02 전에는 무료·기본 목소리에 아예 다른
      * pane(`FreeBucketSettingsPane`)을 보여 주며 목록을 날씨·약으로 잘랐는데, 그건 등급
-     * 정책이 아니라 **클립이 없다**는 사정이었다. 등급으로 갈리는 것은 아래 [manualLocked] 하나다.
+     * 정책이 아니라 **클립이 없다**는 사정이었다. 등급으로 가르는 행은 없다 — 무료도 직접 입력을 월 한도·광고
+     * 보상으로 쓴다(`docs/spec/ad-rewards.md`).
      */
     availableContexts: List<String> = EditorMessageContexts.map { it.first },
     /**
-     * '직접 입력' 이 잠겨 있는가. **잠그는 기준은 무료 플랜뿐이다.**
-     *
-     * ⚠ **기본 목소리라고 잠그지 말 것.** 유료 사용자는 기본 목소리로도 직접 입력을 쓸 수
-     * 있고, 비용은 직접 입력 월 한도가 센다(서버 `tts.ts` 의 manual-tts-quota).
-     */
-    manualLocked: Boolean = false,
-    /** 잠긴 '직접 입력' 을 눌렀을 때 — 호출부가 이용권 안내를 띄운다. */
-    onManualLocked: () -> Unit = {},
-    /**
-     * 무료 사용자에게 남은 광고 보상 수(`docs/spec/ad-rewards.md`). 0 보다 크면 '직접 입력' 이 풀려 있고 행에 남은
+     * 무료 사용자에게 남은 광고 보상 수(`docs/spec/ad-rewards.md`). 0 보다 크면 '직접 입력' 행에 남은
      * 수를 붙인다. 유료는 0 이다(월 한도를 [manualRemaining]/[manualLimit] 로 따로 보여 준다).
      */
     manualRewardCredits: Int = 0,
     /**
-     * 값이 오를 때마다 '직접 입력' 을 고른다 — 광고를 보고 보상이 들어온 직후 호출부가 올린다. 잠금이 풀린 뒤에만
-     * 고르고, 처음 그릴 때의 값으로는 고르지 않는다.
+     * 값이 오를 때마다 '직접 입력' 을 고른다 — 광고를 보고 보상이 들어온 직후 호출부가 올린다. 처음 그릴 때의
+     * 값으로는 고르지 않는다.
      */
     selectManualRequest: Int = 0,
     weatherCountry: String,
@@ -97,9 +106,18 @@ internal fun RandomPromptSettingsPane(
     fortuneGender: String,
     fortuneBirthDate: String,
     fortuneBirthTime: String,
+    /**
+     * 응원 테마의 **다양하게 / 이 문구로 고정**(스펙 voice-and-message §5-4). [cheerPhrases] 는 이 목소리·언어로
+     * 매니페스트에 있는 새 응원이다 — **비어 있으면 카드를 그리지 않는다**(준비되지 않은 문구를 보이지 않는다).
+     */
+    cheerMode: String = com.alarmtalk.app.data.CheerModes.VARY,
+    cheerPinnedContentId: String? = null,
+    cheerPhrases: List<com.alarmtalk.app.data.CheerCandidate> = emptyList(),
     onSaveSettings: (RandomPromptSettingsResult) -> Unit,
 ) {
     val context = LocalContext.current
+    var draftCheerMode by remember(cheerMode) { mutableStateOf(com.alarmtalk.app.data.CheerModes.normalize(cheerMode)) }
+    var draftCheerPinned by remember(cheerPinnedContentId) { mutableStateOf(cheerPinnedContentId) }
     var draftContext by remember(randomContext) {
         mutableStateOf(
             // 지금 값을 그대로 고른 상태로 연다. 예전에는 목록에 없는 값(preset)이면 '약'을
@@ -180,6 +198,8 @@ internal fun RandomPromptSettingsPane(
                 randomContext = resolvedContext(),
                 weatherCountry = draftWeatherCountry.trim(),
                 weatherCity = draftWeatherCity.trim(),
+                cheerMode = draftCheerMode,
+                cheerPinnedContentId = draftCheerPinned,
                 fortuneGender = draftFortuneGender.trim(),
                 fortuneBirthDate = draftFortuneBirthDate.trim(),
                 fortuneBirthTime = draftFortuneBirthTime.trim(),
@@ -226,26 +246,31 @@ internal fun RandomPromptSettingsPane(
     // 셈이라 더 나쁘다. 대신 **미완성 종류는 애초에 선택되지 않는다**(위 `selectContext` 의
     // `contextBeforeDialog` 주석). 그래서 이 시점의 값은 언제나 완성돼 있고, 편집기가
     // 하단 바에서 "…채워 주세요" 로 뒤늦게 막을 일도 없다.
-    BackHandler(onBack = ::saveResolvedSettings)
+    // ⚠ 람다로 넘긴다 — `::saveResolvedSettings` 는 콤포지션마다 캡처(`onSaveSettings`·키가 걸린 `remember` 상태)가
+    //   달라도 서로 `equals` 라 첫 콤포지션의 것이 굳는다(CLAUDE.md 「Compose 콜백에 지역 함수 참조를 넘기지 않는다」).
+    BackHandler { saveResolvedSettings() }
 
     var handledSelectManualRequest by remember { mutableStateOf(selectManualRequest) }
-    LaunchedEffect(selectManualRequest, manualLocked) {
-        if (selectManualRequest > handledSelectManualRequest && !manualLocked) {
+    LaunchedEffect(selectManualRequest) {
+        if (selectManualRequest > handledSelectManualRequest) {
             handledSelectManualRequest = selectManualRequest
             selectContext(ManualMessageContext)
         }
     }
 
     Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
+        // 편집기와 같은 밤하늘 그라데이션이다(CLAUDE.md 디자인 토큰 — 하위 전체화면 포함, iOS 편집기 pane 과 같다).
+        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션도 불투명하다. 2026-11-15 전까지 단색 `background`.
+        modifier = Modifier.fillMaxSize().background(homeGradientBrush()),
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // 상단바는 공용 `WakerTopBar` 하나다 — 화면마다 손으로 그리지 말 것
             // (알람 목록·설정·법무 문서가 모두 이걸 쓴다).
             WakerTopBar(
                 title = stringResource(R.string.editorp_random_title),
-                onBack = ::saveResolvedSettings,
+                onBack = { saveResolvedSettings() },
                 modifier = Modifier.padding(top = 24.dp),
             )
 
@@ -262,36 +287,35 @@ internal fun RandomPromptSettingsPane(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 SnoozeOptionSection {
-                    // ⚠ **'직접 입력' 은 목록에서 빼지 않는다.** 무료에게도 이런 기능이
-                    // 있다는 걸 보여 준다 — 아예 감추면 있는지조차 모르고, 유료 전환 동기
-                    // 중 가장 강한 것을 잃는다. 잠긴 행으로 그린다.
+                    // ⚠ **'직접 입력' 은 목록에서 빼지 않는다.**
+                    //
+                    // ⚠ **접지 않는다 — 전부 편다**(2026-11-09 오너 "꼭 더보기를 넣어야 할까"). v1.3 W04 에서 운세·약을
+                    // '더 보기' 뒤로 접었다가 출시 전에 되돌렸다. 다 펴도 다섯 줄이라 한 화면에 들어가고, 접어 두면
+                    // 운세·약이 있는 줄도 모른다. iOS 짝 `MessageSettingsPane.visibleOptions` 도 같다.
                     val rows = EditorMessageContexts.filter { (context, _) ->
                         context == ManualMessageContext || context in availableContexts
                     }
                     rows.forEachIndexed { index, (context, labelRes) ->
                         val baseLabel = stringResource(labelRes)
-                        val locked = context == ManualMessageContext && manualLocked
                         val label = if (
-                            context == ManualMessageContext && !locked &&
-                            manualLimit != null && manualLimit > 0 && manualRemaining != null
+                            context == ManualMessageContext &&
+                            manualLimit != null && manualLimit > 0 && manualRemaining != null &&
+                            // 무료가 기본분(3)을 다 쓰고 광고 보상이 남았으면 '(0/3)' 대신 보상 수를 말한다.
+                            (manualRemaining > 0 || manualRewardCredits <= 0)
                         ) {
                             // 예: "직접 입력 (29/30)" — 이번 달 남은/총 만들기 횟수.
                             "$baseLabel ($manualRemaining/$manualLimit)"
-                        } else if (context == ManualMessageContext && !locked && manualRewardCredits > 0) {
+                        } else if (context == ManualMessageContext && manualRewardCredits > 0) {
                             // 무료 + 광고 보상: "직접 입력 (광고 보상 1번)".
                             stringResource(R.string.editorp_random_manual_ad_credits, baseLabel, manualRewardCredits)
                         } else {
                             baseLabel
                         }
-                        if (locked) {
-                            SnoozeLockedRow(label = label, onClick = onManualLocked)
-                        } else {
-                            SnoozeRadioRow(
-                                label = label,
-                                selected = normalizedContext == context,
-                                onClick = { selectContext(context) },
-                            )
-                        }
+                        SnoozeRadioRow(
+                            label = label,
+                            selected = normalizedContext == context,
+                            onClick = { selectContext(context) },
+                        )
                         if (index != rows.lastIndex) SnoozeOptionDivider()
                     }
                 }
@@ -356,6 +380,53 @@ internal fun RandomPromptSettingsPane(
                         },
                     )
                 }
+
+                // 응원 — 다양하게 / 이 문구로 고정(스펙 voice-and-message §5-4). 고를 새 응원이 없으면(공개 전·보충 전)
+                // 그리지 않는다. 그때 응원은 묶어 둔 옛 응원을 순서대로 돌린다.
+                if (normalizedContext == "cheer" && cheerPhrases.isNotEmpty()) {
+                    val phraseIds = cheerPhrases.map { it.contentId }
+                    SnoozeOptionSection(title = stringResource(R.string.editorp_cheer_variety_title)) {
+                        SnoozeRadioRow(
+                            label = stringResource(R.string.editorp_cheer_vary),
+                            selected = draftCheerMode == com.alarmtalk.app.data.CheerModes.VARY,
+                            onClick = { draftCheerMode = com.alarmtalk.app.data.CheerModes.VARY },
+                        )
+                        SnoozeOptionDivider()
+                        SnoozeRadioRow(
+                            label = stringResource(R.string.editorp_cheer_pinned),
+                            selected = draftCheerMode == com.alarmtalk.app.data.CheerModes.PINNED,
+                            onClick = {
+                                draftCheerMode = com.alarmtalk.app.data.CheerModes.PINNED
+                                // 고정할 문구가 아직 없으면 첫 문구를 고른 채로 연다 — 빈 고정은 없다.
+                                if (draftCheerPinned !in phraseIds) draftCheerPinned = phraseIds.first()
+                            },
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            if (draftCheerMode == com.alarmtalk.app.data.CheerModes.PINNED) {
+                                R.string.editorp_cheer_pinned_hint
+                            } else {
+                                R.string.editorp_cheer_vary_hint
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    if (draftCheerMode == com.alarmtalk.app.data.CheerModes.PINNED) {
+                        SnoozeOptionSection {
+                            cheerPhrases.forEachIndexed { index, phrase ->
+                                SnoozeRadioRow(
+                                    label = phrase.text,
+                                    selected = draftCheerPinned == phrase.contentId,
+                                    onClick = { draftCheerPinned = phrase.contentId },
+                                )
+                                if (index != cheerPhrases.lastIndex) SnoozeOptionDivider()
+                            }
+                        }
+                    }
+                }
             }
 
         }
@@ -408,6 +479,7 @@ internal fun RandomPromptSettingsPane(
             // 지금까지 담긴 문구로 연다(기존 알람의 문구든, 방금 이 화면에서 친 것이든).
             // 확인 없이 닫으면 입력한 내용은 그대로 폐기된다.
             initialText = draftManualText,
+            creationAvailable = manualCreationAvailable,
             onDismiss = {
                 manualDialogOpen = false
                 cancelContextSelection()
@@ -428,16 +500,33 @@ internal const val ManualMessageMaxLength = 200
 @Composable
 private fun ManualMessageDialog(
     initialText: String,
+    /** 이번 달 새로 만들 길이 있는가(`AdRewardGate.canChangeManualText`). */
+    creationAvailable: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
+    // ⚠ **이번 달 새로 만들 길이 없으면 칸 대신 그 사실을 이 창에서 말한다**(2026-11-22 오너 "못하는 건 직접 입력 창에서, 밖에서
+    // 보여 주지 말고"). '변경하기' 를 회색으로 죽이지 않고 편집기 아래 글자로 알리지도 않는다. 확인은 닫기와 같다 — 목록에서 고르다
+    // 열렸으면 고르던 종류를 되돌린다. iOS `MessageSettingsPane` 의 직접 입력 알럿과 같다.
+    if (!creationAvailable) {
+        IosAlertDialog(
+            title = stringResource(R.string.editor_msg_mode_manual),
+            message = stringResource(R.string.editor_error_manual_tts_quota),
+            onDismiss = onDismiss,
+            actions = listOf(
+                IosAlertAction(label = stringResource(R.string.auth_confirm), emphasized = true, onClick = onDismiss),
+            ),
+        )
+        return
+    }
     var draft by remember(initialText) { mutableStateOf(initialText) }
-    // 공용 알럿으로 통일한다. 다만 **이 입력만 여러 줄**이다 — 알람에서 들려줄 문구를 최대
-    // 200자까지 받으므로, 한 줄짜리 필드로 두면 쓰면서 앞이 안 보인다. 껍데기는 알럿이되
-    // 필드 높이만 남긴다.
+    // 공용 알럿 + **한 줄 캡슐 칸**이다 — iOS 시스템 알럿 입력칸과 같은 칸(2026-11-22 오너 "빈칸 디자인도 통일". 그전에는 200자를
+    // 다 보이게 높이 108 의 여러 줄 상자였다).
     IosAlertDialog(
         title = stringResource(R.string.editor_msg_mode_manual),
-        message = null,
+        // 횟수를 쓴다는 것을 **치기 전에** 한 줄로 말한다(2026-11-22 오너 — 폰 안 재사용·다시 받기 설명은 뺐다. 규칙은
+        // `docs/spec/voice-and-message.md` §8). 남은 횟수는 문구 목록의 '직접 입력 (2/3)' 이 보여 준다.
+        message = stringResource(R.string.editor_manual_charge_notice),
         onDismiss = onDismiss,
         actions = listOf(
             IosAlertAction(
@@ -456,12 +545,11 @@ private fun ManualMessageDialog(
         IosAlertField(
             value = draft,
             onValueChange = {
-                draft = sanitizeUserText(it, allowNewlines = true)
+                // 한 줄 칸이라 붙여 넣은 줄바꿈은 공백으로 바꾼다(지우면 앞뒤 낱말이 붙는다 — CLAUDE.md 「입력 규칙」).
+                draft = sanitizeUserText(it, allowNewlines = false)
                     .takeWithoutSplittingPairs(ManualMessageMaxLength)
             },
             placeholder = stringResource(R.string.editor_manual_input_placeholder),
-            singleLine = false,
-            minHeight = 108.dp,
         )
     }
 }
@@ -601,22 +689,54 @@ internal fun initialWeatherPickerCountry(
 internal const val OFFICIAL_FORECASTS_WEATHER_ATTRIBUTION = "kma_jma_nws"
 
 /**
- * 지역 시트에 날씨 출처 줄을 그릴까 — 서버가 **정확히** [OFFICIAL_FORECASTS_WEATHER_ATTRIBUTION] 을 줄 때만.
+ * 날씨 출처 줄을 그릴까 — 서버가 **정확히** [OFFICIAL_FORECASTS_WEATHER_ATTRIBUTION] 을 줄 때만.
+ * 그리는 자리는 더보기 › 내 정보 › 약관 및 개인정보 처리 동의 화면 맨 아래 한 곳이다(`ConsentHistoryScreen`,
+ * 2026-11-09 지역 시트에서 옮겼다).
  * 그 밖(모르는 값·null·필드가 없는 옛 서버·버전 확인 실패·아직 응답 전)은 숨긴다.
  *
  * 출처 문장은 서버가 **실제로 쓰는 원천**을 따라가야 한다 — 앱이 단정하면 서버의 원천 교체가 늦거나 되돌려진
- * 동안 쓰지 않는 기관을 출처로 적는다(코덱스 #845). 규칙: `docs/spec/voice-and-message.md` 「지역 시트의 날씨
- * 출처 줄 — 서버가 원천을 말할 때만」. iOS 는 `WeatherAttribution.showsLine` 이 같은 판정이다.
+ * 동안 쓰지 않는 기관을 출처로 적는다(코덱스 #845). 규칙: `docs/spec/voice-and-message.md` 「날씨 출처 줄 —
+ * 서버가 원천을 말할 때만」. iOS 는 `WeatherAttribution.showsLine` 이 같은 판정이다.
  */
 internal fun showsWeatherAttribution(token: String?): Boolean =
     token == OFFICIAL_FORECASTS_WEATHER_ATTRIBUTION
 
 /**
  * 서버가 알려 준 날씨 원천 토큰(`MainViewModel.weatherAttribution`) — `MainActivity` 가 앱 전체에 내려 준다.
- * 지역 시트는 설정·편집기 두 곳에서 열리므로 인자로 실어 나르지 않고 여기서 읽는다. 기본값 null = 숨김이라,
- * 내려 주지 않은 곳에서 열려도 출처를 지어내지 않는다.
+ * 출처 줄을 그리는 화면이 인자로 실어 나르지 않고 여기서 읽는다. 기본값 null = 숨김이라, 내려 주지 않은 곳에서
+ * 열려도 출처를 지어내지 않는다.
  */
 internal val LocalWeatherAttribution = compositionLocalOf<String?> { null }
+
+/** 지역 칩 하나 — 고른 칩은 강조 배경 + 강조 테두리. 높이는 칸마다 같고 긴 이름은 두 줄까지(균형 줄바꿈). */
+@Composable
+private fun WeatherRegionChip(name: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(WakerChipShape)
+            .background(if (selected) scheme.primaryContainer else scheme.surfaceVariant.copy(alpha = 0.46f))
+            .border(
+                BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) scheme.primary else scheme.outlineVariant),
+                WakerChipShape,
+            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading),
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 /**
  * 지역 고르기 — **나라 → 지역**, 직접 입력은 없다(2026-09-30).
@@ -630,7 +750,7 @@ internal val LocalWeatherAttribution = compositionLocalOf<String?> { null }
  * 되짚지 못한 옛 값이면 부제에 그 글자와 "다시 골라 주세요" 를 보인다. 목록에 없는 것을
  * 고른 채로 둘 수는 없으므로 체크 표시는 없다.
  *
- * 시트 껍데기는 [WakerSelectionSheet] 이다 — 창을 스스로 등록한다(`TrackOpenModal`).
+ * 시트 껍데기는 [WakerSelectionSheet] 이다.
  */
 @Composable
 internal fun WeatherLocationDialog(
@@ -647,11 +767,10 @@ internal fun WeatherLocationDialog(
     var shownCountry by remember(display.region?.key) {
         mutableStateOf(initialWeatherPickerCountry(display.region, fallbackCountry))
     }
-    val showsAttribution = showsWeatherAttribution(LocalWeatherAttribution.current)
 
     val regions = WeatherRegions.byCountry(shownCountry)
     // 나라마다 목록을 새로 연다 — 새 목록은 맨 위에서 시작한다.
-    val listState = remember(shownCountry) { LazyListState() }
+    val listState = remember(shownCountry) { LazyGridState() }
     val selectedIndex = regions.indexOfFirst { it.key == display.region?.key }
     // 시트를 연 직후에만 고른 지역을 찾아간다. 사용자가 나라를 바꾸면 그 뒤로는 늘 맨 위다
     // (2026-09-30 사용자 지시 — 바꾸면 곧바로 맨 위로). 고른 지역이 있는 나라로 되돌아와도 같다.
@@ -669,8 +788,8 @@ internal fun WeatherLocationDialog(
             .first { info -> info.visibleItemsInfo.any { it.index == selectedIndex } }
         val item = layout.visibleItemsInfo.first { it.index == selectedIndex }
         val viewport = layout.viewportEndOffset - layout.viewportStartOffset
-        val centered = layout.viewportStartOffset + (viewport - item.size) / 2
-        listState.scrollBy((item.offset - centered).toFloat())
+        val centered = layout.viewportStartOffset + (viewport - item.size.height) / 2
+        listState.scrollBy((item.offset.y - centered).toFloat())
     }
 
     // ⚠ **나라 세그먼트는 제자리에 둔다**(`scrollsContent = false`). 껍데기가 통째로 스크롤하면
@@ -678,10 +797,12 @@ internal fun WeatherLocationDialog(
     // iOS 도 세그먼트는 고정이고 목록만 스크롤한다.
     WakerSelectionSheet(
         title = stringResource(R.string.editorp_random_weather_region_title),
+        // 옛 값이 목록에 없으면 그것을, 아니면 고르는 법과 위치 권한을 쓰지 않는다는 사실을 말한다(지시서 v1.3 8.1).
+        // iOS `WeatherRegionPickerSheet` 의 안내 줄과 같은 문장이다.
         subtitle = if (display.needsRepick) {
             stringResource(R.string.region_picker_legacy_value_hint, display.label)
         } else {
-            null
+            stringResource(R.string.region_picker_hint)
         },
         onDismiss = onDismissWithoutSave,
         scrollsContent = false,
@@ -697,40 +818,27 @@ internal fun WeatherLocationDialog(
             },
             modifier = Modifier.padding(horizontal = 20.dp),
         )
-        LazyColumn(
+        // ⚠ **3열 칩이다**(2026-11-09 오너 — 고르기 시안 A). 목록은 대한민국 17곳도 한 화면에 다 안 들어가 스크롤해야
+        // 했다 — 칩이면 17곳이 스크롤 없이 보이고 고른 곳이 바로 눈에 띈다. 일본(47)·미국(69)은 칩이 길어져 스크롤한다.
+        // 긴 이름("찰스턴(웨스트버지니아)", "North Chungcheong")은 칩 안에서 두 줄까지 감는다(높이는 칩마다 같게 52).
+        // iOS 짝은 `WeatherRegionPickerSheet` 의 `LazyVGrid` 다.
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(regions, key = { _, region -> region.key }) { index, region ->
-                WakerSheetOptionRow(
-                    title = stringResource(region.nameRes),
-                    // 날씨를 재는 곳이 이름과 다를 때만(경기 → 수원, 愛知 → 名古屋).
-                    description = region.seatNameRes?.let {
-                        stringResource(R.string.region_picker_seat_description, stringResource(it))
-                    },
+                WeatherRegionChip(
+                    name = stringResource(region.nameRes),
                     selected = index == selectedIndex,
                     onClick = { onConfirm(region) },
-                    divider = index != regions.lastIndex,
                 )
             }
-        }
-        // 날씨 출처 — 목록 **아래 고정**(목록이 `weight(1f, fill = false)` 라 늘 보인다). 원천과 가공해 쓴다는
-        // 사실은 기상법(출처 표시)과 気象庁 약관(공공데이터 이용규약 — 가공 시 그 사실을 적는다)이 요구한다. 지역을
-        // 고르는 곳이 이 시트 하나라(설정·편집기 공용) 여기 한 곳에만 둔다. iOS `WeatherRegionPickerSheet` 와 같은
-        // 문장이다.
-        // ⚠ **서버가 그 원천을 쓴다고 말할 때만 그린다**([showsWeatherAttribution]). 문장을 늘 그리면 서버의 원천
-        // 교체가 늦거나 되돌려진 동안 쓰지 않는 기관을 출처로 적는다(코덱스 #845).
-        if (showsAttribution) {
-            Text(
-                text = stringResource(R.string.region_picker_weather_attribution),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-            )
         }
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// **화면 진입 새로고침의 신선도 창.** 같은 계정의 **완결된** 갱신이 같은 앱 진입 안에서
 /// `window` 안에 있었으면 진입 갱신을 다시 보내지 않는다. 규칙은 `docs/spec/plan-gates.md` §4.
@@ -45,34 +46,57 @@ struct EntryRefreshFreshness {
 /// 신선도 창이 보는 **지금** — 진입 번호와 시각. 테스트가 바꿔 끼운다.
 typealias EntryRefreshClock = @MainActor () -> (entry: Int, now: Date)
 
-/// **알람 탭 동기화의 60초 스로틀 표** — 키는 `MainTabsView.tabRefreshThrottleKey`(탭 + 계정).
+/// **앱에 들어온 횟수**(이 프로세스 안에서). 콜드 스타트가 1이고, 백그라운드에 갔다가 다시
+/// 활성이 될 때마다 1씩 오른다(안드로이드 `AppSignals.appEntries`). 진입 갱신의 신선도 창(`EntryRefreshFreshness`)과
+/// 루트의 강등 안내 재판정(`RootView.overlayKey`)이 이 번호를 본다.
 ///
-/// 들여보내는 순간 적는다 — 동기화가 도는 동안 탭을 오가며 다시 들어온 진입이 두 벌을 내지
-/// 않게. 대신 ⚠ **완결되지 않은 회차는 자기가 적은 칸을 지운다**(코덱스 #823 7차). 오프라인·
-/// 저장소 로드 전·탭을 떠나 취소된 회차가 칸을 남기면, 60초 동안 알람 탭에 다시 들어와도
-/// 재시도하지 않는다 — 못 올린 알람 변경을 다시 올리는 자리가 그만큼 늦어진다. 예전에는 키에
-/// 토큰이 있어 다른 탭에서 토큰이 구르면 우연히 풀렸지만, 계정 키에서는 그 우연이 없다.
-/// 규칙은 `docs/spec/plan-gates.md` §4 「실패했거나 반쪽인 갱신은 창을 열지 않는다」.
-struct AlarmTabSyncThrottle {
-    static let window: TimeInterval = 60
+/// ⚠ **`inactive → active` 는 세지 않는다.** 알림 센터·제어 센터를 내렸다 올리거나 시스템
+/// 알럿이 떴다 사라질 때도 그 전이가 나는데, 그걸 들어온 것으로 치면 신선도 창이 그때마다 닫혀 같은 목록을 또 받는다.
+/// 백그라운드를 거쳤을 때만 센다(`.background → .active`).
+struct AppEntryCounter: Equatable {
+    private(set) var entry = 0
+    /// 콜드 스타트도 '들어옴' 으로 세도록 처음에는 백그라운드에 있던 것으로 둔다.
+    private var cameFromBackground = true
 
-    private(set) var admittedAt: [String: Date] = [:]
+    enum Phase { case active, inactive, background }
 
-    /// 창 안이면 false. 들여보내면 곧바로 칸을 적는다.
-    mutating func admit(key: String, now: Date) -> Bool {
-        if let last = admittedAt[key] {
-            let age = now.timeIntervalSince(last)
-            // 시계가 뒤로 가면(사용자가 시각을 바꿈) 모른다 — 다시 돈다.
-            if age >= 0 && age < Self.window { return false }
+    /// - Returns: 이번 전이로 새 진입이 생겼는가.
+    @discardableResult
+    mutating func observe(_ next: Phase) -> Bool {
+        switch next {
+        case .active:
+            guard cameFromBackground else { return false }
+            cameFromBackground = false
+            entry += 1
+            return true
+        case .background:
+            cameFromBackground = true
+            return false
+        case .inactive:
+            return false
         }
-        admittedAt[key] = now
-        return true
     }
+}
 
-    /// 회차가 끝났을 때. 완결되지 않았으면 **자기가 적은 칸만** 지운다 — 그 사이 다른 회차가
-    /// 적은 칸은 그 회차의 것이다.
-    mutating func settle(key: String, admittedAt stamp: Date, completed: Bool) {
-        guard !completed, admittedAt[key] == stamp else { return }
-        admittedAt[key] = nil
+/// 진입 번호의 **유일한 출처**. 장면 상태를 받는 곳은 앱(`AlarmTalkApp`)의 `scenePhase` 하나다 —
+/// 화면(`RootView`)은 읽기만 한다.
+///
+/// ⚠ **두 곳에서 세지 말 것.** 뷰의 `scenePhase` 는 앱의 것보다 늦게·건너뛰며 올 수 있어
+/// 둘이 따로 세면 한 번의 복귀가 두 진입이 된다.
+@MainActor
+final class AppEntrySignal: ObservableObject {
+    static let shared = AppEntrySignal()
+
+    @Published private(set) var counter = AppEntryCounter()
+
+    /// 같은 전이를 두 번 받아도 한 번이다(`AppEntryCounter.observe` 가 멱등).
+    func observe(_ phase: ScenePhase) {
+        var next = counter
+        switch phase {
+        case .active: next.observe(.active)
+        case .background: next.observe(.background)
+        default: next.observe(.inactive)
+        }
+        if next != counter { counter = next }
     }
 }

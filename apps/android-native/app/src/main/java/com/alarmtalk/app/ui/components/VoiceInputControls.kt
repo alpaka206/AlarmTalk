@@ -146,6 +146,11 @@ internal fun VoicePreviewButtonIcon(
     }
 }
 
+/**
+ * 목소리 만들기의 입력 방식(녹음 / 파일). 날씨 지역 시트의 나라 고르기와 **같은 세그먼트**다
+ * (`EditorSegmentedSelector`, 2026-11-15 오너 — "대한민국, 일본, 미국처럼"). 예전에는 캡슐 버튼 두 개였다.
+ * iOS 짝은 `VoiceCloneUploadFlow` 의 `captureModePicker`.
+ */
 @Composable
 internal fun VoiceCaptureModeSelector(
     selected: VoiceCaptureMode,
@@ -153,58 +158,15 @@ internal fun VoiceCaptureModeSelector(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        VoiceInputModeButton(
-            label = stringResource(R.string.common_voice_capture_mode_record),
-            selected = selected == VoiceCaptureMode.Record,
-            enabled = enabled,
-            onClick = { onSelect(VoiceCaptureMode.Record) },
-            modifier = Modifier.weight(1f),
-        )
-        VoiceInputModeButton(
-            label = stringResource(R.string.common_voice_capture_mode_file),
-            selected = selected == VoiceCaptureMode.File,
-            enabled = enabled,
-            onClick = { onSelect(VoiceCaptureMode.File) },
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-internal fun VoiceInputModeButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    if (selected) {
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = modifier,
-            shape = WakerPillShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary,
-            ),
-        ) {
-            Text(label)
-        }
-    } else {
-        OutlinedButton(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = modifier,
-            shape = WakerPillShape,
-        ) {
-            Text(label)
-        }
-    }
+    val record = stringResource(R.string.common_voice_capture_mode_record)
+    val file = stringResource(R.string.common_voice_capture_mode_file)
+    EditorSegmentedSelector(
+        options = listOf(VoiceCaptureMode.Record.name to record, VoiceCaptureMode.File.name to file),
+        selected = selected.name,
+        onSelect = { value -> VoiceCaptureMode.entries.firstOrNull { it.name == value }?.let(onSelect) },
+        modifier = modifier,
+        enabled = enabled,
+    )
 }
 
 /**
@@ -450,7 +412,7 @@ private fun UploadIcon() {
 
 /**
  * 파일 업로드 컨트롤 — 업로드 존(파일 선택 전/후 상태 표시)과 자르기 카드.
- * [uploadSubtitle] 은 파일 선택 전 업로드 존에 보일 보조 설명(없으면 생략).
+ * [notice] 는 파일을 고른 뒤 자르기 카드 위에만 보인다(자를 구간 선택 등 업로드 후에만 의미 있는 안내다).
  */
 @Composable
 internal fun VoiceFileControls(
@@ -462,8 +424,6 @@ internal fun VoiceFileControls(
     enabled: Boolean,
     uploadLabel: String,
     notice: String,
-    noticeAfterUpload: Boolean = false,
-    uploadSubtitle: String? = null,
     isPreviewActive: Boolean = false,
     isPreviewPreparing: Boolean = false,
     onPickFile: () -> Unit,
@@ -471,10 +431,6 @@ internal fun VoiceFileControls(
     onPreviewCrop: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 업로드 후에만 의미 있는 안내(자를 구간 선택 등)는 파일 선택 전까지 숨긴다.
-        if (!noticeAfterUpload) {
-            MutedText(notice)
-        }
         Surface(
             onClick = onPickFile,
             enabled = enabled,
@@ -504,9 +460,6 @@ internal fun VoiceFileControls(
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
                         )
-                        if (uploadSubtitle != null) {
-                            MutedText(uploadSubtitle)
-                        }
                     }
                 }
             } else {
@@ -535,9 +488,7 @@ internal fun VoiceFileControls(
             }
         }
         durationMillis?.let { duration ->
-            if (noticeAfterUpload) {
-                MutedText(notice)
-            }
+            MutedText(notice)
             AudioCropRangeSelector(
                 durationMillis = duration,
                 cropStartMillis = cropStartMillis,
@@ -693,9 +644,11 @@ internal fun AudioCropRangeSelector(
                     preparing = isPreviewPreparing,
                 )
                 Spacer(Modifier.width(8.dp))
+                // 누르면 멈추고 다시 누르면 처음부터 트는 **정지**다 — '일시정지' 라고 하면 이어서 들을 줄 안다
+                // (2026-11-22 두 앱 통일 — 아이콘도 정지 모양이다, 위 `VoicePreviewButtonIcon`).
                 Text(
                     text = if (isPreviewActive) {
-                        stringResource(R.string.voicesr_pause)
+                        stringResource(R.string.voicesr_preview_stop)
                     } else {
                         stringResource(R.string.voicesr_preview)
                     },

@@ -32,7 +32,7 @@ name = "voice-alarm-api-dev"
 routes = [
   { pattern = "api-dev.alarm-talk.com", custom_domain = true }
 ]
-vars = { ENVIRONMENT = "development" }
+vars = { ENVIRONMENT = "development", KAKAO_APP_ID = "1500680" }
 
 [env.dev.observability]
 enabled = true
@@ -43,18 +43,16 @@ binding = "VOICE_BUCKET"
 bucket_name = "voice-alarm-voices"
 
 [env.dev.triggers]
-# 5분 틱이 본체다. "* * * * *" 는 실행마다 예산(subrequest)을 통째로 받는 전용 크론이다 —
-# src/lib/personal-promo.ts 의 PERSONAL_PROMO_END_CRON 과 같은 문자열이어야 한다. 하는 일은 하나다:
-#  - 기간 한정 개인 플랜 종료(전환·보관 스윕). 끝 전에는 DB 를 부르지 않는다. 끝부터는 삭제가 다 끝난 뒤에도
-#    분당 존재 확인 조회 하나를 돌린다(D15 — 고정 꼬리 없이 끝까지 비운다).
-crons = ["*/5 * * * *", "* * * * *"]
+# 5분 틱 하나다(`src/index.ts` 의 `scheduled`). 기간 한정 개인 플랜 종료 전용이던 1분 크론("* * * * *")은 그 행사와 함께
+# 2026-11-23 에 없앴다 — 배포가 이 목록으로 트리거를 바꾼다.
+crons = ["*/5 * * * *"]
 
 [env.production]
 name = "voice-alarm-api"
 routes = [
   { pattern = "api.alarm-talk.com", custom_domain = true }
 ]
-vars = { ENVIRONMENT = "production" }
+vars = { ENVIRONMENT = "production", KAKAO_APP_ID = "1500680" }
 
 [env.production.observability]
 enabled = true
@@ -65,8 +63,8 @@ binding = "VOICE_BUCKET"
 bucket_name = "voice-alarm-voices-prod"
 
 [env.production.triggers]
-# dev 와 같다 — "* * * * *" 는 기간 한정 개인 플랜 종료 전용 크론(PERSONAL_PROMO_END_CRON)이다(위 dev 주석).
-crons = ["*/5 * * * *", "* * * * *"]
+# dev 와 같다(위 dev 주석).
+crons = ["*/5 * * * *"]
 
 # Set real values with `wrangler secret put <KEY> --env <dev|production>`
 # or `wrangler secret bulk --env <dev|production>`.
@@ -105,6 +103,7 @@ crons = ["*/5 * * * *", "* * * * *"]
 # APPLE_KEY_ID                    (App Store Server API 키의 Key ID)
 # APPLE_PRIVATE_KEY               (그 키의 .p8 파일 내용 전체, PEM. 개행 포함)
 #                                  ↑ 이 셋 + APPLE_BUNDLE_ID 가 다 있어야 /billing/apple/confirm 이 산다.
+#                                  애플 서버 알림 V2(/api/billing/apple/notifications)도 같은 넷을 쓴다 — 없으면 503.
 #
 # 공휴일(KR 보정) — 미설정 시 KR 오버레이 생략, date-holidays 결과만 제공:
 # KASI_SERVICE_KEY                (data.go.kr 특일정보 getRestDeInfo, **Decoding(디코딩)** 키.

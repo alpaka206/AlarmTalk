@@ -25,7 +25,10 @@ struct VoiceCatalogRow<Below: View>: View {
 
     /// 행 내용 높이 — 미리듣기 버튼(48pt) 기준. 부가설명이 있든 없든 같게 둬야
     /// 목록이 들쭉날쭉해지지 않는다.
-    private static var contentHeight: CGFloat { 48 }
+    static var contentHeight: CGFloat { 48 }
+
+    /// 지금 이 행에 손가락이 닿아 있는가(눌림 축소 표시용).
+    @State private var isRowPressed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -42,12 +45,6 @@ struct VoiceCatalogRow<Below: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                // 행 전체가 눌리도록 빈 공간에도 히트영역을 준다.
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    guard enabled else { return }
-                    (onOpenActions ?? onPreview)()
-                }
 
                 if let onOpenActions {
                     Button(action: onOpenActions) {
@@ -61,6 +58,8 @@ struct VoiceCatalogRow<Below: View>: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!enabled)
+                    // 잠긴 행은 행 전체가 아니라 **버튼만** 흐리다 — 안드로이드 `IconButton(enabled = false)` 의 0.38 과 같다(2026-11-22).
+                    .opacity(enabled ? 1 : 0.38)
                     .accessibilityLabel("더보기")
                 } else {
                     // ⋮ 가 없는 행도 같은 폭을 비워 둔다 — 안 그러면 '듣기' 가 행마다
@@ -81,6 +80,7 @@ struct VoiceCatalogRow<Below: View>: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!enabled)
+                .opacity(enabled ? 1 : 0.38)
                 .accessibilityLabel(isPlaying ? String(localized: "정지") : String(localized: "듣기"))
             }
             .frame(minHeight: Self.contentHeight)
@@ -89,7 +89,26 @@ struct VoiceCatalogRow<Below: View>: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .opacity(enabled ? 1 : 0.5)
+        // ⚠ **행 전체가 눌린다**(진행 표시 줄·여백까지) — 안드로이드 `VoiceCatalogRow` 는 행 `Column` 전체에 `clickable` 을
+        // 건다. 예전 iOS 는 이름 영역만 눌려, 오른쪽 빈 자리나 진행 줄을 누르면 아무 일이 없었다. ⋮·듣기는 자식 버튼이라
+        // 제 탭을 먼저 가져간다.
+        .contentShape(Rectangle())
+        // 누름은 축소(0.98)로만 알린다 — 안드로이드 `VoiceCatalogRow` 의 `voiceRowPressScale` 과 같은 값. 누름 상태는
+        // 알람 행(`AlarmRow`)처럼 길게 누르기의 `pressing:` 에서 받는다 — 탭 제스처를 하나 더 달면 빈 자리 탭이 죽는다.
+        .pressScale(isRowPressed && enabled)
+        .onTapGesture { performRowAction() }
+        .onLongPressGesture(
+            minimumDuration: 0.5,
+            pressing: { pressing in isRowPressed = pressing },
+            // 길게 눌렀다 떼도 행 동작이다 — 안드로이드 `clickable` 은 길게 누른 뒤 떼어도 같은 동작을 한다.
+            perform: { performRowAction() }
+        )
+    }
+
+    /// 관리할 게 있는 행(내 목소리)은 관리 시트, 나머지는 미리듣기.
+    private func performRowAction() {
+        guard enabled else { return }
+        (onOpenActions ?? onPreview)()
     }
 }
 
@@ -119,65 +138,60 @@ extension VoiceCatalogRow where Below == EmptyView {
 /// 안드로이드 `VoiceCatalogSectionHeader` 미러. 섹션 하나가 한 장의 카드고 행 사이는
 /// 구분선이다 — 행마다 카드를 두면 목록이 계단처럼 보인다.
 ///
-/// ⚠ **제목을 카드 안으로 되돌리지 말 것.** 안드로이드는 제목이 카드 위에 떠 있고,
-/// 눌러서 **접을 수 있다**(목소리가 많아졌을 때 스스로 접는 선택지). 제목을 카드에 넣으면
-/// 누를 자리가 카드 안이 되어 '행을 누른 것' 과 구분되지 않는다.
-///
-/// ⚠ **처음에는 펼쳐진 상태다.** 접기는 사용자가 고르는 것이지 기본이 아니다 — 기본을
-/// 접힘으로 두면 목소리를 찾으려고 매번 펼쳐야 한다.
+/// ⚠ **접지 않는다**(2026-11-09 오너 — 접기 표시와 기능 삭제). 목소리는 계정당 하나 + 기본 넷이라 접어서 아낄 자리가 없고,
+/// 접힌 채로 두면 쓸 수 있는 목소리가 가려진다. 안드로이드 짝 `VoiceCatalogSectionHeader`.
 struct VoiceSectionCard<Content: View>: View {
     @Environment(\.voiceAlarmTheme) private var theme
     let title: String
     var trailing: AnyView?
+    /// 머리 바로 아래 한 줄 — 이 탭에서 한 일의 안내(흐린 글자)나 실패(빨간 글자). 안드로이드는 '내 목소리' 머리와 목록 사이에
+    /// `localMessage` 를 둔다(`ui/voices/VoiceProfileManagementPanel.kt`).
+    var message: VoiceSectionMessage?
     /// 내용이 하나도 없으면 **카드(배경·테두리)를 그리지 않는다.** 헤더는 남긴다 —
     /// '내 목소리' 헤더의 '추가' 가 목소리 등록으로 가는 **유일한 진입점**이라
     /// 헤더까지 감추면 만들 길이 사라진다.
     var hasContent: Bool = true
     @ViewBuilder var content: () -> Content
 
-    @State private var expanded = true
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // 머리 → (안내 줄) → 카드 사이 12 — 안드로이드 목소리 탭은 머리·안내·목록을 한 `Column(spacedBy(12))` 에 둔다.
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 4) {
-                Button {
-                    withAnimation(.snappy(duration: 0.22)) { expanded.toggle() }
-                } label: {
-                    HStack(spacing: 2) {
-                        Text(title)
-                            .font(theme.typography.titleSmall)
-                            .fontWeight(.bold)
-                            .foregroundStyle(theme.palette.onSurface)
-                        // 펼침 ⌄ / 접힘 › — 회전으로 상태가 이어져 보이게 한다(안드로이드와 같다).
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(theme.palette.onSurfaceVariant)
-                            .rotationEffect(.degrees(expanded ? 0 : -90))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("\(title) 섹션"))
-                .accessibilityHint(Text(expanded ? String(localized: "접기") : String(localized: "펼치기")))
+                // 16 SemiBold — 안드로이드 `VoiceCatalogSectionHeader`(titleMedium · SemiBold)와 같다. 예전 iOS 는 14 Bold 였다.
+                Text(title)
+                    .font(theme.typography.titleMedium)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(theme.palette.onSurface)
+                    .padding(.vertical, 4)
+                    .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 8)
                 trailing
             }
             .frame(minHeight: 40)
 
-            if expanded && hasContent {
+            if let message {
+                Text(message.text)
+                    .font(theme.typography.bodySmall)
+                    .foregroundStyle(message.isError ? theme.palette.error : theme.palette.onSurfaceVariant)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if hasContent {
+                // 카드 안 위아래 여백은 없다 — 행이 제 여백(10)을 갖는다(안드로이드 `VoiceCatalogGroup`).
+                // 모서리 22 · 카드 테두리색 — 안드로이드 `VoiceCatalogGroup` 의 `WakerCardShape` · `wakerCardBorder()`.
                 VStack(alignment: .leading, spacing: 0) {
                     content()
                 }
-                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     theme.palette.surface,
-                    in: RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
                 )
+                .clipShape(RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-                        .stroke(theme.palette.outlineVariant, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
+                        .stroke(theme.palette.cardBorder, lineWidth: 1)
                 )
             }
         }
@@ -185,47 +199,64 @@ struct VoiceSectionCard<Content: View>: View {
     }
 }
 
-/// 말투 분석이 실패했을 때의 안내 + 재시도.
-///
-/// ⚠ **이 행이 없으면 사용자는 실패한 줄도 모른다.** 분석이 실패한 목소리는 말투 없이
-/// 밋밋하게 읽는데, 화면에는 아무 표시가 없었다. 서버에는 재시도 라우트가 있는데도
-/// 부를 방법이 앱에 없었다. 안드로이드 `ui/voices/VoiceProfileRowComponents.kt` 의
-/// `voicesr_speech_style_failed` / `voicesr_speech_style_retry` 행과 같은 모양이다.
-struct VoiceSpeechStyleFailedRow: View {
-    let retrying: Bool
-    let onRetry: () -> Void
+/// 목소리 섹션 머리 아래 한 줄(`VoiceSectionCard.message`). 안내는 흐린 글자, 실패는 빨간 글자다(2026-10-29 오너 — 실패는
+/// 그 자리 빨간 글자).
+struct VoiceSectionMessage: Equatable {
+    let text: String
+    let isError: Bool
+}
+
+/// 만드는 중·지우는 중인 내 목소리 행 — 이름 옆(행 끝)에 진행 알약만 둔다. 그동안은 미리듣기도 관리도 의미가 없어 ⋮·듣기를
+/// 그리지 않는다. 안드로이드 `ui/voices/VoiceProfileRowComponents.kt` 의 `VoiceProfileRow`(만드는 중/지우는 중 갈래)와 같은
+/// 모양이다 — 행 높이·여백은 보통 행(`VoiceCatalogRow`)과 같게 둔다.
+struct VoiceProgressRow: View {
+    @Environment(\.voiceAlarmTheme) private var theme
+
+    let name: String
+    let progressText: String
 
     var body: some View {
-        RetryRow(message: "말투 분석에 실패했어요", retryTitle: "다시 분석", retrying: retrying, onRetry: onRetry)
+        HStack(spacing: 12) {
+            Text(name)
+                .font(theme.typography.titleMedium)
+                .fontWeight(.semibold)
+                .foregroundStyle(theme.palette.onSurface)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VoiceProgressPill(text: progressText)
+        }
+        .frame(minHeight: VoiceCatalogRow<EmptyView>.contentHeight)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// 실패 안내 한 줄 + '다시 …' 링크. 말투 분석 실패와 알람 음성 생성 실패가 같은 모양이다.
-private struct RetryRow: View {
+/// 진행 알약 — 작은 스피너 + 굵은 작은 글자, 옅은 primaryContainer 바탕(안드로이드 `VoiceProgressMessage` 와 같은 값).
+struct VoiceProgressPill: View {
     @Environment(\.voiceAlarmTheme) private var theme
 
-    // 리터럴을 받아 번역 키로 쓴다 — `String` 으로 받으면 그대로(verbatim) 그려진다.
-    let message: LocalizedStringKey
-    let retryTitle: LocalizedStringKey
-    let retrying: Bool
-    let onRetry: () -> Void
+    let text: String
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(message)
+            ProgressView()
+                .controlSize(.mini)
+                .tint(theme.palette.onPrimaryContainer)
+                .frame(width: 14, height: 14)
+            Text(text)
                 .font(theme.typography.bodySmall)
-                .foregroundStyle(theme.palette.error)
-            Button(retryTitle, action: onRetry)
-                .font(theme.typography.bodySmall.weight(.semibold))
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.palette.primary)
-                .disabled(retrying)
-            Spacer(minLength: 0)
+                .fontWeight(.semibold)
+                .foregroundStyle(theme.palette.onPrimaryContainer)
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(theme.palette.primaryContainer.opacity(0.58), in: Capsule())
     }
 }
 
-/// 사전렌더(알람 음성 준비) 진행·실패 표시. 안드로이드 `VoiceProfileRowComponents.kt:461-485`.
+/// 사전렌더(알람 음성 준비) 진행 표시. 안드로이드 `VoiceProfileRowComponents.kt` 의 `VoiceProfileRow`.
+///
+/// ⚠ **실패도 '준비 중' 으로 그린다**(2026-11-09 오너) — 실패를 보이지 않고 목소리 탭이 스스로 다시 건다(`VoiceAutoRetry`).
 ///
 /// ⚠ **iOS 에는 이게 아예 없었다.** 유료 클론을 등록하면 21개 클립이 서버에서 렌더되는
 /// 동안 알람에 쓸 수 없는데, 화면에는 아무 표시도 없어 "만들었는데 안 쓰인다" 로 보였다.
@@ -233,8 +264,6 @@ struct VoicePrerenderStatusRow: View {
     @Environment(\.voiceAlarmTheme) private var theme
 
     let status: VoicePrerenderStatus
-    let retrying: Bool
-    let onRetry: () -> Void
     /// 이 목소리의 클립을 **몇 개 중 몇 개 받았는가**. 생성이 끝난 뒤의 몫(50~100%)이다.
     var downloadProgress: (done: Int, total: Int)?
 
@@ -265,8 +294,6 @@ struct VoicePrerenderStatusRow: View {
 
     var body: some View {
         switch status.status {
-        case "failed":
-            RetryRow(message: "알람 음성 생성에 실패했어요", retryTitle: "다시 시도", retrying: retrying, onRetry: onRetry)
         case _ where isPreparing:
             HStack(spacing: 8) {
                 ProgressView(value: Double(percent), total: 100)
@@ -287,4 +314,20 @@ struct VoicePrerenderStatusRow: View {
             EmptyView()
         }
     }
+}
+
+/// **실패를 보이지 않고 다시 건다**(2026-11-09 오너: "생성에 실패했어요·말투 분석에 실패했어요를 하지 말고 실패했으면 그냥 생성되고
+/// 재시도해야지"). 사전렌더가 `failed`(서버 cron 이 5번 시도하고 멈춤)거나 말투 분석이 `failed` 면 목소리 탭이 재시도 라우트를
+/// **스스로** 부른다 — 한 목소리에 **앱 실행당 한 번**. 사전렌더 재시도는 cron 이 다시 5번을 시도하게 하고, 말투 분석은 실패해도
+/// 클립이 기본 말투로 만들어지므로 막는 것이 없다. 안드로이드 짝 `VoiceAutoRetry`(`ui/voices/VoiceProfileRowComponents.kt`).
+@MainActor
+enum VoiceAutoRetry {
+    private static var prerender: Set<String> = []
+    private static var speechStyle: Set<String> = []
+
+    /// 이번 실행에서 이 목소리의 사전렌더를 처음 다시 거는가(그렇다면 표시를 남긴다).
+    static func claimPrerender(_ voiceID: String) -> Bool { prerender.insert(voiceID).inserted }
+
+    /// 이번 실행에서 이 목소리의 말투 분석을 처음 다시 거는가.
+    static func claimSpeechStyle(_ voiceID: String) -> Bool { speechStyle.insert(voiceID).inserted }
 }

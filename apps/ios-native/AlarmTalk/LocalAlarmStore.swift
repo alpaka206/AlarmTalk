@@ -11,14 +11,6 @@ final class LocalAlarmStore: ObservableObject {
     private let writer: LocalAlarmFileWriter
     /// 스냅샷을 뜰 때마다 올라가는 순번. 늦게 도착한 옛 스냅샷을 가려내는 기준이다.
     private var saveSeq: UInt64 = 0
-    /// 교체 확정 전 임시 편집본은 서버에 보내지 않는다. synced로 위장해 디스크에 남기면
-    /// 앱 종료 뒤에도 영구히 push되지 않으므로, 진행 중인 작업의 수명으로만 보류한다.
-    private var deferredServerSyncIDs: Set<String> = []
-
-    func deferServerSync(id: String) { deferredServerSyncIDs.insert(id) }
-    func resumeServerSync(id: String) { deferredServerSyncIDs.remove(id) }
-    func isServerSyncDeferred(id: String) -> Bool { deferredServerSyncIDs.contains(id) }
-
     /// 저장 위치를 지정하지 않았을 때 쓰는 기본 파일.
     ///
     /// ⚠ 기본 생성자를 쓰는 테스트가 사용자의 알람 파일을 그대로 잡지 않게 가른다
@@ -103,33 +95,6 @@ final class LocalAlarmStore: ObservableObject {
         alarms.first { $0.id == id }
     }
 
-    /// 화면에 보이는 레거시 행도 전송 전에는 소유자가 확정돼야 한다.
-    static func isOutboundSyncCandidate(_ record: LocalAlarmRecord, ownerUserID: String) -> Bool {
-        guard let owner = ownerUserID.nilIfBlank,
-              record.syncStateEnum != .synced,
-              !PendingSignOutStore.isPending(owner) else { return false }
-        if let recordedOwner = record.ownerUserId?.nilIfBlank { return recordedOwner == owner }
-        // 앞 계정의 소유자 새기기가 밀려 있을 수 있다. 기존 세션 정리가 확정할 때까지 보류한다.
-        return PendingSignOutStore.pendingUserIds.isEmpty
-            && (SessionExpiryStore.expiredOwnerUserId == nil || SessionExpiryStore.expiredOwnerUserId == owner)
-    }
-
-    /// 요청 직전 최신 행을 다시 확인한다. 최초 귀속은 await 없이 디스크에 남긴다.
-    func outboundSyncRecord(id: String, ownerUserID: String) -> LocalAlarmRecord? {
-        guard hasLoadedFromDisk, !isServerSyncDeferred(id: id),
-              let index = alarms.firstIndex(where: { $0.id == id }),
-              Self.isOutboundSyncCandidate(alarms[index], ownerUserID: ownerUserID) else { return nil }
-        if alarms[index].ownerUserId?.nilIfBlank == nil {
-            let original = alarms[index]
-            alarms[index].ownerUserId = ownerUserID
-            guard saveNow() else {
-                alarms[index] = original
-                return nil
-            }
-        }
-        return alarms[index]
-    }
-
     func record(alarmKitID: String) -> LocalAlarmRecord? {
         alarms.first { $0.alarmKitID == alarmKitID }
     }
@@ -199,25 +164,8 @@ final class LocalAlarmStore: ObservableObject {
         }
     }
 
-    /// `AlarmRepository.requireUniqueTime` 와 동일 의미 — hour+minute 가 같으면 중복이다
-    /// (요일은 보지 않는다. Android 원본 의도와 동일). 판정은 `conflictingAlarms` 하나다.
-    ///
-    /// ⚠ **소유자를 반드시 넘긴다 — 목록만 거르면 뚫린다**(Codex #699 P1).
-    /// 목록에서 남의 알람을 감춰도 이 판정이 저장소 전체를 보면, B 가 A 의 **숨은** 알람과
-    /// 같은 시각을 고르는 순간 "중복" 으로 막힌다. 보이지도 않는 알람 때문에 막히니
-    /// 사용자는 이유를 알 길이 없다.
-    func requireUniqueTime(
-        hour: Int,
-        minute: Int,
-        excludingID: String? = nil,
-        ownerUserId: String?
-    ) throws {
-        if !conflictingAlarms(hour: hour, minute: minute, excludingID: excludingID, ownerUserId: ownerUserId).isEmpty {
-            throw LocalAlarmValidationError.duplicateTime
-        }
-    }
-
-    /// 같은 시각(hour+minute)의 기존 알람들. "한 시각에는 알람 하나" 교체 흐름에서
+    /// 같은 시각(hour+minute)의 기존 알람들 — `AlarmRepository.requireUniqueTime` 과 같은 뜻으로 hour+minute 가 같으면
+    /// 중복이다(요일은 보지 않는다. Android 원본 의도와 동일). "한 시각에는 알람 하나" 교체 흐름에서
     /// 충돌 대상을 찾아 라벨 표시·삭제에 쓴다.
     /// ⚠ **소유자를 반드시 넘긴다**(Codex #699 P1). 이 결과는 화면에 **남의 알람 이름을
     /// 그대로 띄우고**(교체 모달의 `existingLabel`), 사용자가 '교체' 를 누르면
@@ -422,6 +370,46 @@ final class LocalAlarmStore: ObservableObject {
     /// 준비창 갱신(`WeatherVariantRefreshService.refreshDue`)이 새 날짜로 다시 받아 재예약한다.
     /// ⚠ 여기서 **다시 예약하지는 않는다** — 소리 지문이 바뀌므로 정지 뒤 리컨사일러
     /// (`AlarmAppContext.reconcileAfterStop`)·복구 경로가 새 소리로 건다.
+    /// **응원 — 다음 회차의 문구를 준비한다**(스펙 voice-and-message §5-4). 관측된 해제(`markStopped`)와 지나간 회차를 넘기는
+    /// 복구(`prepareForScheduleRecovery`)가 부른다. 디스크(매니페스트·캐시)만 읽는다. 다시 예약하지는 않는다 — 소리 지문이
+    /// 바뀌므로 그 뒤의 재조정이 새 소리로 건다. 안드로이드는 `AlarmRepository.dismiss` 가 같은 일을 한다.
+    static func prepareCheerForNextOccurrence(_ record: inout LocalAlarmRecord, nextFireAtMillis: Int64) {
+        guard record.bucketId == CheerVariety.bucketID else { return }
+        record = CheerVariety.prepared(
+            record,
+            occurrence: nextFireAtMillis,
+            candidates: CheerVariety.candidates(for: record, audioCache: .shared),
+            explicitChange: false
+        )
+    }
+
+    /// **앱 복귀 때 응원을 준비한다**(스펙 voice-and-message §5-4). 켜진 응원 알람 중 이번 회차(`fireAtMillis`)의 선택이
+    /// 아직 없는 것 — 그 사이 새 응원이 받아졌거나(공개·보충) 앞 회차가 해제 관측 없이 지나간 경우, 또는 목소리가 바뀌어
+    /// (무료 강등) 고른 것이 옛 목소리의 것인 경우 — 을 골라 둔다.
+    /// 울리는 중·스누즈 중이면 건너뛴다(같은 회차다). 바뀐 알람 id 를 돌려준다 — 호출자가 재조정으로 다시 예약한다.
+    @discardableResult
+    func prepareCheerSelections(nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> [String] {
+        var changed: [String] = []
+        for index in alarms.indices {
+            let record = alarms[index]
+            guard record.enabled, record.bucketId == CheerVariety.bucketID, record.fireAtMillis > nowMillis,
+                  record.runtimeStateEnum != .ringing, record.runtimeStateEnum != .snoozed,
+                  CheerVariety.needsPreparation(record) else { continue }
+            let next = CheerVariety.prepared(
+                record,
+                occurrence: record.fireAtMillis,
+                candidates: CheerVariety.candidates(for: record, audioCache: .shared),
+                explicitChange: false
+            )
+            if next.cheerSelection != record.cheerSelection {
+                alarms[index] = next
+                changed.append(record.id)
+            }
+        }
+        if !changed.isEmpty { persist() }
+        return changed
+    }
+
     static func invalidateWeatherVariantIfFireDateChanges(
         _ record: inout LocalAlarmRecord,
         nextFireAtMillis: Int64,
@@ -456,9 +444,9 @@ final class LocalAlarmStore: ObservableObject {
             // **덮기 전에** 부른다(`invalidateWeatherVariantIfFireDateChanges` 주석).
             Self.invalidateWeatherVariantIfFireDateChanges(&alarms[index], nextFireAtMillis: nextFireAt)
             alarms[index].fireAtMillis = nextFireAt
+            Self.prepareCheerForNextOccurrence(&alarms[index], nextFireAtMillis: nextFireAt)
             alarms[index].state = AlarmRuntimeState.armed.rawValue
             alarms[index].enabled = true
-            alarms[index].snoozeCount = 0
             // PR3: `.fixed` 서브셋만 alarmKitID 를 비워 "OS 재무장 필요" 신호를 남긴다.
             // rearmIfHolidayOffOneShot 가 이 nil 을 guard 로 보고 schedule() 한다.
             // 네이티브 `.relative` 반복 알람은 AlarmKit 이 여전히 소유하므로 비우지 않는다.
@@ -474,14 +462,23 @@ final class LocalAlarmStore: ObservableObject {
     }
 
     /// Snooze 갱신. fireAtMillis 는 호출자가 미리 계산해서 전달 (now + snoozeMinutes*60s).
-    func markSnoozed(id: String, newFireAtMillis: Int64, incrementCount: Bool = true) {
+    func markSnoozed(id: String, newFireAtMillis: Int64) {
         guard let index = alarms.firstIndex(where: { $0.id == id }) else { return }
         alarms[index].fireAtMillis = newFireAtMillis
         alarms[index].state = AlarmRuntimeState.snoozed.rawValue
         alarms[index].enabled = true
-        if incrementCount {
-            alarms[index].snoozeCount += 1
-        }
+        alarms[index].updatedAtMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        persist()
+    }
+
+    /// 예약을 다시 걸지 못한 알람을 **끄고** 실패로 표시한다(2026-11-09 오너 — "off 되도록 하고 알림을 띄우는 게 맞지 않아?").
+    /// 켜 둔 채 빨간 문장만 붙이면 스위치는 켜져 있는데 울리지 않는다. 다시 켜면(`setEnabled`) 표시가 걷힌다.
+    /// 호출부가 옛 AlarmKit 핸들을 먼저 취소한다. 안드로이드 `reschedulePendingAlarmsLocked` 의 실패 갈래와 같다.
+    func markFailedTurningOff(id: String) {
+        guard let index = alarms.firstIndex(where: { $0.id == id }) else { return }
+        alarms[index].enabled = false
+        alarms[index].state = AlarmRuntimeState.failed.rawValue
+        alarms[index].alarmKitID = nil
         alarms[index].updatedAtMillis = Int64(Date().timeIntervalSince1970 * 1000)
         persist()
     }
@@ -519,9 +516,10 @@ final class LocalAlarmStore: ObservableObject {
                 // 정지 기록 없이 지나간 회차를 넘길 때도 같다 — 날짜가 바뀌면 조건을 버린다.
                 Self.invalidateWeatherVariantIfFireDateChanges(&alarms[index], nextFireAtMillis: nextFireAt)
                 alarms[index].fireAtMillis = nextFireAt
+                // iOS 는 AlarmKit 이 우리 코드 없이 울리므로 지나간 회차는 울렸을 수 있다 — 응원은 다음 회차를 준비한다(스펙 §5-4).
+                Self.prepareCheerForNextOccurrence(&alarms[index], nextFireAtMillis: nextFireAt)
                 alarms[index].state = AlarmRuntimeState.armed.rawValue
                 alarms[index].enabled = true
-                alarms[index].snoozeCount = 0
             } else {
                 alarms[index].enabled = false
                 alarms[index].state = AlarmRuntimeState.failed.rawValue
@@ -596,7 +594,6 @@ final class LocalAlarmStore: ObservableObject {
             Self.invalidateWeatherVariantIfFireDateChanges(&alarms[index], nextFireAtMillis: nextFireAt)
             alarms[index].fireAtMillis = nextFireAt
             alarms[index].enabled = true
-            alarms[index].snoozeCount = 0
             alarms[index].state = AlarmRuntimeState.armed.rawValue
             alarms[index].alarmKitID = nil
         } else {
@@ -611,39 +608,13 @@ final class LocalAlarmStore: ObservableObject {
         persist()
     }
 
-    // MARK: Sync transitions (Phase 2-B3 가 사용)
-
-    /// 전송한 스냅샷과 같은 행만 완료 처리한다. 동시 편집은 내용·시각을 보존하고 다시 보낸다.
-    /// 생성 성공의 서버 ID는 취소 확인 전에 디스크까지 기록해야 중복 POST를 막을 수 있다.
-    @discardableResult
-    func markRemote(snapshot: LocalAlarmRecord,
-                    remoteID: String,
-                    lastSyncedAtMillis: Int64) -> Bool {
-        guard let index = alarms.firstIndex(where: { $0.id == snapshot.id }) else { return false }
-        // 같은 밀리초 안의 편집도 잡기 위해 시각뿐 아니라 행 전체를 비교한다.
-        let unchanged = alarms[index] == snapshot
-        alarms[index].remoteAlarmId = remoteID
-        alarms[index].lastSyncedAtMillis = lastSyncedAtMillis
-        alarms[index].syncState = (unchanged ? AlarmSyncState.synced : .dirty).rawValue
-        guard saveNow() else {
-            // 응답 ID는 메모리에도 유지해 같은 실행의 재시도가 PATCH로 이어지게 한다.
-            alarms[index].syncState = AlarmSyncState.syncFailed.rawValue
-            return false
-        }
-        return true
-    }
-
-    /// 동기화 실패 시 호출.
-    func markSyncFailed(id: String) {
-        guard let index = alarms.firstIndex(where: { $0.id == id }) else { return }
-        alarms[index].syncState = AlarmSyncState.syncFailed.rawValue
-        alarms[index].updatedAtMillis = Int64(Date().timeIntervalSince1970 * 1000)
-        persist()
-    }
+    // MARK: Sync transitions
 
     /// Android `AlarmRepository.nextLocalSyncState` 동일.
     /// - remoteAlarmId 없으면 local_only
     /// - 그 외엔 dirty
+    /// ⚠ **2026-10-29 부터 이 값을 읽는 곳이 없다** — 서버 알람 사본을 지웠고 올리는 코드도 지웠다. 칸은 디스크 형식을
+    ///   그대로 두려고 남긴다(안드로이드 `AlarmSyncStates` 짝).
     func nextLocalSyncState(for record: LocalAlarmRecord) -> AlarmSyncState {
         if record.remoteAlarmId == nil { return .localOnly }
         return .dirty

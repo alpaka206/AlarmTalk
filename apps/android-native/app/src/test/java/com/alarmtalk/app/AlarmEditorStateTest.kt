@@ -53,7 +53,7 @@ class AlarmEditorStateTest {
      * 아니라 *기본 목소리에 운세·사랑 클립이 없었다*는 사정이었고, 클립을 채우고 나니 남을
      * 이유가 없었다. 다시 손으로 적기 시작하면 한쪽만 늘어나는 사고가 그대로 돌아온다.
      *
-     * 등급으로 갈리는 것은 **직접 입력 잠금 하나뿐**이다(`manualLocked = freeVoiceTier`).
+     * 직접 입력도 등급으로 잠그지 않는다 — 무료는 월 한도·광고 보상으로 쓴다(`docs/spec/ad-rewards.md`).
      */
     @Test
     fun freeBucketOrderIsDerivedFromTheOneMessageList() {
@@ -74,7 +74,8 @@ class AlarmEditorStateTest {
         //   넣으려면 **기상 인사 스톡 클립을 따로 구워야** 한다.
         assertFalse("greeting" in FreeBucketOrder)
         assertEquals(
-            listOf("weather", "fortune", "cheer", "medication"),
+            // 기상 인사(`wake`)는 따로 구운 기본 목소리 클립이다(스펙 voice-and-message §5-4) — greeting 이 아니다.
+            listOf("wake", "weather", "fortune", "cheer", "medication"),
             FreeBucketOrder,
         )
     }
@@ -235,6 +236,29 @@ class AlarmEditorStateTest {
         assertFalse(draft.voiceRandomPrompt)
         assertEquals("cheer", draft.bucketId)
         assertEquals("cheer", draft.voiceRandomContext)
+        // 새 알람의 응원은 다양하게로 연다(스펙 voice-and-message §5-4).
+        assertEquals(com.alarmtalk.app.data.CheerModes.VARY, draft.cheerMode)
+        assertNull(draft.cheerPinnedContentId)
+
+        editor.cheerMode = com.alarmtalk.app.data.CheerModes.PINNED
+        editor.cheerPinnedContentId = "cheer_v2_05"
+        val pinned = editor.toDraft()
+        assertEquals(com.alarmtalk.app.data.CheerModes.PINNED, pinned.cheerMode)
+        assertEquals("cheer_v2_05", pinned.cheerPinnedContentId)
+
+        // 응원이 아닌 테마로 바꾸면 응원 값은 저장하지 않는다 — 서버 사본에 뜻 없는 값이 남지 않게.
+        editor.selectedBucket = "medication"
+        val medication = editor.toDraft()
+        assertNull(medication.cheerMode)
+        assertNull(medication.cheerPinnedContentId)
+    }
+
+    @Test
+    fun wakeIsAStockOnlyThemeThatMapsBothWays() {
+        assertEquals("wake", clonePrerenderBucketCategoryFor("wake"))
+        assertEquals("wake", randomPromptContextForBucket("wake"))
+        assertEquals("wake", normalizedRandomPromptContext("wake"))
+        assertTrue(EditorMessageContexts.any { it.first == WakeMessageContext })
     }
 
     /**
@@ -371,21 +395,18 @@ class AlarmEditorStateTest {
 
     @Test
     fun stockClipAudioIsTrackedWithoutListenerTitle() {
-        val editor = AlarmEditorState.from(alarm = null)
-        editor.voiceListenerTitleOverride = "old-listener"
-
-        editor.setStockClipAudio(
-            audio = CachedAlarmAudio(
+        // 옛 단일 스톡 클립 행 — 버킷 없이 `stock_<messageId>` 클립 하나를 물린 채 저장됐다. 열면 그 클립을 고른 상태다.
+        val editor = AlarmEditorState.from(
+            alarm = bucketAlarmEntity(voiceRandomContext = null, bucketId = "unused").copy(
                 localAudioUri = "file://stock.mp3",
+                audioCacheKey = "stock_message-1",
                 rawAudioUri = "r2://stock.mp3",
-                displayName = "stock clip",
-                durationMillis = null,
-                cacheKey = "stock_message-1",
-                messageId = "message-1",
+                voiceProfileId = "system-profile",
+                voiceText = "wake up",
+                ttsMessageId = "message-1",
+                bucketId = null,
+                bucketClipKeysJson = null,
             ),
-            profileId = "system-profile",
-            messageId = "message-1",
-            text = "wake up",
         )
 
         assertEquals("", editor.voiceListenerTitleOverride)

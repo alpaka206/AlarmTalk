@@ -3,6 +3,7 @@ package com.alarmtalk.app
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,16 +30,19 @@ import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,8 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -58,7 +65,7 @@ internal enum class AuthMode { Login, Register }
 
 // 인증 플로우(로그인/가입/비밀번호 찾기/약관 동의) 공통 스타일 — 랜딩의 밤바다 톤을
 // 이어받은 고정 다크 배경이라 폼 색은 테마 대신 고정(랜딩 브랜드 비주얼 예외).
-private val AuthFieldGlass = Color(0x14FFFFFF)
+internal val AuthFieldGlass = Color(0x14FFFFFF)
 internal val AuthLine = Color(0x3DFFFFFF)
 internal val AuthLineSoft = Color(0x29FFFFFF)
 internal val AuthTextMuted = Color(0x99FFFFFF)
@@ -133,17 +140,16 @@ internal fun authFieldColors() = OutlinedTextFieldDefaults.colors(
     errorTrailingIconColor = TextOnSceneDim,
 )
 
-/** 스크롤 밖에 고정되는 원형 뒤로가기 줄. iOS `WakerBackButton` 과 같은 스펙. */
+/** 스크롤 밖에 고정되는 제목 줄 — 원형 뒤로가기 + 가운데 제목. 고르기 화면(`AuthMethodsScreen`)도 같이 쓴다. */
 @Composable
-private fun BackCircleRow(onBack: () -> Unit) {
-    // ⚠ **뒤로가기와 제목을 한 줄에 두지 않는다** — iOS 와 같은 구성이다.
-    // 뒤로가기는 원형 버튼으로 위에 따로 두고, 제목은 그 아래 본문 첫 줄로 크게 세운다
-    // (디자인 언어: 제목 = 결론). 2026-08-10 결정: 이 화면만은 **iOS 를 원본으로 삼는다**.
-    // 모양은 공용 `WakerBackButton` 이 갖는다 — 이 화면에만 있던 것을 빼서 하위 화면들과
-    // 함께 쓴다(2026-08-11). 여기는 고정 팔레트 화면이라 틴트만 `TextOnScene` 으로 준다.
-    WakerBackButton(
+internal fun AuthTopBar(title: String, onBack: () -> Unit) {
+    // 제목은 다른 하위 화면처럼 **위쪽 가운데**, 뒤로가기와 한 줄이다(2026-11-09 오너 — "로그인·회원가입도 다른 것들처럼
+    // 상단 가운데에"). 예전에는 뒤로가기만 위에 두고 제목을 본문 첫 줄에 크게 세웠다(2026-08-10). 골격은 공용 `WakerTopBar`
+    // 이고, 여기는 고정 팔레트 화면이라 색만 `TextOnScene` 으로 준다. iOS 짝 `LoginView` 의 `WakerTopBar(tint:)`.
+    WakerTopBar(
+        title = title,
         onBack = onBack,
-        modifier = Modifier.padding(start = 24.dp, top = 18.dp),
+        modifier = Modifier.padding(top = 18.dp),
         tint = TextOnScene,
     )
 }
@@ -155,8 +161,8 @@ private fun BackCircleRow(onBack: () -> Unit) {
  * 비어 있을 때 칸 **안**에 앉고 테두리에 홈을 파서, 같은 색·같은 반경을 써도 iOS 의
  * '빈 유리판 + 위 라벨' 과 다른 물건으로 보인다(2026-08-10 두 앱 대조).
  *
- * 칸 높이는 iOS(약 44pt)보다 큰 Material 기본 56dp 를 **그대로 둔다** — 안드로이드
- * 최소 터치 타깃이 48dp 라 iOS 치수를 그대로 가져오면 오히려 규격을 깬다.
+ * 칸 높이는 두 앱이 같은 [AuthControlHeight](52)다(2026-11-22 — 그전에는 안드로이드 56·iOS 46 이었다). 안드로이드 최소
+ * 누르는 영역 48dp 보다 크다.
  */
 @Composable
 internal fun AuthFieldLabel(text: String) {
@@ -172,11 +178,17 @@ internal fun AuthFieldLabel(text: String) {
 /**
  * 인증 화면(로그인·가입·비밀번호 재설정)의 한 줄 입력칸 — 위 라벨 + 유리판 칸.
  *
+ * [placeholderOnly] 면 라벨을 칸 **위**에 두지 않고 칸 **안** 안내 글자로 쓴다 — 이메일 로그인 화면이 그렇다(2026-11-22 오너.
+ * 실제 서비스를 열어 보니 무신사·오늘의집·컬리·쿠팡·클래스101 로그인 모두 칸 위 이름표가 없었다). 가입·재설정처럼 칸이 여럿인
+ * 폼은 위 라벨을 둔다 — 글자를 치면 안내 글자가 사라져 어느 칸인지 남지 않는다.
+ *
  * [textInputTapTarget] 을 여기서 붙인다 — 칸마다 손으로 붙이다 빠지면 그 칸을 눌러도
  * 키보드가 내려간다(CLAUDE.md 「입력 중 바깥을 누르면 입력이 끝난다」).
  *
  * [passwordVisible] 이 null 이 아니면 비밀번호 칸이다 — false 면 글자를 가리고, 끝에
  * 보기/숨기기 버튼을 단다. 그 상태는 **화면이 갖는다**(로그인↔가입을 오가도 유지된다).
+ *
+ * [supportingText](오류 문장)는 칸 줄 **아래**에 붙는다 — 옆 버튼([trailingAction])이 있어도 그 아래까지 쓴다.
  */
 @Composable
 internal fun AuthTextField(
@@ -192,35 +204,173 @@ internal fun AuthTextField(
     onTogglePasswordVisible: () -> Unit = {},
     showPasswordLabel: String = "",
     hidePasswordLabel: String = "",
+    placeholderOnly: Boolean = false,
+    // 칸 **옆**에 붙는 버튼(가입의 '인증 받기', 코드 줄의 '확인'). 칸 안에 넣지 않는다 — 긴 주소를 가리고, 아래 코드 줄의
+    // [칸][확인] 과 모양이 갈린다(2026-11-14 오너 확인, 캔버스 proposal-09).
+    trailingAction: (@Composable () -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AuthFieldLabel(label)
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            enabled = enabled,
-            shape = WakerInputShape,
-            colors = authFieldColors(),
-            isError = isError,
-            supportingText = supportingText,
-            visualTransformation = if (passwordVisible == false) {
-                PasswordVisualTransformation()
-            } else {
-                VisualTransformation.None
-            },
-            trailingIcon = passwordVisible?.let { visible ->
-                {
-                    IconButton(onClick = onTogglePasswordVisible) {
-                        Icon(
-                            imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (visible) hidePasswordLabel else showPasswordLabel,
-                        )
+        if (!placeholderOnly) AuthFieldLabel(label)
+        // 칸과 옆 버튼은 같은 높이([AuthControlHeight])라 가운데 정렬이면 한 줄이다. 오류 문장은 이 줄 밖 아래라 줄을 밀지 않는다.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AuthOutlinedField(
+                value = value,
+                onValueChange = onValueChange,
+                keyboardType = keyboardType,
+                imeAction = imeAction,
+                enabled = enabled,
+                isError = isError,
+                placeholder = if (placeholderOnly) label else null,
+                passwordVisible = passwordVisible,
+                onTogglePasswordVisible = onTogglePasswordVisible,
+                showPasswordLabel = showPasswordLabel,
+                hidePasswordLabel = hidePasswordLabel,
+                modifier = Modifier.weight(1f),
+            )
+            trailingAction?.invoke()
+        }
+        if (supportingText != null) {
+            // 칸 아래 오류 — 작은 글씨·오류색, 칸 **왼쪽 끝**에서 시작한다(위 이름표와 같은 줄). 여기 오는 것은 오류뿐이다.
+            // 예전에는 Material 칸 안쪽 여백(16)만큼 들여 써서 iOS(들여 쓰지 않음)와 시작점이 달랐다(2026-11-22 두 앱 대조).
+            CompositionLocalProvider(LocalContentColor provides AuthErrorText) {
+                ProvideTextStyle(MaterialTheme.typography.bodySmall, supportingText)
+            }
+        }
+    }
+}
+
+/**
+ * 유리판 칸 하나 — 높이는 [AuthControlHeight](52).
+ *
+ * ⚠ Material `OutlinedTextField` 로 되돌리지 말 것. 그 칸은 최소 높이 56dp 를 스스로 걸고 위아래 여백도 16 씩이라, 52 로 줄이면
+ *   글자가 잘린다. 같은 부품(`OutlinedTextFieldDefaults.DecorationBox`·`Container`)으로 칸을 짜고 위아래 여백만 뺐다 — 한 줄
+ *   칸이라 글자는 가운데 놓인다. 글꼴을 아주 키우면 그만큼 자란다(`heightIn`). iOS `VocaTextField` 와 같은 높이다.
+ */
+// `DecorationBox`·`Container` 는 Material3 1.3 에서 실험 표시다 — 같은 부품을 `OutlinedTextField` 가 안에서 그대로 쓴다.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AuthOutlinedField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    keyboardType: KeyboardType,
+    imeAction: ImeAction,
+    enabled: Boolean,
+    isError: Boolean,
+    placeholder: String?,
+    passwordVisible: Boolean?,
+    onTogglePasswordVisible: () -> Unit,
+    showPasswordLabel: String,
+    hidePasswordLabel: String,
+    modifier: Modifier,
+) {
+    val colors = authFieldColors()
+    val interactionSource = remember { MutableInteractionSource() }
+    val visualTransformation = if (passwordVisible == false) {
+        PasswordVisualTransformation()
+    } else {
+        VisualTransformation.None
+    }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .textInputTapTarget()
+            .then(modifier)
+            .heightIn(min = AuthControlHeight),
+        enabled = enabled,
+        singleLine = true,
+        textStyle = LocalTextStyle.current.merge(TextStyle(color = if (enabled) TextOnScene else colors.disabledTextColor)),
+        cursorBrush = SolidColor(if (isError) colors.errorCursorColor else colors.cursorColor),
+        visualTransformation = visualTransformation,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+        interactionSource = interactionSource,
+        decorationBox = { innerTextField ->
+            OutlinedTextFieldDefaults.DecorationBox(
+                value = value,
+                innerTextField = innerTextField,
+                enabled = enabled,
+                singleLine = true,
+                visualTransformation = visualTransformation,
+                interactionSource = interactionSource,
+                isError = isError,
+                placeholder = placeholder?.let { text -> { Text(text, color = AuthTextMuted) } },
+                trailingIcon = passwordVisible?.let { visible ->
+                    {
+                        IconButton(onClick = onTogglePasswordVisible) {
+                            Icon(
+                                imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (visible) hidePasswordLabel else showPasswordLabel,
+                            )
+                        }
                     }
+                },
+                colors = colors,
+                contentPadding = OutlinedTextFieldDefaults.contentPadding(top = 0.dp, bottom = 0.dp),
+                container = {
+                    OutlinedTextFieldDefaults.Container(
+                        enabled = enabled,
+                        isError = isError,
+                        interactionSource = interactionSource,
+                        colors = colors,
+                        shape = WakerInputShape,
+                    )
+                },
+            )
+        },
+    )
+}
+
+/**
+ * 인증 코드 칸과 `확인`, 그 아래 한 줄 — 가입·비밀번호 재설정 두 화면이 같은 모양으로 쓴다. iOS 짝은 `LoginView.swift` 의
+ * `AuthCodeConfirmRow` 와 그것을 감싼 `verificationCodeRow`.
+ *
+ * ⚠ **라벨은 줄 위에 따로 둔다**(2026-11-09 오너 "입력창이랑 확인이랑 줄 다름"). 줄에는 칸과 버튼만 같은 높이
+ * ([AuthControlHeight])로 둔다 — 라벨까지 한 묶음이면 가운데 정렬된 버튼이 라벨을 합친 높이의 가운데로 올라간다.
+ * 확인은 여섯 자리가 찼을 때만 눌린다 — 거절된 숫자는 화면이 비우므로 같은 숫자를 다시 보낼 수 없다.
+ *
+ * 줄 바로 아래(6)는 안내 '메일로 받은 6자리 코드를…' 이고, [error] 가 있으면 **그 자리에** 오류가 대신 선다(작은 글씨·오류색).
+ * 2026-11-22 전에는 안드로이드만 안내를 화면 간격(14) 밖에 두고, 오류를 그 아래 큰 글씨로 하나 더 띄웠다 — iOS 와 달랐다.
+ */
+@Composable
+internal fun AuthCodeConfirmRow(
+    code: String,
+    onCodeChange: (String) -> Unit,
+    busy: Boolean,
+    imeAction: ImeAction,
+    error: String? = null,
+    onConfirm: () -> Unit,
+) {
+    val confirmEnabled = !busy && code.length == VerificationCodeLength
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AuthTextField(
+            label = stringResource(R.string.auth_label_verification_code),
+            value = code,
+            // ASCII 숫자 여섯 자로 맞춘다 — `isDigit` 필터는 ASCII 가 아닌 숫자를 그대로 통과시키고 서버는 그걸 형식에서 떨어뜨린다.
+            onValueChange = { onCodeChange(sanitizeVerificationCode(it)) },
+            keyboardType = KeyboardType.NumberPassword,
+            imeAction = imeAction,
+            enabled = !busy,
+            trailingAction = {
+                OutlinedButton(
+                    onClick = onConfirm,
+                    enabled = confirmEnabled,
+                    modifier = Modifier.heightIn(min = AuthControlHeight),
+                    shape = WakerButtonShape,
+                    border = authOutlinedButtonBorder(confirmEnabled),
+                    colors = authOutlinedButtonColors(),
+                ) {
+                    Text(stringResource(R.string.auth_confirm))
                 }
             },
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
-            modifier = Modifier.textInputTapTarget().fillMaxWidth(),
+        )
+        Text(
+            text = error ?: stringResource(R.string.auth_verification_code_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (error != null) AuthErrorText else AuthTextMuted,
         )
     }
 }
@@ -229,7 +379,6 @@ internal fun AuthTextField(
 internal fun authOutlinedButtonColors() = ButtonDefaults.outlinedButtonColors(
     contentColor = TextOnScene,
     // ⚠ 35%(0x59)는 대비 3.15:1 로 읽기 어려웠다 — 55%(0x8C)로 올린다(2026-08-17).
-    // iOS `AuthOutlinedButton` 도 같은 값이다.
     disabledContentColor = Color(0x8CFFFFFF),
 )
 
@@ -240,7 +389,6 @@ internal fun authOutlinedButtonBorder(enabled: Boolean) =
 internal fun authTextButtonColors() = ButtonDefaults.textButtonColors(
     contentColor = BrandAccentOnScene,
     // ⚠ 35%(0x59)는 대비 3.15:1 로 읽기 어려웠다 — 55%(0x8C)로 올린다(2026-08-17).
-    // iOS `AuthOutlinedButton` 도 같은 값이다.
     disabledContentColor = Color(0x8CFFFFFF),
 )
 
@@ -264,17 +412,15 @@ internal fun AuthScreen(
     onClearLoginError: () -> Unit = {},
     onBack: () -> Unit,
     onLogin: (String, String) -> Unit,
-    onRegister: (String, String, String, String) -> Unit,
+    onRegister: (String, String, String) -> Unit,
     onRequestEmailVerification: (String) -> Unit,
     onConfirmEmailVerification: (String, String) -> Unit,
     onSwitchMode: () -> Unit,
-    onGoogleSignIn: () -> Unit,
     onFindPassword: () -> Unit,
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
     var emailCode by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
@@ -326,8 +472,6 @@ internal fun AuthScreen(
     // (첫 구성에서도 한 번 돈다 — 그때 칸은 어차피 비어 있다.)
     LaunchedEffect(codeFieldClearTick) { emailCode = "" }
 
-    // 상한을 넘겨 치려 했는지. 값 자체는 30자에서 잘리므로 값만으로는 알 수 없다.
-    var nameTooLong by remember { mutableStateOf(false) }
     // 이메일을 보내는 버튼을 눌렀는데 형식에 안 맞았는가 — **누른 뒤에만** 뜬다.
     // 치는 도중에 빨갛게 만들면 아직 다 치지도 않은 주소를 틀렸다고 하는 셈이다.
     // 서버도 같은 판정을 `AUTH_EMAIL_INVALID` 로 돌려주므로 문구는 한 벌뿐이다.
@@ -344,12 +488,11 @@ internal fun AuthScreen(
     // ⚠ **형식으로 버튼을 죽이지 않는다 — 두 모드 모두**(2026-09-21 리뷰).
     // 가입 쪽에만 `emailLooksValid` 가 남아 있어서, 로그인은 눌러서 이유를 듣는데
     // 가입은 같은 주소로 버튼이 죽어 있었다. 잠그는 것은 **보낼 것이 없을 때**뿐이고
-    // (빈 이름·미인증·비밀번호 규칙), 형식은 누른 뒤에 이메일 칸 아래로 말한다.
+    // (미인증·비밀번호 규칙), 형식은 누른 뒤에 이메일 칸 아래로 말한다.
     val canSubmit = if (mode == AuthMode.Login) {
         canSubmitLogin(email, password)
     } else {
-        name.isNotBlank() &&
-            canRequestEmailCode(email) &&
+        canRequestEmailCode(email) &&
             isEmailVerified &&
             passwordPolicyValid &&
             passwordMatches
@@ -364,37 +507,20 @@ internal fun AuthScreen(
         // ⚠ **뒤로가기는 스크롤 밖에 둔다.** 안에 두면 폼을 내리거나 키보드가 올라와
         // 내용이 밀릴 때 같이 사라져, 나갈 길이 화면에서 없어진다. 스크롤되는 건 폼이고
         // 탈출구는 늘 같은 자리에 있어야 한다(iOS `LoginView` 도 같은 구조).
-        BackCircleRow(onBack = onBack)
+        AuthTopBar(
+            title = if (mode == AuthMode.Login) stringResource(R.string.auth_title_login) else stringResource(R.string.auth_title_register),
+            onBack = onBack,
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
-                // ⚠ 뒤로가기와 제목 사이 간격. 스크롤 밖으로 버튼을 빼면서 이 여백이
-                // 통째로 사라져 제목이 버튼에 붙어 있었다. iOS 와 같은 24
-                // (`LoginView` 의 ScrollView `.padding(.vertical, 18)` + 제목 `.padding(.top, 6)`).
-                .padding(top = 24.dp, bottom = 18.dp),
+                // 제목 줄(`AuthTopBar`)이 아래 간격을 이미 갖는다 — 여기는 조금만 띄운다(iOS `LoginView` 와 같은 8).
+                .padding(top = 8.dp, bottom = 18.dp),
             // iOS `LoginView` 의 `VStack(spacing: 14)` 와 같은 값.
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = if (mode == AuthMode.Login) stringResource(R.string.auth_title_login) else stringResource(R.string.auth_title_register),
-                // iOS 와 같은 단계 — `theme.typography.headlineSmall`(24pt).
-                // headlineLarge(32) 로 키우면 iOS 보다 한 단계 커져 두 앱이 어긋난다.
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = TextOnScene,
-            )
-            Text(
-                text = if (mode == AuthMode.Login) {
-                    stringResource(R.string.auth_subtitle_login)
-                } else {
-                    stringResource(R.string.auth_subtitle_register)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextOnSceneDim,
-            )
-
             // 회원가입에서 이미 가입된 이메일로 인증을 시도해 로그인으로 전환된 경우 —
             // 왜 화면이 바뀌었는지 여기서 설명한다(스낵바는 키보드에 가려 안 보인다).
             if (mode == AuthMode.Login && authNotice != null) {
@@ -405,39 +531,9 @@ internal fun AuthScreen(
                 )
             }
 
-            if (mode == AuthMode.Register) {
-                AuthTextField(
-                    label = stringResource(R.string.auth_label_name),
-                    value = name,
-                    // 서버(`DisplayNameSchema`)와 같은 규칙을 앱에서 먼저 태운다 — 제로폭·
-                    // 양방향 문자가 남으면 isNotBlank() 는 통과하는데 서버에서 정리하면 빈 값이
-                    // 되어 **이메일 인증까지 마친 뒤에야** 400 이 난다.
-                    //
-                    // 30자에서 막되, **말없이 막지 않는다.** 넘겨 치면 그 순간 아래에
-                    // 이유가 뜨고(글자는 들어가지 않는다), 지워서 여유가 생기면 사라진다.
-                    // 항상 켜진 카운터(7/30)는 넘기 전까진 알려 줄 게 없어 두지 않는다.
-                    onValueChange = { raw ->
-                        val cleaned = sanitizeDisplayName(raw)
-                        // 30자 **정확히** 일 때는 플래그를 건드리지 않는다 — 잘라서 돌려준
-                        // 값을 IME 가 되돌려 보내면 방금 켠 경고가 곧바로 꺼진다.
-                        if (cleaned.length > DisplayNameMaxLength) {
-                            nameTooLong = true
-                        } else if (cleaned.length < DisplayNameMaxLength) {
-                            nameTooLong = false
-                        }
-                        name = cleaned.takeWithoutSplittingPairs(DisplayNameMaxLength)
-                    },
-                    keyboardType = KeyboardType.Text,
-                    imeAction = ImeAction.Next,
-                    enabled = !busy,
-                    isError = nameTooLong,
-                    supportingText = if (nameTooLong) {
-                        { Text(stringResource(R.string.auth_error_name_too_long, DisplayNameMaxLength)) }
-                    } else {
-                        null
-                    },
-                )
-            }
+            // 간편 로그인(카카오·구글)은 이 화면에 없다 — 앞 화면(`AuthMethodsScreen`)에서 고른다(2026-11-22 오너, 실제 앱 10개 중
+            // 7개가 '수단 먼저 고르고 이메일은 다음 화면' 이었다). 여기는 '이메일로 계속하기' 를 고른 사람의 화면이다. 로그인은 칸
+            // 두 개를 칸 안 안내 글자로만 쓰고, 가입은 칸이 많아 라벨을 칸 위에 둔다. iOS 짝 `LoginView`.
 
             // 형식 오류는 **이메일 칸 아래**에 붙인다. 나머지 서버 실패(`loginError`)는
             // 비밀번호 칸 아래지만, 이건 이메일을 고쳐야 하는 일이라 고칠 칸 옆에 있어야 한다.
@@ -467,98 +563,53 @@ internal fun AuthScreen(
                 } else {
                     null
                 },
+                placeholderOnly = mode == AuthMode.Login,
+                trailingAction = if (mode == AuthMode.Register) {
+                    {
+                        EmailVerifyButton(
+                            verified = isEmailVerified,
+                            codeSent = codeSentForEmail,
+                            // ⚠ **형식으로 죽이지 않는다** — 가입에서 실질적인 제출 버튼이 이것이다. 예전에는
+                            // `emailLooksValid` 로 잠가 놔서, 주소를 잘못 친 사람은 눌리지 않는 버튼 앞에서
+                            // **무엇이 잘못됐는지 들을 길이 없었다.** 빈 칸일 때만 흐리다.
+                            enabled = !busy && canRequestEmailCode(email) && !isEmailVerified,
+                            onClick = {
+                                when (authEmailSubmitOutcome(email)) {
+                                    AuthEmailSubmitOutcome.ShowEmailFormatError -> emailFormatError = true
+                                    AuthEmailSubmitOutcome.Submit -> onRequestEmailVerification(email)
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    null
+                },
             )
 
             if (mode == AuthMode.Register) {
-                // ⚠ **형식으로 죽이지 않는다** — 가입에서 실질적인 제출 버튼이 이것이다.
-                // 예전에는 `emailLooksValid` 로 잠가 놔서, 주소를 잘못 친 사람은 눌리지
-                // 않는 '이메일 인증' 앞에서 **무엇이 잘못됐는지 들을 길이 없었다.**
-                val verifyEnabled = !busy && canRequestEmailCode(email) && !isEmailVerified
-                OutlinedButton(
-                    onClick = {
-                        when (authEmailSubmitOutcome(email)) {
-                            AuthEmailSubmitOutcome.ShowEmailFormatError -> emailFormatError = true
-                            AuthEmailSubmitOutcome.Submit -> onRequestEmailVerification(email)
-                        }
-                    },
-                    enabled = verifyEnabled,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 54.dp),
-                    shape = WakerButtonShape,
-                    border = authOutlinedButtonBorder(verifyEnabled),
-                    colors = authOutlinedButtonColors(),
-                ) {
-                    Text(
-                        when {
-                            isEmailVerified -> stringResource(R.string.auth_email_verify_done)
-                            codeSentForEmail -> stringResource(R.string.auth_email_verify_resend)
-                            else -> stringResource(R.string.auth_email_verify)
-                        },
-                    )
-                }
-
+                // 인증 요청·코드 확인·가입의 실패 문장 — 코드 줄이 있으면 그 줄 아래 안내 자리(`AuthCodeConfirmRow` 의 `error`),
+                // 없으면 이메일 줄 바로 아래다. 스낵바는 키보드에 가려 안 보인다. iOS `LoginView` 의 `emailCodeError` 와 같은 자리·크기다.
                 if (codeSentForEmail && !isEmailVerified) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AuthFieldLabel(stringResource(R.string.auth_label_verification_code))
-                            OutlinedTextField(
-                                value = emailCode,
-                                onValueChange = {
-                                    // ASCII 숫자 여섯 자로 맞춘다 — `isDigit` 필터는 ASCII 가 아닌
-                                    // 숫자를 그대로 통과시키고 서버는 그걸 형식에서 떨어뜨린다.
-                                    emailCode = sanitizeVerificationCode(it)
-                                    onClearLoginError()
-                                },
-                                singleLine = true,
-                                enabled = !busy,
-                                shape = WakerInputShape,
-                                colors = authFieldColors(),
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.NumberPassword,
-                                    imeAction = ImeAction.Next,
-                                ),
-                                modifier = Modifier.textInputTapTarget().then(Modifier.weight(1f)),
-                            )
-                        }
-                        val confirmEnabled = !busy && emailCode.length == VerificationCodeLength
-                        OutlinedButton(
-                            onClick = { onConfirmEmailVerification(email, emailCode) },
-                            enabled = confirmEnabled,
-                            modifier = Modifier.heightIn(min = 56.dp),
-                            shape = WakerButtonShape,
-                            border = authOutlinedButtonBorder(confirmEnabled),
-                            colors = authOutlinedButtonColors(),
-                        ) {
-                            Text(stringResource(R.string.auth_confirm))
-                        }
-                    }
-                    Text(
-                        text = stringResource(R.string.auth_verification_code_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AuthTextMuted,
+                    AuthCodeConfirmRow(
+                        code = emailCode,
+                        onCodeChange = {
+                            emailCode = it
+                            onClearLoginError()
+                        },
+                        busy = busy,
+                        imeAction = ImeAction.Next,
+                        error = registerError,
+                        onConfirm = { onConfirmEmailVerification(email, emailCode) },
                     )
-                } else if (isEmailVerified) {
-                    PasswordRuleRow(
-                        text = stringResource(R.string.auth_email_verify_done),
-                        satisfied = true,
-                        satisfiedColor = BrandAccentOnScene,
-                        pendingColor = AuthTextMuted,
-                    )
-                }
-
-                // 인증 요청/코드 확인/가입 실패 안내 — 스낵바는 키보드에 가려 안 보인다.
-                if (registerError != null) {
+                } else if (registerError != null) {
                     Text(
                         text = registerError,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = AuthErrorText,
                     )
                 }
+                // 인증을 마친 것은 이메일 칸 옆 버튼('✓ 인증됨')이 말한다 — 아래에 '이메일 인증 완료' 줄을 또 두지
+                // 않는다(예전에는 버튼과 줄이 같은 말을 두 번 했다).
             }
 
             AuthTextField(
@@ -574,7 +625,7 @@ internal fun AuthScreen(
                 // 이메일 형식 갈래는 **위 이메일 칸**이 맡는다 — 같은 문구를 두
                 // 자리에 띄우지 않는다.
                 isError = showPasswordLoginError,
-                supportingText = if (showPasswordLoginError && loginError != null) {
+                supportingText = if (showPasswordLoginError) {
                     { Text(loginError, color = AuthErrorText) }
                 } else {
                     null
@@ -583,6 +634,7 @@ internal fun AuthScreen(
                 onTogglePasswordVisible = { passwordVisible = !passwordVisible },
                 showPasswordLabel = stringResource(R.string.auth_password_show),
                 hidePasswordLabel = stringResource(R.string.auth_password_hide),
+                placeholderOnly = mode == AuthMode.Login,
             )
 
             if (mode == AuthMode.Register) {
@@ -595,10 +647,10 @@ internal fun AuthScreen(
                     imeAction = ImeAction.Done,
                     enabled = !busy,
                     isError = confirmPassword.isNotBlank() && !passwordMatches,
-                    supportingText = {
-                        if (confirmPassword.isNotBlank() && !passwordMatches) {
-                            Text(stringResource(R.string.auth_password_mismatch))
-                        }
+                    supportingText = if (confirmPassword.isNotBlank() && !passwordMatches) {
+                        { Text(stringResource(R.string.auth_password_mismatch)) }
+                    } else {
+                        null
                     },
                     passwordVisible = confirmPasswordVisible,
                     onTogglePasswordVisible = { confirmPasswordVisible = !confirmPasswordVisible },
@@ -613,93 +665,49 @@ internal fun AuthScreen(
                 )
             }
 
-            Spacer(Modifier.height(2.dp))
-            GradientCta(
-                text = when {
-                    busy -> stringResource(R.string.auth_processing)
-                    mode == AuthMode.Register -> stringResource(R.string.auth_create_account)
-                    else -> stringResource(R.string.auth_title_login)
-                },
-                onClick = {
-                    // ⚠ **버튼을 죽이지 않는다**(CLAUDE.md) — 누를 수는 있고, 누르면 왜
-                    // 안 되는지 말한다. 이메일 형식은 서버에 물어볼 것도 없는 실패라
-                    // 네트워크를 타기 전에 여기서 끊는다(서버 판정과 같은 갈래 =
-                    // `AUTH_EMAIL_INVALID`). 판정은 **두 모드가 같은 함수**를 쓴다.
-                    when (authEmailSubmitOutcome(email)) {
-                        AuthEmailSubmitOutcome.ShowEmailFormatError -> emailFormatError = true
-                        AuthEmailSubmitOutcome.Submit -> if (mode == AuthMode.Register) {
-                            onRegister(email, password, name, emailCode)
-                        } else {
-                            onLogin(email, password)
+            // 주 버튼은 위 칸·규칙에서 14 + 4 떨어진다(iOS `LoginView.submitButton` 의 `.padding(.top, 4)` 와 같은 18). 예전에는
+            // 여기 `Spacer(2)` 를 두어 간격 14 가 한 번 더 붙어 30 이었다(2026-11-22 두 앱 대조).
+            Box(Modifier.padding(top = 4.dp)) {
+                GradientCta(
+                    text = when {
+                        busy -> stringResource(R.string.auth_processing)
+                        mode == AuthMode.Register -> stringResource(R.string.auth_create_account)
+                        else -> stringResource(R.string.auth_title_login)
+                    },
+                    onClick = {
+                        // ⚠ **버튼을 죽이지 않는다**(CLAUDE.md) — 누를 수는 있고, 누르면 왜
+                        // 안 되는지 말한다. 이메일 형식은 서버에 물어볼 것도 없는 실패라
+                        // 네트워크를 타기 전에 여기서 끊는다(서버 판정과 같은 갈래 =
+                        // `AUTH_EMAIL_INVALID`). 판정은 **두 모드가 같은 함수**를 쓴다.
+                        when (authEmailSubmitOutcome(email)) {
+                            AuthEmailSubmitOutcome.ShowEmailFormatError -> emailFormatError = true
+                            AuthEmailSubmitOutcome.Submit -> if (mode == AuthMode.Register) {
+                                onRegister(email, password, emailCode)
+                            } else {
+                                onLogin(email, password)
+                            }
                         }
-                    }
-                },
-                enabled = !busy && canSubmit,
-            )
+                    },
+                    enabled = !busy && canSubmit,
+                )
+            }
 
             if (mode == AuthMode.Login) {
+                AuthLoginLinksRow(enabled = !busy, onFindPassword = onFindPassword, onRegister = onSwitchMode)
+            } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.auth_forgot_password),
+                        text = stringResource(R.string.auth_already_have_account),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AuthTextMuted,
                     )
-                    TextButton(onClick = onFindPassword, colors = authTextButtonColors()) {
-                        Text(stringResource(R.string.auth_find_password))
+                    TextButton(onClick = onSwitchMode, enabled = !busy, colors = authTextButtonColors()) {
+                        Text(stringResource(R.string.auth_title_login))
                     }
-                }
-                // SSO 구분선 — 소셜 로그인은 여기 아래로 묶고, 추후 제공자 추가 시 이 섹션에 덧붙인다.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HorizontalDivider(
-                        modifier = Modifier.weight(1f),
-                        color = AuthLineSoft,
-                    )
-                    Text(
-                        // iOS 와 같은 문구 — "또는" 은 무엇 사이의 선택인지 말하지 않는다.
-                        text = stringResource(R.string.auth_social_divider),
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AuthTextMuted,
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.weight(1f),
-                        color = AuthLineSoft,
-                    )
-                }
-                GoogleSignInButton(
-                    enabled = !busy,
-                    onClick = onGoogleSignIn,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = stringResource(R.string.common_google_login),
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (mode == AuthMode.Login) {
-                        stringResource(R.string.auth_landing_first_time)
-                    } else {
-                        stringResource(R.string.auth_already_have_account)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AuthTextMuted,
-                )
-                TextButton(onClick = onSwitchMode, enabled = !busy, colors = authTextButtonColors()) {
-                    Text(
-                        if (mode == AuthMode.Login) stringResource(R.string.auth_title_register)
-                        else stringResource(R.string.auth_title_login),
-                    )
                 }
             }
         }
@@ -707,8 +715,85 @@ internal fun AuthScreen(
     }
 }
 
+/**
+ * 이메일 로그인 아래 한 줄 — `비밀번호 찾기 | 회원가입`(2026-11-22 오너). 실제 서비스(무신사·오늘의집·컬리·쿠팡, 앱 웨이브·
+ * 밀리의서재)가 모두 로그인 버튼 근처 한 줄이었다. 예전에는 '비밀번호를 잊으셨나요? 비밀번호 찾기' 와 '처음 사용하시나요?
+ * 회원가입' 두 줄로 떨어져 있었다. 둘은 같은 무게다 — 어느 쪽도 주 버튼이 아니다. iOS 짝 `LoginView.loginLinksRow`.
+ */
 @Composable
-private fun PasswordRules(
+private fun AuthLoginLinksRow(enabled: Boolean, onFindPassword: () -> Unit, onRegister: () -> Unit) {
+    val colors = ButtonDefaults.textButtonColors(
+        contentColor = TextOnSceneDim,
+        disabledContentColor = Color(0x8CFFFFFF),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = onFindPassword, enabled = enabled, colors = colors) {
+            Text(stringResource(R.string.auth_find_password), style = MaterialTheme.typography.bodyMedium)
+        }
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(12.dp)
+                .background(AuthLine),
+        )
+        TextButton(onClick = onRegister, enabled = enabled, colors = colors) {
+            Text(stringResource(R.string.auth_title_register), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/**
+ * 가입의 이메일 칸 옆 버튼 — `인증 받기` → (보낸 뒤) `다시 받기` → (확인되면) `✓ 인증됨`. 인증 상태는 **정규화한 그
+ * 주소**에 묶여 있어 주소를 고치면 `인증 받기` 로 돌아간다(`emailVerified == normalizedEmail`). 높이는 칸과 같은
+ * [AuthControlHeight](52)라 한 줄로 맞는다. iOS 짝은 `LoginView.emailVerifyButton`.
+ */
+@Composable
+internal fun EmailVerifyButton(
+    verified: Boolean,
+    codeSent: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .heightIn(min = AuthControlHeight)
+            .widthIn(min = 88.dp),
+        shape = WakerButtonShape,
+        // 인증됨은 눌리지 않지만 '꺼진 버튼' 이 아니라 '마친 상태' 로 읽혀야 한다 — 강조색 글자·옅은 강조 테두리.
+        border = if (verified) BorderStroke(1.dp, BrandAccentOnScene.copy(alpha = 0.3f)) else authOutlinedButtonBorder(enabled),
+        colors = authOutlinedButtonColors(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+    ) {
+        if (verified) {
+            Icon(
+                imageVector = Icons.Outlined.CheckCircle,
+                contentDescription = null,
+                tint = BrandAccentOnScene,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            text = when {
+                verified -> stringResource(R.string.auth_email_verify_done)
+                codeSent -> stringResource(R.string.auth_email_verify_resend_short)
+                else -> stringResource(R.string.auth_email_verify)
+            },
+            color = if (verified) BrandAccentOnScene else Color.Unspecified,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 비밀번호 규칙 세 줄 — 가입·비밀번호 재설정 두 화면이 같은 모양으로 쓴다(iOS `PasswordRules`). */
+@Composable
+internal fun PasswordRules(
     passwordAtLeastMin: Boolean,
     passwordHasLetterAndDigit: Boolean,
     passwordMatches: Boolean,

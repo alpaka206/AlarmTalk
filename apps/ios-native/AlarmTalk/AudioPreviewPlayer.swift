@@ -4,12 +4,20 @@ import Foundation
 @MainActor
 final class AudioPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var isPlaying = false
-    /// 호출자가 `setPreparing` 으로 켜는 준비 표시 — 네트워크 미리듣기의 다운로드/생성 구간에
-    /// 스피너를 띄우고, 실제 재생이 시작되거나 멈추면 false 로 내린다.
-    /// Android `previewPreparing`(`AlarmEditorScreen.kt`) 미러.
+    /// 준비 표시 — 실제 재생이 시작되거나 멈추면 false 로 내린다. Android `previewPreparing`(`AlarmEditorScreen.kt`) 미러.
+    /// ⚠ **지금은 켜는 곳이 없다**(늘 false — 켜던 `setPreparing` 은 호출부가 없어 2026-11-23 에 지웠다). 편집기 목소리 시트의
+    /// 스피너(`VoiceSelectionSheet.preparingID`)를 살리려면 네트워크 미리듣기 호출자가 여기서 켜야 한다.
     @Published private(set) var isPreparing = false
 
+    /// 끝까지 들었을 때, 그리고 **다른 미리듣기가 시작돼 끊겼을 때** 부른다(`stop()` 으로 직접 멈출 때는 부르지 않는다).
     var onFinish: (() -> Void)?
+
+    /// 지금 소리를 낼 수 있는 미리듣기 — **한 번에 하나만** 운다. 플레이어가 여럿이라(목소리 탭·편집기·랜딩) 서로를
+    /// 모르면 샘플이 겹친다(코덱스 #960). 안드로이드는 미리듣기 플레이어가 하나다.
+    private static weak var current: AudioPreviewPlayer?
+    /// **끝까지** 재생됐을 때만 한 번 부른다 — 정지·다음 재생·오류로 끊기면 부르지 않는다(샘플 완료 기록,
+    /// `docs/spec/usage-events.md` §7.1). [play] 가 성공한 **뒤**에 건다 — [play]·[stop] 이 지운다.
+    var onPlayedToEnd: (() -> Void)?
 
     private var player: AVAudioPlayer?
     /// stopAfterMs 윈도우를 위한 예약 정지 작업. AVAudioPlayer 는 종료 시각 지정을
@@ -18,12 +26,6 @@ final class AudioPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegat
     /// Swift 6 엄격 동시성: @Sendable DispatchWorkItem 에서 @MainActor stop() 을 직접
     /// 호출하면 데이터 레이스 오류가 나므로 @MainActor Task 로 정지를 예약한다.
     private var autoStopTask: Task<Void, Never>?
-
-    /// 네트워크 미리듣기 호출자가 다운로드 시작 직전에 스피너를 켜고, 재생/실패 시 끄기
-    /// 위해 노출한다. play(...) 가 호출되면 자동으로 false 로 내려간다.
-    func setPreparing(_ preparing: Bool) {
-        isPreparing = preparing
-    }
 
     /// 재생 중인 소리의 **크기만** 바꾼다(다시 틀지 않는다). 슬라이더를 끄는 동안
     /// 소리가 그 자리에서 커지고 작아진다.
@@ -49,6 +51,7 @@ final class AudioPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegat
     ///   ⚠ **뒤에 걸지 말 것**(2026-09-07 리뷰 34차). 「소리는 첫 샘플부터 제 크기다」는
     ///   이 앱의 규약이고(CLAUDE.md), 크기를 재려고 만든 화면이 100%로 시작하면 안 된다.
     func play(url: URL, startMs: Int = 0, stopAfterMs: Int? = nil, volumePercent: Int? = nil) throws {
+        if let other = Self.current, other !== self { other.interrupt() }
         stop()
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback, mode: .spokenAudio)
@@ -64,9 +67,17 @@ final class AudioPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegat
         }
         player.play()
         self.player = player
+        Self.current = self
         isPreparing = false
         isPlaying = true
         scheduleAutoStop(after: stopAfterMs)
+    }
+
+    /// 다른 미리듣기가 시작돼 끊긴다 — 멈추고, 끝난 것처럼 알린다(호출자의 '듣는 중' 표시가 남지 않게).
+    private func interrupt() {
+        let finish = onFinish
+        stop()
+        finish?()
     }
 
     /// 재생 진행률(0…1). 재생할 것이 없으면 0. 랜딩 미리듣기 파형이 읽는다.
@@ -89,13 +100,17 @@ final class AudioPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegat
         guard let player else { return false }
         // 끝까지 들은 뒤 다시 누르면 처음부터.
         if player.currentTime >= player.duration - 0.05 { player.currentTime = 0 }
+        if let other = Self.current, other !== self { other.interrupt() }
         player.play()
+        Self.current = self
         isPlaying = true
         return true
     }
 
     func stop() {
         cancelAutoStop()
+        if Self.current === self { Self.current = nil }
+        onPlayedToEnd = nil
         player?.stop()
         player = nil
         isPlaying = false
@@ -119,9 +134,17 @@ final class AudioPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegat
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let finished = ObjectIdentifier(player)
         Task { @MainActor [weak self] in
             guard let self else { return }
+            // 끝난 것이 지금 플레이어일 때만 — 그 사이 다음 재생이 시작됐으면 그쪽의 완료가 아니다.
+            if flag, let current = self.player, ObjectIdentifier(current) == finished {
+                let playedToEnd = self.onPlayedToEnd
+                self.onPlayedToEnd = nil
+                playedToEnd?()
+            }
             self.cancelAutoStop()
+            if Self.current === self { Self.current = nil }
             self.isPlaying = false
             self.isPreparing = false
             self.player = nil

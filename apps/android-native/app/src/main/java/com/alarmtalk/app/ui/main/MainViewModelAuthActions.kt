@@ -14,6 +14,7 @@ import com.alarmtalk.app.network.DynamicPromptSettings
 import com.alarmtalk.app.network.EmailVerificationConfirmRequest
 import com.alarmtalk.app.network.EmailVerificationRequest
 import com.alarmtalk.app.network.GoogleLoginRequest
+import com.alarmtalk.app.network.KakaoLoginRequest
 import com.alarmtalk.app.network.LoginRequest
 import com.alarmtalk.app.network.PasswordResetConfirmRequest
 import com.alarmtalk.app.network.PasswordResetRequest
@@ -22,7 +23,9 @@ import com.alarmtalk.app.network.AlarmTalkApiClient
 import com.alarmtalk.app.network.apiErrorCode
 import com.alarmtalk.app.network.apiErrorMessage
 import com.alarmtalk.app.sync.RemoteAlarmSyncScheduler
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 
 internal fun MainViewModel.login(email: String, password: String) {
@@ -36,15 +39,13 @@ internal fun MainViewModel.login(email: String, password: String) {
         loginError = null
         loginErrorCode = null
         authNotice = null
-        // 표는 **보내기 직전에** 뜬다 — 응답이 다음 진입에 도착하면 그 진입의 답으로 세지 않게(D11).
-        val accountRequest = beginAccountRequest()
+        // 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보낸다 — 늦은 폐기가 이 세션을 죽이지 않게([awaitServerSignOutCleanup]).
+        awaitServerSignOutCleanup()
         runCatching {
             api.login(LoginRequest(email = normalizedEmail, password = password))
         }.onSuccess { response ->
             authSession = authSessionStore.saveAppSession(response)
-            // 세션을 올리는 순간 로그인 뒤 계정 조회(`checkAccountStatus`)가 뜬다 — 멈추는 로그인 뒤 정리
-            // (`onSignedIn`)보다 **먼저** 적어야 이 응답이 이번 진입의 첫 결과다(Codex #803).
-            recordSignInAnswer(response.user, accountRequest)
+            recordAuthSuccess(method = "email")
             onSignedIn()
         }.onFailure { error ->
             AlarmTalkLog.reportError("Email login failed", error)
@@ -116,7 +117,13 @@ private fun MainViewModel.duplicateEmailMessage(error: Throwable): String? {
             authRedirectToLogin = true
             app.getString(R.string.msg_register_email_taken)
         }
-        "AUTH_EMAIL_SOCIAL" -> app.getString(R.string.msg_register_email_social_google)
+        // 서버가 가입한 소셜을 알려 준다(`provider`). 애플로 가입한 사람(아이폰)에게 구글로 안내하지 않는다.
+        // 'kakao' 는 2026-11-14 부터 온다 — 모르는 값은 예전처럼 구글로 읽는다.
+        "AUTH_EMAIL_SOCIAL" -> when (parsed.provider) {
+            "apple" -> app.getString(R.string.msg_register_email_social_apple)
+            "kakao" -> app.getString(R.string.msg_register_email_social_kakao)
+            else -> app.getString(R.string.msg_register_email_social_google)
+        }
         else -> null
     }
 }
@@ -198,14 +205,12 @@ internal fun MainViewModel.confirmEmailVerification(email: String, code: String)
 internal fun MainViewModel.register(
     email: String,
     password: String,
-    name: String,
     emailVerificationCode: String,
 ) {
     if (authBusy) return
     val normalizedEmail = email.trim().lowercase()
-    val trimmedName = name.trim()
     val trimmedCode = emailVerificationCode.trim()
-    if (normalizedEmail.isBlank() || password.isBlank() || trimmedName.isBlank() || trimmedCode.isBlank()) {
+    if (normalizedEmail.isBlank() || password.isBlank() || trimmedCode.isBlank()) {
         registerError = getApplication<android.app.Application>().getString(R.string.msg_register_all_fields_required)
         return
     }
@@ -216,13 +221,13 @@ internal fun MainViewModel.register(
     viewModelScope.launch {
         authBusy = true
         registerError = null
-        val accountRequest = beginAccountRequest()
+        // 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보낸다 — 늦은 폐기가 이 세션을 죽이지 않게([awaitServerSignOutCleanup]).
+        awaitServerSignOutCleanup()
         runCatching {
             api.register(
                 RegisterRequest(
                     email = normalizedEmail,
                     password = password,
-                    name = trimmedName,
                     emailVerificationCode = trimmedCode,
                 ),
             )
@@ -230,7 +235,7 @@ internal fun MainViewModel.register(
             authSession = authSessionStore.saveAppSession(response)
             registerEmailVerificationSentTo = null
             registerEmailVerified = null
-            recordSignInAnswer(response.user, accountRequest)
+            recordAuthSuccess(method = "email_register")
             onSignedIn()
             message = getApplication<android.app.Application>().getString(R.string.msg_register_success, response.user.email)
         }.onFailure { error ->
@@ -268,6 +273,8 @@ internal fun MainViewModel.requestPasswordReset(email: String) {
             api.requestPasswordReset(PasswordResetRequest(email = normalizedEmail))
         }.onSuccess { response ->
             passwordResetCodeSentTo = normalizedEmail
+            // 새 코드를 받았으면 앞의 확인은 끝났다 — 서버는 가장 새 코드만 본다.
+            passwordResetVerified = null
             // 다시 받았으면 칸의 옛 숫자를 비운다([requestEmailVerification] 과 같은 이유).
             emailCodeFieldClearTick++
             message = response.debugCode
@@ -277,6 +284,42 @@ internal fun MainViewModel.requestPasswordReset(email: String) {
         }.onFailure { error ->
             AlarmTalkLog.reportError("Password reset request failed", error)
             message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_verification_code_send_failed))
+        }
+        authBusy = false
+    }
+}
+
+/**
+ * 비밀번호 재설정 코드 확인(2026-11-16 오너 — 가입처럼 코드를 먼저 확인한 뒤 새 비밀번호로 넘어간다).
+ * 코드를 쓰지 않는다 — 확정([confirmPasswordReset])이 같은 코드를 한 번 더 판정한다. 실패 문장·칸 비우기는
+ * 확정과 같은 규칙이다(문장은 위쪽 안내, 거절이면 칸을 비운다). iOS `AuthViewModel.verifyPasswordResetCode`.
+ */
+internal fun MainViewModel.verifyPasswordResetCode(email: String, code: String) {
+    // 확인이 도는 동안의 두 번째 탭은 버린다 — 같은 숫자를 한 번 더 보내 시도 횟수를 태운다.
+    if (authBusy) return
+    val normalizedEmail = email.trim().lowercase()
+    if (normalizedEmail.isBlank() || code.trim().length != 6) {
+        message = getApplication<android.app.Application>().getString(R.string.msg_verification_code_six_digits_required)
+        return
+    }
+    viewModelScope.launch {
+        authBusy = true
+        runCatching {
+            api.verifyPasswordResetCode(
+                EmailVerificationConfirmRequest(
+                    email = normalizedEmail,
+                    code = code.trim(),
+                ),
+            )
+        }.onSuccess {
+            passwordResetVerified = normalizedEmail
+            message = getApplication<android.app.Application>().getString(R.string.msg_email_verification_completed)
+        }.onFailure { error ->
+            AlarmTalkLog.reportError("Password reset code verify failed", error)
+            val app = getApplication<android.app.Application>()
+            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([emailCodeFailureMessage]).
+            message = emailCodeFailureMessage(app, error, app.getString(R.string.api_error_server))
+            clearEmailCodeFieldIfRefused(error)
         }
         authBusy = false
     }
@@ -292,7 +335,8 @@ internal fun MainViewModel.confirmPasswordReset(
     if (authBusy) return
     val normalizedEmail = email.trim().lowercase()
     if (normalizedEmail.isBlank() || code.trim().length != 6 || newPassword.isBlank()) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_register_all_fields_required)
+        // 재설정 화면이다 — 가입 문구("회원가입 정보를…")를 빌려 쓰지 않는다(2026-11-22, iOS 와 같은 말).
+        message = getApplication<android.app.Application>().getString(R.string.msg_reset_all_fields_required)
         return
     }
     viewModelScope.launch {
@@ -307,15 +351,16 @@ internal fun MainViewModel.confirmPasswordReset(
             )
         }.onSuccess {
             passwordResetCodeSentTo = null
+            passwordResetVerified = null
             message = getApplication<android.app.Application>().getString(R.string.msg_password_reset_done)
             onSuccess()
         }.onFailure { error ->
             AlarmTalkLog.reportError("Password reset confirm failed", error)
             val app = getApplication<android.app.Application>()
             message = emailCodeFailureMessage(app, error, app.getString(R.string.msg_password_reset_failed))
-            // 거절된 숫자를 칸에 남기지 않는다 — 요청 버튼이 '인증 코드 다시 받기' 로 눌리므로
-            // (`PasswordResetScreen`) 다시 받아 새 숫자를 치면 된다.
-            clearEmailCodeFieldIfRefused(error)
+            // 거절된 숫자를 칸에 남기지 않는다. 확인을 마친 뒤 10분이 지나 만료로 거절되면 '인증됨' 도 내려야
+            // 코드 줄과 `다시 받기` 가 돌아온다(가입의 [register] 와 같은 이유).
+            if (clearEmailCodeFieldIfRefused(error)) passwordResetVerified = null
         }
         authBusy = false
     }
@@ -328,12 +373,13 @@ internal fun MainViewModel.finishGoogleLogin(idToken: String) {
     }
     viewModelScope.launch {
         authBusy = true
-        val accountRequest = beginAccountRequest()
+        // 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보낸다 — 늦은 폐기가 이 세션을 죽이지 않게([awaitServerSignOutCleanup]).
+        awaitServerSignOutCleanup()
         runCatching {
             api.loginGoogle(GoogleLoginRequest(idToken = idToken))
         }.onSuccess { response ->
             authSession = authSessionStore.saveGoogleSession(response)
-            recordSignInAnswer(response.user, accountRequest)
+            recordAuthSuccess(method = "google")
             onSignedIn()
             message = null
         }.onFailure { error ->
@@ -342,6 +388,40 @@ internal fun MainViewModel.finishGoogleLogin(idToken: String) {
         }
         authBusy = false
     }
+}
+
+/**
+ * 카카오 SDK 가 준 액세스 토큰을 우리 세션으로 바꾼다(`POST /auth/kakao`). 계정을 찾고 붙이는 판정은 서버가 한다
+ * (`docs/spec/session-and-auth.md` 「카카오 로그인」). 구글 경로([finishGoogleLogin])와 같은 모양이다.
+ */
+internal fun MainViewModel.finishKakaoLogin(accessToken: String) {
+    if (authBusy) return
+    if (accessToken.isBlank()) {
+        showKakaoSignInFailed()
+        return
+    }
+    viewModelScope.launch {
+        authBusy = true
+        // 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보낸다 — 늦은 폐기가 이 세션을 죽이지 않게([awaitServerSignOutCleanup]).
+        awaitServerSignOutCleanup()
+        runCatching {
+            api.loginKakao(KakaoLoginRequest(accessToken = accessToken))
+        }.onSuccess { response ->
+            authSession = authSessionStore.saveKakaoSession(response)
+            recordAuthSuccess(method = "kakao")
+            onSignedIn()
+            message = null
+        }.onFailure { error ->
+            AlarmTalkLog.reportError("Kakao token exchange failed", error)
+            message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_kakao_login_failed))
+        }
+        authBusy = false
+    }
+}
+
+/** 카카오 SDK 로그인 자체가 실패했다(취소는 여기 오지 않는다 — `KakaoLoginResult.Cancelled`). */
+internal fun MainViewModel.showKakaoSignInFailed() {
+    message = getApplication<android.app.Application>().getString(R.string.msg_kakao_login_failed)
 }
 
 /**
@@ -359,22 +439,19 @@ internal fun MainViewModel.finishGoogleLogin(idToken: String) {
  * 둔다" 를 재예약이 필요한 근거로 댔는데, 그 전제가 뒤집혔다.
  */
 /**
- * **로그인·가입 응답도 이 진입의 계정 응답이다**(D11 — iOS `AuthViewModel` 의 로그인·가입이
- * `recordAccountAnswer` 로 적는 것과 같다). 안 적으면 이 진입의 첫 결과가 로그인 뒤의
- * `checkAccountStatus` 가 되어, 로그인은 됐는데 그 조회가 실패한 진입에서 안드로이드만 종료 안내를
- * 건너뛴다. 로그인 **실패**는 적지 않는다 — 계정이 아직 없고, 같은 진입에서 다시 시도해 성공하면
- * 그게 첫 결과여야 한다. 뒤이은 `checkAccountStatus` 는 더 옛 순번이라 장부가 버린다.
+ * 로그인 결과(`auth_result`, `docs/spec/usage-events.md` §7.1). 세션을 저장한 **뒤**라 기록기가 이 계정으로 적는다.
+ * ⚠ 실패는 적지 않는다 — 계정이 없어 기록기가 버리고, 가입 전 사건을 모아 두었다 붙여 보내는 길은 만들지 않는다(§7.4).
+ *   막 가입한 계정은 동의 전이라 서버가 받고 버린다(§3).
  */
-private fun MainViewModel.recordSignInAnswer(
-    user: com.alarmtalk.app.network.AuthUser,
-    request: AccountRequest,
-) {
-    if (authSession?.user?.id != user.id) return
-    // 표는 요청을 **보내기 직전에** 뜬 것이다(Codex #803) — 느린 로그인 중에 앱을 내렸다 올리면 응답은
-    // 다음 진입에 도착한다. 도착해서 표를 뜨면 앞 진입의 요청이 이번 진입의 답이 된다(장부가 보낸 진입과
-    // 도착한 진입을 대조한다 — `accountAnswerEntryFor`). 세션 정리(`resetForAccountSwitch`)는 로그아웃
-    // 쪽에만 있어 로그인 전에 뜬 표가 앞질러지지 않는다.
-    recordAccountAnswer(request, user.personalPromo)
+private fun MainViewModel.recordAuthSuccess(method: String) {
+    com.alarmtalk.app.data.UsageSignals.record(
+        getApplication(),
+        com.alarmtalk.app.data.UsageEvents.AUTH_RESULT,
+        props = com.alarmtalk.app.data.UsageEventProps(
+            outcome = com.alarmtalk.app.data.UsageEventProps.OUTCOME_SUCCESS,
+            method = method,
+        ),
+    )
 }
 
 private suspend fun MainViewModel.onSignedIn() {
@@ -442,41 +519,64 @@ internal fun MainViewModel.endSignOutMarker() {
 internal fun MainViewModel.logout(signOutGoogle: suspend () -> Unit = {}) {
     val session = authSession
     val shouldSignOutGoogle = session?.provider == AuthSessionStore.PROVIDER_GOOGLE
+    val shouldSignOutKakao = session?.provider == AuthSessionStore.PROVIDER_KAKAO
     viewModelScope.launch {
         authBusy = true
-        // ⚠ **위험 구간은 `clearSignedInSession` 보다 앞에서 열린다.** 아래 `api.logout` 이
-        // 서버 `token_epoch` 를 먼저 올리는 순간부터, 그때 떠 있던 워커 요청이 401 로
-        // 돌아온다 — 로컬 세대·토큰은 맨 마지막 `clear()` 까지 그대로라 두 문을 **정상적으로**
-        // 통과하고, 그러면 '자동 만료' 마커가 남아 곧 떼어낼 알람이 로그인 화면 뒤에서
-        // 되살아난다(거기서는 끌 수도 없다). 그래서 표시는 **서버를 부르기 전에** 세운다.
-        // 내리는 것은 `clearSignedInSession` 의 finally 가 한다 — 거듭 세워도 무해하다
-        // (시작 시각을 다시 적을 뿐이고, 창은 60초 뒤 스스로 닫힌다).
+        // ⚠ **표시는 서버를 부르기 전에 세운다.** 아래 `api.logout` 이 서버 `token_epoch` 를 올리는 순간부터 그때 떠 있던
+        // 워커 요청이 401 로 돌아온다 — 로컬 세대·토큰이 그대로면 두 문을 **정상적으로** 통과해 '자동 만료' 마커가 남고, 곧
+        // 떼어낼 알람이 로그인 화면 뒤에서 되살아난다(거기서는 끌 수도 없다). 내리는 것은 `clearSignedInSession` 의 finally
+        // 가 한다 — 거듭 세워도 무해하다(시작 시각을 다시 적을 뿐이고, 창은 60초 뒤 스스로 닫힌다).
         markSignOutInProgress()
-        // 서버에 로그아웃을 알려 token_epoch 를 올린다(남아있던 토큰 전부 401 TOKEN_REVOKED).
-        // 네트워크 실패가 로컬 로그아웃을 막지 않도록 best-effort 로 처리한다.
-        if (session != null) {
-            // token_epoch 를 올리기 전에(=세션 토큰 유효할 때) 이 기기 FCM 토큰을 서버에서 먼저 제거한다.
-            // 로그아웃한(또는 공유) 기기에 이 계정의 알람 push 가 계속 오는 것을 막는다.
-            runCatching {
-                com.alarmtalk.app.fcm.AlarmTalkMessagingService.unregisterCurrentToken(session.token)
-            }.onFailure { error -> Log.w(TAG, "FCM unregister on logout failed (continuing)", error) }
-            runCatching {
-                api.logout(com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token))
-            }.onFailure { error ->
-                Log.w(TAG, "Server logout failed (continuing local sign-out)", error)
-            }
-        }
-        if (shouldSignOutGoogle) {
-            runCatching {
-                signOutGoogle()
-            }.onFailure { error ->
-                Log.w(TAG, "Failed to sign out Google account", error)
-            }
-        }
-        // 알람 분리·기본 목소리 초기화·세션 클리어는 모든 종료 경로 공용(clearSignedInSession).
+        // ⚠ **로컬 세션을 먼저 비운다 — 화면이 곧바로 닫힌다**(2026-11-22 두 앱 통일 — iOS `AuthViewModel.signOutExplicitly`).
+        //   예전에는 푸시 해제·서버 로그아웃 왕복을 다 기다린 뒤에 비워, 느린 망에서는 로그아웃이 멈춘 것처럼 보였다.
+        //   비우면서 세대가 오른다 — 뒤에서 도는 폐기가 올린 `token_epoch` 로 돌아오는 워커의 401 은 세대 문에서 걸린다.
+        //   알람 분리·기본 목소리 초기화·세션 클리어는 모든 종료 경로 공용(clearSignedInSession).
         clearSignedInSession(departingUserId = session?.user?.id)
         authBusy = false
+        // 서버·로그인 공급자 뒷정리는 뒤에서 한다. 네트워크 실패가 로그아웃을 되돌리지 않는다(best-effort — 예전과 같다).
+        // 다음 로그인은 이 일이 끝난 뒤에 보낸다([awaitServerSignOutCleanup]).
+        val previous = serverSignOutCleanup
+        serverSignOutCleanup = viewModelScope.launch {
+            previous?.join()
+            // 구글·카카오 계정의 로그인 기억을 먼저 지운다 — 서버 왕복을 기다리지 않게(다음 로그인의 계정 고르기가 바로 뜬다).
+            if (shouldSignOutGoogle) {
+                runCatching {
+                    signOutGoogle()
+                }.onFailure { error ->
+                    Log.w(TAG, "Failed to sign out Google account", error)
+                }
+            }
+            if (shouldSignOutKakao) {
+                runCatching { signOutKakao() }.onFailure { error -> Log.w(TAG, "Failed to sign out Kakao account", error) }
+            }
+            if (session != null) {
+                // ⚠ **푸시 해제가 폐기보다 먼저다.** 폐기(token_epoch 상향)가 먼저면 해제가 401 로 죽어, 로그아웃한(또는
+                // 공유) 기기에 이 계정의 알람 push 가 계속 온다. 두 요청 모두 떠나는 세션의 토큰을 직접 싣는다.
+                runCatching {
+                    com.alarmtalk.app.fcm.AlarmTalkMessagingService.unregisterCurrentToken(session.token)
+                }.onFailure { error -> Log.w(TAG, "FCM unregister on logout failed (continuing)", error) }
+                // 서버에 로그아웃을 알려 token_epoch 를 올린다(남아있던 토큰 전부 401 TOKEN_REVOKED). 그 401 은 로컬 세션이
+                // 이미 비어 있어 처리기가 버린다(`handleUnauthorized`).
+                runCatching {
+                    api.logout(com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token))
+                }.onFailure { error ->
+                    Log.w(TAG, "Server logout failed (local sign-out already done)", error)
+                }
+            }
+        }
     }
+}
+
+/**
+ * 앞선 로그아웃의 **서버 뒷정리가 끝날 때까지** 기다린다 — 세션을 받는 요청(로그인·가입·구글·카카오)이 보내기 직전에 부른다.
+ *
+ * 로그아웃은 로컬 세션을 먼저 비우고 `/auth/logout` 을 뒤에서 보낸다([logout]). 그 요청이 처리되기 전에 **같은 계정으로**
+ * 다시 로그인하면, 늦게 도착한 폐기가 `token_epoch` 를 올려 방금 받은 세션이 401 로 죽는다(iOS `AuthViewModel` 의
+ * `serializeAuthServerMutation` 이 막는 사고). 기다렸다가 보내면 충분하다 — 로그아웃은 로그인한 동안에만 시작되므로, 로그인
+ * 요청이 날아가는 사이에 새 폐기가 끼어들 수 없다.
+ */
+internal suspend fun MainViewModel.awaitServerSignOutCleanup() {
+    serverSignOutCleanup?.join()
 }
 
 // 회원 탈퇴(유예) 신청 — 즉시 삭제 대신 POST /me/deletion 으로 30일 유예 상태로 둔다.
@@ -485,6 +585,8 @@ internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> U
     val session = sessionOrMessage(R.string.msg_login_required_to_use) ?: return
     val authorization = com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token)
     val shouldSignOutGoogle = session.provider == AuthSessionStore.PROVIDER_GOOGLE
+    val shouldSignOutKakao = session.provider == AuthSessionStore.PROVIDER_KAKAO
+    clearActionError(SignedInAction.ACCOUNT_DELETION)
     viewModelScope.launch {
         authBusy = true
         // 유예 신청은 **모든 기기의 세션을 끊는다**(서버가 `token_epoch` 를 올린다 — user.ts). 성공하면 곧바로
@@ -499,6 +601,11 @@ internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> U
             if (shouldSignOutGoogle) {
                 runCatching { signOutGoogle() }.onFailure { Log.w(TAG, "Google sign-out failed", it) }
             }
+            // 카카오 연결 끊기는 여기서 하지 않는다 — 30일 안에 다시 로그인하면 철회되므로, 끊기는 파기가 끝난 뒤
+            // 서버가 한다(`index.ts` 의 유예 파기). 여기서는 이 기기의 카카오 토큰만 버린다.
+            if (shouldSignOutKakao) {
+                runCatching { signOutKakao() }.onFailure { Log.w(TAG, "Kakao sign-out failed", it) }
+            }
             clearSignedInSession(departingUserId = session?.user?.id)
             dismissDeleteAccount()
             message = getApplication<android.app.Application>().getString(R.string.msg_account_deletion_requested)
@@ -510,6 +617,9 @@ internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> U
                 if (shouldSignOutGoogle) {
                     runCatching { signOutGoogle() }.onFailure { Log.w(TAG, "Google sign-out failed", it) }
                 }
+                if (shouldSignOutKakao) {
+                    runCatching { signOutKakao() }.onFailure { Log.w(TAG, "Kakao sign-out failed", it) }
+                }
                 clearSignedInSession(departingUserId = session.user.id)
                 dismissDeleteAccount()
                 message = getApplication<android.app.Application>().getString(R.string.msg_account_deletion_requested)
@@ -520,14 +630,18 @@ internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> U
             // 동안의 **진짜** 자동 만료가 마커를 못 남겨, 업데이트 후 재예약이 이 기기의
             // 알람을 복원하지 못한다. (성공 갈래는 `clearSignedInSession` 이 내린다.)
             endSignOutMarker()
-            message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_account_deletion_request_failed))
+            // 확인 창이 열린 채다 — 스낵바는 그 창의 어두운 막 아래에 깔린다. 창 안에 빨간 글자로 말한다.
+            failAction(
+                SignedInAction.ACCOUNT_DELETION,
+                userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_account_deletion_request_failed)),
+            )
         } finally {
             authBusy = false
         }
     }
 }
 
-// 로그인 후 계정 상태를 확인한다(기간 한정 개인 플랜 안내의 근거). 실패 시 앱 진입을 막지 않는다.
+// 로그인 후 계정 상태를 확인한다(탈퇴 유예 계정인가). 실패 시 앱 진입을 막지 않는다.
 //
 // ⚠ **탈퇴 유예 계정이면 이 기기에서 그 계정을 떠난다**(2026-10-15). 다시 로그인하면 서버가 탈퇴를 철회하므로
 //   (`docs/spec/session-and-auth.md` 「탈퇴 유예 — 다시 로그인하면 철회」) 유예 상태의 세션은 끝난 세션이다.
@@ -538,8 +652,6 @@ internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> U
 internal fun MainViewModel.checkAccountStatus() {
     val session = authSession ?: return
     val authorization = com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token)
-    // 보낸 진입·순번을 응답까지 들고 간다(`MainViewModel.recordAccountAnswer`).
-    val accountRequest = beginAccountRequest()
     viewModelScope.launch {
         runCatching {
             api.me(authorization)
@@ -549,14 +661,6 @@ internal fun MainViewModel.checkAccountStatus() {
                 leaveAccountForPendingDeletion(session)
                 return@launch
             }
-            // 기간 한정 개인 플랜 종료 안내는 **가장 최근 계정 응답**으로 판정한다
-            // (`MainViewModel.latestAccountPromo`). 그 사이 계정이 바뀌었으면 남의 값이라 적지 않는다.
-            // 더 새 계정 응답이 이미 적혔으면 장부가 이 옛 답을 버린다.
-            if (authSession?.user?.id == session.user.id &&
-                !recordAccountAnswer(accountRequest, response.user.personalPromo)
-            ) {
-                Log.i(TAG, "Account status answer superseded by a later account answer")
-            }
         }.onFailure { error ->
             // 탈퇴 신청으로 끊긴 세션은 서버가 401 이 아니라 403 `ACCOUNT_PENDING_DELETION` 으로 답한다(`/auth/me`).
             if (AlarmTalkLog.isAccountPendingDeletion(error)) {
@@ -564,14 +668,6 @@ internal fun MainViewModel.checkAccountStatus() {
                 return@launch
             }
             Log.w(TAG, "Failed to check account status", error)
-            // **이 진입의 첫 결과가 실패면 이 진입은 종료 안내를 띄우지 않는다**(D11) — 같은 진입의
-            // 뒤 성공(쿠폰·`plan_changed` 뒤의 갱신)으로 세션 한가운데 뜨지 않게 실패도 적는다.
-            // 계정이 바뀌었으면 적지 않는다. 401 로 세션이 끝나는 중이면 적혀도 곧 세션 정리가 장부를
-            // 비우고(`PersonalPromoLedger.resetForAccountSwitch`), 정리가 먼저 끝났으면 앞지른 순번이
-            // 이 실패를 버린다.
-            if (!signingOut && authSession?.user?.id == session.user.id) {
-                recordAccountFailure(accountRequest)
-            }
         }
         // 성공·실패 모두 '확인은 끝났다'. 네트워크 실패로 영영 false 면 1회성 오버레이가
         // 영영 안 뜬다 — 계정 상태를 못 물어본 것이 앱을 못 쓰게 할 이유는 아니다.
@@ -608,37 +704,6 @@ internal fun MainViewModel.onAccountLeftInBackground(left: com.alarmtalk.app.cor
         val session = authSession ?: return@launch
         if (session.user.id != left.userId || session.token != left.clearedToken) return@launch
         leaveAccountForPendingDeletion(session)
-    }
-}
-
-internal fun MainViewModel.updateNickname(name: String) {
-    val session = sessionOrMessage(R.string.msg_login_required_to_use) ?: return
-    val trimmed = name.trim()
-    if (trimmed.isEmpty() || trimmed.length > 30) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_nickname_length_invalid)
-        return
-    }
-    // 요청 시작 시점의 세션 세대 — 응답을 저장하기 전에 대조한다.
-    val startGeneration = authSessionStore.sessionGeneration()
-    val authorization = com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token)
-    viewModelScope.launch {
-        authBusy = true
-        runCatching {
-            api.updateProfile(authorization, com.alarmtalk.app.network.UpdateProfileRequest(name = trimmed))
-        }.onSuccess {
-            // 바꾼 칸(이름)만 **지금 세션** 위에 — 요청 전의 `session` 사본을 되쓰면 그 사이 `/auth/me` 가 적은
-            // plan·프로모·받은 시각을 되돌린다([saveProfileEdit]).
-            saveProfileEdit(session.user.id, startGeneration) { it.copy(name = trimmed) }?.let { saved ->
-                authSession = saved
-                // 확인 조회 — 저장 전에 떠나 옛 이름을 읽은 `/auth/me` 가 늦게 와도 바로잡는다([saveProfileEdit]).
-                refreshAppSession(rollToken = false)
-            }
-            dismissEditNickname()
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Failed to update nickname", error)
-            message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_nickname_change_failed))
-        }
-        authBusy = false
     }
 }
 
@@ -688,14 +753,14 @@ private suspend fun MainViewModel.uploadDynamicPromptSettings(userId: String) {
         // 읽었을 수 있다 — 표시를 내린 뒤 그 응답이 오면 받아 적기가 옛 설정을 이 기기에 적는다. 그 응답들은
         // 설정만 지금 세션의 값(아래에서 올린 값으로 갈아 끼운다)을 지킨다(`refreshAppSessionNow`). 울타리 안의
         // 응답이 올리기 **뒤의** 다른 기기 변경을 싣고 있었을 수도 있으므로, 끝에서 울타리 뒤의 조회를 한 번 더 한다.
-        promptSettingsAnswerFence = personalPromoLedger.latestRequestSeq()
+        promptSettingsAnswerFence = accountRequestLedger.latestRequestSeq()
         // ⚠ **세션을 갈아 끼우기 전에** 표시를 내린다. 새 세션이 곧바로
         // [onAccountPromptSettingsReceived] 를 부르는데, 그때 표시가 남아 있으면 방금 올린 값을
         // '아직 안 올라간 변경' 으로 보고 한 번 더 올린다.
         dynamicPromptStore.markPushed(session.user.id, settings)
         val updatedSettings = response.dynamicPromptSettings ?: settings
         // 올린 값(계정 설정)만 **지금 세션** 위에 — 차례가 온 뒤 잡은 `session` 도 요청 전의 사본이라, 그대로 되쓰면 그 사이
-        // `/auth/me` 가 적은 plan·프로모·받은 시각과 다른 칸을 되돌린다([saveProfileEdit]).
+        // `/auth/me` 가 적은 plan 과 다른 칸을 되돌린다([saveProfileEdit]).
         val saved = saveProfileEdit(session.user.id, startGeneration) { it.copy(dynamicPromptSettings = updatedSettings) }
             ?.also { authSession = it }
         // **울타리 뒤의 조회로 확인한다**(Codex #837) — 울타리는 올리기 전에 떠난 조회를 모두 가리므로, 그중 올리기
@@ -752,7 +817,7 @@ internal fun MainViewModel.checkAppVersion() {
             // 이 판정 결과를 InAppUpdateManager 가 그대로 소비한다(버전 비교 중복 구현 금지).
             updateRequired = appVersionCode in 1 until policy.minSupportedVersion
             updateRecommended = appVersionCode in 1 until policy.latestVersion
-            // 지역 시트의 날씨 출처 줄 — 서버가 지금 쓰는 원천을 말할 때만 그린다(`showsWeatherAttribution`).
+            // 날씨 출처 줄(약관 및 개인정보 처리 동의 화면) — 서버가 지금 쓰는 원천을 말할 때만 그린다(`showsWeatherAttribution`).
             weatherAttribution = policy.weatherAttribution
         }.onFailure { error ->
             Log.w(TAG, "Failed to check app version", error)
@@ -923,21 +988,52 @@ internal fun MainViewModel.refreshConsentCollectAfterGate() {
  * 업데이트뿐이다 — 모르는 필수 동의와 같은 게이트로 보낸다. 반대로 이 앱이 앞서가는
  * 경우(서버 배포가 아직 안 끝난 구간)는 업데이트해도 안 풀리므로 그렇게 말하면 안 된다.
  */
-private fun MainViewModel.handleConsentVersionMismatch(error: Throwable): Boolean {
+private fun MainViewModel.handleConsentVersionMismatch(error: Throwable, action: SignedInAction): Boolean {
     val api = com.alarmtalk.app.network.apiError(error)
     if (api.code != "POLICY_VERSION_MISMATCH" && api.code != "DOCUMENT_VERSION_REQUIRED") return false
     val serverVersion = api.current?.toIntOrNull()
     val bundled = bundledPolicyVersion?.toIntOrNull()
     if (serverVersion != null && bundled != null && serverVersion <= bundled) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_consent_record_failed)
+        failAction(action, getApplication<android.app.Application>().getString(R.string.msg_consent_record_failed))
         return true
     }
     consentUnsupported = true
     return true
 }
 
+/**
+ * 동의 기록은 잠깐 끊긴 네트워크·서버 오류에 **두 번 더** 보낸다(2026-11-16 오너 "되도록 해줘야지"). 버튼은 그동안
+ * '처리 중…' 이다. 기록은 누적이라(유형·버전·동의 여부·시각) 앞 요청이 실제로는 들어갔어도 한 줄 더 남을 뿐이다.
+ * 4xx(버전 불일치·검증 실패·한도)는 다시 보내도 같은 답이라 곧바로 돌려준다. 세 번 다 실패해야 문장을 띄운다
+ * (`msg_consent_record_failed`). iOS `AuthViewModel.recordConsentsRetrying` 과 같다.
+ */
+private suspend fun MainViewModel.recordConsentsRetrying(
+    authorization: String,
+    request: com.alarmtalk.app.network.RecordConsentsRequest,
+) = retryTransientConsentFailure { api.recordConsents(authorization, request) }
+
+private suspend fun <T> retryTransientConsentFailure(block: suspend () -> T): T {
+    for (waitMs in CONSENT_RETRY_DELAYS_MS) {
+        try {
+            return block()
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            // 응답이 없었거나(연결 끊김·시간 초과) 서버 오류(5xx)만 다시 보낸다.
+            val status = com.alarmtalk.app.network.apiFailureOf(error)?.status
+            if (status != null && status < 500) throw error
+            kotlinx.coroutines.delay(waitMs)
+        }
+    }
+    return block()
+}
+
+/** 다시 보내기 전에 기다리는 시간 — 두 번. 첫 시도를 합쳐 세 번 보낸다. */
+private val CONSENT_RETRY_DELAYS_MS = longArrayOf(1_000L, 2_000L)
+
 internal fun MainViewModel.submitConsents(agreedOptional: Set<String>) {
     val session = sessionOrMessage(R.string.msg_login_required_to_use) ?: return
+    clearActionError(SignedInAction.CONSENT)
     val authorization = com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token)
     // 서버에 "현재 정책 버전"으로 기록되도록 직전 checkConsentStatus 가 저장한 버전을 함께 보낸다.
     // version 을 비우면 백엔드가 "1" 로 기록해, 정책이 개정된 뒤엔 옛 버전으로 저장되어
@@ -971,7 +1067,7 @@ internal fun MainViewModel.submitConsents(agreedOptional: Set<String>) {
     viewModelScope.launch {
         authBusy = true
         runCatching {
-            api.recordConsents(
+            recordConsentsRetrying(
                 authorization,
                 com.alarmtalk.app.network.RecordConsentsRequest(
                     consents = consents,
@@ -1006,22 +1102,21 @@ internal fun MainViewModel.submitConsents(agreedOptional: Set<String>) {
                     .write(ownerUserId, row.agreed)
             }
             consentChecked = true
-            // 동의를 기다리는 동안 막혔던 알람 전송을 지금 다시 돈다(`docs/spec/consent.md`). 게이트가 떠 있던 동안의
-            // 전송은 403 `CONSENT_REQUIRED` 를 받고 '동의 대기' 로 조용히 접혔다 — 다시 걸지 않으면 그 사이 저장한
-            // 알람이 다음 회차까지 서버에 오르지 않는다. iOS 는 `consentSubmitGeneration` → `runFullSync` 가 같은 일을 한다.
-            syncNow()
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to record consents", error)
             if (authSession?.user?.id != ownerUserId) return@onFailure
-            if (handleConsentVersionMismatch(error)) return@onFailure
-            message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_consent_record_failed))
+            if (handleConsentVersionMismatch(error, SignedInAction.CONSENT)) return@onFailure
+            failAction(
+                SignedInAction.CONSENT,
+                userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_consent_record_failed)),
+            )
         }
         authBusy = false
     }
 }
 
 /**
- * 목소리 등록 시점의 민감 동의 기록. 시트에서 '동의하고 음성 만들기' 를 누르면 호출된다.
+ * 목소리 등록 시점의 민감 동의 기록. 시트에서 '확인' 을 누르면 호출된다.
  *
  * 성공하면 붙들어 뒀던 등록 요청을 그대로 이어서 실행한다 — 사용자가 동의 후 등록 버튼을
  * 다시 찾아 누르게 만들지 않는다. 실패하면 시트를 닫지 않아 재시도할 수 있게 둔다.
@@ -1029,6 +1124,7 @@ internal fun MainViewModel.submitConsents(agreedOptional: Set<String>) {
 internal fun MainViewModel.submitVoiceConsents() {
     val session = sessionOrMessage(R.string.msg_login_required_to_use) ?: return
     val request = pendingSensitiveConsent ?: return
+    clearActionError(SignedInAction.SENSITIVE_CONSENT)
     val authorization = com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token)
     val policyVersion = cachedPolicyVersion()
     // 이 요청을 시작한 계정. 코루틴이 request 를 지역 변수로 붙들고 있어, 응답이 오는 사이
@@ -1039,7 +1135,7 @@ internal fun MainViewModel.submitVoiceConsents() {
     viewModelScope.launch {
         authBusy = true
         runCatching {
-            api.recordConsents(
+            recordConsentsRetrying(
                 authorization,
                 com.alarmtalk.app.network.RecordConsentsRequest(
                     // 시트가 실제로 물어본 유형만 기록한다 — 국외 이전만 요구된 자리에서
@@ -1082,8 +1178,12 @@ internal fun MainViewModel.submitVoiceConsents() {
                 request.resumeVoiceDrafts?.let { purgeVoiceCloneSourceRecordings(it) }
                 return@onFailure
             }
-            if (handleConsentVersionMismatch(error)) return@onFailure
-            message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_consent_record_failed))
+            if (handleConsentVersionMismatch(error, SignedInAction.SENSITIVE_CONSENT)) return@onFailure
+            // 시트(자기 창)가 열린 채다 — 스낵바는 그 아래에 깔린다. 시트 안에 빨간 글자로 말한다.
+            failAction(
+                SignedInAction.SENSITIVE_CONSENT,
+                userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_consent_record_failed)),
+            )
         }
     }
 }
@@ -1099,6 +1199,9 @@ internal suspend fun MainViewModel.loadConsentRecords(): List<com.alarmtalk.app.
 // GET /user/consents 는 유형별 최신값을 돌려주므로 marketing 의 agreed 를 그대로 쓴다.
 internal fun MainViewModel.loadMarketingConsent() {
     val session = authSession ?: return
+    // 쓰기가 도는 동안에는 읽지 않는다 — 그 쓰기의 결과가 곧 최신값이다. 이 조회는 쓰기와 세대가 같아, 쓰기보다
+    // 먼저 서버에 닿은 답이 뒤늦게 오면 방금 누른 값을 덮는다(화면을 나갔다 곧바로 다시 들어온 경우).
+    if (marketingConsentWriteInFlight) return
     val userId = session.user.id
     val authorization = com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token)
     // 캐시된 직전 서버 확인값으로 토글을 즉시 채운다 → GET 응답 전 '로딩'으로 늦게 뜨지 않게(낙관적 표시).
@@ -1132,9 +1235,10 @@ internal fun MainViewModel.loadMarketingConsent() {
 }
 
 // 설정의 '광고성 정보 수신' 토글 변경. marketing 동의를 현재 정책 버전으로 재기록한다(누적 저장,
-// 최신값이 현재 상태). 낙관적으로 즉시 반영하고, 실패하면 직전 값으로 되돌린다.
+// 최신값이 현재 상태). 낙관적으로 즉시 반영하고, 실패하면 서버가 가진 값으로 되돌린다.
 internal fun MainViewModel.updateMarketingConsent(agreed: Boolean) {
-    val session = sessionOrMessage(R.string.msg_login_required_to_use) ?: return
+    sessionOrMessage(R.string.msg_login_required_to_use) ?: return
+    clearActionError(SignedInAction.MARKETING)
     // ⚠ **진행 중인 쓰기가 있으면 버리지 말고 '마지막 값' 으로 예약한다.**
     // 예전에는 그냥 `return` 이라, 스위치가 상시 활성이 된 지금은 연속으로 토글하면
     // **화면은 켜져 있는데 서버는 꺼진 채**로 끝날 수 있다. 낙관적 표시는 아래에서
@@ -1144,10 +1248,19 @@ internal fun MainViewModel.updateMarketingConsent(agreed: Boolean) {
         pendingMarketingConsent = agreed
         return
     }
+    // 쓰기가 없을 때 스위치는 서버가 확인해 준 값이다(조회·캐시·직전 쓰기의 결과) — 실패하면 여기로 돌아간다.
+    sendMarketingConsent(agreed, rollbackTo = marketingConsentAgreed)
+}
+
+/**
+ * 마케팅 동의 하나를 보낸다. 실패하면 [rollbackTo] 로 되돌린다 — **보내기 전에 서버가 가진 값**이어야 한다.
+ * 이어 보내는 쓰기는 화면 값이 이미 낙관적으로 바뀐 뒤라 그 값을 잡으면 안 된다([marketingConsentAfterWrite]).
+ */
+private fun MainViewModel.sendMarketingConsent(agreed: Boolean, rollbackTo: Boolean?) {
+    val session = sessionOrMessage(R.string.msg_login_required_to_use) ?: return
     val userId = session.user.id
     val authorization = com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token)
     val policyVersion = cachedPolicyVersion()
-    val previous = marketingConsentAgreed
     // 토글로 사용자가 정한 값이 우선이다. 진행 중이던 로드(GET)의 결과가 이 값을 덮어쓰지 않도록
     // generation 을 올려 무효화한 뒤, 낙관적으로 즉시 반영한다.
     marketingConsentLoadGeneration++
@@ -1179,29 +1292,34 @@ internal fun MainViewModel.updateMarketingConsent(agreed: Boolean) {
         // 완료 사이 계정 전환/더 새로운 토글로 사용자나 generation 이 바뀌었으면 이 결과는 폐기한다
         // (상태·잠금 모두 건드리지 않음 — 현재 소유자가 따로 관리).
         if (authSession?.user?.id != userId || generation != marketingConsentLoadGeneration) return@launch
-        marketingConsentWriteInFlight = false
-        // 진행 중에 사용자가 또 눌렀으면 **마지막 값**을 이어서 보낸다.
-        pendingMarketingConsent?.let { queued ->
-            pendingMarketingConsent = null
-            if (queued != agreed) {
-                updateMarketingConsent(queued)
-                return@launch
-            }
-        }
-        result.onSuccess {
-            val app = getApplication<android.app.Application>()
-            // 확정된 값을 캐시에 저장 → 다음 진입 때 즉시 seed(낙관적 표시).
-            com.alarmtalk.app.data.MarketingConsentCache(app).write(userId, agreed)
-            // ⚠ **성공 토스트를 되살리지 말 것**(2026-08-11 요청). 스위치가 이미 결과를
-            // 보여주는데 토스트가 같은 말을 한 번 더 한다 — 켜고 끌 때마다 화면 아래가
-            // 가려진다. **실패는 그대로 알린다**(아래) — 그때는 스위치가 되돌아가므로
-            // 왜 되돌아갔는지 말해 줄 것이 필요하다.
-        }.onFailure { error ->
-            marketingConsentAgreed = previous
-            message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_marketing_consent_update_failed))
-        }
         // 성공·실패와 무관하게(단, 이 쓰기가 여전히 최신일 때만) 쓰기 잠금 해제 → 다음 토글 허용.
         marketingConsentWriteInFlight = false
+        if (result.isSuccess) {
+            // 확정된 값을 캐시에 저장 → 다음 진입 때 즉시 seed(낙관적 표시). 이어 보내기 **전에** 적는다 —
+            // 이어 보낸 쓰기가 실패해도 캐시는 서버 값을 가리킨다.
+            com.alarmtalk.app.data.MarketingConsentCache(getApplication<android.app.Application>()).write(userId, agreed)
+        }
+        val queued = pendingMarketingConsent
+        pendingMarketingConsent = null
+        when (val next = marketingConsentAfterWrite(agreed, rollbackTo, succeeded = result.isSuccess, queued = queued)) {
+            // 진행 중에 사용자가 또 눌렀으면 **마지막 값**을 이어서 보낸다.
+            is MarketingConsentNext.Send -> sendMarketingConsent(next.agreed, next.rollbackTo)
+            is MarketingConsentNext.Settle -> {
+                marketingConsentAgreed = next.shown
+                // ⚠ **성공 토스트를 되살리지 말 것**(2026-08-11 요청). 스위치가 이미 결과를
+                // 보여주는데 토스트가 같은 말을 한 번 더 한다 — 켜고 끌 때마다 화면 아래가
+                // 가려진다. **실패는 그대로 알린다** — 그때는 스위치가 되돌아가므로
+                // 왜 되돌아갔는지 말해 줄 것이 필요하다.
+                val error = result.exceptionOrNull()
+                if (next.failed && error != null) {
+                    // 스위치 바로 아래에 빨간 글자로 말한다(동의 내역 화면) — 스낵바는 화면 위쪽에 잠깐 떴다 사라진다.
+                    failAction(
+                        SignedInAction.MARKETING,
+                        userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_marketing_consent_update_failed)),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1231,6 +1349,7 @@ internal suspend fun MainViewModel.withdrawVoiceBiometricConsent(): Boolean {
         message = getApplication<android.app.Application>().getString(R.string.msg_login_required_to_use)
         return false
     }
+    clearActionError(SignedInAction.WITHDRAWAL)
     val userId = session.user.id
     val authorization = com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token)
     // 철회로 사라질 목소리 id 를 **POST 전에 서버에서 확정**한다.
@@ -1246,10 +1365,13 @@ internal suspend fun MainViewModel.withdrawVoiceBiometricConsent(): Boolean {
     val revokedVoiceIds = runCatching {
         api.listVoiceProfiles(authorization).profiles
     }.getOrElse { error ->
+        // ⚠ **화면을 떠나 취소된 것은 실패가 아니다**(2026-10-29 두 앱 비교). 아직 아무것도 보내지 않았으니 조용히 물러선다 —
+        //   예전에는 `runCatching` 이 취소까지 받아 떠난 화면에 '철회에 실패했어요' 를 남겼다.
+        if (error is kotlinx.coroutines.CancellationException) throw error
         AlarmTalkLog.reportError("Failed to resolve owned voices before consent withdrawal", error)
-        message = userFacingError(
-            error,
-            getApplication<android.app.Application>().getString(R.string.msg_voice_consent_withdraw_failed),
+        failAction(
+            SignedInAction.WITHDRAWAL,
+            userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_voice_consent_withdraw_failed)),
         )
         return false
     }
@@ -1257,123 +1379,64 @@ internal suspend fun MainViewModel.withdrawVoiceBiometricConsent(): Boolean {
         .filter { it.isSystem != true }
         .map { it.id }
         .filter { it.isNotBlank() }
-    val result = runCatching {
-        api.recordConsents(
-            authorization,
-            com.alarmtalk.app.network.RecordConsentsRequest(
-                consents = listOf(
-                    com.alarmtalk.app.network.ConsentItemRequest(
-                        type = "voice_biometric",
-                        agreed = false,
-                        version = cachedPolicyVersion(),
+    // ⚠ **보낸 철회는 화면을 떠나도 끝까지 처리한다.** 이 함수는 동의 내역 화면의 코루틴에서 돈다 — 응답을 기다리는 사이
+    //   화면을 나가면 그 코루틴이 취소되고, `runCatching` 이 취소를 실패로 받아 '철회에 실패했어요' 를 띄우며 아래 로컬 강등을
+    //   건너뛰었다. 서버는 이미 지웠을 수 있다 — 그러면 철회한 목소리가 이 기기에서 계속 운다(위 KDoc). 보내는 순간부터는 끝까지 간다.
+    return withContext(NonCancellable) {
+        val result = runCatching {
+            api.recordConsents(
+                authorization,
+                com.alarmtalk.app.network.RecordConsentsRequest(
+                    consents = listOf(
+                        com.alarmtalk.app.network.ConsentItemRequest(
+                            type = "voice_biometric",
+                            agreed = false,
+                            version = cachedPolicyVersion(),
+                        ),
                     ),
+                    documentVersion = bundledPolicyVersion,
                 ),
-                documentVersion = bundledPolicyVersion,
-            ),
-        )
-    }
-    return result.fold(
-        onSuccess = {
-            val app = getApplication<android.app.Application>()
-            // 1) 서버가 지웠다고 확인해 준 것부터 **세션 가드보다 먼저** 로컬에서 끊는다.
-            //    응답이 오는 사이 자동 401 이 세션을 비웠을 수 있는데, 그 경로는 로컬 알람
-            //    예약을 일부러 그대로 둔다(알람 전달이 인증 상태에 묶이면 안 되므로).
-            //    여기서 안 끊으면 서버에선 이미 지워진 목소리가 그 기기에서 계속 울린다
-            //    (Codex #660). 대상은 이 계정 자신의 목소리라 새 세션에 아무 영향이 없다.
-            //    타깃 강등이라 소셜 목록 신선도 가드에도 막히지 않는다.
-            for (voiceId in revokedVoiceIds) {
-                runCatching { repository.degradeAlarmsUsingVoiceProfile(voiceId) }
-                    .onFailure { error ->
-                        AlarmTalkLog.reportError("Failed to degrade alarms after consent withdrawal", error)
-                    }
-            }
-            // 2) 여기부터는 **이 계정 화면의 상태**라 세션이 바뀌었으면 건드리지 않는다.
-            if (authSession?.user?.id != userId) return@fold true
-            if ("voice_biometric" !in sensitiveConsentMissing) {
-                sensitiveConsentMissing = sensitiveConsentMissing + "voice_biometric"
-            }
-            voiceProfiles = voiceProfiles.filter { it.isSystem == true }
-            // 3) 폴백 — 실패해도 위에서 이미 발사 경로는 끊겼다.
-            loadVoiceProfiles()
-            com.alarmtalk.app.sync.VoiceAccessSyncWorker.runOnce(app)
-            message = app.getString(R.string.msg_voice_consent_withdrawn)
-            true
-        },
-        onFailure = { error ->
-            AlarmTalkLog.reportError("Failed to withdraw voice biometric consent", error)
-            // 실패는 알릴 대상이 이 계정 화면뿐이라, 세션이 바뀌었으면 조용히 끝낸다.
-            if (authSession?.user?.id != userId) return@fold false
-            message = userFacingError(
-                error,
-                getApplication<android.app.Application>().getString(R.string.msg_voice_consent_withdraw_failed),
             )
-            false
-        },
-    )
-}
-
-internal fun MainViewModel.syncNow() {
-    if (authSession == null) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_sync_login_required)
-        return
-    }
-    // ⚠ **두 회차를 겹쳐 돌리지 않는다.** syncNow 는 알람 탭 진입·시작·푸시 등 여러 곳에서
-    // 불려 짧은 간격으로 두 번 들어온다. 두 회차가 같은 '아직 안 올린' 목록을 읽으면
-    // (remoteAlarmId 는 응답이 와야 커밋된다) 둘 다 create 로 가서 **서버에 같은 알람이 두 개**
-    // 생긴다. 2026-08-06 실기기 재현(운세 알람 1개가 서버에 2행).
-    //
-    // 다만 **버리지는 않고 미뤄 둔다.** 그냥 return 하면, 앞 회차가 목록을 이미 스냅샷한 뒤에
-    // 저장된 알람이 다음 트리거(탭 재진입·앱 재실행)까지 서버에 안 올라간다 — repository.
-    // syncWithBackend 를 부르는 곳은 여기뿐이고 워커는 알람을 올리지 않는다(Codex #686). 그래서
-    // 요청이 겹치면 표시만 남기고, 지금 회차가 끝난 뒤 한 번 더 돈다.
-    //
-    // 켜는 건 반드시 launch **밖**이어야 한다. 안에서 켜면 두 코루틴이 모두 예약된 뒤에
-    // 켜져 아무것도 못 막는다.
-    if (syncBusy) {
-        syncRequestedWhileBusy = true
-        return
-    }
-    syncBusy = true
-    viewModelScope.launch {
-        try {
-        do {
-        // 이번 회차가 시작될 때 표시를 내린다. 도는 도중에 다시 켜지면 한 번 더 돈다.
-        syncRequestedWhileBusy = false
-        // ⚠ **세션은 회차마다 다시 읽는다.** 미뤄 둔 회차는 앞 회차의 네트워크 왕복이 끝난
-        // 뒤에 도는데, 그 사이 토큰이 바뀔 수 있다(로그인·롤링 갱신 — 알람 탭 효과는 계정·세션
-        // 세대가 바뀔 때 다시 돈다). 처음 잡아 둔 토큰을 계속 쓰면 옛 자격증명으로
-        // 나가고, 더 나쁘게는 repository.syncWithBackend 가 **소유자를 지금 세션 저장소에서**
-        // 가져오므로 재로그인 직후엔 새 계정의 로컬 행이 옛 계정 토큰으로 올라간다(Codex #686).
-        // 로그아웃됐으면 이번 회차는 돌리지 않고 끝낸다.
-        val session = authSession ?: break
-        // 올리기 실패는 **그 알람 행이 직접 말한다**(syncState=FAILED → `AlarmStates.FAILED` 배지) —
-        // 위에서 같은 말을 한 번 더 하지 않는다.
-        runCatching {
-            repository.syncWithBackend(api, session.token)
-        }.onFailure { error ->
-            // syncNow 는 알람 탭 진입 시 자동 실행되고(사용자 조치가 아님) 다음 진입·주기 sync 가
-            // 자동 재시도한다. 그래서 전체 실패는 겁주는 토스트 대신 로그만 남긴다 — 특히 첫
-            // 로그인 직후 동의 정착 전 알람 올리기가 잠깐 CONSENT_REQUIRED 로 막히는 게
-            // 흔한데(면제 경로 아님), 이건 정상 재시도로 곧 풀린다. 사용자에게 뜨던
-            // "알람 정보를 주고받지 못했어요" 토스트를 제거한다.
-            if (error is kotlin.coroutines.cancellation.CancellationException) throw error
-            // 403 이라도 error_code 로 정확히 CONSENT_REQUIRED 만 여기서 강등한다 — CONSENT_STATE_UNAVAILABLE
-            // 같은 실제 인증/동의 파손은 모니터링에 남겨야 한다. (탈퇴 유예 403 `ACCOUNT_PENDING_DELETION` 은
-            // `reportError` 가 스스로 브레드크럼으로 낮춘다 — 복구 화면이 이미 그 상태를 말한다,
-            // `AlarmTalkLog.isAccountPendingDeletion`.)
-            if (com.alarmtalk.app.network.apiErrorCode(error) == "CONSENT_REQUIRED") {
-                Log.i(TAG, "Auto-sync deferred: consent not settled yet, will retry")
-            } else {
-                AlarmTalkLog.reportError("Backend sync failed", error)
-            }
         }
-        } while (syncRequestedWhileBusy)
-        } finally {
-            // 취소·예외로 빠져나가도 반드시 푼다 — 안 그러면 이 세션 동안 sync 가 영영 막힌다.
-            // 미뤄 둔 요청 표시도 함께 내린다(다음 트리거가 정상적으로 새 회차를 연다).
-            syncRequestedWhileBusy = false
-            syncBusy = false
-        }
+        result.fold(
+            onSuccess = {
+                val app = getApplication<android.app.Application>()
+                // 1) 서버가 지웠다고 확인해 준 것부터 **세션 가드보다 먼저** 로컬에서 끊는다.
+                //    응답이 오는 사이 자동 401 이 세션을 비웠을 수 있는데, 그 경로는 로컬 알람
+                //    예약을 일부러 그대로 둔다(알람 전달이 인증 상태에 묶이면 안 되므로).
+                //    여기서 안 끊으면 서버에선 이미 지워진 목소리가 그 기기에서 계속 울린다
+                //    (Codex #660). 대상은 이 계정 자신의 목소리라 새 세션에 아무 영향이 없다.
+                //    타깃 강등이라 소셜 목록 신선도 가드에도 막히지 않는다.
+                for (voiceId in revokedVoiceIds) {
+                    runCatching { repository.degradeAlarmsUsingVoiceProfile(voiceId) }
+                        .onFailure { error ->
+                            AlarmTalkLog.reportError("Failed to degrade alarms after consent withdrawal", error)
+                        }
+                }
+                // 2) 여기부터는 **이 계정 화면의 상태**라 세션이 바뀌었으면 건드리지 않는다.
+                if (authSession?.user?.id != userId) return@fold true
+                if ("voice_biometric" !in sensitiveConsentMissing) {
+                    sensitiveConsentMissing = sensitiveConsentMissing + "voice_biometric"
+                }
+                voiceProfiles = voiceProfiles.filter { it.isSystem == true }
+                // 3) 폴백 — 실패해도 위에서 이미 발사 경로는 끊겼다.
+                loadVoiceProfiles()
+                com.alarmtalk.app.sync.VoiceAccessSyncWorker.runOnce(app)
+                message = app.getString(R.string.msg_voice_consent_withdrawn)
+                true
+            },
+            onFailure = { error ->
+                AlarmTalkLog.reportError("Failed to withdraw voice biometric consent", error)
+                // 실패는 알릴 대상이 이 계정 화면뿐이라, 세션이 바뀌었으면 조용히 끝낸다.
+                if (authSession?.user?.id != userId) return@fold false
+                // 철회 버튼 아래에 빨간 글자로 말한다(동의 내역 화면).
+                failAction(
+                    SignedInAction.WITHDRAWAL,
+                    userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_voice_consent_withdraw_failed)),
+                )
+                false
+            },
+        )
     }
 }
 
@@ -1394,8 +1457,8 @@ internal fun MainViewModel.clearMessage() {
  * 저장소가 지금 세션을 같은 락 안에서 읽어 [change] 만 얹는다(`AuthSessionStore.updateUserIfAlive`).
  *
  * ⚠ **요청 전에 잡은 세션의 사본을 다시 저장하지 말 것**(2026-10-05). 예전에는 `session.copy(user = …)` 를 통째로
- * 저장해, 요청이 도는 사이 `/auth/me`(결제 뒤의 갱신, `plan_changed`, 복귀 갱신)가 적은 plan·프로모·받은
- * 시각과 다른 칸(다른 기기에서 바꾼 이름)을 다음 `/auth/me` 까지 되돌렸다. 판정 스냅샷은 그대로였지만
+ * 저장해, 요청이 도는 사이 `/auth/me`(결제 뒤의 갱신, `plan_changed`, 복귀 갱신)가 적은 plan 과 다른 칸(다른 기기에서
+ * 바꾼 이름)을 다음 `/auth/me` 까지 되돌렸다. 판정 스냅샷은 그대로였지만
  * 세션 plan 을 직접 읽는 편집기(`freeVoiceTier`)·목소리 관리(`paidVoiceAccess`)가 방금 유료가 된 사람을 무료로
  * 그렸다. 계정 설정 한 칸만 지키던 것(Codex #837 검증)을 안 바꾼 칸 전부로 넓혔다.
  *
@@ -1405,7 +1468,7 @@ internal fun MainViewModel.clearMessage() {
  *
  * 저장이 끝나면 부르는 쪽이 **확인 조회**를 한다(토큰은 굴리지 않는다) — 저장 **전에** 떠나 옛 이름을 읽은
  * `/auth/me` 가 늦게 와도, 확인 조회가 뒤에 덮거나 그 옛 답이 확인 조회의 순번에 밀려 버려진다
- * (`PersonalPromoLedger.claimPlanAnswer`). iOS `updateProfile` 뒤의 `refreshUser` 와 같다.
+ * (`AccountRequestLedger.claimPlanAnswer`). iOS `updateProfile` 뒤의 `refreshUser` 와 같다.
  */
 internal fun MainViewModel.saveProfileEdit(
     userId: String,
@@ -1474,7 +1537,7 @@ internal fun isDestroyedAccountFailure(error: Throwable): Boolean {
  * @param rollToken 서버가 굴려 준 새 토큰으로 갈아 끼우는가. **백그라운드에서 돌아올 때마다**
  *   부르는 갱신(`MainViewModel` init 의 진입 구독)과 **Play 자동 정합화 뒤의 갱신**
  *   (`confirmGooglePurchase` 의 `AutoReconcile`)은 false 다. 토큰은 예전처럼 콜드 스타트·
- *   워커(`SessionTokenRenewal`)가 굴리고 그 밖에는 plan·프로모만 새로 받는다. 서버 토큰은
+ *   워커(`SessionTokenRenewal`)가 굴리고 그 밖에는 plan 만 새로 받는다. 서버 토큰은
  *   무상태 JWT 라 버려도 잃는 것이 없다.
  *   (예전에는 앱 루트의 세션 효과가 **토큰을 키로** 써서, 굴릴 때마다 동의·계정·목소리 준비
  *   확인과 목소리·클립·구독 선로드가 전부 다시 돌았다. 키는 계정 + 세션 세대로 바꿨다 —
@@ -1485,7 +1548,7 @@ internal suspend fun MainViewModel.refreshAppSessionNow(rollToken: Boolean = tru
     val session = authSession ?: return false
     // 시작 시점의 세션 세대 — 응답을 쓰기 전에 대조한다. 세대는 세션이 끝날 때만 바뀐다.
     val startGeneration = authSessionStore.sessionGeneration()
-    // 보낸 진입·순번을 응답까지 들고 간다(`MainViewModel.recordAccountAnswer`).
+    // 보낸 순번을 응답까지 들고 간다(`AccountRequestLedger.claimPlanAnswer`).
     val accountRequest = beginAccountRequest()
     var applied = false
     run {
@@ -1507,20 +1570,19 @@ internal suspend fun MainViewModel.refreshAppSessionNow(rollToken: Boolean = tru
                 return@onSuccess
             }
             // **나중에 보낸 요청의 답이 이미 plan 에 쓰였으면 이 답은 쓰지 않는다**
-            // (`PersonalPromoLedger.claimPlanAnswer` — iOS `AuthViewModel.applyFreshPlan` 의 순번 가드).
-            // 진입 갱신이 떠 있는 동안 쿠폰·결제·`plan_changed` 뒤의 갱신이 먼저 돌아오면, 늦게 온
-            // 진입 갱신의 옛 plan·프로모가 세션과 스냅샷의 표지를 되살린다 — 옛 plan 으로
-            // `planAnsweredEntry` 까지 세워 잠금 대기를 풀어 버린다. 버리는 것은 세션·스냅샷 쓰기와 plan 반영 표시 전부다 — 더 새 답이
-            // 모든 필드를 이미 새로 적었다. 이 답이 굴려 준 토큰도 버린다(무상태 JWT 라 지금 토큰이
-            // 그대로 유효하다). 계정 응답(종료 안내)도 이미 더 새 답이 적었다.
+            // (`AccountRequestLedger.claimPlanAnswer` — iOS `AuthViewModel.applyFreshPlan` 의 순번 가드).
+            // 진입 갱신이 떠 있는 동안 결제·`plan_changed` 뒤의 갱신이 먼저 돌아오면, 늦게 온 진입 갱신의 옛 plan 이
+            // 세션과 스냅샷을 되돌린다 — 방금 산 사람을 다음 조회까지 무료로 그린다. 버리는 것은 세션·스냅샷 쓰기와 plan
+            // 반영 표시 전부다 — 더 새 답이 모든 필드를 이미 새로 적었다. 이 답이 굴려 준 토큰도 버린다(무상태 JWT 라
+            // 지금 토큰이 그대로 유효하다).
             // ⚠ **쓰기 전에** 잡는다 — 이 블록은 멈추지 않고 메인 스레드에서 끝까지 돌아, 잡은 뒤
             //   다른 응답이 끼어들지 못한다.
-            if (!personalPromoLedger.claimPlanAnswer(accountRequest)) {
+            if (!accountRequestLedger.claimPlanAnswer(accountRequest)) {
                 Log.i(TAG, "Dropping superseded /auth/me result: a later request's answer is already applied")
                 // ⚠ **받아 적기는 다시 돌린다** — 이 답은 버려도 '응답이 왔다' 는 같다(Codex #837 검증, 스펙
                 //   「경계는 다섯이다」의 응답 경계). 더 새 답이 반영된 **뒤에** 올리기가 실패했으면, 그 뒤 처음 온 응답이
                 //   이 밀린 답일 수 있다 — 여기서 안 돌리면 밀린 변경이 다음 저장되는 응답까지 안 올라간다. 값은 지금
-                //   세션의 것(더 새 답)이다. iOS 는 밀린 답도 `recordAccountAnswer` 로 세어 같은 일이 난다.
+                //   세션의 것(더 새 답)이다.
                 com.alarmtalk.app.data.accountSettingsReceipt(authSession)?.let { receipt ->
                     onAccountPromptSettingsReceived(receipt.userId, receipt.settings)
                 }
@@ -1533,13 +1595,9 @@ internal suspend fun MainViewModel.refreshAppSessionNow(rollToken: Boolean = tru
             //
             // 세대 확인도 저장소가 쓰기와 같은 락 안에서 한다. 여기서 따로 보면 확인 뒤
             // 로그아웃이 끼어들어 비운 저장소에 끝난 세션을 되쓴다(Codex #665 P1/P2).
-            // 받은 시각을 plan·프로모와 **한 벌로** 적는다 — 기간 한정 개인 플랜의 오프라인
-            // 차단은 '종료 전에 받은 답' 만 자른다(`AuthSession.userFetchedAtMillis`).
-            // 응답이 계산 시각(`computed_at`)을 실었으면 저장소가 그것으로 바꿔 적는다(D7).
-            val receivedAt = System.currentTimeMillis()
             // 계정 설정 올리기가 끝나기 전에 보낸 요청이면 **설정만** 지금 세션의 값을 지킨다(Codex #837) —
             // 올리기 전의 설정을 읽었을 수 있고, 올리기가 끝나 '안 올라간 변경' 표시를 내린 뒤라 받아 적기가 그
-            // 옛 값을 이 기기에 적는다. 나머지(plan·프로모·토큰)는 그대로 이 응답의 것이다.
+            // 옛 값을 이 기기에 적는다. 나머지(plan·토큰)는 그대로 이 응답의 것이다.
             val fencedSettings = com.alarmtalk.app.data.fencedAccountSettings(
                 requestSeq = accountRequest.seq,
                 fenceSeq = promptSettingsAnswerFence,
@@ -1551,31 +1609,31 @@ internal suspend fun MainViewModel.refreshAppSessionNow(rollToken: Boolean = tru
                 dynamicPromptSettingsOverride = fencedSettings,
                 provider = session.provider,
                 rolledToken = sessionTokenToSave(rollToken, me.token),
-                userFetchedAtMillis = receivedAt,
             )
             if (saved == null) {
                 Log.i(TAG, "Dropping stale /auth/me result: session ended or switched")
                 return@onSuccess
             }
+            // 앱이 본 플랜이 **실제로 바뀌었을 때만**(`entitlement_changed`, `docs/spec/usage-events.md` §7.1) — 같은 계정의 앞 값과
+            // 비교한다. 로그인 직후 첫 답·계정 전환은 변경이 아니다. 출처(결제·체험)는 서버가 기록에 찍는다.
+            val previousPlan = authSession?.takeIf { it.user.id == saved.user.id }?.user?.plan
             authSession = saved
-            // 종료 안내가 판정에 쓰는 '이 계정의 가장 최근 응답'. 쿠폰·결제 뒤의 갱신도 여기로
-            // 와서, 떠 있는 옛 안내를 걷는다(리뷰 지적 — 예전에는 `checkAccountStatus` 만 적었다).
-            // plan 쓰기(위의 순번)와 순번이 따로다: 나중에 보낸 `checkAccountStatus` 의 답이 먼저
-            // 적혔으면 이 답은 종료 안내에는 옛 답이지만, plan 에는 여전히 가장 새 답이다
-            // (`checkAccountStatus` 는 plan 을 쓰지 않는다 — `PersonalPromoLedger` 의 `planAnswerSeq`).
-            if (!recordAccountAnswer(accountRequest, saved.user.personalPromo)) {
-                Log.i(TAG, "Auth refresh account answer superseded by a later account answer")
+            if (previousPlan != null && previousPlan != saved.user.plan) {
+                com.alarmtalk.app.data.UsageSignals.record(
+                    getApplication(),
+                    com.alarmtalk.app.data.UsageEvents.ENTITLEMENT_CHANGED,
+                    props = com.alarmtalk.app.data.UsageEventProps(
+                        fromPlan = com.alarmtalk.app.data.UsageEventProps.code(previousPlan),
+                        toPlan = com.alarmtalk.app.data.UsageEventProps.code(saved.user.plan),
+                    ),
+                )
             }
             // 울림 경로는 이 값을 캐시에서만 읽는다 — `/auth/me` 가 plan 을 갱신하는 바로
             // 이 자리에서 함께 적어야 강등이 오프라인에서도 반영된다(2026-08-31 리뷰).
             saved.user.id.takeIf { it.isNotBlank() }?.let { id ->
-                // plan 과 그 프로모 종료 시각·받은 시각은 **한 벌로** 적는다(`AccessSnapshot.withServerUser`).
-                // ⚠ 받은 시각은 **세션에 적힌 값**을 넘긴다. `saved.user` 는 정규화돼 `computed_at` 이
-                //   빠져 있어, 기기 시각을 넘기면 세션(서버 계산 시각)과 스냅샷(기기 시각)이 갈라진다.
-                val answeredAt = saved.userFetchedAtMillis ?: receivedAt
                 var persisted: AccessSnapshot? = null
                 val planWrite = entitlementWriter.write(AccessTicket(id, startGeneration), "auth/me plan") {
-                    it.withServerUser(saved.user, answeredAt).also { snapshot -> persisted = snapshot }
+                    it.withServerUser(saved.user).also { snapshot -> persisted = snapshot }
                 }
                 // ⚠ **메모리 사본도 문을 지난 뒤에만 맞춘다**(2026-09-02 리뷰). 판정은 이 값을
                 // 먼저 보므로(`effectiveUserPlan`), 문이 거절한 등급을 여기만 심으면 캐시와
@@ -1583,10 +1641,8 @@ internal suspend fun MainViewModel.refreshAppSessionNow(rollToken: Boolean = tru
                 if (planWrite == EntitlementWrite.Applied) {
                     val snapshot = checkNotNull(persisted)
                     storeSnapshotUserPlan = snapshot.userPlan
-                    storeSnapshotUserPlanPromo = snapshot.userPlanPromoStamp()
-                    // 판정기가 읽는 plan 이 **이 진입의 답**이 됐다 — 전경 무료 잠금의 오프라인 차단
-                    // 갈래가 이걸 기다린다(`freePlanLockMayApply`).
-                    personalPromoLedger.recordPlanApplied(accountRequest)
+                    // 판정기가 읽는 plan 이 **이번 실행의 서버 답**이 됐다 — 받았던 알람의 승격이 이걸 기다린다.
+                    accountRequestLedger.recordPlanApplied(accountRequest)
                     applied = true
                     // 받았던 알람의 2단계는 이 답도 기다린다(`promoteFormerReceivedAlarms`).
                     promoteFormerReceivedAlarms(id)
@@ -1607,13 +1663,6 @@ internal suspend fun MainViewModel.refreshAppSessionNow(rollToken: Boolean = tru
                 return@onFailure
             }
             Log.w(TAG, "Auth refresh failed", error)
-            // **이 진입의 첫 결과가 실패면 이 진입은 종료 안내를 띄우지 않는다**(D11 —
-            // `MainViewModel.recordAccountFailure`). 계정이 바뀌었으면 적지 않는다. 401 은 인증기가
-            // 세션을 정리하고 그 정리가 장부를 비운다 — 정리가 먼저 끝났으면 앞지른 순번이 이 실패를
-            // 버린다(`PersonalPromoLedger.resetForAccountSwitch`).
-            if (!signingOut && authSession?.user?.id == session.user.id) {
-                recordAccountFailure(accountRequest)
-            }
         }
     }
     return applied

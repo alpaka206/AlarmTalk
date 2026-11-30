@@ -22,12 +22,14 @@ enum VoicesRoute: Hashable {
 struct VoicesPanelView: View {
     @State private var route: VoicesRoute = UIPreviewSeed.opensVoicePreparation
         ? .preparation("preview-voice")
-        : .management
+        : (UIPreviewSeed.voiceCloneStep != nil ? .clone : .management)
 
     /// Phase 4-D1: PlanGate 시트에서 "결제 화면으로" 를 누르면 Root 의
     /// BillingPanel(auxiliaryScreen = .billing) 을 열도록 부모(MainTabsView) 가
     /// 주입하는 콜백. 콜백이 없으면 PlanGate 는 단순히 닫힌다.
     var onRequestBilling: (() -> Void)? = nil
+    /// '이 목소리로 새 알람 만들기'(`VoiceProfileManagementPanel.onCreateAlarmWithVoice`).
+    var onCreateAlarmWithVoice: ((String) -> Void)? = nil
 
     @EnvironmentObject private var voice: VoiceStudioViewModel
 
@@ -40,7 +42,8 @@ struct VoicesPanelView: View {
         VoiceProfileManagementPanel(
             route: $route,
             monthlyLimitNoticeOpen: $monthlyLimitNoticeOpen,
-            onRequestBilling: onRequestBilling
+            onRequestBilling: onRequestBilling,
+            onCreateAlarmWithVoice: onCreateAlarmWithVoice
         )
         // ⚠ **알럿은 창이 다 내려간 뒤에 연다 — `onDismiss` 가 그 시점이다.** 창을 닫는 것과 같은
         // 순간에 열면 내려가는 창과 겹쳐, 알럿이 뜨지 않은 채 끝날 수 있다(목소리 탭의 액션시트 →
@@ -78,7 +81,10 @@ struct VoicesPanelView: View {
                 VoicePreviewConfirmView(
                     draft: draft,
                     onSaved: { route = .preparation($0) },
+                    // '다시 만들기' 는 처음부터 다시 녹음한다(음원 준비로), 나가기 경고의 '나가고 삭제' 는 창을 닫는다(목록으로) —
+                    // 안드로이드 `VoiceProfileManagementPanel` 의 `draftExitWarningOpen` '나가기' 가 `closeCreateDialog` 하는 것과 같다.
                     onDiscarded: { route = .clone },
+                    onExited: { route = .management },
                     onMonthlyLimitRejected: { route = .management }
                 )
             } else {

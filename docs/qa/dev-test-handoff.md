@@ -8,13 +8,16 @@
 
 | 스토어 | 게재 중 | 대기 | 등록정보 |
 | --- | --- | --- | --- |
-| Google Play | **`35 (1.2.15)` — `PUBLISHED`**(2026-10-19 확인) | 없음 | **(B)**(2026-10-16 — 날씨·앱 화면 3개 언어 문장 포함) |
-| App Store | **1.2.14(빌드 12)** — `READY_FOR_SALE` | **1.2.15(빌드 13) 심사 대기**(`WAITING_FOR_REVIEW`, 2026-10-19) | 게재본 INTERIM, 1.2.15 레코드는 **(B)** |
+| Google Play | **`36 (1.2.16)` — `PUBLISHED`**(2026-10-25 확인) | 없음 | **(C)**(2026-10-21) |
+| App Store | **1.2.16(빌드 14)** — `READY_FOR_SALE`(2026-10-25 확인) · 플러스 구독 `APPROVED` | 없음 | 1.2.16 레코드 |
+
+- 2026-10-26: 두 스토어 1.2.16 게재 확인 뒤 강제 업데이트(`app-version.ts` Android 36·iOS 14)를 올렸다. 옛 앱 호환
+  응답 정리는 그다음 서버 릴리스다(`docs/spec/plan-gates.md` 「강제 업데이트」 4).
 
 - 확인은 API 로 한다 — Play `releases.list` 의 `releaseLifecycleState`(`PUBLISHED` 여야 게재), ASC `appStoreVersions` 의
   `appStoreState`. 도구는 `.claude/release-tools/`(저장소 밖): `play-probe.mjs`, `asc-1215.mjs state`.
-- 선물 상품은 두 스토어에서 지웠다(2026-10-16). 커플·가족 이용권과 초대 코드는 아래 「서버·브랜치」 의 브랜치에서
-  걷어냈고 **아직 출시 전이다** — 게재 중인 두 앱(위 표)은 커플·가족 이용권과 초대 코드 등록을 그대로 보여 준다.
+- 선물 상품은 두 스토어에서 지웠다(2026-10-16). 커플·가족 이용권과 초대 코드는 1.2.16 에서
+  걷어냈다(두 스토어 게재 2026-10-25 확인). 옛 앱은 강제 업데이트로 막는다.
   두 스토어의 커플·가족 상품은 2026-10-21 에 정리했다 — App Store 는 두 구독을 **삭제**(구독자 0), Play 는 두 기본
   요금제를 **비활성화**(구매 이력이 있는 상품은 지울 수 없다). 원본 백업은 `.claude/release-tools/group-products-backup-20261021.json`.
   유료 이용권 이름은 '개인' → **'플러스'**(상품 id `personal_monthly` 는 그대로). Play 구독 제목은 바꿨고, App Store 구독
@@ -41,6 +44,8 @@
 
 ## 다음 할 일 (순서대로)
 
+0. [ ] **v1.3 출시** — develop 에 다 들어갔다(main·스토어 업로드 전). 순서·중지·복구·오너 할 일은
+       [`v1-3-handoff.md`](v1-3-handoff.md). main 마지막 릴리스는 2026-10-21(#932)이라 아래 2-④(#938·#944)도 같은 릴리스로 나간다.
 1. [ ] **1.2.15 App Store 심사·게재 확인** — 앱 변경은 #912·#913·#914·#917을 포함한다. Play 35는 게재됐다(2026-10-19).
        App Store는 `AFTER_APPROVAL`이다. 심사 제출과 실제 게재를 구분해 위 표를 갱신한다.
 2. [ ] **커플·가족 이용권 폐지 출시** — 운영(main) 배포와 스토어 작업은 오너가 한다. 순서를 바꾸지 않는다:
@@ -52,13 +57,14 @@
          그룹 상품의 스토어 거래)가 0 인지 읽기 전용으로 다시 센다(2026-10-20 prod 모두 0). ⚠ **2026-10-31 15:00Z ~
          11-04**(개인 플랜 종료와 목소리 정리)는 피한다 — 두 작업이 이번에 고친 코드와 표를 지난다.
        - ③ **1.2.16 두 앱 심사·게재** — 법무 문서 7판을 싣는다. 서버(②)가 먼저 7 을 받아야 가입·재동의가 막히지 않는다.
-       - ④ **두 스토어 게재를 확인한 뒤 후속 변경** — 먼저 `app-version.ts` 의 `minSupported` 를 1.2.16 빌드로 올려 강제
-         업데이트를 걸고(옛 앱은 없앤 이용권과 초대 코드 등록을 계속 보여 준다), 그 뒤 옛 앱 호환 응답·
-         `plan.max_members: 1`·정책 6판 수락을 지운다(`CLAUDE.md` 「법무 문서 버전」 — 앞 버전은 옛 앱을 막은 뒤 지운다).
+       - ④ **두 스토어 게재를 확인한 뒤 후속 변경** — `minSupported` 를 1.2.16 빌드(안드로이드 36·iOS 14)로 올리는 강제
+         업데이트는 #938 로 develop 에 있다. 옛 앱 호환 응답·`plan.max_members: 1`·정책 6판 수락 제거도 2026-10-26 develop 에
+         넣었다(`chore/forced-update-cleanup`). ⚠ 운영에는 #938 과 **같은 릴리스나 그 뒤**에만 나가야 한다 — 먼저 나가면 옛 앱이
+         막히기 전에 호환 응답이 사라진다.
          게재 전에 올리면 받을 새 버전이 없어 앱이 벽돌이 된다.
-3. [ ] **10/31 기간 한정 개인 플랜을 예정대로 끝낸다**(2026-10-16 오너 확정). 절차는
-       [`docs/ops/personal-promo-end-runbook.md`](../ops/personal-promo-end-runbook.md) — 종료 1주 전(10/24) 대상 수 산정,
-       끝 시각 모니터링, 끝 + 3일 확인, 11월 중순 정리 PR.
+3. [x] **10/31 기간 한정 개인 플랜을 예정대로 끝냈다**(2026-10-16 오너 확정). 운영(main)의 종료 전환·끝 + 3일 삭제가
+       돌았고 Sentry 에 종료 작업 경보가 없다(2026-11-23 확인). 정리 PR 몫(종료 코드·1분 크론·런북)은 `fix/ios-android-parity`
+       에서 지웠다 — main 릴리스 직전의 운영 DB 확인 한 줄은 [`v1-3-handoff.md`](v1-3-handoff.md) §2 의 1.
 4. [ ] **탈퇴 오류 수정 배포 뒤 관찰** — [Sentry 확인 기록](sentry-followup-2026-10-18.md).
        10/19 서버 수정 배포는 끝났다. 운영 재발 여부는 별도 관찰한다.
 
@@ -76,10 +82,10 @@
       없는 목소리로 `kind: "love"` → 404). 목록은 `apps/landing/components/event/event-api.ts` 의 `DEPLOY_WINDOW_RETRY_DELAYS_MS` 주석.
 - [ ] 랜딩 이벤트 옛 종류 `comfort`·`chuseok` 호환 제거 — 백엔드 `lib/event-voices.ts` 의 `LEGACY_EVENT_MESSAGE_KINDS`·
       `EVENT_MESSAGES.comfort`·`.chuseok`, 회귀 `event-clips.test.ts` 의 두 케이스, `apps/landing/public/event/voice1.chuseok.jpg`.
-- [ ] 백엔드의 닿지 않는 라이브 생성 코드 삭제 — `/tts/generate` 는 2026-09-23 부터 `random:true` 를 `400 RANDOM_TTS_RETIRED`
-      로 거절한다. 남은 것: `tts.ts` 의 `randomRequested` 갈래·동적 문장 블록, `vertex-translate.ts` 의 동적 생성기,
-      `GOOGLE_VERTEX_DYNAMIC_TEXT_ENABLED`. ⚠ 등록 미리듣기와 같이 쓰는 헬퍼(`presetTextWithListenerTitle` 등)와 사전렌더 검사는 남긴다.
-- [ ] 안 쓰는 워커 시크릿 지우기(있으면): `GOOGLE_VERTEX_MODEL`, `ELEVENLABS_TTS_MODEL_ID` — `npx wrangler secret delete <이름> --env dev`·
+- [x] 백엔드의 닿지 않는 라이브 생성 코드 삭제(2026-11-23) — `tts.ts` 의 `randomRequested` 갈래·동적 문장 블록, `vertex-translate.ts` 의
+      동적 생성기, `GOOGLE_VERTEX_DYNAMIC_TEXT_ENABLED` 를 지웠다. 400 `RANDOM_TTS_RETIRED` 와 그 코드는 옛 앱 계약이라 남겼고,
+      관계·호칭·지문 판정 테스트는 `prerenderRejectionReason` 으로 옮겼다. 등록 미리듣기 헬퍼(`presetTextWithListenerTitle` 등)는 그대로다.
+- [ ] 안 쓰는 워커 시크릿 지우기(있으면): `GOOGLE_VERTEX_MODEL`, `ELEVENLABS_TTS_MODEL_ID`, `GOOGLE_VERTEX_DYNAMIC_TEXT_ENABLED` — `npx wrangler secret delete <이름> --env dev`·
       `--env production`, `.dev.vars.*` 의 줄도.
 - [ ] 생성 음성(`generated-tts/`)이 DB 행 없이 R2 에 남는 경로 찾기 — 2026-10-16 prod 에서 살아 있는 계정의 고아 파일 11개를
       지웠다(오너 승인). 목소리 삭제·문구 교체가 R2 를 지우는지 본다.

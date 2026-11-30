@@ -10,6 +10,7 @@ import com.alarmtalk.app.data.isSystemVoiceId
 import com.alarmtalk.app.data.SnoozeRepeatLimits
 import com.alarmtalk.app.data.VibrationPatterns
 import com.alarmtalk.app.data.VoiceSources
+import com.alarmtalk.app.data.appVoiceLanguageOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -27,10 +28,6 @@ internal fun googleSignInErrorMessage(context: android.content.Context, statusCo
     12502 -> context.getString(R.string.r3ed_google_signin_error_in_progress)
     else -> context.getString(R.string.r3ed_google_signin_error_failed_status, statusCode)
 }
-
-// 매핑 단일 출처는 data.appVoiceLanguageOf. MainViewModel 과 어긋나지 않도록 여기서도 그걸 위임한다.
-internal fun supportedAppVoiceLanguage(language: String?): String =
-    com.alarmtalk.app.data.appVoiceLanguageOf(language)
 
 internal class AlarmEditorState(
     label: String,
@@ -69,6 +66,8 @@ internal class AlarmEditorState(
     bucketClipTextsJson: String? = null,
     contextVariantIndex: Int? = null,
     followsLastMessageChoice: Boolean = false,
+    cheerMode: String? = null,
+    cheerPinnedContentId: String? = null,
 ) {
     var label by mutableStateOf(label)
     var hour by mutableIntStateOf(hour)
@@ -93,7 +92,7 @@ internal class AlarmEditorState(
     // 고리를 끊되, **생성 문구일 때만** 벗긴다 — 직접 입력한 문구의 대괄호는 사용자 것이라
     // 건드리면 저장 시 영구히 사라진다(Codex #660).
     var voiceText by mutableStateOf(voiceText?.stripDeliveryTags(generated = voiceRandomPrompt) ?: "")
-    var voiceLanguage by mutableStateOf(supportedAppVoiceLanguage(voiceLanguage))
+    var voiceLanguage by mutableStateOf(appVoiceLanguageOf(voiceLanguage))
     var voiceRandomPrompt by mutableStateOf(voiceRandomPrompt)
     var voiceRandomContext by mutableStateOf(normalizedRandomPromptContext(voiceRandomContext ?: DefaultRandomPromptContext))
     var voiceWeatherCountry by mutableStateOf(voiceWeatherCountry ?: "")
@@ -127,13 +126,20 @@ internal class AlarmEditorState(
      * `alarm == null` 로 가르면 알람 전용 알람을 목소리로 바꿨을 때 직전 테마를 못 잇는다.
      */
     var followsLastMessageChoice by mutableStateOf(followsLastMessageChoice)
+
+    /**
+     * 응원 테마의 **다양하게 / 이 문구로 고정**(스펙 voice-and-message §5-4). 응원이 아니면 저장하지 않는다(`toDraft`).
+     * 고정 문구가 그 목소리·언어에 아직 없어도 지우지 않는다 — 받아지면 다음 준비부터 고정으로 돈다.
+     */
+    var cheerMode by mutableStateOf(com.alarmtalk.app.data.CheerModes.normalize(cheerMode))
+    var cheerPinnedContentId by mutableStateOf(cheerPinnedContentId)
     private var generatedTtsKey by mutableStateOf(
         ttsMessageId?.let {
             buildTtsKey(
                 profileId = voiceProfileId.orEmpty(),
                 text = voiceText.orEmpty(),
                 category = if (voiceRandomPrompt) ttsCategoryForRandomContext(voiceRandomContext) else "custom",
-                language = supportedAppVoiceLanguage(voiceLanguage),
+                language = appVoiceLanguageOf(voiceLanguage),
                 listenerTitle = voiceListenerTitle,
             )
         },
@@ -225,6 +231,12 @@ internal class AlarmEditorState(
             alarmSoundUri = alarmSoundUri,
             alarmSoundLabel = alarmSoundLabel,
             alarmSoundEnabled = alarmSoundEnabled,
+            // 응원 알람일 때만 — 다른 테마로 바꾼 알람에 옛 값이 남으면 서버 사본이 뜻 없는 값을 든다.
+            cheerMode = cheerMode.takeIf { isActiveBucketAlarm() && selectedBucket == com.alarmtalk.app.data.CHEER_BUCKET_ID },
+            cheerPinnedContentId = cheerPinnedContentId.takeIf {
+                isActiveBucketAlarm() && selectedBucket == com.alarmtalk.app.data.CHEER_BUCKET_ID &&
+                    cheerMode == com.alarmtalk.app.data.CheerModes.PINNED
+            },
         )
     }
 
@@ -574,25 +586,6 @@ internal class AlarmEditorState(
         generatedTtsKey = buildTtsKey(profileId, text, activeVoiceCategory(), activeVoiceLanguage(), listenerTitle)
     }
 
-    fun setStockClipAudio(
-        audio: CachedAlarmAudio,
-        profileId: String,
-        messageId: String,
-        text: String,
-    ) {
-        voiceSource = VoiceSources.TTS_PROFILE
-        voiceProfileId = profileId
-        voiceListenerTitleOverride = ""
-        voiceRandomPrompt = false
-        clearBucketSelection()
-        voiceText = text
-        localAudioUri = audio.localAudioUri
-        audioCacheKey = audio.cacheKey
-        rawAudioUri = audio.rawAudioUri
-        ttsMessageId = messageId.takeIf { it.isNotBlank() }
-        generatedTtsKey = buildTtsKey(profileId, text, activeVoiceCategory(), activeVoiceLanguage())
-    }
-
     /**
      * 무료 버킷 선택 결과를 상태에 반영한다. 대표(변형0) 클립을 단일 재생 폴백으로 박고,
      * 회전용 N개 클립의 cacheKey 목록을 저장한다.
@@ -646,7 +639,7 @@ internal class AlarmEditorState(
      * 반면 이 함수가 정하는 건 **어느 언어의 스톡 클립을 고를지**와 캐시 키다. 축이 다르다 —
      * 번역을 없앴다고 이걸 같이 지우면 en·ja 기기에서 한국어 클립이 재생된다.
      */
-    fun activeVoiceLanguage(): String = supportedAppVoiceLanguage(voiceLanguage)
+    fun activeVoiceLanguage(): String = appVoiceLanguageOf(voiceLanguage)
 
     fun activeVoiceCategory(): String =
         if (voiceRandomPrompt) ttsCategoryForRandomContext(voiceRandomContext) else "custom"
@@ -724,6 +717,9 @@ internal class AlarmEditorState(
                 // 새 알람만 처음부터 이어받는다. 기존 알람은 문구가 없던 상태에서 목소리
                 // 문구로 들어올 때만 켜진다(adoptLastMessageChoiceIfUnset).
                 followsLastMessageChoice = alarm == null,
+                // 새 알람의 응원은 '다양하게' 로 연다(스펙 voice-and-message §5-4) — 직전 선택으로 잇지 않는다.
+                cheerMode = alarm?.cheerMode,
+                cheerPinnedContentId = alarm?.cheerPinnedContentId,
             )
         }
     }
@@ -758,9 +754,8 @@ internal fun ttsCategoryForRandomContext(context: String?): String =
     when (normalizedRandomPromptContext(context ?: DefaultRandomPromptContext)) {
         "cheer" -> "cheer"
         "medication" -> "medication"
-        // 기본값(preset)·날씨·운세는 모두 'morning' 으로 보낸다. 서버가 preset 경로에서
-        // greeting 문구로 이어 붙이고(stockPresetCategory), 날씨·운세는 동적 생성이라
-        // 카테고리는 저장 라벨로만 쓰인다.
+        // 기본값(preset)·날씨·운세는 모두 'morning' 으로 보낸다. 서버는 이 값을 저장 라벨로만
+        // 쓴다(라이브 랜덤·동적 생성은 서버가 400 `RANDOM_TTS_RETIRED` 로 막는다).
         else -> "morning"
     }
 
@@ -781,6 +776,8 @@ internal fun randomContextUsesWeather(context: String?): Boolean =
 internal fun clonePrerenderBucketCategoryFor(context: String?): String? =
     when (normalizedRandomPromptContext(context ?: "")) {
         "preset" -> "greeting"
+        // 기상 인사 — 기본 목소리의 스톡 클립 `wake`(스펙 voice-and-message §5-4). 클론에는 이 클립이 없다.
+        "wake" -> "wake"
         "cheer" -> "cheer"
         "medication" -> "medication"
         // 운세: 발사 시점 기기에서 매일 신선 계산이라 반복 알람도 정확(fortuneThemeIndex).
@@ -806,6 +803,7 @@ internal fun clonePrerenderBucketCategoryFor(context: String?): String? =
 internal fun randomPromptContextForBucket(bucket: String?): String? =
     when (bucket?.trim()) {
         "greeting" -> "preset"
+        "wake" -> "wake"
         "cheer" -> "cheer"
         // 옛 버킷 이름 — 이미 저장된 알람 행이 들고 있다(위 normalize 와 같은 이유).
         "love" -> "cheer"

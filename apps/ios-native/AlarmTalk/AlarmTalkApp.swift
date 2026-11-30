@@ -27,15 +27,10 @@ struct AlarmTalkApp: App {
     /// (Android 단일 holidayCalendarStore parity).
     @StateObject private var holidayStore = HolidayStore()
     @StateObject private var auth = BackgroundDependencies.shared.auth
-    @StateObject private var remoteSync = RemoteAlarmSyncViewModel()
     @StateObject private var voiceStudio = BackgroundDependencies.shared.voiceStudio
     @StateObject private var socialFeatures = BackgroundDependencies.shared.socialFeatures
     /// 기본 목소리 교체가 아직 안 끝났는가 — 차단 화면과 재시도 축(`stockClipLanguageKey`).
     @StateObject private var stockReplacement = StockReplacementStatus.shared
-    /// 진입 번호 — 세는 곳은 아래 `scenePhase` 한 곳이고 여기서는 **읽기만** 한다. 전경 무료 잠금이
-    /// '이 진입의 plan 이 반영됐나' 를 이 번호로 가른다(`freePlanVoiceLockKey`) — 관찰하지 않으면
-    /// 진입이 바뀌어도 그 키가 다시 계산되지 않는다.
-    @StateObject private var appEntrySignal = AppEntrySignal.shared
     /// 백엔드 최소지원버전 게이팅. 로그인 여부와 무관하게 앱 진입을 막을 수 있어
     /// 앱 lifetime 동안 떠 있어야 한다. Android `MainViewModel.checkAppVersion()`.
     @StateObject private var versionGate = AppVersionGate()
@@ -72,10 +67,11 @@ struct AlarmTalkApp: App {
                     // 'Larger Text' 지원 표시 기준은 200%(≈`accessibility2`)라, 그걸
                     // 선언하려면 그 훑기가 선행돼야 한다.
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    // 카카오톡이 로그인을 마치고 돌려보낸 주소(`kakao<앱 키>://oauth`) — SDK 가 받아야 로그인이 끝난다.
+                    .onOpenURL { url in KakaoSignIn.handleOpenURL(url) }
                     .environmentObject(alarmStore)
                     .environmentObject(alarmKit)
                     .environmentObject(auth)
-                    .environmentObject(remoteSync)
                     .environmentObject(voiceStudio)
                     // ⚠ **준비 화면도 프리페처를 깨울 수 있어야 한다**(Codex #703 P2).
                     // 위 `.task(id:)` 는 계정·언어로만 키가 걸려 있어, 이번 세션에
@@ -182,15 +178,9 @@ struct AlarmTalkApp: App {
                         await auth.restoreSession()
                         await alarmKit.startObserving(store: alarmStore)
 
-                        // RemoteAlarmSyncViewModel 의존성 주입.
-                        remoteSync.configure(store: alarmStore, auth: auth)
-
-                        // ⚠ **여기서 동기화 사이클을 돌리지 않는다**(2026-09-29). 로그인된 채 켜지면
-                        //   아래 계정 키 `.task(id: auth.session?.user.id)` 가 `runFullSync()` 와
-                        //   날씨 갱신을 이미 돈다 — 세션이 복원되는 순간 그 키가 바뀌거나(nil → id)
-                        //   처음부터 id 로 시작한다. 예전에는 여기서도 한 번 더 돌아, 콜드 스타트에
-                        //   `/alarm` 요청이 3~4번 나갔고 그동안 토글의 단건 push 가 `isBusy` 가드에 걸려
-                        //   건너뛰어졌다.
+                        // ⚠ **여기서 날씨 갱신을 돌리지 않는다**(2026-09-29). 로그인된 채 켜지면 아래 계정 키
+                        //   `.task(id: auth.session?.user.id)` 가 이미 돈다 — 세션이 복원되는 순간 그 키가 바뀌거나(nil → id)
+                        //   처음부터 id 로 시작한다. (알람을 서버로 올리는 사이클은 2026-10-29 에 없앴다 — 서버 알람 사본을 지웠다.)
 
                         // 최초 BGAppRefreshTask 예약. 다음 사이클은 백그라운드 진입/
                         // task 종료 시 재예약.
@@ -206,17 +196,9 @@ struct AlarmTalkApp: App {
                     }
                     // 위와 같은 이유로 user.id 로 건다(토큰은 갱신마다 바뀐다).
                     .task(id: auth.session?.user.id) {
-                        // 콜드 스타트(세션 복원)·로그인 직후 즉시 sync. 앱 시작의 사이클은 여기서만
-                        // 돈다 — 위 `.task` 에서 또 돌리지 않는다(전경 복귀·알람 탭 진입은 각자 돈다).
+                        // 콜드 스타트(세션 복원)·로그인 직후 즉시 돈다. 앱 시작의 날씨 갱신·정합화는 여기서만
+                        // 돈다 — 위 `.task` 에서 또 돌리지 않는다(전경 복귀는 따로 돈다).
                         guard auth.session != nil else { return }
-                        // ⚠ **동기화 의존성은 이 태스크가 스스로, 맨 먼저 꽂는다**(코덱스 #823 4차).
-                        //   키체인에 세션이 있으면 `AuthViewModel.init` 이 이미 읽어 두어 이 태스크는
-                        //   **위 `.task` 의 `restoreSession()`·`configure` 를 기다리지 않고** 첫 화면에서
-                        //   곧바로 돈다. `runFullSync()` 는 의존성이 없으면 조용히 돌아가므로, 여기서
-                        //   꽂지 않으면 앱 시작의 유일한 사이클이 빈손으로 끝날 수 있다. `configure` 는
-                        //   멱등이다(이미 꽂혀 있으면 그대로). 알람 탭 진입의 동기화도 이 덕에 대개
-                        //   꽂힌 뒤에 돈다.
-                        remoteSync.configure(store: alarmStore, auth: auth)
                         // ⚠ **계정이 바뀌면 StoreKit 을 다시 읽는다**(2026-08-31 리뷰).
                         // 로그아웃 상태에서는 등급을 아예 세지 않으므로(계정 토큰을 모른다),
                         // 여기서 다시 읽지 않으면 새 계정이 다음 전경 진입 전까지 '모름' 으로
@@ -278,11 +260,9 @@ struct AlarmTalkApp: App {
                         push.start()
                         // ⚠ **알람 저장소가 다 읽힐 때까지 기다린 뒤 돈다**(코덱스 #823 6차). 이
                         //   태스크는 콜드 스타트 첫 화면에서 곧바로 돌아 디스크 로드보다 앞설 수 있다 —
-                        //   로드 전에 돌면 올릴 행이 없어 빈손으로 끝나고, 앱 시작의 사이클은 이것
-                        //   하나라 못 올린 변경이 다음 전경 복귀·탭 진입까지 남는다. 기다려도 막히는 것은
+                        //   로드 전에 돌면 아래 날씨 갱신·정합화가 빈손으로 끝난다. 기다려도 막히는 것은
                         //   이 태스크뿐이다(계정이 바뀌어 접히면 대기도 곧바로 물러선다).
                         await alarmStore.waitUntilLoadedFromDisk(timeout: 30)
-                        await remoteSync.runFullSync()
                         await refreshWeatherVariantsAndReconcile()
                         await storeRecovery
                         BackgroundSyncTask.scheduleNext()
@@ -294,6 +274,10 @@ struct AlarmTalkApp: App {
                     // 안드로이드는 앱 시작마다 `prefetchStockClips()` 를 부른다.
                     .task(id: stockClipLanguageKey) {
                         guard auth.session != nil else { return }
+                        // 받는 순서의 단서 — 저장된 켜진 알람(다음에 울릴 것부터). 회차가 시작할 때 읽는다.
+                        stockClipPrefetcher.savedTargets = { [alarmStore, auth] in
+                            StockClipPrefetcher.savedTargets(from: alarmStore.alarms, userID: auth.session?.user.id)
+                        }
                         stockClipPrefetcher.start(
                             session: auth.session,
                             ownedVoiceProfileIDs: voiceStudio.ownedVoiceProfileIDs
@@ -307,7 +291,8 @@ struct AlarmTalkApp: App {
                     }
                     .task(id: auth.session?.user.id) {
                         stockClipPrefetcher.cancel()
-                        remoteSync.clearUserScopedRemoteState()
+                        // 앞 계정에 넘겨 둔 백그라운드 다운로드를 버린다(로그아웃·전환·탈퇴). 같은 계정의 콜드 스타트는 그대로 둔다.
+                        BackgroundClipDownloader.shared.accountChanged(to: auth.session?.user.id)
                         voiceStudio.clearUserScopedRemoteState(preservingManifestFor: auth.session?.user.id)
                         socialFeatures.restoreAccessSnapshot(session: auth.session)
                         // 이 시점의 내 목소리 목록은 대개 비어 있다(방금 지웠고 서버 응답 전) —
@@ -323,11 +308,6 @@ struct AlarmTalkApp: App {
                     //   내내 안 받아진다(다음 `start` 는 포그라운드 복귀·언어 변경뿐). `start` 는
                     //   대상이 넓어질 때만 도는 회차를 끊고 다시 시작한다(`shouldRestart`).
                     //   안드로이드는 워커가 `listVoiceProfiles` 로 대상을 스스로 정한다.
-                    // 동의를 마치면 그동안 403 으로 막혔던 동기화를 곧바로 다시 돈다(`AuthViewModel.consentSubmitGeneration`).
-                    .onChange(of: auth.consentSubmitGeneration) { _, _ in
-                        guard auth.session != nil else { return }
-                        Task { await remoteSync.runFullSync() }
-                    }
                     .onChange(of: voiceStudio.ownedVoiceProfileIDs) { _, owned in
                         guard auth.session != nil, !owned.isEmpty else { return }
                         stockClipPrefetcher.start(session: auth.session, ownedVoiceProfileIDs: owned)
@@ -514,9 +494,8 @@ struct AlarmTalkApp: App {
             AppEntrySignal.shared.observe(phase)
         }
         .onChange(of: scenePhase) { _, newPhase in
-            // ⚠ **계정 요청보다 먼저 센다.** 아래 `/auth/me` 는 보낼 때 진입 번호를 받아 가는데
-            //   (`AuthViewModel.beginAccountRequest`), 두 `onChange` 의 순서는 보장되지 않는다.
-            //   늦게 세면 복귀의 응답이 앞 진입의 것으로 찍혀 이번 진입의 종료 안내가 영영 안 뜬다.
+            // ⚠ **아래 갱신보다 먼저 센다.** 진입 갱신은 보낼 때 진입 번호를 받아 가는데(`EntryRefreshFreshness`),
+            //   두 `onChange` 의 순서는 보장되지 않는다. 늦게 세면 복귀의 갱신이 앞 진입의 창으로 읽혀 건너뛸 수 있다.
             AppEntrySignal.shared.observe(newPhase)
             switch newPhase {
             case .active:
@@ -547,6 +526,10 @@ struct AlarmTalkApp: App {
                 // 콜드 스타트에서 실패했거나 캐시가 정리된 경우를 여기서 메운다.
                 // 안드로이드는 앱 시작마다 `prefetchStockClips()` 로 같은 일을 한다.
                 Task {
+                    // ⚠ **백그라운드로 넘겨 둔 받기를 먼저 거둔다**(「앱을 닫아도 받는다」). 앞에 있는 동안은 아래 보충
+                    //   (포그라운드 프리페처)이 받는다 — 캐시를 다시 세어 빠진 것만 받으므로 백그라운드에서 이미 받은 것은 건너뛴다.
+                    //   남겨 두면 같은 클립을 두 곳이 받는다.
+                    await BackgroundClipDownloader.shared.cancelAll(forgetBatch: false)
                     guard auth.session != nil else { return }
                     // ⚠ **재바인딩도 여기서 한 번 더 돈다**(2026-09-03).
                     //   예전에는 트리거가 콜드 스타트(`.task(id: stockClipLanguageKey)`)
@@ -587,7 +570,6 @@ struct AlarmTalkApp: App {
                     // 비어 화면이 뜨지 않는다(「한 번 받은 동의는 다시 묻지 않는다」).
                     await auth.checkConsentStatus()
                     guard auth.session != nil else { return }
-                    await remoteSync.runFullSync()
                     await refreshWeatherVariantsAndReconcile()
                 }
                 // Phase 4-D1: 백엔드 entitlement 동기화가 직전에 실패했을 수 있다.
@@ -604,9 +586,24 @@ struct AlarmTalkApp: App {
             case .background:
                 // 시스템이 task 를 깨울 수 있도록 다음 사이클 재예약.
                 BackgroundSyncTask.scheduleNext()
+                handOffStockClipsToBackground()
             default:
                 break
             }
+        }
+    }
+
+    /// 아직 빠진 스톡 클립을 **OS 백그라운드 다운로드**로 넘긴다 — 앱을 닫아도 iOS 가 이어 받는다
+    /// (`StockClipPrefetcher.handOffToBackground`, 스펙 voice-and-message 「앱을 닫아도 받는다」).
+    /// 넘기는 일(디스크의 매니페스트를 읽고 캐시를 세는 몇백 ms)이 앱이 멈추기 전에 끝나도록 백그라운드 실행 시간을 빌린다.
+    private func handOffStockClipsToBackground() {
+        guard let session = auth.session else { return }
+        let grant = BackgroundExecutionGrant(name: "stock-clip-handoff")
+        let prefetcher = stockClipPrefetcher
+        let owned = voiceStudio.ownedVoiceProfileIDs
+        Task {
+            await prefetcher.handOffToBackground(session: session, ownedVoiceProfileIDs: owned)
+            grant.end()
         }
     }
 
@@ -758,6 +755,15 @@ struct AlarmTalkApp: App {
             }
             return
         }
+        // 업데이트 전에 저장한 등록 목소리의 운세 알람 — 그 클론의 사주 묶음 보충을 부탁한다(멱등, 답을 기다리지 않는다).
+        // 받아지면 다음 회차의 재바인딩이 사주 묶음으로 갈아태운다. 안드로이드 `StockClipPrefetchWorker` 의 같은 단계 짝.
+        let supplementSession = liveSession(for: startAccount)
+        let supplementClips = voiceStudio.stockClips
+        Task {
+            await rebinder.requestMissingSajuFortuneSupplements(
+                session: supplementSession, clips: supplementClips, callerUserId: startAccount
+            )
+        }
         // ⚠ **날씨는 옮기고 나서 조건을 받아 와야 한다**(2026-09-03 리뷰 6차). 방금 만든
         //   행은 `contextVariantIndex` 가 없는데, 날씨 버킷은 그 값이 없으면 발사 때
         //   **마지막 클립("인터넷이 안 돼 날씨를 못 알아봤어요")** 으로 폴백한다
@@ -908,6 +914,9 @@ struct AlarmTalkApp: App {
         _ = await weather.refreshDue(token: session.token, ownerUserId: session.user.id)
         // 이 대기 뒤에도 본다 — 아래 재조정이 남의 계정 위에서 돌면 안 된다.
         guard auth.session?.user.id == session.user.id else { return }
+        // 응원 다양하게 — 이번 회차의 문구를 아직 고르지 않은 알람을 골라 둔다(스펙 voice-and-message §5-4 「플랫폼 차이」).
+        // AlarmKit 은 예약할 때 받은 소리만 울리므로 앱 복귀가 다음 변주를 준비할 기회다. 바뀐 알람은 아래 재조정이 다시 건다.
+        alarmStore.prepareCheerSelections()
         // ⚠ **여기가 마지막 관문이다.** 위 두 갱신은 행의 음원을 갈아 끼우는데, 그것만으로는
         // OS 가 예약 때 받아 간 옛 파일이 그대로 울린다(동적 문구 알람은 매일 새 문구를
         // 만들어 놓고 어제 문구로 울었다 — 서버 호출과 월 한도는 매번 차감하면서).
@@ -1038,36 +1047,7 @@ struct AlarmTalkApp: App {
             // **그대로 두고** 이 값만 free 로 바꾼다 — 키에 없으면 `/auth/me` 가 갱신해도
             // 키가 같아 이 태스크가 **다시 돌지 않고**, 판정기에 새 입력을 넣은 의미가 없다.
             auth.session?.user.plan ?? "no-user-plan",
-            // 기간 한정 개인 플랜의 끝도 판정 입력이다 — 끝 **전에** 받아 둔 낡은 캐시는 판정기가
-            // (활성 구독 행이 없으면) free 로 읽는다. 원래 값이 아니라 **지금 시각 기준으로 낡았는가**
-            // 를 넣어, 화면이 다시 그려질 때 끝이 지났으면 키가 바뀌도록 한다(서버 갱신을 못 받는
-            // 오프라인 기기). 끝 뒤에 새 답을 받으면 다시 '낡지 않음' 이 되어 복원 갈래가 돈다.
-            auth.session?.user.personalPromo.map { $0.isStale(at: Date()) ? "promo-stale" : "promo-live" }
-                ?? "no-personal-promo",
-            auth.session?.user.personalPromo?.endsAt ?? "no-personal-promo-end",
-            promoLapseLockWaitKey
         ].joined(separator: "|")
-    }
-
-    /// 전경 무료 잠금의 **낡은 프로모 대기**(D1·D12) — 이 진입의 계정 응답이 세션 plan 에 반영되면
-    /// 이 칸이 바뀌어 잠금 태스크가 다시 돈다(반영된 답이 plan 을 바꾸지 않아도 — 여전히 낡은
-    /// `plus` 면 그때 잠근다). 판정은 `PaidVoiceGate.freePlanLockMayApply` 하나다.
-    ///
-    /// ⚠ **캐시된 프로모가 낡았을 때만** 값이 움직인다. 진입 번호를 늘 키에 넣으면 복귀할 때마다
-    ///   복원 갈래까지 다시 돈다(안드로이드가 `planAnsweredEntry` 를 잠금 이펙트의 키에 넣지 않는
-    ///   이유와 같다). 안드로이드는 대기 뒤의 재확인을 **따로 둔 이펙트**로 하지만, 여기서는 같은
-    ///   태스크의 키로 한다 — `.task(id:)` 는 키가 바뀌면 앞 회차를 취소하므로 잠금이 두 태스크에서
-    ///   겹쳐 돌지 않는다(겹치면 새로 잠근 개수를 두 번 세어 강등 안내의 개수가 부푼다).
-    private var promoLapseLockWaitKey: String {
-        guard auth.session?.user.personalPromo?.isStale(at: Date()) == true else {
-            return "no-promo-lapse-wait"
-        }
-        let answered = PaidVoiceGate.freePlanLockMayApply(
-            freeOnlyByPromoLapse: true,
-            planAnsweredEntry: auth.planAnsweredEntry,
-            entry: appEntrySignal.counter.entry
-        )
-        return answered ? "promo-lapse-plan-answered" : "promo-lapse-plan-awaited"
     }
 
     @MainActor
@@ -1093,11 +1073,7 @@ struct AlarmTalkApp: App {
             subscriptionResponse: socialFeatures.subscription,
             storePlanKey: nil,
             storeEntitlementUntilMillis: nil,
-            userPlan: auth.session?.user.plan,
-            // 계산 시각(`PersonalPromo.fetchedAt` — 서버의 `computed_at`)까지 함께 실린다.
-            // 서버가 끝 **뒤에** 계산한 답이면 낡은 것으로 보지 않는다 — 방금 받은 서버 답을
-            // 기기 시계로 뒤집어 잠그지 않는다.
-            personalPromo: auth.session?.user.personalPromo
+            userPlan: auth.session?.user.plan
         )
         let access = PaidVoiceGate.resolve(snapshot: snapshot)
         // ⚠ **세 갈래를 분명히 가른다**(2026-09-01 리뷰 2차 정정). 31차에 입구 가드에서
@@ -1126,18 +1102,6 @@ struct AlarmTalkApp: App {
             return
         }
         guard access == .notEntitled, subscriptions.hasLoadedEntitlements else { return }
-        // ⚠ **무료의 근거가 낡은 프로모 하나뿐이면 이 진입의 답을 기다린다**(D1·D12 — 안드로이드
-        //   잠금 이펙트의 `freePlanLockMayApply` 와 같은 규칙). 콜드 스타트·복귀 직후의 plan 은 지난
-        //   실행의 캐시라, 그 사이 다른 기기에서 결제로 원시 유료가 된 사람도 종료
-        //   시각만 지나면 여기서 잠기고 강등 안내가 적힌다 — 저장된 구독 스냅샷과 StoreKit 이
-        //   `/auth/me` 보다 먼저 준비되면 그렇게 된다. 기다리는 동안은 아무것도 하지 않는다 —
-        //   답이 세션 plan 에 반영되면 키(`promoLapseLockWaitKey`)가 바뀌어 다시 본다.
-        //   서버가 free 라고 답한 무료·구독 만료 같은 다른 갈래는 기다리지 않는다.
-        guard PaidVoiceGate.freePlanLockMayApply(
-            freeOnlyByPromoLapse: PaidVoiceGate.isFreeOnlyByPromoLapse(snapshot: snapshot),
-            planAnsweredEntry: auth.planAnsweredEntry,
-            entry: appEntrySignal.counter.entry
-        ) else { return }
         let ownerID = auth.session?.user.id
         let locked = await socialFeatures.applyFreePlanVoiceLock(
             alarmStore: alarmStore,
@@ -1166,5 +1130,24 @@ private struct PreferredColorSchemeIfSet: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// `UIApplication.beginBackgroundTask` 한 번 — 끝내는 길(일을 마침·시간 만료)이 둘이라 **한 번만** 끝내게 묶는다.
+/// 시간 만료 핸들러는 UIKit 이 메인 스레드에서 부른다(문서) — 그래서 이 타입은 메인 액터다.
+@MainActor
+final class BackgroundExecutionGrant {
+    private var identifier: UIBackgroundTaskIdentifier = .invalid
+
+    init(name: String) {
+        identifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard identifier != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(identifier)
+        identifier = .invalid
     }
 }

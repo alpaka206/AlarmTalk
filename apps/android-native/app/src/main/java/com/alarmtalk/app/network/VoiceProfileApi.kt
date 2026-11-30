@@ -34,7 +34,6 @@ data class VoiceProfileDraftResponse(
 // 이번 달(KST) 목소리 초안 생성 쿼터. 삭제 전 '이번 달 재생성 가능 여부' 판정에 쓴다.
 data class VoiceDraftQuotaResponse(
     val limit: Int = 0,
-    val used: Int = 0,
     val remaining: Int = 0,
     // 이번 달 '정식 등록' 쿼터 — 목소리는 한 달에 1개. 위 limit(초안 재시도 여유 3회)와 다르다.
     @SerializedName("registration_limit") val registrationLimit: Int = 0,
@@ -71,7 +70,6 @@ data class VoicePreviewPlayedRequest(
 
 data class VoicePreviewPlayedResponse(
     val success: Boolean,
-    val previewed: Boolean,
 )
 
 data class VoicePreviewTextUpdateRequest(
@@ -109,6 +107,15 @@ data class VoicePrerenderAdvanceResponse(
 
 data class VoicePrerenderRetryResponse(
     val success: Boolean = false,
+)
+
+/** `POST /voice/:id/content-supplement` — 그 클론으로 이 테마 알람을 저장했다고 알린다(응원·운세, 스펙 voice-and-message §5-4). */
+data class VoiceContentSupplementRequest(
+    val theme: String,
+)
+
+data class VoiceContentSupplementResponse(
+    val result: String? = null,
 )
 
 data class VoiceSpeechStyleRetryResponse(
@@ -220,6 +227,15 @@ interface VoiceProfileApi {
         @Header("Authorization") authorization: String,
         @Path("id") id: String,
     ): VoicePrerenderAdvanceResponse
+
+    // 클론 응원 보충 요청 — 그 클론으로 응원 알람을 저장한 뒤 부른다(`needsCloneCheerSupplement`). 예전에는 서버 알람 사본의
+    // 쓰기가 이 일을 함께 했다 — 사본을 없앤 뒤(2026-10-29)로는 앱이 직접 알린다.
+    @POST("voice/{id}/content-supplement")
+    suspend fun requestVoiceContentSupplement(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Body body: VoiceContentSupplementRequest,
+    ): VoiceContentSupplementResponse
 
     // 말투 분석 재시도 — 실패 502 { error_code: SPEECH_STYLE_ANALYSIS_FAILED }, 소스 없음 409.
     @POST("voice/{id}/speech-style/retry")

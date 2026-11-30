@@ -34,11 +34,7 @@ import {
 } from '../src/lib/billing-cancel';
 import { applyStoreEntitlement, loadPlanByKey } from '../src/lib/store-billing';
 import { withWriteTransaction } from '../src/lib/transactions';
-import {
-  sendPaymentFailedPush,
-  sendPlanChangedPush,
-  sendVoiceDeletionWarningPush,
-} from '../src/lib/fcm';
+import { sendPaymentFailedPush } from '../src/lib/fcm';
 
 vi.mock('../src/lib/apple-storekit', async (original) => ({
   ...(await original<typeof import('../src/lib/apple-storekit')>()),
@@ -52,7 +48,8 @@ vi.mock('../src/lib/play-subscriptions', async (original) => ({
 }));
 // 커밋 뒤 알림은 이제 `sendBillingStateSignals` 한 번이다(재조회 신호 + 유예 행이 있는 사람의
 // 삭제 예고). 이 파일의 단언은 **누가 신호를 받고 누가 예고를 받는가** 를 본다 — 그 뜻을
-// 그대로 지키려고, 합친 호출을 예전 두 발송부의 관찰값으로 나눠 기록한다. 실제 메시지 구성
+// 그대로 지키려고, 합친 호출을 예전 두 발송부의 관찰값으로 나눠 기록한다(두 기록기의 이름은 2026-11-23 에 지운
+// 옛 발송 함수의 이름이다 — 이 파일 안의 가짜일 뿐 `lib/fcm.ts` 에는 없다). 실제 메시지 구성
 // (안드로이드 중복 제거·예고 먼저)은 `billing-state-signals.test.ts` 가 따로 고정한다.
 const pushMocks = vi.hoisted(() => {
   const sendPlanChangedPush = vi.fn().mockResolvedValue(undefined);
@@ -74,10 +71,9 @@ const pushMocks = vi.hoisted(() => {
   );
   return { sendPlanChangedPush, sendVoiceDeletionWarningPush, sendBillingStateSignals };
 });
+const { sendPlanChangedPush, sendVoiceDeletionWarningPush } = pushMocks;
 vi.mock('../src/lib/fcm', () => ({
   sendPaymentFailedPush: vi.fn().mockResolvedValue(undefined),
-  sendPlanChangedPush: pushMocks.sendPlanChangedPush,
-  sendVoiceDeletionWarningPush: pushMocks.sendVoiceDeletionWarningPush,
   sendBillingStateSignals: pushMocks.sendBillingStateSignals,
   notifyDowngradedAlarms: vi.fn().mockResolvedValue(undefined),
 }));
@@ -125,7 +121,7 @@ function productOf(provider: 'apple' | 'google') {
 
 async function seed(provider: 'apple' | 'google' = 'apple', cancel = 0) {
   await db.execute(
-    "INSERT INTO users (id, email, name, plan) VALUES ('owner', 'owner@example.test', 'owner', 'plus')",
+    "INSERT INTO users (id, email, plan) VALUES ('owner', 'owner@example.test', 'plus')",
   );
   await db.execute({
     sql: `INSERT INTO subscriptions
@@ -194,7 +190,6 @@ beforeEach(async () => {
   vi.mocked(playRevokeSubscription).mockReset().mockResolvedValue(undefined);
   vi.mocked(googlePaymentAnchor).mockResolvedValue(new Date(PAID));
   // 테스트 DB 안에서만 초기화한다. FK 의존 순서대로 지운다.
-  await db.execute("DELETE FROM alarms WHERE id='orphan-own-alarm'");
   await db.execute("DELETE FROM messages WHERE id='orphan-message'");
   await db.execute("DELETE FROM voice_profiles WHERE id='orphan-voice'");
   await db.execute("DELETE FROM pending_external_deletions WHERE ref='orphan-provider'");
@@ -810,7 +805,7 @@ describe('경계값·재시도·독립 이용권 보존', () => {
       sql: "UPDATE subscriptions SET expires_at=? WHERE id='sub-owner'",
       args: [FUTURE],
     });
-    expect(await expireSubscriptionIfDue(db, 'sub-owner', PAST, NOW, false)).toEqual([]);
+    expect(await expireSubscriptionIfDue(db, 'sub-owner', PAST, NOW)).toEqual([]);
     expect(await rows("SELECT status,expires_at FROM subscriptions WHERE id='sub-owner'")).toEqual(
       [{ status: 'active', expires_at: FUTURE }],
     );
@@ -1219,7 +1214,6 @@ describe('스토어 정합화 — 실제 DB 상태 전이', () => {
         startsAt: new Date(PAID),
         expiresAt: new Date(FUTURE),
         lastPaidAt: new Date(PAID),
-        promoCoversFree: false,
       };
       // 다른 구독으로 이미 유료라 등급이 그대로다 — 다시 읽으라고 알릴 이유가 없다.
       const recovered = await withWriteTransaction(db, (tx) => applyStoreEntitlement(tx, input));
@@ -1350,7 +1344,6 @@ describe('스토어 정합화 — 실제 DB 상태 전이', () => {
           plan: plan!,
           startsAt: NOW,
           expiresAt: new Date(FUTURE),
-          promoCoversFree: false,
         });
       });
       return {
@@ -1540,8 +1533,6 @@ describe('결제 전 HTTP 응답', () => {
       VALUES ('orphan-voice','owner','남길 목소리','orphan-provider')`);
     await db.execute(`INSERT INTO messages (id,user_id,voice_profile_id,text)
       VALUES ('orphan-message','owner','orphan-voice','보관할 문구')`);
-    await db.execute(`INSERT INTO alarms (id,user_id,message_id,voice_profile_id,time,mode)
-      VALUES ('orphan-own-alarm','owner','orphan-message','orphan-voice','07:00','tts')`);
   }
   it('고아 유료 등급도 강등 전체를 커밋하고 통지하며 재조회로 유예를 늘리지 않는다', async () => {
     await orphanedPlan();
@@ -1565,9 +1556,6 @@ describe('결제 전 HTTP 응답', () => {
     expect(voice.evicted_provider_voice_id).toBe('orphan-provider');
     expect(voice.evicted_at).not.toBeNull();
     expect(await rows("SELECT * FROM messages WHERE id='orphan-message'")).toHaveLength(1);
-    expect((await rows("SELECT mode FROM alarms WHERE id='orphan-own-alarm'"))[0]!.mode).toBe(
-      'tts',
-    );
     const retention = await rows('SELECT * FROM paid_voice_retention ORDER BY user_id');
     expect(retention.map((row) => row.user_id)).toEqual(['owner']);
     expect(sendPlanChangedPush).toHaveBeenCalledTimes(1);
@@ -1591,9 +1579,6 @@ describe('결제 전 HTTP 응답', () => {
       expect(
         (await rows("SELECT elevenlabs_voice_id FROM voice_profiles WHERE id='orphan-voice'"))[0],
       ).toEqual({ elevenlabs_voice_id: 'orphan-provider' });
-      expect((await rows("SELECT mode FROM alarms WHERE id='orphan-own-alarm'"))[0]!.mode).toBe(
-        'tts',
-      );
       expect(
         await rows("SELECT * FROM pending_external_deletions WHERE ref='orphan-provider'"),
       ).toHaveLength(0);
@@ -1618,7 +1603,7 @@ describe('결제 전 HTTP 응답', () => {
         args: [expiry],
       });
       expect(
-        await withWriteTransaction(db, (tx) => repairOrphanedPaidPlan(tx, 'owner', NOW, false)),
+        await withWriteTransaction(db, (tx) => repairOrphanedPaidPlan(tx, 'owner', NOW)),
       ).toEqual([]);
       expect((await rows("SELECT plan FROM users WHERE id='owner'"))[0]!.plan).toBe('plus');
       expect(

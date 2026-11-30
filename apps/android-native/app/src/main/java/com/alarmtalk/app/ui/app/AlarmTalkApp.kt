@@ -1,6 +1,8 @@
 package com.alarmtalk.app
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.res.stringResource
 import android.Manifest
@@ -43,7 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,7 +58,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.alarmtalk.app.core.AlarmTalkLog
+import com.alarmtalk.app.data.isSystemVoiceId
 import com.alarmtalk.app.data.DowngradeNoticeStore
+import com.alarmtalk.app.data.systemVoiceDisplayName
 import com.alarmtalk.app.data.AlarmDraft
 import com.alarmtalk.app.data.AlarmEntity
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -85,7 +89,6 @@ internal fun AlarmTalkApp(
     // Play In-App Update 훅. 프리뷰/테스트에선 no-op 기본값. 실제 트리거는 MainActivity 가
     // InAppUpdateManager 에 연결한다.
     onCheckInAppUpdate: () -> Unit = {},
-    onCompleteInAppUpdate: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // 빌드 산출물이라 실행 중에 바뀌지 않는다 — 한 번만 본다.
@@ -141,6 +144,9 @@ internal fun AlarmTalkApp(
     }
     val themeMode = viewModel.themeMode
     val snackbarHostState = remember { SnackbarHostState() }
+    // 알람을 켠 순간의 하단 안내(§7) 전용 — 띄우는 효과는 `Scaffold` 바로 앞, 그리는 자리는 `Scaffold` 의 `snackbarHost`.
+    val ringInSnackbarHostState = remember { SnackbarHostState() }
+    val accessibilityManager = LocalAccessibilityManager.current
     // **기본 목소리 교체가 아직 안 끝났는가.**
     // ⚠ **지금 계정의 미완료일 때만 막는다**(2026-09-03 리뷰 18차). 상태는 프로세스
     //   전역인데 작업은 유니크·KEEP 이라, 계정 A 의 실행 결과가 남아 B 를 가둘 수 있다.
@@ -169,15 +175,9 @@ internal fun AlarmTalkApp(
     val permissionState = rememberPermissionStatusState()
     val permissions = permissionState.snapshot
     val initialPermissionPromptStore = remember(context) { InitialPermissionPromptStore(context) }
-    // 우리가 띄운 **시스템 권한 창**이 떠 있는가(요청 ~ 결과 콜백). 개인 플랜 종료 안내가 그
-    // 창과 한꺼번에 뜨지 않게 기다리는 신호다. 액티비티가 멈추는 것(PAUSED)만 보면 첫 진입에서
-    // 권한 요청과 안내 판정이 **같은 프레임**에 돌 때 창이 뜨기 전 틈을 놓친다 — 요청하는 순간
-    // 먼저 세운다.
-    var systemPermissionPromptOpen by remember { mutableStateOf(false) }
     val runtimePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { results ->
-        systemPermissionPromptOpen = false
         permissionState.refresh()
         // 영구 거부(사용자가 이전에 거부해 시스템이 다이얼로그를 더 이상 띄우지 않는 상태) 감지.
         // 이 경우 launch() 는 다이얼로그 없이 즉시 거부로 돌아온다 → 모달의 '허용하기' 만으론
@@ -198,14 +198,7 @@ internal fun AlarmTalkApp(
     }
 
     fun launchRuntimePermission(permission: String) {
-        systemPermissionPromptOpen = true
-        try {
-            runtimePermissionLauncher.launch(arrayOf(permission))
-        } catch (error: RuntimeException) {
-            // 창이 안 떴으면 결과 콜백도 안 온다 — 세워 둔 신호가 남으면 안내가 영영 못 뜬다.
-            systemPermissionPromptOpen = false
-            throw error
-        }
+        runtimePermissionLauncher.launch(arrayOf(permission))
     }
 
     fun requestPermission(target: PermissionTarget) {
@@ -276,6 +269,8 @@ internal fun AlarmTalkApp(
     // '알람 추가' 흐름에서 권한 게이트로 넘어온 요청. 권한을 모두 허용하면 이어서 알람 편집
     // 페이지로 진입한다. 사용자가 모달을 닫으면 취소로 보고 비운다.
     var pendingCreateAlarmAfterPermission by remember { mutableStateOf(false) }
+    // 권한 게이트를 지나는 동안 들고 있는 '이 목소리로 새 알람 만들기' 의 목소리.
+    var pendingCreateAlarmVoiceId by remember { mutableStateOf<String?>(null) }
 
     // 권한 게이트 모달이 열린 동안 권한 상태를 추적한다: 현재 대상 권한이 채워지면 다음 미허용
     // 알람 권한으로 넘기고, 알람에 필요한 권한이 모두 채워지면 모달을 자동으로 닫는다.
@@ -296,7 +291,8 @@ internal fun AlarmTalkApp(
         if (pendingCreateAlarmAfterPermission && permissions.alarmReady) {
             pendingCreateAlarmAfterPermission = false
             viewModel.dismissPermissionGate()
-            navController.navigate(AppRoute.AlarmCreate)
+            navController.navigate(AppRoute.alarmCreate(pendingCreateAlarmVoiceId))
+            pendingCreateAlarmVoiceId = null
         }
     }
 
@@ -312,18 +308,7 @@ internal fun AlarmTalkApp(
         }
     }
 
-    // FLEXIBLE 업데이트 다운로드 완료 → 재시작 안내 스낵바. 액션 시 completeUpdate() 로 설치 마무리.
-    LaunchedEffect(viewModel.flexibleUpdateDownloaded) {
-        if (!viewModel.flexibleUpdateDownloaded) return@LaunchedEffect
-        val result = snackbarHostState.showSnackbar(
-            message = context.getString(R.string.r3app_update_downloaded),
-            actionLabel = context.getString(R.string.r3app_update_restart),
-            duration = SnackbarDuration.Indefinite,
-        )
-        if (result == SnackbarResult.ActionPerformed) {
-            onCompleteInAppUpdate()
-        }
-    }
+    // 다 받은 FLEXIBLE 업데이트는 '재시작' 안내 없이 앱이 뒤로 갈 때 조용히 설치된다(`InAppUpdateManager`, 2026-11-16).
 
     LaunchedEffect(message) {
         val currentMessage = message ?: return@LaunchedEffect
@@ -389,89 +374,12 @@ internal fun AlarmTalkApp(
         }
     }
 
-    // 기간 한정 개인 플랜 **종료 안내** — 안내 기간 동안 **앱에 진입할 때마다** 한 번(콜드
-    // 스타트·백그라운드에서 복귀). 화면 이동으로는 다시 뜨지 않는다: 진입 번호는
-    // `AppSignals.appEntries`(프로세스 ON_START)이고, 같은 번호에서는 두 번 판정하지 않는다.
-    //
-    // ⚠ **그 진입의 새 `/auth/me` 응답이 온 뒤에만 판정한다**(`viewModel.accountEntryAnswer`).
-    //   진입마다 뷰모델이 새로 받는다(`MainViewModel` init 의 진입 구독). 저장된 세션의 promo 로
-    //   판정하면 그 사이 결제·쿠폰을 등록한 사람에게도 "곧 끝나요" 가 뜬다. 그 진입의 **첫 결과가
-    //   실패면** 그 진입은 띄우지 않는다 — 같은 진입의 뒤 성공(쿠폰·`plan_changed`·결제 신호 뒤의
-    //   갱신)으로 세션 한가운데 뜨지 않게(D11).
-    // ⚠ **소진 플래그는 아니지만 준비 신호는 똑같이 지킨다**(`docs/spec/gates-and-overlays.md`).
-    //   응답 전 기본값 `false` 는 '아니오' 가 아니다 — 그 틈에 뜨면 뒤늦게 온 차단 화면
-    //   (업데이트·동의·탈퇴 유예·교체)과 겹친다.
-    // ⚠ **다른 모달·시스템 권한 창 위에는 띄우지 않는다.** 권한 게이트·목소리 받기 화면·강등
-    //   안내·민감 동의, 그리고 창을 여는 모든 모달(`OpenModalRegistry` — 목소리 등록 창·시트·
-    //   알럿)과 시스템 권한 창(요청 중 신호 + 화면이 RESUMED 가 아님)을 기다린다. 떠 있는 동안
-    //   그중 하나가 올라오면 안내를 걷고 다시 기다린다 — 대기 중인 안내는 다른 안내를 막지 않는다.
-    //   갈래(막혔으면 걷기·열렸으면 판정)는 장부에 있다(`PersonalPromoLedger.evaluateEndNotice` —
-    //   `MainViewModel.evaluatePersonalPromoEndNotice`). 이 이펙트는 게이트를 모아 넘기기만 한다.
-    // ⚠ **가드만 넣지 말고 키에도 넣어야** 판정이 온 뒤 효과가 다시 돈다.
-    val appEntry by com.alarmtalk.app.core.AppSignals.appEntries.collectAsStateWithLifecycle()
-    val lifecycleState = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-        .currentStateFlow.collectAsState()
-    // 파생 상태로 읽는다 — 루트 컴포저블이라, 원본을 그대로 읽으면 수명주기가 한 칸 움직이거나
-    // 모달이 하나 열릴 때마다 앱 전체가 다시 그려진다. 여기서 필요한 것은 참/거짓 하나다.
-    val activityResumed by remember(lifecycleState) {
-        androidx.compose.runtime.derivedStateOf {
-            lifecycleState.value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-        }
-    }
-    val anyModalOpen by remember {
-        androidx.compose.runtime.derivedStateOf { OpenModalRegistry.openCount > 0 }
-    }
-    LaunchedEffect(
-        appEntry,
-        sessionRouteKey,
-        viewModel.permissionGateRequest,
-        viewModel.showVoiceSetup,
-        viewModel.showConsentScreen,
-        viewModel.consentStatusChecked,
-        viewModel.versionChecked,
-        viewModel.updateRequired,
-        viewModel.consentUnsupported,
-        viewModel.accountStatusChecked,
-        stockReplacementChecked,
-        stockReplacementPending,
-        downgradeNotice,
-        viewModel.pendingSensitiveConsent,
-        viewModel.accountEntryAnswer,
-        viewModel.latestAccountPromo,
-        viewModel.personalPromoEndNotice,
-        systemPermissionPromptOpen,
-        activityResumed,
-        anyModalOpen,
-    ) {
-        val gates = PersonalPromoNoticeGates(
-            signedIn = sessionRouteKey != null,
-            versionChecked = viewModel.versionChecked,
-            updateRequired = viewModel.updateRequired,
-            consentUnsupported = viewModel.consentUnsupported,
-            accountStatusChecked = viewModel.accountStatusChecked,
-            consentStatusChecked = viewModel.consentStatusChecked,
-            showConsentScreen = viewModel.showConsentScreen,
-            stockReplacementChecked = stockReplacementChecked,
-            stockReplacementPending = stockReplacementPending,
-            permissionGateOpen = viewModel.permissionGateRequest != null,
-            showVoiceSetup = viewModel.showVoiceSetup,
-            // 종료 안내 자신은 세지 않는다(`IosAlertDialog` 의 `tracksAsOpenModal = false`).
-            otherModalOpen = downgradeNotice != null || viewModel.pendingSensitiveConsent != null ||
-                anyModalOpen,
-            // 같은 프레임에 먼저 돈 권한 요청이 세운 값을 놓치지 않게 **지금** 읽는다.
-            systemPermissionPromptOpen = systemPermissionPromptOpen,
-            activityResumed = activityResumed,
-        )
-        viewModel.evaluatePersonalPromoEndNotice(gates, appEntry)
-    }
-
     // 강등 안내 모달 — "목소리 알람이 기본 목소리로 바뀌었어요"(무료 전환·목소리를 잃음·교체) 를 **한 번만** 말한다.
     //
     // ⚠ 준비 신호를 첫 권한 안내와 **똑같이** 지킨다. 차단 화면(동의·업데이트·탈퇴 유예) 위에
     // 겹쳐 뜨면 읽을 수 없다 — `docs/spec/gates-and-overlays.md`.
     // 다만 성질은 소진 플래그와 다르다: 이건 **대기표**라, 못 보고 지나가도
     // 지워지지 않는다(지우는 건 '확인' 뿐). 그래서 잘못 떠서 잃을 것이 없다.
-    // 개인 플랜 종료 안내가 먼저 떠 있으면 그게 닫힌 뒤에 뜬다 — 알럿 두 장을 겹치지 않는다.
     LaunchedEffect(
         sessionRouteKey,
         viewModel.permissionGateRequest,
@@ -482,7 +390,6 @@ internal fun AlarmTalkApp(
         viewModel.updateRequired,
         viewModel.consentUnsupported,
         viewModel.accountStatusChecked,
-        viewModel.personalPromoEndNotice,
         alarms,
     ) {
         if (sessionRouteKey == null) return@LaunchedEffect
@@ -492,7 +399,6 @@ internal fun AlarmTalkApp(
         if (!viewModel.consentStatusChecked || viewModel.showConsentScreen) return@LaunchedEffect
         if (viewModel.permissionGateRequest != null) return@LaunchedEffect
         if (viewModel.showVoiceSetup) return@LaunchedEffect
-        if (viewModel.personalPromoEndNotice != null) return@LaunchedEffect
         downgradeNotice = downgradeNoticeStore.read(authSession?.user?.id)
     }
 
@@ -617,21 +523,13 @@ internal fun AlarmTalkApp(
         // `PlanChangeSyncWorker` 는 처음부터 이 조건을 함께 봤는데 전경 경로만 빠져 있었다 —
         // 그래서 앱을 한 번 열면 회복 가능한 보류가 영구 강등으로 굳었다.
         val subscriptionRowAlive = hasPaidVoiceAccess(subscriptionResponse)
-        // 갈래의 순서·조건은 `foregroundPlanLockAction`(`ui/billing/PersonalPromoLedger.kt`)이 정한다 —
-        // 이펙트는 입력을 모아 넘기고 답대로만 움직인다(단위 테스트 `PersonalPromoLedgerTest`).
+        // 갈래의 순서·조건은 `foregroundPlanLockAction`(`ui/billing/ForegroundPlanLock.kt`)이 정한다 —
+        // 이펙트는 입력을 모아 넘기고 답대로만 움직인다(단위 테스트 `ForegroundPlanLockTest`).
         //
         // ⚠ **`isDefinitelyFreePlan()` 을 써야 한다** — `paidVoiceAccess().isDefinitelyFree()` 를
         // 직접 부르면 `storeEntitlementChecked` 가 **키 역할만 하고 실제 변환은 못 막는다**
         // (2026-08-31 리뷰). 시작 직후 Play 조회가 아직 끝나기 전, 캐시된 서버 구독이
         // 만료돼 있으면 그 순간 영구 강등이 걸린다.
-        //
-        // ⚠ **기간 한정 개인 플랜의 오프라인 차단 때문만인 무료는 이 진입의 답을 기다린다**
-        //   (`freePlanLockMayApply` → `WaitForEntryPlan`). 콜드 스타트·복귀 직후의 plan 은 지난
-        //   실행의 캐시라, 그 사이 다른 기기에서 쿠폰·iOS 결제로 원시 유료가 된 사람도
-        //   종료 시각만 지나면 여기서 잠기고 강등 안내가 적힌다 — Play 조회가 `/auth/me` 보다 먼저
-        //   끝나면 그렇게 된다. 기다리는 동안은 아무 갈래도 타지 않는다(토큰을 굴리는
-        //   `refreshAppSession()` 도 부르지 않는다 — 진입마다의 갱신이 이미 나가 있다).
-        //   답이 오면 바로 아래의 이펙트가 다시 본다.
         //
         // ⚠ **유료로 돌아오면 잠근 것을 되돌린다**(`Restore`, 2026-09-01 리뷰). 이 갈래가 없어서
         // `restorePaidVoiceAlarmsIfLocked` 는 **정의만 있고 호출되지 않는 죽은 코드**였다 —
@@ -650,9 +548,6 @@ internal fun AlarmTalkApp(
             signedIn = authSession != null,
             definitelyFree = viewModel.isDefinitelyFreePlan(),
             subscriptionRowAlive = subscriptionRowAlive,
-            freeOnlyByPromoLapse = viewModel.isFreeOnlyByPromoLapse(),
-            planAnsweredEntry = viewModel.planAnsweredEntry,
-            entry = appEntry,
             paidEntitled = viewModel.paidVoiceAccess() == PaidVoiceAccess.Entitled,
             billingNotEntitled = billingNotEntitled,
         )
@@ -660,27 +555,7 @@ internal fun AlarmTalkApp(
             ForegroundPlanLockAction.Lock -> viewModel.applyFreePlanVoiceLock()
             ForegroundPlanLockAction.Restore -> viewModel.restorePaidVoiceAlarmsIfLocked()
             ForegroundPlanLockAction.RefreshPlan -> viewModel.refreshAppSession()
-            ForegroundPlanLockAction.WaitForEntryPlan, ForegroundPlanLockAction.None -> Unit
-        }
-    }
-
-    // 위 이펙트가 **오프라인 차단 때문에 미뤄 둔** 무료 잠금 — 이 진입의 `/auth/me` 가 plan 에
-    // 반영되면(`planAnsweredEntry`) 그때 다시 본다. 답이 plan 을 바꾸지 않아도(여전히 `plus`)
-    // 다시 봐야 해서 따로 둔다.
-    // ⚠ **이 값을 위 이펙트의 키에 넣지 말 것.** 진입마다 바뀌는 값이라, 넣으면 위의 다른 갈래
-    //   (잠금 복원, 토큰을 굴리는 `refreshAppSession()`)까지 복귀할 때마다 다시 돈다.
-    LaunchedEffect(viewModel.planAnsweredEntry) {
-        if (
-            deferredPromoLapseLockDue(
-                signedIn = authSession != null,
-                planAnsweredEntry = viewModel.planAnsweredEntry,
-                entry = appEntry,
-                freeOnlyByPromoLapse = viewModel.isFreeOnlyByPromoLapse(),
-                definitelyFree = viewModel.isDefinitelyFreePlan(),
-                subscriptionRowAlive = hasPaidVoiceAccess(subscriptionResponse),
-            )
-        ) {
-            viewModel.applyFreePlanVoiceLock()
+            ForegroundPlanLockAction.None -> Unit
         }
     }
 
@@ -697,6 +572,11 @@ internal fun AlarmTalkApp(
     LaunchedEffect(currentTab, sessionEffectKey) {
         if (authSession == null) return@LaunchedEffect
         val tab = currentTab ?: return@LaunchedEffect
+        // 목소리 탭에 들어올 때마다 지난 실패 이유를 지운다 — 아래 스로틀보다 앞이다(갱신은 건너뛰어도 지우기는 한다).
+        if (tab == NativeTab.Voices) viewModel.voiceTabError = null
+        // 이용권 화면에 들어올 때마다 Play 상품(가격·체험)을 다시 받는다 — 스로틀보다 앞이다(`reloadPlayProducts` 주석,
+        // 2026-11-22 두 앱 통일). 아래 스로틀은 우리 서버 요청을 아끼려는 것이고, 상품은 Play 에 묻는다.
+        if (tab == NativeTab.Billing) viewModel.reloadPlayProducts()
         val throttleKey = tab to sessionEffectKey
         val now = System.currentTimeMillis()
         val last = lastTabRefreshAt[throttleKey]
@@ -713,12 +593,10 @@ internal fun AlarmTalkApp(
                 viewModel.preloadVoiceProfiles()
                 // 유료 클론 확정 후 cron 이 세션 중 새로 만든 사전렌더 클립을 반영하려면 다시 본다.
                 // 신선도 창(45초) 안에 받은 게 있으면 그걸 쓴다 — 탭을 오갈 때마다 받지 않게
-                // (`StockClipManifestFlights`, 효율 감사 M1).
                 viewModel.loadStockClips(com.alarmtalk.app.ManifestNeed.RECENT)
             }
             // 알람 홈: 히어로가 구독 데이터를 쓰므로 함께 갱신한다.
             NativeTab.Alarms -> {
-                viewModel.syncNow()
                 viewModel.refreshBilling()
                 // 편집기가 이 탭에서 열리고, cron 이 세션 중 만든 클론 클립을 오프라인 버킷 판정
                 // (hasCompleteCloneBucket)에 반영하려면 매니페스트를 다시 봐야 한다(신선도 창 안이면
@@ -765,6 +643,21 @@ internal fun AlarmTalkApp(
         }
         val options = buildGoogleSignInOptions(requestIdToken = true)
         googleSignInLauncher.launch(GoogleSignIn.getClient(context, options).signInIntent)
+    }
+
+    // 카카오 로그인 — SDK 가 카카오톡(없으면 카카오계정 웹)을 띄우고 액세스 토큰을 돌려준다. 취소는 조용히 끝낸다.
+    val kakaoSignInScope = rememberCoroutineScope()
+    fun launchKakaoSignIn() {
+        kakaoSignInScope.launch {
+            when (val result = loginWithKakao(context)) {
+                is KakaoLoginResult.Success -> viewModel.finishKakaoLogin(result.accessToken)
+                KakaoLoginResult.Cancelled -> Unit
+                is KakaoLoginResult.Failed -> {
+                    AlarmTalkLog.reportError("Kakao sign-in failed", result.error)
+                    viewModel.showKakaoSignInFailed()
+                }
+            }
+        }
     }
 
     fun logout() {
@@ -823,24 +716,36 @@ internal fun AlarmTalkApp(
     val defaultVoiceGate = remember(defaultVoiceGateScope) { DefaultVoiceGate(defaultVoiceGateScope) }
 
     /**
-     * 알람 설정 화면(새로 만들기·고치기)을 연다 — **기본 목소리를 다 받았을 때만.**
+     * 알람 설정 화면(새로 만들기·고치기)을 연다 — **그 알람이 쓸 기본 목소리를 다 받았을 때만.**
      *
-     * 2026-09-17 지시: 다 받기 전에는 설정 화면 자체를 막는다. 받다 만 상태로 들어가면 문구
-     * 행이 「문구를 준비하고 있어요」 에 머물고, 저장해도 테마 회전이 비어 운다. 막았으면
-     * 받기부터 다시 건다(유니크 작업이라 돌고 있으면 그대로 둔다).
-     * 규칙은 `docs/spec/voice-and-message.md` 「기본 목소리를 다 받아야 알람을 설정한다」.
+     * 2026-09-17 에는 기본 목소리 **넷 전부**를 다 받아야 열었다. 2026-10-26(v1.3 W05)부터는 그 알람의 목소리 하나만 본다
+     * — 새 알람은 편집기가 처음 고를 목소리(직전 선택 → 내 목소리 → 첫 기본 목소리), 기존 알람은 그 알람의 목소리다. 나머지
+     * 기본 목소리는 뒤에서 계속 받는다. 받다 만 목소리로 들어가면 문구 행이 「문구를 준비하고 있어요」 에 머무는 사고는 그
+     * 목소리 하나를 다 받았는지로 막힌다. 막혔으면 그 목소리를 **먼저** 받게 순서를 적고 받기를 다시 건다(유니크 작업이라
+     * 돌고 있으면 그대로 두고, 돌던 워커가 다음 배치부터 순서를 다시 읽는다 — `StockClipPrefetchPriority`).
+     * 내 목소리(클론)는 여기서 보지 않는다 — 편집기의 `ClipGate` 가 본다.
+     * 규칙은 `docs/spec/voice-and-message.md` 「알람마다 필요한 목소리만 본다」.
      *
      * ⚠ **탭 하나에 한 번, 메인 밖에서 센다**([DefaultVoiceGate] — 2026-09-29 A32 에서 메인에서
      * 두 번 세다 3.5초, 연타로 15.8초 멎었다). [onReady] 는 판정이 끝난 뒤 메인에서 불린다.
      * 판정이 도는 동안 들어온 탭은 버린다. 세는 사이 다른 화면(백스택 항목)이나 다른 계정으로
      * 옮겼으면 결과를 버린다 — 새 화면 위에 편집기·알럿이 뜨면 안 된다.
      */
-    fun whenDefaultVoicesReady(onReady: () -> Unit) {
+    fun whenAlarmVoiceReady(voiceId: String?, onReady: () -> Unit) {
         val userId = authSession?.user?.id
+        // 모르면(목소리 목록이 비었다 등) 예전처럼 기본 목소리 전체를 본다 — 모르는 것으로 열지 않는다.
+        if (voiceId != null && !isSystemVoiceId(voiceId)) {
+            onReady()
+            return
+        }
         val requestedEntryId = navController.currentBackStackEntry?.id
         defaultVoiceGate.request(
             progress = {
-                com.alarmtalk.app.sync.StockClipPrefetchWorker.defaultVoiceProgress(context, userId)
+                if (voiceId == null) {
+                    com.alarmtalk.app.sync.StockClipPrefetchWorker.defaultVoiceProgress(context, userId)
+                } else {
+                    com.alarmtalk.app.sync.StockClipPrefetchWorker.defaultVoiceProgress(context, userId, voiceId)
+                }
             },
             // 캡처한 `authSession` 은 탭한 순간 값이라, 지금 값은 뷰모델 상태에서 다시 읽는다.
             isStillCurrent = {
@@ -850,26 +755,54 @@ internal fun AlarmTalkApp(
             onReady = onReady,
             onBlocked = { progress ->
                 voicesNotReadyProgress = progress
+                if (voiceId != null) {
+                    com.alarmtalk.app.sync.StockClipPrefetchPriority.request(
+                        context,
+                        userId,
+                        com.alarmtalk.app.sync.PrefetchTarget(voiceId, null),
+                    )
+                }
                 com.alarmtalk.app.sync.StockClipPrefetchWorker.enqueue(context)
                 voicesNotReadyOpen = true
             },
         )
     }
 
-    /** 관문을 **이미 통과한 뒤** 편집기를 연다(권한이 모자라면 권한 게이트부터). */
-    fun openCreateAlarm() {
+    /** 새 알람의 편집기가 처음 고를 목소리 — 편집기의 자동 선택과 같은 규칙(`preferredInitialVoiceProfileId`). */
+    fun initialVoiceForNewAlarm(): String? {
+        // 편집기와 같은 목록에서 고른다 — 무료면 클론을 거르고(`editorVisibleVoiceProfiles`), 정리 중·준비 안 된 것도 뺀다.
+        val visible = editorVisibleVoiceProfiles(
+            voiceProfiles,
+            editorFreeVoiceTier(authSession, subscriptionResponse, viewModel.isStoreEntitledNow()),
+        )
+        val selectable = visible.filter { (it.status == null || it.status == "ready") && it.id !in viewModel.settlingVoiceProfileIds }
+        return preferredInitialVoiceProfileId(
+            lastUsedVoiceId = viewModel.lastUsedVoiceId,
+            ownVoiceIds = selectable.filter { it.isSystem != true }.map { it.id },
+            systemVoiceIds = selectable.filter { it.isSystem == true }.map { it.id },
+            profileLoadFinished = viewModel.voiceProfileLoadFinished,
+        )
+    }
+
+    /**
+     * 관문을 **이미 통과한 뒤** 편집기를 연다(권한이 모자라면 권한 게이트부터). [preferredVoiceId] 는 목소리 탭의 '이 목소리로
+     * 새 알람 만들기' 가 넘기는 목소리 — 그 새 알람에서만 처음 고른다.
+     */
+    fun openCreateAlarm(preferredVoiceId: String? = null) {
         if (!permissions.alarmReady) {
             // 권한 게이트로 넘어가되, 허용 완료 후 이 알람 추가를 이어서 편집 페이지로 진입시킨다.
             pendingCreateAlarmAfterPermission = true
+            pendingCreateAlarmVoiceId = preferredVoiceId
             requestFirstMissingAlarmPermission()
         } else {
-            navController.navigate(AppRoute.AlarmCreate)
+            navController.navigate(AppRoute.alarmCreate(preferredVoiceId))
         }
     }
 
-    // 알람 생성 진입 일원화 — 하단바 ➕와 히어로 카드가 모두 이 경로를 탄다.
-    fun requestCreateAlarm() {
-        whenDefaultVoicesReady { openCreateAlarm() }
+    // 알람 생성 진입 일원화 — 하단바 ➕와 히어로 카드, 목소리 탭의 '이 목소리로 새 알람 만들기' 가 모두 이 경로를 탄다.
+    // 관문은 그 새 알람이 처음 고를 목소리를 본다 — 목소리 탭에서 넘긴 목소리가 있으면 그것이다.
+    fun requestCreateAlarm(preferredVoiceId: String? = null) {
+        whenAlarmVoiceReady(preferredVoiceId ?: initialVoiceForNewAlarm()) { openCreateAlarm(preferredVoiceId) }
     }
 
     if (authSession == null) {
@@ -942,18 +875,10 @@ internal fun AlarmTalkApp(
         )
     }
 
-    if (viewModel.nicknameEditDialogOpen) {
-        NicknameEditDialog(
-            initial = authSession?.user?.name.orEmpty(),
-            busy = authBusy,
-            onDismiss = viewModel::dismissEditNickname,
-            onConfirm = viewModel::updateNickname,
-        )
-    }
-
     if (viewModel.deleteAccountConfirmOpen) {
         DeleteAccountConfirmDialog(
             busy = authBusy,
+            errorText = viewModel.actionErrorFor(SignedInAction.ACCOUNT_DELETION),
             onDismiss = viewModel::dismissDeleteAccount,
             onConfirm = ::deleteAccount,
         )
@@ -963,10 +888,21 @@ internal fun AlarmTalkApp(
     // 아래 다이얼로그들은 막지 않으면 그 위에 그대로 겹쳐 뜬다 — 업데이트 말고는 할 수 있는
     // 게 없다고 말해 놓고 그 위에 다른 걸 요구하는 화면이 된다.
     // ⚠ **교체 게이트도 여기 들어와야 한다**(2026-09-03 리뷰 20차). 빠뜨리면 그 화면 위로
-    //   권한 모달·개인 플랜 종료 안내·민감 동의 시트가 그대로 겹쳐 뜬다 — 1회성 안내라면
+    //   권한 모달·민감 동의 시트가 그대로 겹쳐 뜬다 — 1회성 안내라면
     //   **소진 플래그까지 태우고** 사용자는 본 적도 없이 잃는다(CLAUDE.md 「1회성 오버레이」).
     val blockingGateActive =
         viewModel.updateRequired || viewModel.consentUnsupported || stockReplacementPending
+
+    // ⚠ **알람 권한이 모자라면 앱에 들어가지 못한다**(2026-11-16 오너: "권한 꺼져있으면 권한 게이트를 항상 켜두고 진입 못하게").
+    // 로그인·동의를 지나 본 화면에 들어서는 순간 게이트가 뜨고, 셋이 다 채워질 때까지 닫히지 않는다 — 위의 효과가 다음 권한으로
+    // 넘기고 다 채워지면 닫는다. 게이트의 '닫기' 는 앱을 끈다(`PermissionGateDialog`). 그래서 알람 목록 위 권한 배너는 없앴다.
+    // 차단 게이트(업데이트·교체)와 동의 화면이 먼저다 — 그 위에 겹쳐 뜨지 않는다. 다른 권한 요청(마이크)이 떠 있으면 기다린다.
+    val alarmPermissionGateDue = authSession != null && viewModel.consentChecked && !viewModel.showConsentScreen &&
+        !blockingGateActive && !permissions.alarmReady
+    LaunchedEffect(alarmPermissionGateDue, viewModel.permissionGateRequest) {
+        if (!alarmPermissionGateDue || viewModel.permissionGateRequest != null) return@LaunchedEffect
+        permissions.firstMissingAlarmTarget()?.let(viewModel::requestPermissionGate)
+    }
 
     // 동의 화면이 떠 있는 동안에는 그리지 않는다 — 위 트리거가 막지만, 다른 경로로 요청이
     // 세워졌을 때도 약관 화면 위에 권한 모달이 겹치는 일은 없어야 한다.
@@ -990,48 +926,6 @@ internal fun AlarmTalkApp(
         )
     }
 
-    // 기간 한정 개인 플랜 종료 안내. 날짜는 전부 서버 값(`ends_at`)을 기기 시간대·로케일로 그린다 —
-    // "…까지" 는 `ends_at − 1초` 의 날, "…부터" 는 그 **다음 날**(`ui/billing/PersonalPromo.kt`).
-    // 버튼 둘은 가로로 놓인다(`IosAlertDialog` 규칙). '확인' 이 주 액션이고, 바깥 탭·뒤로가기도
-    // '확인' 과 같다 — 다음 진입에 다시 뜬다. 멈추는 것은 '다시 보지 않기' 뿐이다.
-    viewModel.personalPromoEndNotice?.takeIf { !blockingGateActive }?.let { promo ->
-        val zone = java.time.ZoneId.systemDefault()
-        val locale = LocalConfiguration.current.locales[0] ?: java.util.Locale.getDefault()
-        val lastDay = personalPromoLastDay(promo, zone)
-        val freeFrom = personalPromoFreeFromDay(promo, zone)
-        if (lastDay != null && freeFrom != null) {
-            // 종료 전환 대상이 아닌 계정(결제 보류로 활성 구독 행이 남은 계정 등)에게는 목소리
-            // 삭제를 말하지 않는다 — 서버가 `deletes_voices_at_end: false` 로 알려 준다.
-            val messageRes = if (personalPromoDeletesVoicesAtEnd(promo)) {
-                R.string.personal_promo_end_notice_message
-            } else {
-                R.string.personal_promo_end_notice_message_keep_voices
-            }
-            IosAlertDialog(
-                title = stringResource(R.string.personal_promo_end_notice_title),
-                message = stringResource(
-                    messageRes,
-                    formatPersonalPromoDay(lastDay, locale),
-                    formatPersonalPromoDay(freeFrom, locale),
-                ),
-                // 자기를 '다른 모달' 로 세면 떠 있는 자기 때문에 스스로 걷힌다.
-                tracksAsOpenModal = false,
-                onDismiss = { viewModel.dismissPersonalPromoEndNotice(dontShowAgain = false) },
-                actions = listOf(
-                    IosAlertAction(
-                        label = stringResource(R.string.personal_promo_end_notice_dont_show_again),
-                        onClick = { viewModel.dismissPersonalPromoEndNotice(dontShowAgain = true) },
-                    ),
-                    IosAlertAction(
-                        label = stringResource(R.string.auth_confirm),
-                        emphasized = true,
-                        onClick = { viewModel.dismissPersonalPromoEndNotice(dontShowAgain = false) },
-                    ),
-                ),
-            )
-        }
-    }
-
     // 목소리 등록을 누른 순간에만 뜨는 음성 처리 동의. 가입 게이트에는 이 항목이 없다.
     viewModel.pendingSensitiveConsent?.takeIf { !blockingGateActive }?.let { request ->
         VoiceConsentSheet(
@@ -1041,7 +935,11 @@ internal fun AlarmTalkApp(
             // 국외 이전만 빠진 등록에서 TTS 카피가 떠 사용자를 속인다(Codex #660).
             registeringVoice = request.resumeVoiceDrafts != null,
             onAgree = viewModel::submitVoiceConsents,
-            onDismiss = { viewModel.pendingSensitiveConsent = null },
+            errorText = viewModel.actionErrorFor(SignedInAction.SENSITIVE_CONSENT),
+            onDismiss = {
+                viewModel.pendingSensitiveConsent = null
+                viewModel.clearActionError(SignedInAction.SENSITIVE_CONSENT)
+            },
         )
     }
 
@@ -1077,7 +975,64 @@ internal fun AlarmTalkApp(
         !viewModel.updateRequired && !viewModel.consentUnsupported &&
         !stockReplacementPending && !viewModel.showVoiceSetup && isRootTab
 
+    // 알람을 켠 순간의 "N 후에 울려요."(`docs/spec/alarm-editor.md` §7) — 위쪽 안내(`message`)와 **호스트를 따로** 둔다.
+    // 같은 호스트에 실으면 화면 위에 뜨고, 앞선 안내 뒤에 줄을 서서 늦게 뜬다(그때는 이미 틀린 시간이다).
+    // 안내가 바뀌면(다른 알람을 켬) 이 효과가 다시 돌며 앞 안내를 걷고, 거두면(그 알람을 끔·지움) 걷기만 한다.
+    // 띄울지는 `ringInAction` 한 곳이 정한다(`ui/main/RingInNotice.kt`):
+    // - **하단바가 있는 화면(탭)에서만 띄운다.** 편집기 같은 하위 화면은 하단 탭이 없고 맨 아래에 취소·저장이 있어 안내가
+    //   그 위를 덮는다. 그래서 띄운 뒤 하위 화면으로 옮기면 걷고 버린다(돌아왔을 때 지난 안내가 다시 뜨지 않게). 저장 직후처럼
+    //   편집기가 닫히는 사이에 온 안내는 버리지 않고 기다렸다가(`Wait`), 탭이 돌아오면 띄운다.
+    // - 그 시각이 지났거나 생긴 지 오래돼 더는 맞는 말이 아니면 띄우지 않고 버린다(`Drop`) — 화면이 꺼진 동안 끝난 저장의
+    //   안내가, 그 사이 울리고 꺼진 알람을 두고 돌아온 뒤에 "1분 후에 울려요." 라고 말하지 않게.
+    LaunchedEffect(viewModel.ringInNotice, showAppChrome) {
+        val notice = viewModel.ringInNotice ?: return@LaunchedEffect
+        when (
+            ringInAction(
+                notice,
+                onTabScreen = showAppChrome,
+                nowMillis = System.currentTimeMillis(),
+                nowElapsedMillis = android.os.SystemClock.elapsedRealtime(),
+            )
+        ) {
+            RingInAction.Wait -> return@LaunchedEffect
+            RingInAction.Drop -> {
+                viewModel.consumeRingInNotice(notice)
+                return@LaunchedEffect
+            }
+            RingInAction.Show -> Unit
+        }
+        // 기준은 방금 켠 그 알람의 예약 시각이고, 문장·계산은 홈 헤드라인과 같은 함수다.
+        val text = ringInSentence(context, notice.fireAtMillis, System.currentTimeMillis())
+        // 약 3초. 접근성 설정에서 안내 시간을 늘렸으면 그만큼 — 기본 스낵바가 제 시간을 정하는 방식과 같다.
+        val shownMillis = accessibilityManager?.calculateRecommendedTimeoutMillis(
+            RING_IN_NOTICE_MILLIS,
+            containsIcons = false,
+            containsText = true,
+        ) ?: RING_IN_NOTICE_MILLIS
+        try {
+            // 시간이 다 되면 `showSnackbar` 가 취소되며 스낵바를 걷는다.
+            withTimeoutOrNull(shownMillis) {
+                ringInSnackbarHostState.showSnackbar(text, duration = SnackbarDuration.Indefinite)
+            }
+        } finally {
+            // 다 보였거나 도중에 걷혔다(하위 화면으로 옮김·화면이 다시 만들어짐) — 어느 쪽이든 이 안내는 끝났다.
+            // 그 사이 다른 알람의 안내로 바뀌었으면 그건 두는 것이 `consumeRingInNotice` 다.
+            viewModel.consumeRingInNotice(notice)
+        }
+    }
+
     Scaffold(
+        // 알람을 켠 순간의 "N 후에 울려요."(§7) 하나만 여기 싣는다 — 하단바 바로 위, ＋ 버튼이 떠 있으면 그 위다(Material 의
+        // 배치라 버튼을 가리지 않는다). **iOS 와 같은 캡슐**이고 아이콘이 없다(2026-11-09 오너, `RingInCapsule`).
+        // 나머지 안내는 화면 위쪽 호스트(본문 끝의 `SnackbarHost`)로 간다.
+        // ⚠ **누르는 것을 받지 않는다**(`RingInCapsule`) — 이 띠는 목록의 마지막 행과 스크롤로 지나가는 행 위에 얹힌다.
+        //   M3 스낵바로 그리면 3초 동안 그 행의 스위치를 눌러도 아무 일이 없다(스펙 §7 「누르거나 화면을 옮겨도 막지 않는다」).
+        //   스크린 리더 안내는 `SnackbarHost` 가 그대로 맡는다.
+        snackbarHost = {
+            SnackbarHost(hostState = ringInSnackbarHostState) { data ->
+                RingInCapsule(message = data.visuals.message)
+            }
+        },
         bottomBar = {
             // 편집기 등 풀스크린 목적지로 갈 때 하단바가 '먼저 툭' 사라지는 하드컷 대신,
             // 페이지 슬라이드와 같은 박자로 아래로 미끄러져 하나의 페이지 이동으로 읽히게 한다.
@@ -1094,7 +1049,9 @@ internal fun AlarmTalkApp(
             ) {
                 AlarmTalkBottomBar(
                     selectedTab = selectedTab,
-                    onSelectTab = ::navigateToTab,
+                    // 람다로 넘긴다 — `navigateToTab` 은 콤포지션 지역 `selectedTab` 을 캡처한다(CLAUDE.md
+                    // 「Compose 콜백에 지역 함수 참조를 넘기지 않는다」). 참조로 넘기면 첫 콤포지션의 탭이 굳는다.
+                    onSelectTab = { navigateToTab(it) },
                 )
             }
         },
@@ -1144,68 +1101,86 @@ internal fun AlarmTalkApp(
           return@Scaffold
       }
       if (authSession == null) {
-          when (val route = authRoute) {
-              AuthRoute.Landing -> LandingScreen(
-                  contentPadding = padding,
-                  onStart = { authNavigate(AuthRoute.Auth(AuthMode.Login)) },
-              )
-              AuthRoute.ResetPassword -> {
-                  // ⚠ **화면을 나갈 때 발송 상태를 지운다.** 안 지우면 뒤로 갔다가 다시
-                  // 들어왔을 때 아무것도 안 했는데 "인증 코드를 보냈어요" 가 떠 있고
-                  // 코드·새 비밀번호 단계가 **이미 열린 채**라, 오지도 않은 코드를
-                  // 기다리게 된다(iOS `PasswordResetView.onDisappear` 와 같은 처리).
-                  //
-                  // ⚠ 화면 이탈에서만 지운다 — 앱을 백그라운드로 보내는 것(메일 확인)은
-                  // 이탈이 아니다. `DisposableEffect` 는 컴포지션이 떠날 때만 돈다.
-                  DisposableEffect(Unit) {
-                      onDispose {
-                          viewModel.passwordResetCodeSentTo = null
-                          viewModel.message = null
+          // 로그인 전 화면(랜딩·로그인·가입·비밀번호 찾기)에도 **위쪽 안내 자리**를 둔다(2026-11-15 오너 — '인증 코드를 보냈어요' 는
+          //   위쪽 토스트로). 예전에는 그 자리가 로그인 뒤 화면에만 있어서, 로그인 전에 올린 안내(코드 발송·카카오·구글 실패 등)가
+          //   화면에 뜨지 않고 쌓였다가 로그인한 뒤에야 나왔다. iOS 짝은 `AuthToast`.
+          Box(modifier = Modifier.fillMaxSize()) {
+              when (val route = authRoute) {
+                  AuthRoute.Landing -> LandingScreen(
+                      contentPadding = padding,
+                      onStart = { authNavigate(AuthRoute.Methods) },
+                  )
+                  // 로그인 수단을 먼저 고른다(2026-11-22 오너) — 카카오·구글은 여기서 끝나고, 이메일만 다음 화면으로 간다.
+                  // 콜백은 람다로 넘긴다 — 지역 함수 참조는 캡처가 첫 콤포지션 값으로 굳을 수 있다(CLAUDE.md).
+                  AuthRoute.Methods -> AuthMethodsScreen(
+                      contentPadding = padding,
+                      busy = authBusy,
+                      onBack = { authBack() },
+                      onKakaoSignIn = { launchKakaoSignIn() },
+                      onGoogleSignIn = { launchGoogleSignIn() },
+                      onContinueWithEmail = { authNavigate(AuthRoute.Auth(AuthMode.Login)) },
+                  )
+                  AuthRoute.ResetPassword -> {
+                      // ⚠ **화면을 나갈 때 발송 상태를 지운다.** 안 지우면 뒤로 갔다가 다시
+                      // 들어왔을 때 아무것도 안 했는데 "인증 코드를 보냈어요" 가 떠 있고
+                      // 코드·새 비밀번호 단계가 **이미 열린 채**라, 오지도 않은 코드를
+                      // 기다리게 된다(iOS `PasswordResetView.onDisappear` 와 같은 처리).
+                      //
+                      // ⚠ 화면 이탈에서만 지운다 — 앱을 백그라운드로 보내는 것(메일 확인)은
+                      // 이탈이 아니다. `DisposableEffect` 는 컴포지션이 떠날 때만 돈다.
+                      DisposableEffect(Unit) {
+                          onDispose {
+                              viewModel.passwordResetCodeSentTo = null
+                              viewModel.passwordResetVerified = null
+                              viewModel.message = null
+                          }
                       }
+                      PasswordResetScreen(
+                      contentPadding = padding,
+                      busy = authBusy,
+                      codeSentTo = viewModel.passwordResetCodeSentTo,
+                      verifiedEmail = viewModel.passwordResetVerified,
+                      codeFieldClearTick = viewModel.emailCodeFieldClearTick,
+                      onBack = { authBack() },
+                      onRequestCode = viewModel::requestPasswordReset,
+                      onVerifyCode = { resetEmail, resetCode -> viewModel.verifyPasswordResetCode(resetEmail, resetCode) },
+                      onConfirm = { resetEmail, resetCode, newPassword ->
+                          viewModel.confirmPasswordReset(resetEmail, resetCode, newPassword) { authBack() }
+                      },
+                      )
                   }
-                  PasswordResetScreen(
-                  contentPadding = padding,
-                  busy = authBusy,
-                  codeSentTo = viewModel.passwordResetCodeSentTo,
-                  codeFieldClearTick = viewModel.emailCodeFieldClearTick,
-                  onBack = { authBack() },
-                  onRequestCode = viewModel::requestPasswordReset,
-                  onConfirm = { resetEmail, resetCode, newPassword ->
-                      viewModel.confirmPasswordReset(resetEmail, resetCode, newPassword) { authBack() }
-                  },
+                  is AuthRoute.Auth -> AuthScreen(
+                      contentPadding = padding,
+                      mode = route.mode,
+                      busy = authBusy,
+                      emailVerificationSentTo = viewModel.registerEmailVerificationSentTo,
+                      emailVerified = viewModel.registerEmailVerified,
+                      loginError = viewModel.loginError,
+                      // 갈래 판정은 번역된 문구가 아니라 이 코드로 한다(`isEmailFormatErrorCode`).
+                      loginErrorCode = viewModel.loginErrorCode,
+                      registerError = viewModel.registerError,
+                      // 거절된 인증 코드·다시 받기 뒤에 코드 칸을 비우는 신호(문구가 아니라 코드로 판정한다).
+                      codeFieldClearTick = viewModel.emailCodeFieldClearTick,
+                      authNotice = viewModel.authNotice,
+                      onClearLoginError = {
+                          viewModel.loginError = null
+                          viewModel.loginErrorCode = null
+                          viewModel.registerError = null
+                          viewModel.authNotice = null
+                      },
+                      onBack = { authBack() },
+                      onLogin = viewModel::login,
+                      onRegister = viewModel::register,
+                      onRequestEmailVerification = viewModel::requestEmailVerification,
+                      onConfirmEmailVerification = viewModel::confirmEmailVerification,
+                      onSwitchMode = {
+                          val nextMode = if (route.mode == AuthMode.Login) AuthMode.Register else AuthMode.Login
+                          authNavigate(AuthRoute.Auth(nextMode))
+                      },
+                      onFindPassword = { authNavigate(AuthRoute.ResetPassword) },
                   )
               }
-              is AuthRoute.Auth -> AuthScreen(
-                  contentPadding = padding,
-                  mode = route.mode,
-                  busy = authBusy,
-                  emailVerificationSentTo = viewModel.registerEmailVerificationSentTo,
-                  emailVerified = viewModel.registerEmailVerified,
-                  loginError = viewModel.loginError,
-                  // 갈래 판정은 번역된 문구가 아니라 이 코드로 한다(`isEmailFormatErrorCode`).
-                  loginErrorCode = viewModel.loginErrorCode,
-                  registerError = viewModel.registerError,
-                  // 거절된 인증 코드·다시 받기 뒤에 코드 칸을 비우는 신호(문구가 아니라 코드로 판정한다).
-                  codeFieldClearTick = viewModel.emailCodeFieldClearTick,
-                  authNotice = viewModel.authNotice,
-                  onClearLoginError = {
-                      viewModel.loginError = null
-                      viewModel.loginErrorCode = null
-                      viewModel.registerError = null
-                      viewModel.authNotice = null
-                  },
-                  onBack = { authBack() },
-                  onLogin = viewModel::login,
-                  onRegister = viewModel::register,
-                  onRequestEmailVerification = viewModel::requestEmailVerification,
-                  onConfirmEmailVerification = viewModel::confirmEmailVerification,
-                  onSwitchMode = {
-                      val nextMode = if (route.mode == AuthMode.Login) AuthMode.Register else AuthMode.Login
-                      authNavigate(AuthRoute.Auth(nextMode))
-                  },
-                  onGoogleSignIn = ::launchGoogleSignIn,
-                  onFindPassword = { authNavigate(AuthRoute.ResetPassword) },
-              )
+              TopMessageHost(hostState = snackbarHostState, topPadding = padding.calculateTopPadding())
           }
           return@Scaffold
       }
@@ -1249,6 +1224,7 @@ internal fun AlarmTalkApp(
               optional = viewModel.consentOptional,
               prechecked = viewModel.consentPrechecked,
               onAgree = { agreedOptional -> viewModel.submitConsents(agreedOptional) },
+              errorText = viewModel.actionErrorFor(SignedInAction.CONSENT),
           )
           return@Scaffold
       }
@@ -1331,10 +1307,27 @@ internal fun AlarmTalkApp(
       fun EditorRoute(
           alarm: AlarmEntity?,
           saveAlarm: (AlarmDraft) -> Unit,
+          // 새 알람에서 처음 고를 목소리 — 직전 선택 자리를 이 편집기에서만 대신한다(전역 값은 그대로).
+          preferredVoiceId: String? = null,
       ) {
           val lastMessageContext = remember(authSession?.user?.id) { viewModel.lastMessageContext() }
           val lastFreeBucket = remember(authSession?.user?.id) { viewModel.lastFreeBucket() }
           val lastManualText = remember(authSession?.user?.id) { viewModel.lastManualText() }
+          // 기본 목소리마다 폰에 다 받았는가 — 편집기가 떠 있는 동안만, 다 받을 때까지 2초마다 센다(디스크를 읽으니 IO 에서).
+          var systemVoiceDownload by remember { mutableStateOf<Map<String, Pair<Int, Int>>?>(null) }
+          LaunchedEffect(authSession?.user?.id) {
+              while (true) {
+                  val counted = withContext(Dispatchers.IO) {
+                      runCatching {
+                          com.alarmtalk.app.sync.StockClipPrefetchWorker
+                              .defaultVoiceProgressByVoice(context, authSession?.user?.id)
+                      }.getOrNull()
+                  }
+                  systemVoiceDownload = counted
+                  if (counted != null && counted.values.all { (done, total) -> done >= total }) break
+                  kotlinx.coroutines.delay(2000)
+              }
+          }
           AlarmEditorScreen(
               contentPadding = padding,
               // ⚠ 편집기 유료 게이트의 코드 입력(`onRegisterCode`)은 2026-10-14 에 지웠다 — 되살리지 말 것
@@ -1345,7 +1338,6 @@ internal fun AlarmTalkApp(
               storeEntitledNow = viewModel.isStoreEntitledNow(),
               voiceProfiles = voiceProfiles,
               settlingVoiceProfileIds = viewModel.settlingVoiceProfileIds,
-              onVoiceUnavailable = { reason -> viewModel.message = reason },
               voiceProfileBusy = voiceProfileBusy,
               voiceProfileLoadFinished = viewModel.voiceProfileLoadFinished,
               stockClips = viewModel.stockClips,
@@ -1353,15 +1345,29 @@ internal fun AlarmTalkApp(
               clipReadiness = viewModel.clipReadiness,
               onRetryClipRenders = viewModel::retryFailedClipRendersAsync,
               onPrepareClipsFor = { viewModel.refreshClipReadinessAsync() },
-              lastUsedVoiceId = viewModel.lastUsedVoiceId,
+              systemVoiceDownload = systemVoiceDownload,
+              onPrioritizeVoice = { voiceId ->
+                  if (isSystemVoiceId(voiceId)) {
+                      com.alarmtalk.app.sync.StockClipPrefetchPriority.request(
+                          context,
+                          authSession?.user?.id,
+                          com.alarmtalk.app.sync.PrefetchTarget(voiceId, null),
+                      )
+                      com.alarmtalk.app.sync.StockClipPrefetchWorker.enqueue(context)
+                  }
+              },
+              lastUsedVoiceId = preferredVoiceId?.takeIf { alarm == null } ?: viewModel.lastUsedVoiceId,
               lastMessageContext = lastMessageContext,
               lastFreeBucket = lastFreeBucket,
               lastManualText = lastManualText,
+              legacyNicknameFallback = remember(alarms) { com.alarmtalk.app.data.legacyNicknameFromAlarms(alarms) },
               onCancel = ::goBackInApp,
               onOpenBilling = { navController.navigateTopLevelTab(NativeTab.Billing) },
               onCreateVoiceProfile = { navController.navigateTopLevelTab(NativeTab.Voices) },
               onGenerateTts = viewModel::generateTtsAudio,
+              manualRequestIds = viewModel.manualRequestIds,
               onLoadManualQuota = viewModel::loadManualQuota,
+              adRewardSessions = remember(viewModel) { viewModel.adRewardSessionClient() },
               onDownloadStockAudio = { messageId -> viewModel.downloadTtsMessageAudio(messageId) },
               onPrefetchRestrictedVoiceClips = viewModel::prefetchFreeBucketClips,
               onUpdateDynamicPromptSettings = viewModel::updateDynamicPromptSettings,
@@ -1406,15 +1412,17 @@ internal fun AlarmTalkApp(
                           contentPadding = padding,
                           onAlarmSelectionModeChange = { alarmSelectionActive = it },
                           selectedTab = tab,
-                          onSelectTab = ::navigateToTab,
+                          onSelectTab = { navigateToTab(it) },
                           // 하위 화면 뒤로가기는 설정·라이선스와 **같은 한 가지**다.
                           onNavigateBack = ::goBackInApp,
                           alarms = alarms,
                           alarmsLoaded = viewModel.alarmsLoaded,
                           authSession = authSession,
                           voiceProfiles = voiceProfiles,
+                          settlingVoiceProfileIds = viewModel.settlingVoiceProfileIds,
                           pendingVoiceDraft = pendingVoiceDraft,
                           voiceProfileBusy = voiceProfileBusy,
+                          voiceTabError = viewModel.voiceTabError,
                           billingBusy = billingBusy,
                           subscriptionResponse = subscriptionResponse,
                           // 삭제 경고('지금 지우면 이번 달엔 못 만들어요')는 초안 시도 쿼터가 아니라
@@ -1424,7 +1432,6 @@ internal fun AlarmTalkApp(
                           voiceDraftQuotaExhausted = monthlyRegistrationUsedUp(viewModel.voiceDraftQuota),
                           voiceDraftQuota = viewModel.voiceDraftQuota,
                           onCreateVoiceProfile = viewModel::createVoiceProfile,
-                          sensitiveConsentMissing = viewModel.sensitiveConsentMissing,
                           onGenerateTts = viewModel::generateTtsAudio,
                           stockClips = viewModel.stockClips,
                           expectedVariants = viewModel.expectedVariants,
@@ -1459,11 +1466,12 @@ internal fun AlarmTalkApp(
                               viewModel.cacheVoiceClips(voiceId, clips, onProgress)
                           },
                           planPrices = viewModel.billingPlanPrices,
+                          planTrials = viewModel.billingPlanTrials,
                           onPurchasePlay = viewModel::startPlayPurchase,
                           onCancelSubscription = viewModel::cancelSubscription,
                           onRestorePurchases = viewModel::restorePurchases,
-                          permissions = permissions,
                           onCreateAlarm = { requestCreateAlarm() },
+                          onCreateAlarmWithVoice = { voiceId -> requestCreateAlarm(voiceId) },
                           onOpenSettings = { navController.navigate(AppRoute.Settings) },
                           onDeleteAccount = viewModel::requestDeleteAccount,
                           themeMode = themeMode,
@@ -1477,8 +1485,9 @@ internal fun AlarmTalkApp(
                           },
                           // 권한이 하나라도 빠지면 편집기에 들어가지 않는다 — 들어가 봐야 저장이 막힌다.
                           onEditAlarm = { alarm ->
-                              // 막히면 이유는 알럿이 말한다(`whenDefaultVoicesReady`).
-                              whenDefaultVoicesReady {
+                              // 막히면 이유는 알럿이 말한다(`whenAlarmVoiceReady`). 목소리를 쓰지 않는 알람(알람 전용·직접
+                              // 녹음)도 그 알람의 목소리 값으로 본다 — 편집기에서 목소리로 옮길 수 있다.
+                              whenAlarmVoiceReady(alarm.voiceProfileId) {
                                   if (permissions.alarmReady) {
                                       navController.navigate(AppRoute.alarmEdit(alarm.id))
                                   } else {
@@ -1487,16 +1496,24 @@ internal fun AlarmTalkApp(
                               }
                           },
                           onDeleteAlarm = viewModel::deleteAlarm,
-                          onRequestAlarmPermission = ::requestPermission,
                           storeEntitledNow = viewModel.isStoreEntitledNow(),
-                          planScreenPersonalPromo = viewModel.planScreenPersonalPromo(),
                       )
                   }
               }
-              composable(AppRoute.AlarmCreate) {
+              composable(
+                  route = AppRoute.AlarmCreatePattern,
+                  arguments = listOf(
+                      navArgument(AppRoute.AlarmCreateVoiceArg) {
+                          type = NavType.StringType
+                          nullable = true
+                          defaultValue = null
+                      },
+                  ),
+              ) { entry ->
                   EditorRoute(
                       alarm = null,
                       saveAlarm = { draft -> viewModel.createAlarm(draft) { navController.popBackStackOrHome() } },
+                      preferredVoiceId = entry.arguments?.getString(AppRoute.AlarmCreateVoiceArg),
                   )
               }
               composable(
@@ -1525,7 +1542,6 @@ internal fun AlarmTalkApp(
                       contentPadding = padding,
                       authSession = authSession,
                       onBack = ::goBackInApp,
-                      onEditNickname = viewModel::requestEditNickname,
                       onUpdateDynamicPromptSettings = viewModel::updateDynamicPromptSettings,
                       onOpenConsentHistory = { navController.navigate(AppRoute.ConsentHistory) },
                       onOpenOssLicenses = { navController.navigate(AppRoute.OssLicenses) },
@@ -1551,6 +1567,8 @@ internal fun AlarmTalkApp(
                       onLoadMarketingConsent = viewModel::loadMarketingConsent,
                       onChangeMarketingConsent = viewModel::updateMarketingConsent,
                       onWithdrawVoiceBiometric = viewModel::withdrawVoiceBiometricConsent,
+                      withdrawError = viewModel.actionErrorFor(SignedInAction.WITHDRAWAL),
+                      marketingError = viewModel.actionErrorFor(SignedInAction.MARKETING),
                   )
               }
               composable(AppRoute.LegalDoc) { entry ->
@@ -1571,20 +1589,7 @@ internal fun AlarmTalkApp(
                   )
               }
           }
-          SnackbarHost(
-              hostState = snackbarHostState,
-              modifier = Modifier
-                  .align(Alignment.TopCenter)
-                  .padding(top = padding.calculateTopPadding() + 8.dp),
-          ) { data ->
-              // actionLabel 을 함께 렌더링해야 FLEXIBLE 업데이트 '재시작' 등
-              // 액션 대기(showSnackbar → ActionPerformed) 스낵바가 동작한다.
-              PrettySnackbar(
-                  message = data.visuals.message,
-                  actionLabel = data.visuals.actionLabel,
-                  onAction = { data.performAction() },
-              )
-          }
+          TopMessageHost(hostState = snackbarHostState, topPadding = padding.calculateTopPadding())
           // 서버가 Play 구독을 직접 해지하지 못한 경우(PLAY_CANCEL_FAILED 등) —
           // 어느 화면에 있든 Google Play 구독 관리로 보내는 안내 다이얼로그를 띄운다.
           viewModel.billingPlayManageUrl?.let { manageUrl ->
@@ -1592,6 +1597,14 @@ internal fun AlarmTalkApp(
                   manageUrl = manageUrl,
                   onDismiss = { viewModel.billingPlayManageUrl = null },
               )
+          }
+          // App Store 로 결제한 구독의 해지가 거절됐다(`STORE_CANCEL_UNSUPPORTED`) — 아이폰에서 해지하라고 말한다.
+          if (viewModel.billingAppStoreCancelNoticeOpen) {
+              AppStoreCancelNoticeDialog(onDismiss = { viewModel.billingAppStoreCancelNoticeOpen = false })
+          }
+          // 결제 직전 조회에서 다른 스토어가 갱신 중이었다 — 시작 버튼을 누를 때와 같은 알럿이다.
+          if (viewModel.billingCrossStoreBlockOpen) {
+              CrossStoreRenewalBlockDialog(onDismiss = { viewModel.billingCrossStoreBlockOpen = false })
           }
       }
     }

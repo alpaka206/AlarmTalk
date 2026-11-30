@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - 기본 목소리 대체
 //
-// 유료 목소리를 못 쓰게 된 알람(기간 한정 개인 플랜 종료 · 무료 전환 · 권한 없음)은 **기본(시스템)
+// 유료 목소리를 못 쓰게 된 알람(무료 전환 · 권한 없음)은 **기본(시스템)
 // 목소리로 운다** — 알람음이 아니다. 규칙의 유일 출처는 `docs/spec/billing-lifecycle.md`
 // 「목소리를 못 쓰게 되면 — 기본 목소리로 울고, 절대 조용하지 않다」다.
 //
@@ -144,10 +144,12 @@ enum DefaultVoiceSubstitute {
         language: String,
         expectedVariants: ExpectedVariantCounts?
     ) -> [StockClip]? {
-        let ordered = orderedClips(clips, voiceID: voiceID, bucket: bucket, language: language)
+        // 운세는 사주 묶음이 다 있으면 그것 — 편집기·재바인더와 같은 판정(`SajuFortuneClips.stockCategory`).
+        let category = SajuFortuneClips.stockCategory(forBucket: bucket, clips: clips, voiceProfileID: voiceID, language: language)
+        let ordered = orderedClips(clips, voiceID: voiceID, bucket: category, language: language)
         guard !ordered.isEmpty else { return nil }
         let expected = expectedVariants
-            .flatMap { $0.count(category: bucket, isSystemVoice: isSystemVoiceId(voiceID)) }
+            .flatMap { $0.count(category: category, isSystemVoice: isSystemVoiceId(voiceID)) }
             .flatMap { $0 > 0 ? $0 : nil }
             ?? ordered.count
         return ordered.map(\.variant) == Array(0..<expected).map(Optional.some) ? ordered : nil
@@ -273,7 +275,14 @@ enum DefaultVoiceSubstitute {
         }
         if saved.audioCacheKey == editing.audioCacheKey { return true }
         guard editing.audioCacheKey?.nilIfBlank == nil else { return false }
-        guard let theme = editing.bucketId?.nilIfBlank else { return true }
+        guard let theme = editing.bucketId?.nilIfBlank else {
+            // ⚠ **테마 없이 새 오디오가 붙은 저장은 사용자의 편집이다**(2026-11-09 iOS 출시 검토). 1.3 은 무료도 기본 목소리
+            // 직접 입력을 만든다 — 잠긴 직접 입력 알람에 새 문구를 만들어 저장했는데 잠금을 이으면, 나중에 복원이 그 문구를
+            // 옛 문구로 말없이 되돌린다. 편집기가 스스로 붙이는 첫 테마는 `bucketId` 가 있으므로 여기 걸리지 않는다.
+            // 안드로이드 `lockSurvivesSave` 와 같다.
+            if saved.bucketId?.nilIfBlank == nil, saved.audioCacheKey?.nilIfBlank != nil { return false }
+            return true
+        }
         return saved.bucketId == theme
     }
 

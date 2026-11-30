@@ -25,10 +25,8 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
     var snoozeEnabled: Bool
     var snoozeMinutes: Int          // 1..30
     var snoozeRepeatLimit: Int      // 0/3/5 (0 == 무제한)
-    var snoozeCount: Int
     var vibrationPattern: String    // VibrationPattern.rawValue
     var playMode: String            // AlarmPlayMode.rawValue (alarm_only / voice_only / sound_then_voice)
-    var defaultAlarmSoundId: String
     var localAudioUri: String?      // file:// path
     var audioCacheKey: String?      // SHA-256 hex
     var rawAudioUri: String?
@@ -52,8 +50,8 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
     var remoteAlarmId: String?
     var lastSyncedAtMillis: Int64?
     var syncState: String           // AlarmSyncState.rawValue
-    /// `AlarmOrigin.rawValue`. ⚠ **관대한 문자열로 둔다** — 모르는 값도 던지지 않고 읽는다
-    /// (`originEnum`). 옛 받은 알람(`received_remote`)은 로드할 때 내 알람으로 바뀐다
+    /// `AlarmOrigin.rawValue`. ⚠ **관대한 문자열로 둔다** — 모르는 값도 던지지 않고 읽는다.
+    /// 옛 받은 알람(`received_remote`)은 로드할 때 내 알람으로 바뀐다
     /// (`ReceivedAlarmConversion`).
     var origin: String
     var alarmVolumePercent: Int     // 0..100
@@ -133,11 +131,19 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
     /// `nil` = 아직 예약한 적 없거나 옛 버전이 만든 행(그때는 예약 경로가 채운다).
     var scheduledSoundFingerprint: String?
 
+    /// 응원 테마의 **다양하게 / 이 문구로 고정**(`CheerMode`, 스펙 voice-and-message §5-4). `nil` = 다양하게.
+    /// 서버 사본(`alarms.cheer_mode`)과 왕복한다. 안드로이드 `AlarmEntity.cheerMode` 미러.
+    var cheerMode: String?
+    /// 고정한 문구 ID(`cheer_v2_05`). 서버 `alarms.cheer_pinned_content_id`.
+    var cheerPinnedContentId: String?
+    /// 준비·예약한 응원 문구 ID 이력(오래된 것 → 최근). **기기 로컬** — 서버로 가지 않는다.
+    var cheerHistory: [String]?
+    /// 지금 회차의 응원 선택. **기기 로컬.** 예약할 때 이 클립을 넘긴다(`AlarmSoundResolver.rotatedBucketClipKey`).
+    var cheerSelection: CheerSelection?
+
     // MARK: Convenience accessors (Phase 2-B2/B3 가 사용)
 
     var playModeEnum: AlarmPlayMode { AlarmPlayMode.decode(playMode) }
-    var syncStateEnum: AlarmSyncState { AlarmSyncState(rawValue: syncState) ?? .localOnly }
-    var originEnum: AlarmOrigin { AlarmOrigin(rawValue: origin) ?? .localOwned }
     var runtimeStateEnum: AlarmRuntimeState { AlarmRuntimeState.decode(state) }
     var voiceSourceEnum: VoiceSource { VoiceSource(rawValue: voiceSource) ?? .ttsProfile }
     var vibrationPatternEnum: VibrationPattern { VibrationPattern(rawValue: vibrationPattern) ?? .default }
@@ -172,19 +178,19 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         // 갈라진다 — 직접 입력의 캐시 키는 문구 해시라 이 접두가 붙지 않는다.
         !voiceRandomPrompt &&
             bucketId?.nilIfBlank == nil &&
-            !(audioCacheKey?.hasPrefix(AudioCacheStore.stockCacheKeyPrefix) ?? false) &&
+            !AudioCacheStore.isFixedClipCacheKey(audioCacheKey) &&
             (voiceCategory == nil || voiceCategory == "custom")
     }
 
     /// 시스템 스톡 보이스 클립 알람인지 — 무료 플랜에서도 보존되어야 한다.
     /// 스톡 클립은 저장 시 스테이징된 `stock_<messageId>` 캐시 파일을 가지므로
     /// `localAudioUri`/`rawAudioUri` 가 NON-blank 다. 따라서 빈 음원 가정에 의존하지 않고
-    /// `audioCacheKey` 의 `stock_` prefix(저장 경로 AlarmEditorSheet 1127 / Android
-    /// `setStockClipAudio` 와 동일 술어)를 1차 신호로 쓴다. 미래의 비-시스템 server_tts
+    /// `audioCacheKey` 의 고정 클립 접두(`stock_` — 편집기 저장 경로가 클립을 묶을 때 붙이는 키, 안드로이드
+    /// `StockClip.clipCacheKey` 와 같은 축)를 1차 신호로 쓴다. 미래의 비-시스템 server_tts
     /// 알람이 우연히 stock 모양 key 를 가져도 새지 않도록 `isSystemVoiceId(voiceProfileId)`
     /// 를 함께 요구한다. `ttsMessageId` 는 생성 TTS 도 채우므로 단독 신호로 쓰지 않는다.
     var isStockVoiceClip: Bool {
-        (audioCacheKey?.hasPrefix("stock_") ?? false) && isSystemVoiceId(voiceProfileId)
+        AudioCacheStore.isFixedClipCacheKey(audioCacheKey) && isSystemVoiceId(voiceProfileId)
     }
 
     var isGeneratedFreeSystemPresetVoice: Bool {
@@ -208,6 +214,11 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         // ⚠ 이 술어와 `PaidVoiceGate.usesFreeSystemVoice` 는 **한 쌍이다 — 항상 같이 고친다.**
         // 한쪽만 고치면 '예약은 목소리로 되는데 앱을 껐다 켜면 잠긴다'(또는 그 반대)가 된다.
         if voiceSourceEnum == .localAudio, localAudioUri?.nilIfBlank != nil { return false }
+        // ⚠ **기본(시스템) 목소리 알람은 무엇을 말하든 무료다** — `PaidVoiceGate.usesFreeSystemVoice` 의
+        // `isSystemVoiceId` 짝(2026-11-09 iOS 출시 검토 blocker). 1.3 에서 짝 쪽만 바뀌어, 무료가 만든 '기본 목소리 +
+        // 직접 입력' 알람이 다음 실행의 무료 잠금에서 유료로 읽혀 음성을 잃고 인사말로 울렸다. 안드로이드는
+        // `lockPaidAlarmTalks` 가 `usesFreeSystemVoiceAlarm()` 으로 건너뛴다.
+        if voiceSourceEnum != .localAudio, isSystemVoiceId(voiceProfileId) { return false }
         let stockVoiceOnly =
             localAudioUri.nilIfBlank == nil &&
             rawAudioUri.nilIfBlank == nil &&
@@ -234,10 +245,6 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
     /// 가 모두 이 헬퍼로 동일한 분기를 표현해 inline 술어 분기 발산을 막는다.
     var isHolidayOffRecurring: Bool { repeatDaysMask != 0 && holidayOff }
 
-    var timeString: String {
-        String(format: "%02d:%02d", hour, minute)
-    }
-
     /// 알람 행에 쓰는 **12시간제** 시각(오전/오후는 [meridiemLabel] 로 따로 그린다).
     /// 안드로이드 `alarmRowClockLabel` 과 같다 — 시계 화면과 같은 읽기 방식이라
     /// 24시간제("19:30")보다 알람 목록에서 알아보기 쉽다.
@@ -261,6 +268,16 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         let formatter = DateFormatter()
         formatter.locale = .autoupdatingCurrent
         formatter.setLocalizedDateFormatFromTemplate("MMMEd")
+        // ⚠ **꺼진 알람은 저장된 시각이 아니라 다시 계산한 다음 울림을 말한다**(2026-10-29 두 앱 비교 — 안드로이드
+        //   `ui/components/ControlsAndPermissions.kt` 의 `AlarmRow` 짝). 끄거나 한 번 울고 꺼진 알람은 `fireAtMillis` 를 그대로
+        //   둔다 — 그 값을 읽으면 어제 울린 일회성·지난주에 끈 반복 알람이 지난 날짜를 보였다. 켜진 알람은 실제 예약값이다.
+        if !enabled,
+           let next = try? nextFireAtMillis(
+               nowMillis: Int64(Date().timeIntervalSince1970 * 1000),
+               isHoliday: { LocalHolidayCalendar.isHoliday($0) }
+           ) {
+            return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(next) / 1000.0))
+        }
         return formatter.string(from: nextFireDate)
     }
 
@@ -300,10 +317,8 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         snoozeEnabled: Bool = true,
         snoozeMinutes: Int = 5,
         snoozeRepeatLimit: Int = SnoozeRepeatLimit.three.rawValue,
-        snoozeCount: Int = 0,
         vibrationPattern: String = VibrationPattern.default.rawValue,
         playMode: String = AlarmPlayMode.alarmOnly.rawValue,
-        defaultAlarmSoundId: String = DefaultAlarmSounds.bundledDefault,
         localAudioUri: String? = nil,
         audioCacheKey: String? = nil,
         rawAudioUri: String? = nil,
@@ -347,10 +362,8 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         self.snoozeEnabled = snoozeEnabled
         self.snoozeMinutes = snoozeMinutes
         self.snoozeRepeatLimit = snoozeRepeatLimit
-        self.snoozeCount = snoozeCount
         self.vibrationPattern = vibrationPattern
         self.playMode = playMode
-        self.defaultAlarmSoundId = defaultAlarmSoundId
         self.localAudioUri = localAudioUri
         self.audioCacheKey = audioCacheKey
         self.rawAudioUri = rawAudioUri
@@ -396,10 +409,8 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         case snoozeEnabled
         case snoozeMinutes
         case snoozeRepeatLimit
-        case snoozeCount
         case vibrationPattern
         case playMode
-        case defaultAlarmSoundId
         case localAudioUri
         case audioCacheKey
         case rawAudioUri
@@ -446,6 +457,10 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         case bucketRotationIndex
         case contextVariantIndex
         case contextResolvedAtMillis
+        case cheerMode
+        case cheerPinnedContentId
+        case cheerHistory
+        case cheerSelection
     }
 
     /// Codable 디코딩. 신규 필드 누락 시 default 폴백.
@@ -466,7 +481,6 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         self.snoozeMinutes = try c.decodeIfPresent(Int.self, forKey: .snoozeMinutes) ?? 5
         self.snoozeRepeatLimit = try c.decodeIfPresent(Int.self, forKey: .snoozeRepeatLimit)
             ?? SnoozeRepeatLimit.three.rawValue
-        self.snoozeCount = try c.decodeIfPresent(Int.self, forKey: .snoozeCount) ?? 0
         self.vibrationPattern = try c.decodeIfPresent(String.self, forKey: .vibrationPattern)
             ?? VibrationPattern.default.rawValue
 
@@ -476,9 +490,6 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         } else {
             self.playMode = AlarmPlayMode.alarmOnly.rawValue
         }
-
-        self.defaultAlarmSoundId = try c.decodeIfPresent(String.self, forKey: .defaultAlarmSoundId)
-            ?? DefaultAlarmSounds.bundledDefault
 
         self.localAudioUri = try c.decodeIfPresent(String.self, forKey: .localAudioUri)
 
@@ -544,6 +555,11 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         self.bucketRotationIndex = try c.decodeIfPresent(Int.self, forKey: .bucketRotationIndex)
         self.contextVariantIndex = try c.decodeIfPresent(Int.self, forKey: .contextVariantIndex)
         self.contextResolvedAtMillis = try c.decodeIfPresent(Int64.self, forKey: .contextResolvedAtMillis)
+        self.cheerMode = try c.decodeIfPresent(String.self, forKey: .cheerMode)
+        self.cheerPinnedContentId = try c.decodeIfPresent(String.self, forKey: .cheerPinnedContentId)
+        self.cheerHistory = (try? c.decodeIfPresent([String].self, forKey: .cheerHistory)) ?? nil
+        // 깨진 선택 하나 때문에 알람 목록 전체를 못 읽으면 안 된다 — 못 읽으면 없는 것으로 본다(묶어 둔 회전으로 운다).
+        self.cheerSelection = (try? c.decodeIfPresent(CheerSelection.self, forKey: .cheerSelection)) ?? nil
 
         // fireAtMillis: 신규는 Int64. 없으면 hour/minute 으로 today/tomorrow 기본값.
         if let raw = try c.decodeIfPresent(Int64.self, forKey: .fireAtMillis) {
@@ -571,10 +587,8 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         try c.encode(snoozeEnabled, forKey: .snoozeEnabled)
         try c.encode(snoozeMinutes, forKey: .snoozeMinutes)
         try c.encode(snoozeRepeatLimit, forKey: .snoozeRepeatLimit)
-        try c.encode(snoozeCount, forKey: .snoozeCount)
         try c.encode(vibrationPattern, forKey: .vibrationPattern)
         try c.encode(playMode, forKey: .playMode)
-        try c.encode(defaultAlarmSoundId, forKey: .defaultAlarmSoundId)
         try c.encodeIfPresent(localAudioUri, forKey: .localAudioUri)
         try c.encodeIfPresent(audioCacheKey, forKey: .audioCacheKey)
         try c.encodeIfPresent(rawAudioUri, forKey: .rawAudioUri)
@@ -616,6 +630,10 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         try c.encodeIfPresent(bucketRotationIndex, forKey: .bucketRotationIndex)
         try c.encodeIfPresent(contextVariantIndex, forKey: .contextVariantIndex)
         try c.encodeIfPresent(contextResolvedAtMillis, forKey: .contextResolvedAtMillis)
+        try c.encodeIfPresent(cheerMode, forKey: .cheerMode)
+        try c.encodeIfPresent(cheerPinnedContentId, forKey: .cheerPinnedContentId)
+        try c.encodeIfPresent(cheerHistory, forKey: .cheerHistory)
+        try c.encodeIfPresent(cheerSelection, forKey: .cheerSelection)
     }
 
     /// hour/minute 만 알 때 다음 발화 시각 계산 (legacy import 폴백용).
@@ -649,7 +667,6 @@ enum LocalAlarmValidationError: LocalizedError, Equatable {
     case unknownPlayMode
     case unknownVoiceSource
     case voiceAudioRequired
-    case duplicateTime
 
     var errorDescription: String? {
         switch self {
@@ -664,7 +681,6 @@ enum LocalAlarmValidationError: LocalizedError, Equatable {
         case .unknownPlayMode: return String(localized: "지원하지 않는 재생 방식이에요.")
         case .unknownVoiceSource: return String(localized: "지원하지 않는 음성 소스예요.")
         case .voiceAudioRequired: return String(localized: "음성 알람은 음원을 먼저 캐싱해야 해요.")
-        case .duplicateTime: return String(localized: "이미 같은 시간에 알람이 있어요. 다른 시간을 선택해 주세요.")
         }
     }
 }
@@ -759,5 +775,16 @@ extension LocalAlarmRecord {
     /// 버킷 없이 프리셋 클립 하나만 문 **옛 행**이 직접 입력으로 통과했다.
     var isManualMessageAlarm: Bool {
         usesCustomMessageVoice && ttsMessageId?.nilIfBlank != nil
+    }
+
+    /// 사용 기록에 남기는 **문구 종류** — `alarm_only`(알람음) · `recording`(직접 녹음) · 테마(`cheer`·`weather` …) · 생성형
+    /// 종류(`preset`·`wake` …) · `manual`(직접 입력). 관리자 콘솔의 '알람 문구 종류' 가 이것을 센다(서버 알람 사본을 지운
+    /// 2026-10-29 부터). 원문은 싣지 않는다. 안드로이드 짝은 `AlarmEntity.messageKindForUsage`.
+    var messageKindForUsage: String {
+        if playModeEnum == .alarmOnly { return "alarm_only" }
+        if voiceSourceEnum == .localAudio { return "recording" }
+        if let bucket = bucketId.nilIfBlank { return bucket.trimmingCharacters(in: .whitespaces) }
+        if voiceRandomPrompt { return voiceRandomContext.nilIfBlank?.trimmingCharacters(in: .whitespaces) ?? "preset" }
+        return "manual"
     }
 }
