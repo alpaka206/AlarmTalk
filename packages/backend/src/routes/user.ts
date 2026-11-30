@@ -215,6 +215,12 @@ user.post('/consents', async (c) => {
           args: [crypto.randomUUID(), userPk, r.type, shownVersion, r.agreed ? 1 : 0],
         });
       }
+      // 재동의(최소 버전 상향 회차)로 민감 동의를 받았으면 재동의 대기로 빼 둔 사전렌더를 되돌린다
+      // (`deferPrerenderForReconsent`). ⚠ **같은 트랜잭션** — 동의만 커밋되고 이것이 실패하면 표식이 영영 남아 크론이 그 목소리를
+      // 건너뛰고, 동의는 이미 충족돼 앱도 다시 묻지 않는다(코덱스 CLI #1015). 함께 실패하면 500 이라 앱이 다시 보낸다.
+      if (SENSITIVE_REQUIRED_CONSENTS.some((type) => finalAgreedByType.get(type) === true)) {
+        await resumePrerenderAfterReconsent(tx, userPk);
+      }
       if (withdrewSensitiveConsent) {
         const revocation = await deleteSensitiveVoiceDataForUser(tx, userPk, c.get('userLoginId'));
         downgradedAlarms = revocation.downgradedAlarms;
@@ -224,11 +230,6 @@ user.post('/consents', async (c) => {
     // 철회했으면 이 계정에 목소리 접근권 상실을 알린다 — 알람은 기기에만 있고(#147) 발사는 로컬이며 울림 시점 동의
     // 게이트도 없어, 알리지 않으면 그 기기는 지워진 녹음으로 계속 울린다.
     await notifyDowngradedAlarms(db, c.env, downgradedAlarms, voiceAccessRevokedUserIds);
-    // 재동의(최소 버전 상향 회차)로 민감 동의가 다시 유효해졌으면, 그동안 쉬던 사전렌더를 곧바로 다시 잡히게 한다
-    // (`deferPrerenderForReconsent`). 실패해도 1시간 뒤에는 저절로 풀리므로 응답을 막지 않는다.
-    if (SENSITIVE_REQUIRED_CONSENTS.some((type) => finalAgreedByType.get(type) === true)) {
-      await resumePrerenderAfterReconsent(db, userPk).catch((err) => logRouteError(c, err));
-    }
     return c.json({ success: true, recorded: rows.length });
   } catch (err) {
     logRouteError(c, err);
