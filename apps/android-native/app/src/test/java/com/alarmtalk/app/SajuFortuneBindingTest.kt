@@ -93,17 +93,35 @@ class SajuFortuneBindingTest {
     fun oldFortuneAlarmsUpgradeAfterTheUpdate() {
         val clips = oldFortune + sajuFortune
         val old = alarm(clipKeys = oldFortune.map { "stock_${it.messageId}" })
-        assertTrue(StockClipLanguageRebinder.needsSajuFortuneUpgrade(old, clips, "ko"))
+        assertTrue(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(old, clips, "ko"))
         val live = clips.map { "stock_${it.messageId}" }.toSet()
         assertTrue(StockClipLanguageRebinder.shouldRebind(old, "ko", live, clips, expectedVariants = null))
         // 이미 사주 묶음을 문 알람·묶음이 덜 된 목소리·다른 테마·알람 전용은 건드리지 않는다.
         val upgraded = alarm(clipKeys = sajuFortune.map { "stock_${it.messageId}" })
-        assertFalse(StockClipLanguageRebinder.needsSajuFortuneUpgrade(upgraded, clips, "ko"))
-        assertFalse(StockClipLanguageRebinder.needsSajuFortuneUpgrade(old, oldFortune, "ko"))
-        assertFalse(StockClipLanguageRebinder.needsSajuFortuneUpgrade(old.copy(bucketId = "cheer"), clips, "ko"))
+        assertFalse(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(upgraded, clips, "ko"))
+        assertFalse(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(old, oldFortune, "ko"))
+        assertFalse(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(old.copy(bucketId = "cheer"), clips, "ko"))
         assertFalse(
-            StockClipLanguageRebinder.needsSajuFortuneUpgrade(old.copy(playMode = AlarmPlayModes.ALARM_ONLY), clips, "ko"),
+            StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(old.copy(playMode = AlarmPlayModes.ALARM_ONLY), clips, "ko"),
         )
+    }
+
+    @Test
+    fun newWeatherAndMedicationSetsReplaceTheOldOnesAfterTheUpdate() {
+        val oldWeather = (0 until 9).map { clip("weather", it) }
+        val newWeather = (0 until 9).map { clip("weather_v2", it) }
+        val clips = oldWeather + newWeather + (0 until 2).map { clip("medication", it) } + (0 until 2).map { clip("medication_v2", it) }
+        assertEquals("weather_v2", stockCategoryForBucket("weather", clips, voice, "ko"))
+        assertEquals("medication_v2", stockCategoryForBucket("medication", clips, voice, "ko"))
+        // 새 날씨가 하나라도 빠지면 옛 날씨 — 자리가 곧 날씨 조건이다.
+        assertEquals("weather", stockCategoryForBucket("weather", oldWeather + newWeather.dropLast(1), voice, "ko"))
+        // 옛 날씨를 문 알람은 갈아타고(크기가 같아도 키로 가른다), 새 날씨를 문 알람은 그대로다.
+        val weatherAlarm = alarm(clipKeys = oldWeather.map { "stock_${it.messageId}" }).copy(bucketId = "weather")
+        assertTrue(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(weatherAlarm, clips, "ko"))
+        val upgraded = weatherAlarm.copy(bucketClipKeysJson = encodeBucketClipKeys(newWeather.map { "stock_${it.messageId}" }))
+        assertFalse(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(upgraded, clips, "ko"))
+        // 새 묶음이 없는 환경(공개 전·옛 서버)에서는 아무것도 하지 않는다.
+        assertFalse(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(weatherAlarm, oldWeather, "ko"))
     }
 
     @Test

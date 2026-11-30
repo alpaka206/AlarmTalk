@@ -217,26 +217,36 @@ struct StockClipLanguageRebinder {
                 record: record, clips: clips, language: language, expectedVariants: expectedVariants,
                 legacyHints: legacyHints,
             ))
-            || needsSajuFortuneUpgrade(record: record, clips: clips, language: language, legacyHints: legacyHints)
+            || needsUpdatedStockSetUpgrade(record: record, clips: clips, language: language, legacyHints: legacyHints)
     }
 
-    /// **옛 운세 5개를 문 알람이 사주 묶음으로 갈아탈 때인가**(스펙 §5-1 「운세 — 사주 일진」) — 안드로이드 같은 이름의 짝.
+    /// **옛 묶음을 문 알람이 새 묶음으로 갈아탈 때인가**(스펙 §5-1 「운세 — 사주 일진」) — 안드로이드 같은 이름의 짝.
     ///
-    /// 업데이트한 앱은 사주로 간다 — 저장을 다시 하지 않아도 그 목소리·언어의 사주 묶음(20)이 빠짐없이 매니페스트에
-    /// 있으면 옛 묶음을 문 운세 알람을 갈아태운다. 언어가 다른 행은 `needsRebind` 가 맡는다.
-    static func needsSajuFortuneUpgrade(
+    /// 업데이트한 앱은 새 묶음(사주 운세·새 날씨·새 약 — `SajuFortuneClips.updatedSets`)으로 간다 — 저장을 다시 하지 않아도
+    /// 그 목소리·언어의 새 묶음이 빠짐없이 매니페스트에 있으면, 아직 그 묶음을 물지 않은 테마 알람을 갈아태운다. 판정은 '묶은
+    /// 키가 전부 새 묶음의 것인가' 다(날씨는 옛 묶음과 크기가 같다). 언어가 다른 행은 `needsRebind` 가 맡는다.
+    static func needsUpdatedStockSetUpgrade(
         record: LocalAlarmRecord,
         clips: [StockClip],
         language: String,
         legacyHints: [String: String] = [:]
     ) -> Bool {
-        guard resolvedBucketId(record, legacyHints: legacyHints) == SajuFortuneClips.bucketID,
+        guard let bucket = resolvedBucketId(record, legacyHints: legacyHints),
               record.playModeEnum != .alarmOnly,
               record.voiceSourceEnum != .localAudio,
-              (record.voiceLanguage ?? "ko") == language,
-              (record.bucketClipKeys ?? []).count != SajuFortune.variantCount
+              (record.voiceLanguage ?? "ko") == language
         else { return false }
-        return SajuFortuneClips.hasCompleteSet(clips: clips, voiceProfileID: record.voiceProfileId, language: language)
+        let preferred = SajuFortuneClips.stockCategory(
+            forBucket: bucket, clips: clips, voiceProfileID: record.voiceProfileId, language: language
+        )
+        guard preferred != bucket else { return false }
+        let preferredKeys = Set(
+            clips
+                .filter { $0.voiceProfileId == record.voiceProfileId && $0.category == preferred && ($0.language ?? "ko") == language }
+                .map(\.cacheKey)
+        )
+        let bound = record.bucketClipKeys ?? []
+        return bound.isEmpty || !bound.allSatisfy { preferredKeys.contains($0) }
     }
 
     /// **이 알람을 다시 묶어야 하는가** — 안드로이드 `needsRebind` 미러.

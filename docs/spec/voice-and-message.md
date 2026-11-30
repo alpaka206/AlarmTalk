@@ -1385,8 +1385,9 @@ v4 Turbo(§10)는 클론 목소리를 원래보다 **높게** 낸다 — 협력�
   `stockCategoryForBucket`, iOS `SajuFortuneClips.stockCategory`)이고, 묶는 세 자리(편집기 · 재바인더 · 기본 목소리 대체)가 모두 그것을 부른다.
 - **알람 행의 `bucketId` 는 언제나 `fortune` 이다.** 어느 묶음인지는 묶은 클립 수로 갈린다 — 20개면 사주 일진, 아니면 옛 해시
   (옛 운세와 클론 기본 세트는 5개라 20일 수 없다). 생일을 못 읽으면 20개를 묶었어도 옛 해시로 떨어진다(소리는 언제나 난다).
-- **업데이트한 앱은 저장을 다시 하지 않아도 사주로 간다.** 재바인더가 옛 운세(5개)를 문 운세 알람을, 그 목소리·언어의 사주 묶음이
-  다 있으면 갈아태운다(`needsSajuFortuneUpgrade`, 양 앱 같은 이름). iOS 는 갈아탄 알람을 다시 예약한다(재바인더의 바뀐 id).
+- **업데이트한 앱은 저장을 다시 하지 않아도 사주로 간다.** 재바인더가 옛 묶음을 문 테마 알람을, 그 목소리·언어의 새 묶음이
+  다 있으면 갈아태운다(`needsUpdatedStockSetUpgrade`, 양 앱 같은 이름 — 판정은 '묶은 키가 전부 새 묶음의 것인가'). iOS 는 갈아탄
+  알람을 다시 예약한다(재바인더의 바뀐 id). 같은 길로 **새 날씨·새 약**도 간다(아래 「새 날씨·새 약」).
 - **등록 목소리(클론)는 보충으로 받는다.** 사주 묶음은 클론 시드(`stock-content.json` 의 `clone_seed`)를 가진 보충 묶음이라,
   그 클론으로 운세 알람을 저장하면(테마나 목소리를 새로 골랐을 때만) `POST /voice/:id/content-supplement`(테마 `fortune`)로 알린다
   — 응원과 같은 길이다. 업데이트 전에 저장한 클론 운세 알람은 앱이 매니페스트를 받을 때 한 번 더 묻는다(서버는 멱등 — 이미 있거나
@@ -1402,9 +1403,43 @@ v4 Turbo(§10)는 클론 목소리를 원래보다 **높게** 낸다 — 협력�
 | 어느 묶음을 묶나 | `data/SajuFortune.kt` 의 `stockCategoryForBucket` | `SajuFortune.swift` 의 `SajuFortuneClips.stockCategory` | — |
 | 묶는 자리 | `ui/editor/AlarmEditorScreen.kt` 의 `bindStockBucketClips` · `sync/StockClipLanguageRebinder.kt` 의 `bindBucket` · `data/DefaultVoiceFallback.kt` 의 `completeDefaultVoiceClips` | `AlarmEditorSheet.stockClips(forCategory:)` · `StockClipLanguageRebinder.bindBucket` · `DefaultVoiceSubstitute.completeClips` | — |
 | 울릴 때 자리 | `data/AlarmEntity.kt` 의 `bucketVariantIndex` | `BucketVariantResolver.variantIndex(for:)` | — |
-| 업데이트 뒤 갈아타기 | `StockClipLanguageRebinder.needsSajuFortuneUpgrade` | `StockClipLanguageRebinder.needsSajuFortuneUpgrade` | — |
+| 업데이트 뒤 갈아타기 | `StockClipLanguageRebinder.needsUpdatedStockSetUpgrade` | `StockClipLanguageRebinder.needsUpdatedStockSetUpgrade` | — |
+| 새 묶음 표(테마 → 카테고리·크기) | `data/SajuFortune.kt` 의 `UpdatedStockSets` | `SajuFortuneClips.updatedSets` | `stock-content.json` 의 `fortune_v2`·`weather_v2`·`medication_v2` |
 | 클론 보충 | `data/CheerVariety.kt` 의 `cloneContentSupplementTheme` · `StockClipLanguageRebinder.requestMissingSajuFortuneSupplements` | `CheerVariety.cloneSupplementTheme` · `StockClipLanguageRebinder.requestMissingSajuFortuneSupplements` | `routes/voice-profile.ts` 의 `content-supplement`(`CLONE_SUPPLEMENT_THEMES`) |
 | 문구 원본 | — | — | `packages/shared/src/stock-content.json` 의 `fortune_v2` · `lib/stock-clips.ts` 의 `STOCK_CLIP_PRESETS` |
+
+### 새 날씨·새 약 — 업데이트한 앱만 (2026-11-30 오너)
+
+> 오너 "업데이트 이전에도 잘 되고, 업데이트 이후 사람들은 이걸로 되도록 / 업데이트 시 목소리 변화도 시키고".
+
+옛 날씨(`weather` 9)·옛 약(`medication` 2)은 옛 앱이 문 클립이라 **고치지 않는다**(제자리 교체를 하면 잠금 화면 문구가 옛 글자로
+남고, 옛 앱의 소리까지 바뀐다). 대신 오너가 검수한 새 문장을 **새 묶음** `weather_v2`(9)·`medication_v2`(2)로 둔다 — 운세의
+`fortune_v2` 와 같은 길이다:
+
+- 자리 축은 옛 묶음과 같다 — 날씨 0 맑음 … 7 추위, 8 '못 불러왔을 때'(마지막), 약은 회전. 그래서 받아 둔 날씨 조건 인덱스·회전 자리를
+  그대로 쓴다.
+- 옛 앱은 두 카테고리를 몰라 지나친다. 새 앱은 그 목소리·언어의 새 묶음이 빠짐없이 있을 때만 묶고(`UpdatedStockSets`), 옛 묶음을 문
+  알람은 재바인더가 갈아태운다 — 업데이트하면 저장을 다시 하지 않아도 새 문장으로 운다.
+- **기본 목소리 전용**이다(클론 시드 없음 — 보충 묶음이 아니다). 클론은 기본 세트(`CLONE_CLIP_SEEDS`)로 자기 날씨·약을 만들고, 그 시드를
+  오너 방향(구체적으로 챙겨 주는 당부, 약은 묻지 않고 챙겨 먹으라는 말)으로 다시 썼다. 문장 본보기(`stockReferenceLine`)도 새 묶음의 대사다.
+- 공개는 다른 새 묶음과 같이 표식 하나다(`publish:stock -- --release weather_v2` · `medication_v2`).
+
+**인사말(목소리 소개)도 새로 썼다** — 앱 번들(`res/raw/voice_greeting_*`, iOS 도 같은 파일)은 새 문장을 구운 사본이라 새 앱만 싣는다.
+서버의 인사말 클립은 알람이 묻지 않으므로 같은 `message_id` 에 제자리 교체한다(마이그레이션 #156 — 문구 지문).
+
+### 끝 무음 — 말끝이 잘리지 않게 (2026-11-30 오너)
+
+> 오너 "끝에 목소리 안 잘리게 그 여유 공간도 두고".
+
+새로 굽는 클립은 끝에 **무음 0.5초**를 붙인다(`CLIP_TAIL_SILENCE_MS`). v4 Turbo 가 스스로 두는 끝 무음은 0.10~0.35초라(§10) 재생기가
+마지막 프레임을 조금만 덜 내도 말끝에 닿는다. 반복 사이 쉼(앱의 0.9초)과는 따로다 — 그건 파일 **밖**의 쉼이다.
+
+- 붙이는 곳(`clipTailSilenceMs`, 서버 `generateStockClip`·게시 스크립트·번들 인사말이 같은 판정): 공개 전 묶음 전부(새 응원·기상 인사·
+  사주 운세·새 날씨·새 약), 인사말, 클론 사전렌더·보충. **이미 게시된 옛 묶음(옛 날씨·약·운세·옛 응원)과 직접 입력에는 붙이지 않는다** —
+  붙이면 캐시 키·렌더 지문이 갈려 옛 앱이 문 클립까지 다시 올라가고, 직접 입력은 같은 문구를 다시 받을 때 새 제작으로 센다.
+- 캐시 키(`tailSilenceMs`)와 렌더 지문에 들어가되 0 이면 빠진다 — 붙이지 않은 소리의 키·지문은 예전 그대로다(회귀 `clip-tail-silence.test.ts`).
+- 게시본은 음량을 올린 **뒤** 무음을 붙여 다시 묶는다(`boostMp3` 의 `tailSilenceMs` — 굽는 길 `preview_mp3>boost>tail`). 그래서 커지지 않는
+  클립도 다시 묶는 손실(≈0.45 dB)을 그대로 진다 — 말끝을 앞세운다.
 
 ⚠ **iOS 는 2026-08-18 까지 이걸 아예 안 했다.** `prerender-variant` 호출이 없어서 날씨
 알람이 저장할 때 미리듣던 클립 하나를 **매일 그대로** 재생했고(회전 대상도 아니라 바뀌지도
@@ -2250,9 +2285,9 @@ AlarmKit 예약을 다시 만들 수 있다.
 - 받는 대상(기본 목소리) = 기본(시스템) 목소리 **전부**(시우·미나·도현·애니 **4종** —
   `data/SystemVoices.kt`) × **기기 언어 하나** × 알람에 쓰는 카테고리 **넷**
   (weather 9 · fortune 5 · cheer 3 · medication 2 = 클립 **19개**) = 4 × 19 = **76개**.
-  §5-4 의 묶음이 공개되면 테마 `cheer` 에 카테고리 cheer_v2 14, 테마 `wake` 에 wake 3, 테마 `fortune` 에 사주 운세 fortune_v2 20(§5-1)이
-  더해져 4 × 56 = **224개**다 — 셈은 카테고리가 아니라 **매니페스트의 `theme`** 으로 한다(`cheer_v2` 카테고리는 테마 `cheer`,
-  `fortune_v2` 는 테마 `fortune` 이다). 공개 전에는 76개 그대로다.
+  §5-4 의 묶음이 공개되면 테마 `cheer` 에 카테고리 cheer_v2 14, 테마 `wake` 에 wake 3, 테마 `fortune` 에 사주 운세 fortune_v2 20(§5-1),
+  테마 `weather` 에 새 날씨 weather_v2 9, 테마 `medication` 에 새 약 medication_v2 2 가 더해져 4 × 67 = **268개**다 — 셈은 카테고리가
+  아니라 **매니페스트의 `theme`** 으로 한다(`cheer_v2` 는 테마 `cheer`, `fortune_v2` 는 `fortune` 이다). 공개 전에는 76개 그대로다.
   ⚠ `cheer` 의 옛 이름이 `love` 다(§2) — 이 표의 이름을 옛 값으로 되돌리지 말 것.
 - 언어를 하나로 좁힌다 — 앱은 한 번에 한 언어만 쓰고, 언어를 바꾸면 다시 돌아 채운다
 - ⚠ **고를 수 있는 것은 전부 받는다**(2026-09-02). §2 대로 기본 목소리도 운세·응원을

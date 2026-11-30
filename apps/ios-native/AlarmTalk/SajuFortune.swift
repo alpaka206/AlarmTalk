@@ -116,11 +116,19 @@ enum SajuFortuneClips {
     /// 사주 운세 묶음의 저장 카테고리(테마는 `fortune`). 옛 앱은 이 카테고리를 몰라 지나치고 옛 운세 5개를 계속 쓴다.
     static let category = "fortune_v2"
 
-    /// 이 목소리·언어로 사주 운세 묶음이 **빠짐없이** 있는가(자리 0..<`SajuFortune.variantCount`).
-    /// 자리 번호가 곧 십신이라, 하나라도 빠진 묶음을 순서대로 묶으면 뒤 자리가 밀려 다른 테마를 튼다.
-    static func hasCompleteSet(clips: [StockClip], voiceProfileID: String?, language: String) -> Bool {
+    /// **새 앱만 묶는 새 묶음** — 테마 → (카테고리, 크기). 옛 앱은 이 카테고리를 몰라 옛 묶음을 계속 쓴다(2026-11-30 오너).
+    /// 안드로이드 `UpdatedStockSets` 짝 — 서버 `stock-content.json` 의 묶음과 같아야 한다. 자리 축은 옛 묶음과 같다.
+    static let updatedSets: [String: (category: String, count: Int)] = [
+        bucketID: (category, SajuFortune.variantCount),
+        "weather": ("weather_v2", BucketVariantResolver.weatherClipCount),
+        "medication": ("medication_v2", 2),
+    ]
+
+    /// 이 목소리·언어로 `category` 묶음이 **빠짐없이** 있는가(자리 0..<`count`).
+    /// 자리 번호가 곧 조건이라(날씨·운세), 하나라도 빠진 묶음을 순서대로 묶으면 뒤 자리가 밀려 다른 조건의 문구를 튼다.
+    static func hasCompleteSet(clips: [StockClip], voiceProfileID: String?, language: String, category: String, count: Int) -> Bool {
         guard let voiceProfileID = voiceProfileID?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !voiceProfileID.isEmpty else { return false }
+              !voiceProfileID.isEmpty, count > 0 else { return false }
         let variants = Set(
             clips
                 .filter {
@@ -129,20 +137,27 @@ enum SajuFortuneClips {
                 }
                 .compactMap(\.variant)
         )
-        return variants == Set(0..<SajuFortune.variantCount)
+        return variants == Set(0..<count)
     }
 
-    /// 테마 `bucket` 을 묶을 때 쓸 클립 카테고리. 운세는 사주 묶음이 다 있으면 그것, 아니면 옛 운세(5개).
-    /// 다른 테마는 그대로다. 알람의 `bucketId` 는 바꾸지 않는다 — 묶은 클립 수로 셈이 갈린다(`BucketVariantResolver`).
+    /// 이 목소리·언어로 사주 운세 묶음(20)이 빠짐없이 있는가.
+    static func hasCompleteSet(clips: [StockClip], voiceProfileID: String?, language: String) -> Bool {
+        hasCompleteSet(clips: clips, voiceProfileID: voiceProfileID, language: language, category: category, count: SajuFortune.variantCount)
+    }
+
+    /// 테마 `bucket` 을 묶을 때 쓸 클립 카테고리 — 그 테마의 새 묶음(`updatedSets`)이 다 있으면 그 카테고리, 아니면 옛 묶음.
+    /// 알람의 `bucketId` 는 바꾸지 않는다 — 운세는 묶은 클립 수로 셈이 갈린다(울릴 때 자리는 `BucketVariantResolver`).
+    /// 짝: 안드로이드 `stockCategoryForBucket`.
     static func stockCategory(forBucket bucket: String, clips: [StockClip], voiceProfileID: String?, language: String) -> String {
-        if bucket == bucketID, hasCompleteSet(clips: clips, voiceProfileID: voiceProfileID, language: language) {
-            return category
-        }
-        return bucket
+        guard let updated = updatedSets[bucket],
+              hasCompleteSet(clips: clips, voiceProfileID: voiceProfileID, language: language, category: updated.category, count: updated.count)
+        else { return bucket }
+        return updated.category
     }
 
-    /// 클립의 카테고리 → 알람 행에 적을 버킷 id. 사주 묶음 클립도 행에는 `fortune` 으로 적는다.
+    /// 클립의 카테고리 → 알람 행에 적을 버킷 id. 새 묶음 클립도 행에는 옛 테마 이름(`fortune`·`weather`·`medication`)으로 적는다.
     static func bucketID(forCategory category: String?) -> String? {
-        category == self.category ? bucketID : category
+        guard let category else { return nil }
+        return updatedSets.first { $0.value.category == category }?.key ?? category
     }
 }

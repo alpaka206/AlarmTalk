@@ -3856,6 +3856,19 @@ export const migrations: Migration[] = [
     name: 'drop-duplicate-users-google-id-index',
     statements: [`DROP INDEX IF EXISTS idx_users_google_id`],
   },
+  {
+    // **기본 목소리 인사말 문구를 새로 썼다**(2026-11-30 오너 검수 — 목소리 소개). 이름 끝은 바뀐 게시 문구의 지문이다
+    // (`STOCK_FINGERPRINT_IN_NAME` — 테스트가 지금 문구와 대조한다).
+    //
+    // ⚠ **행을 은퇴시키지도 지우지도 않는다** — 하는 일이 없는 것이 맞다. 인사말 클립은 알람이 묻지 않고(목소리 소개라 테마가
+    //   아니다 — 스펙 §2), 앱은 자기 번들(`res/raw/voice_greeting_*`)을 튼다. 서버의 인사말 4목소리 × 3언어는
+    //   `npm run publish:stock -- --category greeting` 의 교체 갈래가 **같은 message_id** 에 새 문구·새 소리(끝 무음 포함 —
+    //   `clipTailSilenceMs`)로 갈아 끼운다(§5-3 「제자리 교체」와 같은 길). 클론의 인사 시드는 그대로라 다시 굽지 않는다.
+    // 코드가 이 결과에 기대지 않는다 — 배포→마이그레이션 창 문제가 없다.
+    id: 156,
+    name: 'refresh-stock-clips-greeting-2026-11-30-221df1b70006a2fe',
+    statements: [`SELECT 1`],
+  },
 ];
 // Errors that mean the statement was already applied — safe to ignore so
 // we can recover databases whose `_migrations` ledger is out of sync with

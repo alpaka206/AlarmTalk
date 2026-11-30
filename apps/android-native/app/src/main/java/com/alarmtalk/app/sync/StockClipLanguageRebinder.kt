@@ -314,30 +314,39 @@ object StockClipLanguageRebinder {
             needsRebind(alarm, language, liveKeys, legacyHints) &&
                 replacementIsComplete(alarm, clips, language, expectedVariants, legacyHints)
             ) ||
-            needsSajuFortuneUpgrade(alarm, clips, language, legacyHints)
+            needsUpdatedStockSetUpgrade(alarm, clips, language, legacyHints)
 
     /**
-     * **옛 운세 5개를 문 알람이 사주 묶음으로 갈아탈 때인가**(스펙 §5-1 「운세 — 사주 일진」).
+     * **옛 묶음을 문 알람이 새 묶음으로 갈아탈 때인가**(스펙 §5-1 「운세 — 사주 일진」·§5-4 「새 날씨·새 약」).
      *
-     * 업데이트한 앱은 사주로 간다 — 그래서 저장을 다시 하지 않아도, 그 목소리·언어의 사주 묶음(20)이 빠짐없이
-     * 매니페스트에 있으면 옛 묶음(클립 5개)을 문 운세 알람을 갈아태운다. 언어가 다른 행은 [needsRebind] 가 맡는다
-     * (묶는 쪽이 [stockCategoryForBucket] 을 부르므로 그 갈래도 사주 묶음으로 간다).
+     * 업데이트한 앱은 새 묶음(사주 운세·새 날씨·새 약 — `UpdatedStockSets`)으로 간다 — 저장을 다시 하지 않아도 그 목소리·언어의
+     * 새 묶음이 빠짐없이 매니페스트에 있으면, 아직 그 묶음을 물지 않은 테마 알람을 갈아태운다. 판정은 '묶은 키가 전부 새 묶음의
+     * 것인가' 다(날씨는 옛 묶음과 크기가 같아 개수로 가를 수 없다). 언어가 다른 행은 [needsRebind] 가 맡는다(묶는 쪽이
+     * [stockCategoryForBucket] 을 부르므로 그 갈래도 새 묶음으로 간다).
      */
     @JvmStatic
-    internal fun needsSajuFortuneUpgrade(
+    internal fun needsUpdatedStockSetUpgrade(
         alarm: AlarmEntity,
         clips: List<StockClip>,
         language: String,
         legacyHints: Map<String, String> = emptyMap(),
     ): Boolean {
-        if (resolvedBucketId(alarm, legacyHints) != com.alarmtalk.app.data.FORTUNE_BUCKET_ID) return false
+        val bucket = resolvedBucketId(alarm, legacyHints) ?: return false
         if (alarm.playMode == AlarmPlayModes.ALARM_ONLY) return false
         if (alarm.voiceSource == VoiceSources.LOCAL_AUDIO) return false
         if ((alarm.voiceLanguage ?: "ko") != language) return false
-        if (decodeBucketClipKeys(alarm.bucketClipKeysJson).size == com.alarmtalk.app.data.SajuFortune.VARIANT_COUNT) {
-            return false
-        }
-        return com.alarmtalk.app.data.hasCompleteSajuFortuneSet(clips, alarm.voiceProfileId, language)
+        val preferred = com.alarmtalk.app.data.stockCategoryForBucket(bucket, clips, alarm.voiceProfileId, language)
+        if (preferred == bucket) return false
+        val preferredKeys = clips
+            .filter {
+                it.voiceProfileId == alarm.voiceProfileId &&
+                    it.category == preferred &&
+                    (it.language ?: "ko") == language
+            }
+            .map { "stock_${it.messageId}" }
+            .toSet()
+        val bound = decodeBucketClipKeys(alarm.bucketClipKeysJson)
+        return bound.isEmpty() || !bound.all { it in preferredKeys }
     }
 
     /**

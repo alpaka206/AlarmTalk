@@ -76,6 +76,27 @@ describe('stock-content', () => {
     expect(set.items[0]!.texts.ko.startsWith('오늘은 친한 사람하고')).toBe(true);
   });
 
+  it('새 날씨·새 약은 옛 묶음과 자리가 같은 기본 목소리 전용 묶음이다(옛 앱은 옛 날씨·약을 계속 쓴다)', () => {
+    const weather = stockContentSet('weather_v2')!;
+    expect([weather.theme, weather.category, weather.legacy, weather.baseline]).toEqual(['weather', 'weather_v2', false, false]);
+    // 자리 0..8 = 맑음 비 눈 미세먼지 흐림 안개 더위 추위 + 마지막 '못 불러왔을 때' — 옛 날씨(서버 `STOCK_CLIP_PRESETS`)와 같은 축.
+    expect(weather.items).toHaveLength(9);
+    const medication = stockContentSet('medication_v2')!;
+    expect([medication.theme, medication.category, medication.legacy, medication.baseline]).toEqual([
+      'medication',
+      'medication_v2',
+      false,
+      false,
+    ]);
+    expect(medication.items).toHaveLength(2);
+    // 기본 목소리 전용 — 클론은 기본 세트(시드)로 자기 날씨·약을 만든다. 시드가 있으면 클론 보충 묶음이 된다.
+    expect([...weather.items, ...medication.items].some((item) => item.clone_seed)).toBe(false);
+    expect(stockThemeForCategory('weather_v2')).toBe('weather');
+    expect(stockThemeForCategory('medication_v2')).toBe('medication');
+    // 약은 까먹었는지 묻지 않고 챙겨 먹으라고 한다(2026-11-30 오너).
+    for (const item of medication.items) expect(item.texts.ko, item.id).not.toMatch(/먹었어요\?|깜빡했/);
+  });
+
   it('사주 운세는 아침을 단정하지 않고, 장담하지 않는다(알람은 아무 때나 울린다 · 재미로 보는 운세)', () => {
     const banned: Record<string, RegExp> = {
       ko: /좋은 아침|잘 잤|일어나요|할 거예요|\d/,
@@ -130,14 +151,15 @@ describe('stock-content', () => {
   });
 
   // 날짜·요일·운세·건강 효과·돈·수익을 약속하지 않는다(지시서 12.2). 매일 아무 날에나 울려도 맞는 말이어야 한다.
-  // 운세 묶음(`fortune_v2`)은 운세가 곧 내용이라 빼고, 위 사주 운세 검사가 따로 본다. '기운이' 의 '운이' 는 운이 아니다.
-  it('새 묶음은 날짜·운세·건강 효과·수익을 말하지 않는다(운세 묶음 빼고)', () => {
+  // 응원·기상 인사에만 건다 — 운세(`fortune_v2`)는 운세가, 날씨(`weather_v2`)는 날씨가, 약(`medication_v2`)은 건강 당부가 곧
+  // 내용이다(그 묶음들은 아래 따로 본다). '기운이' 의 '운이' 는 운이 아니다.
+  it('응원·기상 인사 새 묶음은 날짜·운세·건강 효과·수익을 말하지 않는다', () => {
     const banned: Record<string, RegExp> = {
       ko: /운세|행운|(?<!기)운이|건강|돈|수익|부자|로또|[월화수목금토일]요일|주말|날씨|\d/,
       en: /\b(?:luck|lucky|fortune|health|healthy|money|rich|profit|lottery|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|weather)\b|\d/i,
       ja: /運|健康|お金|儲|宝くじ|曜日|週末|天気|\d/,
     };
-    for (const set of newSets.filter((s) => s.theme !== 'fortune')) {
+    for (const set of newSets.filter((s) => s.theme === 'cheer' || s.theme === 'wake')) {
       for (const item of set.items) {
         for (const lang of STOCK_CONTENT_LANGUAGES) {
           expect(item.texts[lang], `${item.id}/${lang}`).not.toMatch(banned[lang]!);

@@ -168,17 +168,38 @@ final class SajuFortuneBindingTests: XCTestCase {
     func test_oldFortuneAlarmsUpgradeAfterTheUpdate() {
         let clips = oldFortune + sajuFortune
         let old = fortuneAlarm(keys: oldFortune.map(\.cacheKey))
-        XCTAssertTrue(StockClipLanguageRebinder.needsSajuFortuneUpgrade(record: old, clips: clips, language: "ko"))
+        XCTAssertTrue(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(record: old, clips: clips, language: "ko"))
         let live = Set(clips.map(\.cacheKey))
         XCTAssertTrue(StockClipLanguageRebinder.shouldRebind(
             record: old, language: "ko", liveKeys: live, clips: clips, expectedVariants: nil
         ))
         let upgraded = fortuneAlarm(keys: sajuFortune.map(\.cacheKey))
-        XCTAssertFalse(StockClipLanguageRebinder.needsSajuFortuneUpgrade(record: upgraded, clips: clips, language: "ko"))
-        XCTAssertFalse(StockClipLanguageRebinder.needsSajuFortuneUpgrade(record: old, clips: oldFortune, language: "ko"))
+        XCTAssertFalse(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(record: upgraded, clips: clips, language: "ko"))
+        XCTAssertFalse(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(record: old, clips: oldFortune, language: "ko"))
         var cheer = old
         cheer.bucketId = "cheer"
-        XCTAssertFalse(StockClipLanguageRebinder.needsSajuFortuneUpgrade(record: cheer, clips: clips, language: "ko"))
+        XCTAssertFalse(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(record: cheer, clips: clips, language: "ko"))
+    }
+
+    func test_newWeatherAndMedicationSetsReplaceTheOldOnesAfterTheUpdate() {
+        let oldWeather = (0..<9).map { clip("weather", $0) }
+        let newWeather = (0..<9).map { clip("weather_v2", $0) }
+        let clips = oldWeather + newWeather + (0..<2).map { clip("medication", $0) } + (0..<2).map { clip("medication_v2", $0) }
+        XCTAssertEqual(SajuFortuneClips.stockCategory(forBucket: "weather", clips: clips, voiceProfileID: voice, language: "ko"), "weather_v2")
+        XCTAssertEqual(SajuFortuneClips.stockCategory(forBucket: "medication", clips: clips, voiceProfileID: voice, language: "ko"), "medication_v2")
+        XCTAssertEqual(
+            SajuFortuneClips.stockCategory(forBucket: "weather", clips: oldWeather + newWeather.dropLast(), voiceProfileID: voice, language: "ko"),
+            "weather"
+        )
+        XCTAssertEqual(SajuFortuneClips.bucketID(forCategory: "weather_v2"), "weather")
+        XCTAssertEqual(SajuFortuneClips.bucketID(forCategory: "medication_v2"), "medication")
+        var weatherAlarm = fortuneAlarm(keys: oldWeather.map(\.cacheKey))
+        weatherAlarm.bucketId = "weather"
+        XCTAssertTrue(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(record: weatherAlarm, clips: clips, language: "ko"))
+        var upgraded = weatherAlarm
+        upgraded.bucketClipKeys = newWeather.map(\.cacheKey)
+        XCTAssertFalse(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(record: upgraded, clips: clips, language: "ko"))
+        XCTAssertFalse(StockClipLanguageRebinder.needsUpdatedStockSetUpgrade(record: weatherAlarm, clips: oldWeather, language: "ko"))
     }
 
     func test_cloneFortuneSavesAskForTheSajuSupplement() {

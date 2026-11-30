@@ -14,38 +14,57 @@ const val FORTUNE_BUCKET_ID = "fortune"
 const val SAJU_FORTUNE_CATEGORY = "fortune_v2"
 
 /**
- * 이 목소리·언어로 사주 운세 묶음이 **빠짐없이** 있는가(자리 0 until [SajuFortune.VARIANT_COUNT]).
- * 자리 번호가 곧 십신이라, 하나라도 빠진 묶음을 순서대로 묶으면 뒤 자리가 밀려 다른 테마를 튼다.
+ * **새 앱만 묶는 새 묶음** — 테마 → (카테고리, 크기). 옛 앱은 이 카테고리를 몰라 지나치고 옛 묶음을 계속 쓴다(2026-11-30 오너
+ * "업데이트 이전에도 잘 되고, 업데이트 이후 사람들은 이걸로"). 서버 `stock-content.json` 의 묶음과 같아야 한다
+ * (`packages/shared/test/stock-content.test.ts` 가 개수를 고정한다). 자리 축은 옛 묶음과 같다 — 날씨 조건·약 회전·운세 십신.
  */
-fun hasCompleteSajuFortuneSet(clips: List<StockClip>, voiceProfileId: String?, language: String): Boolean {
-    if (voiceProfileId.isNullOrBlank()) return false
+internal val UpdatedStockSets: Map<String, Pair<String, Int>> = mapOf(
+    FORTUNE_BUCKET_ID to (SAJU_FORTUNE_CATEGORY to SajuFortune.VARIANT_COUNT),
+    "weather" to ("weather_v2" to WEATHER_CLONE_CLIP_COUNT),
+    "medication" to ("medication_v2" to 2),
+)
+
+/**
+ * 이 목소리·언어로 [category] 묶음이 **빠짐없이** 있는가(자리 0 until [count]).
+ * 자리 번호가 곧 조건이라(날씨·운세), 하나라도 빠진 묶음을 순서대로 묶으면 뒤 자리가 밀려 다른 조건의 문구를 튼다.
+ */
+fun hasCompleteStockSet(
+    clips: List<StockClip>,
+    voiceProfileId: String?,
+    language: String,
+    category: String,
+    count: Int,
+): Boolean {
+    if (voiceProfileId.isNullOrBlank() || count <= 0) return false
     val variants = clips
         .filter {
             it.voiceProfileId == voiceProfileId &&
-                it.category == SAJU_FORTUNE_CATEGORY &&
+                it.category == category &&
                 (it.language ?: "ko") == language
         }
         .map { it.variant }
         .toSet()
-    return variants == (0 until SajuFortune.VARIANT_COUNT).toSet()
+    return variants == (0 until count).toSet()
 }
+
+/** 이 목소리·언어로 사주 운세 묶음(20)이 빠짐없이 있는가. */
+fun hasCompleteSajuFortuneSet(clips: List<StockClip>, voiceProfileId: String?, language: String): Boolean =
+    hasCompleteStockSet(clips, voiceProfileId, language, SAJU_FORTUNE_CATEGORY, SajuFortune.VARIANT_COUNT)
 
 /**
  * 테마 [bucket] 을 묶을 때 쓸 클립 카테고리 — **묶는 곳(편집기·재바인더·기본 목소리 대체)이 모두 이것을 부른다.**
- * 운세는 사주 묶음이 다 있으면 [SAJU_FORTUNE_CATEGORY], 아니면 옛 운세(`fortune`, 5개). 다른 테마는 그대로다.
- * 알람의 `bucketId` 는 바꾸지 않는다 — 묶은 클립 수로 셈이 갈린다([AlarmEntity.bucketVariantIndex]).
+ * 그 테마의 새 묶음([UpdatedStockSets] — 사주 운세·새 날씨·새 약)이 이 목소리·언어로 다 있으면 그 카테고리, 아니면 옛 묶음
+ * (테마 이름 그대로). 알람의 `bucketId` 는 바꾸지 않는다 — 운세는 묶은 클립 수로 셈이 갈린다([AlarmEntity.bucketVariantIndex]).
  */
 fun stockCategoryForBucket(
     bucket: String,
     clips: List<StockClip>,
     voiceProfileId: String?,
     language: String,
-): String =
-    if (bucket == FORTUNE_BUCKET_ID && hasCompleteSajuFortuneSet(clips, voiceProfileId, language)) {
-        SAJU_FORTUNE_CATEGORY
-    } else {
-        bucket
-    }
+): String {
+    val (category, count) = UpdatedStockSets[bucket] ?: return bucket
+    return if (hasCompleteStockSet(clips, voiceProfileId, language, category, count)) category else bucket
+}
 
 /**
  * 사주 일진 운세 — 규칙의 단일 출처는 `docs/spec/voice-and-message.md` §5-1 「운세 — 사주 일진」.

@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import { boostLoudness, integratedLoudness } from '@alarmtalk/voice';
 
 import { TTS_LOUDNESS_BOOST_DB } from '../src/lib/tts-model.ts';
-import { encodeMp3, registerMp3EncoderModule, SYNTHESIS_PCM_SAMPLE_RATE } from '../src/lib/voice-pitch.ts';
+import { encodeMp3, registerMp3EncoderModule, SYNTHESIS_PCM_SAMPLE_RATE, withTailSilence } from '../src/lib/voice-pitch.ts';
 
 /** MPEG-1 Layer III 한 프레임의 표본 수. */
 export const MP3_FRAME_SAMPLES = 1152;
@@ -383,7 +383,18 @@ function resolveMp3Wasm(): string {
  * ⚠ 값이 0 이면 던진다 — 서버도 그때는 굽지 않고 제공자 MP3 를 그대로 쓴다(`needsVoiceBake`). 부르는 쪽이 들어 본
  *   바이트를 그대로 쓴다(표지도 달지 않는다 — 0 은 '올리기 전' 이다).
  */
-export async function boostMp3(source: Uint8Array, decode: Mp3Decoder): Promise<BoostedMp3> {
+export async function boostMp3(
+  source: Uint8Array,
+  decode: Mp3Decoder,
+  /**
+   * 끝에 붙일 무음(밀리초 — `clipTailSilenceMs`). 붙이면 **언제나 다시 묶는다**(아래 '그대로 두는 갈래' 를 타지 않는다 —
+   * 들어 본 프레임 뒤에 무음 프레임을 잇는 길은 제공자 Info 프레임의 길이와 어긋난다). 다시 묶는 손실(≈0.45 dB)은 커지지
+   * 않는 클립에서 그대로 남는다 — 말끝이 잘리지 않는 것을 앞세운다(2026-11-30 오너). 서버 `bakeVoiceSamples` 와 같은 차례다
+   * (음량을 올린 뒤에 붙인다).
+   */
+  options: { tailSilenceMs?: number } = {},
+): Promise<BoostedMp3> {
+  const tailSilenceMs = options.tailSilenceMs && options.tailSilenceMs > 0 ? options.tailSilenceMs : 0;
   if (!(TTS_LOUDNESS_BOOST_DB > 0)) {
     throw new Error('TTS_LOUDNESS_BOOST_DB 가 0 이다 — 올리지 않는다(들어 본 바이트를 그대로 쓴다).');
   }
@@ -406,14 +417,14 @@ export async function boostMp3(source: Uint8Array, decode: Mp3Decoder): Promise<
     sourceAudioFrames: layout.audioFrames,
     boostedAudioFrames: layout.audioFrames,
   });
-  if (gain === 1) return kept(null, null);
+  if (gain === 1 && tailSilenceMs === 0) return kept(null, null);
   ensureMp3Encoder();
-  const encoded = await encodeMp3(samples, SYNTHESIS_PCM_SAMPLE_RATE);
+  const encoded = await encodeMp3(withTailSilence(samples, tailSilenceMs, SYNTHESIS_PCM_SAMPLE_RATE), SYNTHESIS_PCM_SAMPLE_RATE);
   // 묶은 결과가 빈틈없는 프레임인지 바로 본다 — 깨진 소리를 게시·번들하지 않는다.
   const boosted = readMp3Layout(encoded);
   const after = trimBoostedDecode(decode(encoded), before.length);
   const netDb = loudnessChangeDb(before, after);
-  if (netDb === null || netDb <= 0) return kept(netDb, after);
+  if (tailSilenceMs === 0 && (netDb === null || netDb <= 0)) return kept(netDb, after);
   return {
     bytes: withLoudnessBoostMarker(encoded, TTS_LOUDNESS_BOOST_DB),
     reencoded: true,

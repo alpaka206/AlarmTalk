@@ -53,6 +53,11 @@ export interface VoiceBake {
   pitchSemitones: number;
   /** 올리는 음량(dB, `TTS_LOUDNESS_BOOST_DB`). 0 이면 올리지 않는다. */
   loudnessBoostDb: number;
+  /**
+   * 끝에 붙이는 무음(밀리초, `CLIP_TAIL_SILENCE_MS` — 붙일지는 `clipTailSilenceMs`). 0·없음이면 붙이지 않는다. 캐시 키에
+   * 들어간다(`computeTtsCacheKey` 의 `tailSilenceMs` — 0 이면 빠진다).
+   */
+  tailSilenceMs?: number;
 }
 
 /**
@@ -81,7 +86,16 @@ export function appliedPitchSemitones(pitch: VoicePitch | null | undefined, mode
 
 /** 굽는가 — 높이든 음량이든 하나라도 있으면 PCM 으로 받아 굽는다. 둘 다 0 이면 제공자 MP3 를 그대로 쓴다. */
 export function needsVoiceBake(bake: VoiceBake): boolean {
-  return bake.pitchSemitones !== 0 || bake.loudnessBoostDb > 0;
+  return bake.pitchSemitones !== 0 || bake.loudnessBoostDb > 0 || (bake.tailSilenceMs ?? 0) > 0;
+}
+
+/** [samples] 끝에 [tailSilenceMs] 만큼 무음을 붙인다. 0 이하이면 그대로 돌려준다. */
+export function withTailSilence(samples: Float32Array, tailSilenceMs: number, sampleRate: number): Float32Array {
+  const extra = Math.round((Math.max(0, tailSilenceMs) * sampleRate) / 1000);
+  if (extra === 0) return samples;
+  const out = new Float32Array(samples.length + extra);
+  out.set(samples);
+  return out;
 }
 
 let mp3EncoderModule: WebAssembly.Module | null = null;
@@ -184,7 +198,9 @@ export function bakeVoiceSamples(pcm: Uint8Array, bake: VoiceBake): Float32Array
   const samples = pcm16ToFloat32(pcm);
   const pitched =
     bake.pitchSemitones !== 0 ? shiftVoicePitch(samples, SYNTHESIS_PCM_SAMPLE_RATE, bake.pitchSemitones) : samples;
-  return boostLoudness(pitched, bake.loudnessBoostDb).samples;
+  const boosted = boostLoudness(pitched, bake.loudnessBoostDb).samples;
+  // 끝 무음은 음량을 올린 **뒤**에 붙인다 — 무음은 크기에 들지 않는다(게시 스크립트 `boostMp3` 와 같은 차례).
+  return withTailSilence(boosted, bake.tailSilenceMs ?? 0, SYNTHESIS_PCM_SAMPLE_RATE);
 }
 
 function startsWithAscii(bytes: Uint8Array, text: string): boolean {

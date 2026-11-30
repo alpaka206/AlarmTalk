@@ -36,6 +36,11 @@ export interface TtsCacheInput {
    */
   loudnessBoostDb?: number;
   /**
+   * 끝에 붙인 무음(밀리초 — `VoiceProviderAttempt.tailSilenceMs`). 0 이거나 비우면 키에서 빠져 예전 키 그대로다. 같은 글자라도
+   * 무음을 붙인 소리와 안 붙인 소리가 한 키를 나눠 쓰지 않게 넣는다. 게시 스크립트도 붙인 바이트를 올릴 때 같은 값을 넣는다.
+   */
+  tailSilenceMs?: number;
+  /**
    * **원래 키에 없던 렌더 설정**(합성 옵션·글자 규칙 세대·후처리 세대·최종 형식 — `lib/render-fingerprint.ts`). 비우면
    * 지금 코드 값이다. 2026-10-26 의 기준값(`BASELINE_RENDER_EXTRAS`)과 같으면 키에서 빠져 예전 키 그대로고, 다르면
    * 그 해시가 들어가 옛 설정으로 만든 소리를 다시 내주지 않는다. 테스트만 넘긴다.
@@ -78,6 +83,8 @@ export async function computeTtsCacheKey(input: TtsCacheInput): Promise<string> 
     pitchSemitones: input.pitchSemitones ? input.pitchSemitones : undefined,
     // 음량도 같다 — 0·undefined 면 빠져, 올리지 않은 소리의 키는 예전 그대로다.
     loudnessBoostDb: input.loudnessBoostDb ? input.loudnessBoostDb : undefined,
+    // 끝 무음도 같다 — 0·undefined 면 빠져, 붙이지 않은 소리의 키는 예전 그대로다.
+    tailSilenceMs: input.tailSilenceMs ? input.tailSilenceMs : undefined,
     // 부가 설정 — 기준값이면 undefined 라 빠진다(예전 키 그대로).
     renderExtras: await renderExtrasCacheKeyPart(input.renderExtras ?? currentRenderExtras()),
   };

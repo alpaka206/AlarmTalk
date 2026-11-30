@@ -84,14 +84,22 @@ describe('findMissingStockTargets (시스템 리터럴)', () => {
   it('공개 전 묶음은 굽지 않고, 공개 표식이 있으면 그 카테고리도 굽는다', async () => {
     const voice = systemVoice('vp-1', 'eleven-a');
     const before = await findMissingStockTargets(stubDb(), [voice]);
-    expect(before.some((t) => t.category === 'cheer_v2' || t.category === 'wake' || t.category === 'fortune_v2')).toBe(
+    expect(before.some((t) => ['cheer_v2', 'wake', 'fortune_v2', 'weather_v2', 'medication_v2'].includes(t.category))).toBe(
       false,
     );
 
     const releasedDb = {
       execute: async (stmt: { sql: string }) =>
         /stock_content_releases/.test(stmt.sql)
-          ? { rows: [{ content_set: 'cheer_v2' }, { content_set: 'wake_v1' }, { content_set: 'fortune_v2' }] }
+          ? {
+              rows: [
+                { content_set: 'cheer_v2' },
+                { content_set: 'wake_v1' },
+                { content_set: 'fortune_v2' },
+                { content_set: 'weather_v2' },
+                { content_set: 'medication_v2' },
+              ],
+            }
           : { rows: [] },
     } as unknown as Client;
     const after = await findMissingStockTargets(releasedDb, [voice]);
@@ -100,6 +108,8 @@ describe('findMissingStockTargets (시스템 리터럴)', () => {
     expect(after.filter((t) => t.category === 'cheer_v2')).toHaveLength(14 * 3);
     expect(after.filter((t) => t.category === 'wake')).toHaveLength(3 * 3);
     expect(after.filter((t) => t.category === 'fortune_v2')).toHaveLength(20 * 3);
+    expect(after.filter((t) => t.category === 'weather_v2')).toHaveLength(9 * 3);
+    expect(after.filter((t) => t.category === 'medication_v2')).toHaveLength(2 * 3);
     // 옛 운세는 그대로 fortune 0..4 다 — 옛 앱이 쓰므로 사주 운세를 그 뒤에 이어 붙이지 않는다.
     expect(after.filter((t) => t.category === 'fortune' && t.language === 'ko').map((t) => t.variantIndex)).toEqual([
       0, 1, 2, 3, 4,

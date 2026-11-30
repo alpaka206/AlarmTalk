@@ -35,6 +35,11 @@ export interface RenderSettings {
   postprocessVersion: number;
   pitchSemitones: number;
   loudnessBoostDb: number;
+  /**
+   * 끝에 붙인 무음(밀리초). **붙였을 때만** 값이 있다 — 0 이면 `undefined` 로 두어 지문에서 빠진다(붙이지 않은 소리의 지문은
+   * 예전 그대로다 — `canonicalJson` 이 undefined 를 버린다).
+   */
+  tailSilenceMs?: number;
   /** 최종 파일 형식(코덱·샘플레이트·비트레이트) — `TTS_FINAL_AUDIO_FORMAT`. */
   finalFormat: string;
   /**
@@ -97,11 +102,13 @@ export function serverRenderSettings(parts: {
   language: string;
   pitchSemitones?: number;
   loudnessBoostDb?: number;
+  tailSilenceMs?: number;
   modelId?: string;
 }): RenderSettings {
   const pitchSemitones = parts.pitchSemitones ?? 0;
   const loudnessBoostDb = parts.loudnessBoostDb ?? 0;
-  const baked = pitchSemitones !== 0 || loudnessBoostDb !== 0;
+  const tailSilenceMs = parts.tailSilenceMs && parts.tailSilenceMs > 0 ? parts.tailSilenceMs : undefined;
+  const baked = pitchSemitones !== 0 || loudnessBoostDb !== 0 || tailSilenceMs !== undefined;
   return {
     ...currentRenderExtras(),
     provider: parts.provider,
@@ -110,6 +117,7 @@ export function serverRenderSettings(parts: {
     language: parts.language,
     pitchSemitones,
     loudnessBoostDb,
+    tailSilenceMs,
     pipeline: baked ? 'pcm_44100>bake>mp3_128' : 'provider_mp3',
   };
 }
@@ -119,7 +127,10 @@ export function stockPublishRenderSettings(parts: {
   provider: string;
   providerVoiceId: string;
   language: string;
+  /** 끝에 붙인 무음(밀리초 — `clipTailSilenceMs`). 붙였으면 굽는 길도 `preview_mp3>boost>tail` 이다. */
+  tailSilenceMs?: number;
 }): RenderSettings {
+  const tailSilenceMs = parts.tailSilenceMs && parts.tailSilenceMs > 0 ? parts.tailSilenceMs : undefined;
   return {
     ...currentRenderExtras(),
     provider: parts.provider,
@@ -128,7 +139,8 @@ export function stockPublishRenderSettings(parts: {
     language: parts.language,
     pitchSemitones: 0,
     loudnessBoostDb: TTS_LOUDNESS_BOOST_DB,
-    pipeline: 'preview_mp3>boost',
+    tailSilenceMs,
+    pipeline: tailSilenceMs !== undefined ? 'preview_mp3>boost>tail' : 'preview_mp3>boost',
   };
 }
 

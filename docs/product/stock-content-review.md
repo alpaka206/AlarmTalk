@@ -12,6 +12,8 @@
 | `cheer_v2` | `cheer` | `cheer_v2` | 공개 표식 필요 | 14 |
 | `wake_v1` | `wake` | `wake` | 공개 표식 필요 | 3 |
 | `fortune_v2` | `fortune` | `fortune_v2` | 공개 표식 필요 | 20 |
+| `weather_v2` | `weather` | `weather_v2` | 공개 표식 필요 | 9 |
+| `medication_v2` | `medication` | `medication_v2` | 공개 표식 필요 | 2 |
 
 ## `cheer_v1`
 
@@ -88,3 +90,32 @@
 | `fortune_v2_20` | 19 | 배워 보고 싶던 게 있다면 가볍게 시작해 봐요. 오늘은 주변 사람의 조언 덕에 생각보다 쉽게 배울 수도 있대요. 잘 모르는 건 그냥 넘기지 말고 편하게 물어보고요. (91) | If there's something you've been wanting to learn, try starting with something small. Your horoscope says advice from someone you know could make it easier than you expect today. If anything's unclear, feel free to ask about it before moving on. (245) | 学んでみたいことがあったら、気軽に始めてみませんか。今日は、身近な人のアドバイスで、思ったよりすんなり学べるかもしれないそうですよ。よくわからないところはそのままにせず、遠慮なく聞いてみてくださいね。 (100) | 배우고 싶었던 것이 있다면 가볍게 시작해 보도록 권하고, 이미 아는 사람의 조언이 새로운 것을 배우는 데 도움이 될 수 있다는 오늘 운세를 가능성으로만 전하며, 궁금한 점은 편하게 물어보라고 덧붙인다. |
 
 글자 합계: 한국어 1659 · English 4284 · 日本語 1802
+
+## `weather_v2`
+
+새 날씨 9개(2026-11-30 오너 검수). 자리는 옛 날씨와 같다 — 01 맑음 · 02 비 · 03 눈 · 04 미세먼지 · 05 흐림 · 06 안개 · 07 더위 · 08 추위 · 09 날씨를 못 불러왔을 때(마지막). 새 앱만 쓴다(옛 앱은 옛 날씨 9개). 기본 목소리 전용 — 클론은 기본 세트를 시드로 만든다. 공개 전.
+
+| ID | 자리 | 한국어 (글자) | English (글자) | 日本語 (글자) |
+| --- | --- | --- | --- | --- |
+| `weather_v2_01` | 0 | 오늘은 날씨가 맑을 거래요! 시간 나면 잠깐 산책해도 좋겠어요. 나갈 때 하늘도 한번 올려다보고, 기분 좋게 하루 시작해요! (69) | It's supposed to be sunny today! If you have some time, a short walk might be nice. Look up at the sky when you head out, and let's start the day feeling good! (159) | 今日は晴れるそうですよ！時間があったら、少し散歩するのもよさそうですね。外に出たら空も見上げて、気持ちよく一日を始めましょう！ (63) |
+| `weather_v2_02` | 1 | 오늘은 비 소식이 있어요. 나갈 땐 우산 잊지 말고 챙겨요! 바닥이 미끄러울 수 있으니까 발밑 잘 보고 조심해서 다녀와요. (68) | There's rain in the forecast today. Don't forget your umbrella when you head out! It could be slippery, so watch your step and take care out there. (147) | 今日は雨が降るそうです。出かけるときは、傘を忘れずに持っていってくださいね！滑りやすいかもしれないので、足元をよく見て、気をつけて行ってきてください。 (75) |
+| `weather_v2_03` | 2 | 오늘은 눈이 올 거래요! 나갈 때 따뜻하게 입고, 길이 미끄러울 수 있으니까 조심해서 걸어요. 급하더라도 너무 서두르지 말고요. (71) | It's supposed to snow today! Dress warmly when you go out, and watch your step since it could be slippery. Even if you're in a hurry, try not to rush. (150) | 今日は雪が降るそうですよ！出かけるときは暖かくして、道が滑りやすいかもしれないので、気をつけて歩いてくださいね。急いでいても、焦らずにいきましょう。 (74) |
+| `weather_v2_04` | 3 | 오늘은 미세먼지가 심하대요! 나갈 땐 마스크 꼭 쓰고, 돌아오면 손도 잘 씻어요. 얼른 공기가 좀 깨끗해지면 좋겠어요. (66) | The air quality's supposed to be pretty bad today! Be sure to wear a mask when you go out, and wash your hands well when you get back. I hope the air clears up soon. (165) | 今日は空気がかなり汚れているそうですよ！外に出るときはマスクを忘れずに、帰ったら手もよく洗ってくださいね。早く空気がきれいになるといいですね。 (71) |
+| `weather_v2_05` | 4 | 오늘은 하늘이 좀 흐리겠대요. 날이 흐리면 괜히 기분도 가라앉을 때가 있죠. 그래도 오늘 하루 기분 좋은 일이 많았으면 좋겠어요! (72) | It's supposed to be a little cloudy today. Gray skies can bring your mood down sometimes, can't they? Still, I hope today brings you plenty of things to smile about! (165) | 今日は少し曇るそうです。曇っていると、なんとなく気持ちまで沈むこともありますよね。それでも、今日はうれしいことがたくさんあるといいですね！ (69) |
+| `weather_v2_06` | 5 | 오늘 아침엔 안개가 많이 낄 거래요. 익숙한 길도 앞이 잘 안 보이면 위험하니까, 평소보다 천천히 조심해서 가요! (63) | It's supposed to be really foggy this morning. Even a familiar route can be risky when you can't see clearly, so take it a little slower than usual and be careful! (163) | 今朝は霧が濃くなるそうです。慣れた道でも、前がよく見えないと危ないですから、いつもよりゆっくり、気をつけて行ってくださいね！ (62) |
+| `weather_v2_07` | 6 | 오늘은 날이 많이 덥대요! 밖에 있을 땐 물 자주 마시고, 너무 더우면 잠깐씩 쉬어 가요. (50) | It's going to be really hot today! Make sure you drink water regularly when you're outside, and take short breaks if it gets too hot. (133) | 今日はかなり暑くなるそうですよ！外にいるときはこまめに水を飲んで、暑すぎるときは、ときどき休んでくださいね。 (54) |
+| `weather_v2_08` | 7 | 오늘은 많이 추울 거래요! 나갈 땐 외투 꼭 따뜻한 걸로 입어요. 감기 걸리지 않게 조심하고요! (53) | It's supposed to be really cold today! Make sure you wear a warm coat when you head out. Take care so you don't catch a cold! (125) | 今日はかなり寒くなるそうですよ！出かけるときは、暖かい上着を着てくださいね。風邪をひかないように気をつけましょう！ (57) |
+| `weather_v2_09` | 8 | 오늘 날씨도 알려 주려고 했는데, 정보를 못 불러왔어요. 나가기 전에 날씨 한번 확인하고 가요! (53) | I was going to tell you about today's weather too, but I couldn't get the forecast. Check the weather before you head out! (122) | 今日の天気もお伝えしたかったんですが、情報を読み込めませんでした。出かける前に、天気を確認してみてくださいね！ (55) |
+
+글자 합계: 한국어 565 · English 1329 · 日本語 580
+
+## `medication_v2`
+
+새 약 2개(2026-11-30 오너 — 까먹었는지 묻지 않고 챙겨 먹으라는 말). 새 앱만 쓴다(옛 앱은 옛 약 2개). 기본 목소리 전용. 공개 전.
+
+| ID | 자리 | 한국어 (글자) | English (글자) | 日本語 (글자) |
+| --- | --- | --- | --- | --- |
+| `medication_v2_01` | 0 | 약 먹을 시간이에요! 잠깐 하던 일 멈추고, 잊기 전에 약 챙겨 먹어요. (40) | It's time for your medicine! Pause what you're doing for a moment and take it before you forget. (96) | お薬の時間ですよ！ちょっと手を止めて、忘れないうちにお薬を飲みましょうね。 (37) |
+| `medication_v2_02` | 1 | 이제 약 먹을 시간이네요. 잠깐 시간 내서 약부터 챙겨 먹을까요? (36) | It's time for your medicine now. How about a quick break so you can take it? (76) | お薬の時間ですね。少し時間を取って、先に飲んでおきませんか？ (30) |
+
+글자 합계: 한국어 76 · English 172 · 日本語 67

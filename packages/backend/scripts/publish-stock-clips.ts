@@ -71,6 +71,7 @@ import {
   STOCK_CLIP_PRESETS,
   SYSTEM_VOICE_LIBRARY_USER_ID,
   systemStockTexts,
+  clipTailSilenceMs,
 } from '../src/lib/stock-clips.ts';
 import { computeTtsCacheKey, generatedTtsObjectKey, STOCK_TTS_CACHE_SCOPE } from '../src/lib/audio-cache.ts';
 import { renderStamp, stockPublishRenderSettings, type RenderStamp } from '../src/lib/render-fingerprint.ts';
@@ -338,7 +339,10 @@ async function stageBoostedClips(targets: Target[]): Promise<boolean> {
       continue;
     }
     try {
-      const boosted = await boostMp3(readFileSync(target.filePath), decode);
+      // 새로 굽는 것(공개 전 묶음·인사말)만 끝에 무음을 붙인다 — 서버 `generateStockClip` 과 같은 판정이다.
+      const boosted = await boostMp3(readFileSync(target.filePath), decode, {
+        tailSilenceMs: clipTailSilenceMs(target.category, { clone: false }),
+      });
       mkdirSync(dirname(target.stagedPath), { recursive: true });
       writeFileSync(target.stagedPath, boosted.bytes);
       if (!boosted.reencoded) {
@@ -532,12 +536,19 @@ async function main(): Promise<void> {
         // 올린 음량도 키에 든다 — 서버 `generateStockClip` 의 `loudnessBoostDb` 와 같은 값이고, 올리는 바이트(사본)도
         // 같은 값으로 올렸다. 그래서 올리기 전에 게시한 클립(dev 의 v4)은 키가 달라 아래 교체 갈래로 간다.
         loudnessBoostDb: TTS_LOUDNESS_BOOST_DB,
+        // 끝 무음도 키에 든다 — 붙인 바이트(사본)와 같은 값(`clipTailSilenceMs`), 0 이면 빠진다.
+        tailSilenceMs: clipTailSilenceMs(target.category, { clone: false }),
       });
       const objectKey = generatedTtsObjectKey(SYSTEM_VOICE_LIBRARY_USER_ID, cacheKey, OUTPUT_FORMAT);
       const audioUrl = `r2://${objectKey}`;
       // 이 게시본의 렌더 지문(#139) — 시청본 MP3 를 음량만 올린 사본이라 굽는 길이 서버 합성과 다르다.
       const stamp = await renderStamp(
-        stockPublishRenderSettings({ provider: PROVIDER, providerVoiceId: target.providerVoiceId, language: target.language }),
+        stockPublishRenderSettings({
+          provider: PROVIDER,
+          providerVoiceId: target.providerVoiceId,
+          language: target.language,
+          tailSilenceMs: clipTailSilenceMs(target.category, { clone: false }),
+        }),
       );
       const size = statSync(target.stagedPath).size;
 
