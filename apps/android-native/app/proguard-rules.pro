@@ -17,3 +17,13 @@
 # 원래도 그랬다. 이 규칙 뒤로는 릴리스가 바뀌어도 예외 타입의 이름이 같다.
 # (API 실패의 포장 `network/ReportedApiFailure` 는 위 `network.**` keep 이 이미 지킨다.)
 -keepnames class * extends java.lang.Throwable
+
+# 카카오 SDK — 카카오 공식 ProGuard 규칙(2026-11-30). SDK 의 AAR 은 이 규칙을 싣고 오지 않는다(`AppLifecycleObserver` 만 지킨다).
+# 없으면 R8 이 모델의 필드 이름을 줄이는데, SDK 가 오류를 만들 때 enum 의 이름으로 필드를 찾는다
+# (`ClientError` → `Class.getField("TokenNotFound")`). 이름이 `q` 가 되어 `NoSuchFieldException` 이 OkHttp 스레드에서 터지고
+# **앱이 죽었다** — 1.3.0(37) Play 사전 출시 로봇(Sentry ALARMTALK-ANDROID-1W). 디버그 빌드는 줄이지 않아 테스트가 못 잡는다.
+-keep class com.kakao.sdk.**.model.* { <fields>; }
+-keep class * extends com.google.gson.TypeAdapter
+-dontwarn org.bouncycastle.jsse.**
+-dontwarn org.conscrypt.*
+-dontwarn org.openjsse.**
