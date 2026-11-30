@@ -188,7 +188,10 @@ android {
         // 37 = 1.3.0. 법무 문서 8 을 싣는다(번들) — 서버(정책 8·7 수락)가 이 빌드보다 먼저 나가야 한다. Room 28→31(응원 칸·
         //   사용 기록 2판·날짜 지정 알람). ⚠ 이 빌드는 **강제 업데이트 하한**이 된다(`app-version.ts` 의 Android `minSupported` 37)
         //   — **Play 게재를 확인한 뒤에만** 올린다. 광고 노출은 꺼진 채다(운영 광고 단위 없음·서버 스위치 꺼짐).
-        versionCode = 37
+        // 38 = 1.3.0 다시 올림(2026-11-30). 37 이 Play 사전 출시 로봇에서 카카오 SDK 의 리플렉션(`ClientErrorCause` 이름으로
+        //   필드 찾기)이 R8 로 줄인 이름 때문에 실패해 앱이 죽었다(Sentry ALARMTALK-ANDROID-1W) — `proguard-rules.pro` 에
+        //   카카오 공식 규칙을 더했다. 37 은 관리형 게시로 공개되지 않았다. ⚠ 강제 업데이트 하한은 이제 **38** 이다.
+        versionCode = 38
         versionName = "1.3.0"
 
         testInstrumentationRunner = "com.alarmtalk.app.AlarmTalkTestRunner"
