@@ -190,8 +190,11 @@ android {
         //   — **Play 게재를 확인한 뒤에만** 올린다. 광고 노출은 꺼진 채다(운영 광고 단위 없음·서버 스위치 꺼짐).
         // 38 = 1.3.0 다시 올림(2026-11-30). 37 이 Play 사전 출시 로봇에서 카카오 SDK 의 리플렉션(`ClientErrorCause` 이름으로
         //   필드 찾기)이 R8 로 줄인 이름 때문에 실패해 앱이 죽었다(Sentry ALARMTALK-ANDROID-1W) — `proguard-rules.pro` 에
-        //   카카오 공식 규칙을 더했다. 37 은 관리형 게시로 공개되지 않았다. ⚠ 강제 업데이트 하한은 이제 **38** 이다.
-        versionCode = 38
+        //   카카오 공식 규칙을 더했다. 37 은 관리형 게시로 공개되지 않았다.
+        // 39 = 1.3.0 다시 올림(2026-11-30). 38 도 사전 출시 로봇에서 R8 문제가 나왔다 — 사용 기록 칸(`UsageEventProps`) 중
+        //   `@SerializedName` 이 없던 칸이 `a`·`b` 로 나가 서버가 배치째 400 을 내고 기록 큐가 멈췄다(Sentry ALARMTALK-ANDROID-1X).
+        //   38 은 승인됐지만 게시하지 않았다. ⚠ 강제 업데이트 하한은 이제 **39** 다.
+        versionCode = 39
         versionName = "1.3.0"
 
         testInstrumentationRunner = "com.alarmtalk.app.AlarmTalkTestRunner"
