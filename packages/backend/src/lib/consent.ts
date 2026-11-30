@@ -120,7 +120,7 @@ export const CURRENT_POLICY_VERSION = '8';
  * 문서 전문은 앱에 실려 있고 두 스토어의 게재 시점은 다르다. 한 버전만 받으면 그 사이 한쪽 앱의 가입·재동의가 409
  * (`POLICY_VERSION_MISMATCH`)로 막힌다 — 새 앱이 먼저 나오면 새 앱이, 서버가 먼저 오르면 옛 앱이. 그래서 개정 동안은
  * 앞 버전도 함께 받고, **보낸 버전 그대로** 기록한다(본 적 없는 문서에 동의한 기록이 남지 않는다).
- * 지금은 [8, 7] 이다(8판 개정 동안 — 서버 먼저). 7 은 8 을 실은 두 앱을 `minSupported` 로 강제한 뒤 지운다.
+ * 지금은 [8] 이다. 7 은 8 을 실은 두 앱(안드로이드 39·iOS 15)을 `minSupported` 로 강제하며 2026-11-30 에 지웠다(8판 재동의와 한 회차).
  * 6 은 2026-10-26 에 지웠다 — 7 을 실은 두 앱(안드로이드 36·iOS 14)을 `minSupported` 로 강제했다(`lib/app-version.ts`).
  * (5 는 2026-10-16 에 지웠다 — Android 33 이하는 `minSupported` 34 로 막았고, iOS 1.2.13(빌드 10, 문서 5)은 실사용자가
  * 없었다.)
@@ -128,7 +128,7 @@ export const CURRENT_POLICY_VERSION = '8';
  *   버전은 그대로 ② 새 앱 게재·옛 앱 차단 ③ 최소 버전 상향·앞 버전 제거. 앞 버전 수락은 ③의 최소 버전을 채우지
  *   못하므로 재동의가 새지 않는다(`docs/spec/consent.md`).
  */
-export const ACCEPTED_POLICY_VERSIONS: readonly string[] = [CURRENT_POLICY_VERSION, '7'];
+export const ACCEPTED_POLICY_VERSIONS: readonly string[] = [CURRENT_POLICY_VERSION];
 
 /**
  * 유형별 **최소 정책 버전** — 기록된 동의가 이 버전 이상이어야 유효하다.
@@ -182,7 +182,12 @@ export const USAGE_EVENT_MIN_PRIVACY_VERSION = 5;
 export const USAGE_EVENT_DETAIL_MIN_PRIVACY_VERSION = 8;
 
 export const CONSENT_MIN_POLICY_VERSION: Record<ConsentType, number> = {
-  terms: 3,
+  // ⚠ **terms·privacy·overseas_transfer 는 8 이다 — 2026-10-27 오너 결정("들어오는 사람 전원이 8판에 다시 동의한다"),
+  //   2026-11-30 에 냈다.** 8판은 사용 기록 2판·운세 사주·카카오 로그인·광고 SDK 를 실은 확대 개정이다. 순서는 위 ①②③ —
+  //   8판 앱(안드로이드 39·iOS 15)이 게재되고 Play 단계적 출시가 100% 가 된 뒤 `minSupported` 로 옛 앱을 막는 회차와 함께
+  //   올렸다(옛 앱은 업데이트 화면이 먼저 떠 재동의 화면까지 오지 않는다). 마케팅·음성 생체정보·만 14세는 내용이 그대로라
+  //   다시 묻지 않는다. 앱 변경 없음 — 서버의 `collect` 가 세 유형을 담아 동의 화면을 띄운다.
+  terms: 8,
   // ⚠ **5 다 — 2026-10-16 오너 결정으로 3 에서 올렸다.** 버전 5 본문에 '서비스 이용 기록'(알람 울림·해제·다시 알림·
   //   문구 사용 이력, 보관 1년) 수집이 새로 들어간 **확대 개정**이라 아래 "올리는 기준" 에 그대로 해당한다. 2026-09-14
   //   전에 동의한 사람(기록 3·4 — 2026-10-16 prod 60명, iOS 기기는 0)은 앱에 들어오면 처리방침 **하나만** 다시 동의하는 화면을 본다
@@ -193,11 +198,11 @@ export const CONSENT_MIN_POLICY_VERSION: Record<ConsentType, number> = {
   //   `minSupported` 로 막았고(#911). iOS 기기의 기록은 전부 5 이상이지만(첫 게재 2026-09-22) 기록 3·4 인 안드로이드
   //   계정이 옛 iOS 앱(문서 5)으로 로그인할 수는 있다 — 그래서 이 값은 iOS `minSupported` 를 문서 6 빌드(12)로 올린 뒤에
   //   prod 에 낸다(`docs/qa/dev-test-handoff.md` 「다음 할 일」).
-  privacy: 5,
+  privacy: 8,
   age14: 3,
   marketing: 3,
   voice_biometric: 3,
-  overseas_transfer: 3,
+  overseas_transfer: 8,
 };
 
 /**

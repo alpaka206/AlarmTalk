@@ -68,7 +68,7 @@ beforeEach(async () => {
   for (const type of ['voice_biometric', 'overseas_transfer']) {
     await db.execute({
       sql: `INSERT INTO user_consents (id,user_id,consent_type,agreed,policy_version,agreed_at)
-            VALUES (?,?,?,1,'5',datetime('now'))`,
+            VALUES (?,?,?,1,'8',datetime('now'))`,
       args: [`c-${type}`, USER, type],
     });
   }

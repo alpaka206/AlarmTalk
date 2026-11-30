@@ -109,7 +109,7 @@ async function prerenderDb(pitch: { semitones: number; modelId: string } | null)
     INSERT INTO voice_prerender_queue (voice_profile_id, owner_user_id, status)
       VALUES ('vp1', 'u1', 'pending');
     INSERT INTO user_consents (id, user_id, consent_type, policy_version, agreed)
-      VALUES ('c1','u1','voice_biometric','5',1), ('c2','u1','overseas_transfer','5',1);
+      VALUES ('c1','u1','voice_biometric','5',1), ('c2','u1','overseas_transfer','8',1);
   `);
   await db.execute({
     sql: `INSERT INTO voice_profiles (id, user_id, name, elevenlabs_voice_id, pitch_semitones, pitch_model_id)

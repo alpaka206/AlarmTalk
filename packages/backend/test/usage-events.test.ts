@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import { Hono } from 'hono';
 import type { AppEnv } from '../src/types';
 import { createMockDB, fakeAuthMiddleware, jsonReq } from './helpers';
@@ -22,6 +22,19 @@ vi.mock('../src/lib/db', () => ({
 }));
 
 import eventsRoutes from '../src/routes/events';
+import { CONSENT_MIN_POLICY_VERSION } from '../src/lib/consent';
+
+// ⚠ 이 파일의 시나리오는 **8판 재동의 전 최소 버전**(terms 3·privacy 5·국외 이전 3)으로 짠 동의 경계 논리다 — 판정 값이
+//   아니라 "그 동의 시각부터 받는다·거절 뒤 이전 기간은 버린다" 를 본다. 최소 버전을 올릴 때마다 시각표를 다시 쓰지
+//   않도록 그 값으로 고정해 돌린다. 지금 값은 `consent.test.ts` 가 고정한다.
+const SHIPPED_MIN_VERSION = { ...CONSENT_MIN_POLICY_VERSION };
+const PRE_RECONSENT_MIN_VERSION = { terms: 3, privacy: 5, age14: 3, marketing: 3, voice_biometric: 3, overseas_transfer: 3 };
+beforeEach(() => {
+  Object.assign(CONSENT_MIN_POLICY_VERSION, PRE_RECONSENT_MIN_VERSION);
+});
+afterAll(() => {
+  Object.assign(CONSENT_MIN_POLICY_VERSION, SHIPPED_MIN_VERSION);
+});
 
 function buildApp(userId = 'user-1') {
   const app = new Hono<AppEnv>();
