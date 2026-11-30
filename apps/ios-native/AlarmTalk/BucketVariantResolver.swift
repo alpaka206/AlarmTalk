@@ -181,9 +181,19 @@ enum BucketVariantResolver {
 
     // MARK: - Helpers
 
+    /// `calendar` 의 시간대를 쓰는 그레고리력 — 날짜 문자열·날 수는 언제나 이것으로 만든다(안드로이드 `LocalDate` 와 같은 달력).
+    static func gregorian(timeZoneOf calendar: Calendar) -> Calendar {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        return gregorian
+    }
+
     /// 기기 표준시 기준 `yyyy-MM-dd`. 서버에 넘기는 `target_date` 와 운세 seed 가 같은 값을 쓴다.
+    ///
+    /// ⚠ **그레고리력으로 읽는다**(Codex #1002 에서 같은 종류를 짚었다). 기기 달력이 일본력·불기력이면 `Calendar.current` 의
+    /// 연도가 그 달력의 것이라 서버가 받는 날짜가 `0008-…` 처럼 되고 운세 seed 도 안드로이드와 갈린다. 시간대만 넘겨받은 달력의 것이다.
     static func localDateString(millis: Int64, calendar: Calendar = .current) -> String {
-        let components = calendar.dateComponents(
+        let components = gregorian(timeZoneOf: calendar).dateComponents(
             [.year, .month, .day],
             from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
         )

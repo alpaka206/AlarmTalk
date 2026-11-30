@@ -57,8 +57,11 @@ enum SajuFortune {
     }
 
     /// 기기 표준시로 본 그 시각의 날(epoch day).
+    ///
+    /// ⚠ **그레고리력으로 읽는다**(Codex #1002). 기기 달력이 일본력·불기력이면 `Calendar.current` 의 연도가 그 달력의 것이라
+    /// (레이와 8년 등) 날이 통째로 어긋난다. 시간대만 넘겨받은 달력의 것을 쓴다.
     static func epochDay(millis: Int64, calendar: Calendar = .current) -> Int {
-        let components = calendar.dateComponents(
+        let components = BucketVariantResolver.gregorian(timeZoneOf: calendar).dateComponents(
             [.year, .month, .day],
             from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
         )
