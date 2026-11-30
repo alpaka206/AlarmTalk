@@ -3,6 +3,7 @@ import type { AppEnv } from '../types';
 import { getDB } from '../lib/db';
 import { DELETION_GRACE_DAYS, requestAccountDeletion } from '../lib/account-deletion';
 import { logRouteError } from '../lib/logger';
+import { resumePrerenderAfterReconsent } from '../lib/stock-clips';
 import { deleteSensitiveVoiceDataForUser, type DowngradedAlarm } from '../lib/paid-voice-cleanup';
 import {
   notifyDowngradedAlarms,
@@ -213,6 +214,12 @@ user.post('/consents', async (c) => {
                 VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
           args: [crypto.randomUUID(), userPk, r.type, shownVersion, r.agreed ? 1 : 0],
         });
+      }
+      // 재동의(최소 버전 상향 회차)로 민감 동의를 받았으면 재동의 대기로 빼 둔 사전렌더를 되돌린다
+      // (`deferPrerenderForReconsent`). ⚠ **같은 트랜잭션** — 동의만 커밋되고 이것이 실패하면 표식이 영영 남아 크론이 그 목소리를
+      // 건너뛰고, 동의는 이미 충족돼 앱도 다시 묻지 않는다(코덱스 CLI #1015). 함께 실패하면 500 이라 앱이 다시 보낸다.
+      if (SENSITIVE_REQUIRED_CONSENTS.some((type) => finalAgreedByType.get(type) === true)) {
+        await resumePrerenderAfterReconsent(tx, userPk);
       }
       if (withdrewSensitiveConsent) {
         const revocation = await deleteSensitiveVoiceDataForUser(tx, userPk, c.get('userLoginId'));

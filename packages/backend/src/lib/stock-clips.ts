@@ -15,7 +15,13 @@ import {
   type AlarmTextRejectionReason,
 } from './vertex-translate';
 import { withWriteTransaction, type DbExecutor } from './transactions';
-import { missingConsentType, SENSITIVE_REQUIRED_CONSENTS } from './consent';
+import {
+  awaitsReconsentOnly,
+  loadLatestConsents,
+  missingConsentType,
+  missingConsentTypesFrom,
+  SENSITIVE_REQUIRED_CONSENTS,
+} from './consent';
 import { enqueueExternalDeletion } from './audio-retention';
 import { renderStamp, serverRenderSettings } from './render-fingerprint';
 import { measureSynthesis, speechCharacters } from './tts-usage';
@@ -1102,6 +1108,53 @@ export async function releasePrerenderClaim(
   });
 }
 
+/**
+ * 사전렌더 큐의 **재동의 대기** 표식 — `status = 'pending'` 그대로 두고 `claimed_at` 에 이 먼 미래 값을 둔다(`claim_token` 은 NULL).
+ * 클레임 조건(`claimed_at IS NULL OR claimed_at <= now - 15분`)에 걸리지 않으므로 **LIMIT 전에 빠져** 한도(`maxVoices`)를 차지하지
+ * 않고, 진행 조회에는 그대로 `pending`('준비 중')으로 보인다. 큐의 `status` 는 CHECK(pending·done·failed)라 새 값을 쓰지 않는다.
+ *
+ * ⚠ 왜 이렇게까지 하나(코덱스 CLI #1015): 최소 버전을 올린 회차(8판 — 국외 이전 8)에는 동의했던 사람도 다시 동의할 때까지 빠짐으로
+ *   읽힌다. 실패로 세면 5회 뒤 `failed` 로 내려앉고, 클레임만 돌려놓거나 잠시 쉬게 하면 정렬(`supplement, refresh_existing,
+ *   requested_at`)상 큐 앞의 대기 항목들이 매 틱 한도를 차지해 뒤의 다른 사람의 생성·교체가 밀린다. `requested_at` 은 '이 요청 뒤에
+ *   만든 클립인가' 판정에 쓰여 건드리지 않는다. 교체·말투 재렌더처럼 큐를 다시 `pending` 으로 여는 경로는 `claimed_at` 을 NULL 로
+ *   지우므로 그때 다시 판정된다. 재동의(`POST /user/consents`)는 [resumePrerenderAfterReconsent] 로 표식을 지운다.
+ */
+export const PRERENDER_AWAITING_CONSENT_CLAIMED_AT = '9999-12-31 00:00:00';
+
+/**
+ * 재동의 대기로 뺀다. ⚠ **동의 재확인과 표식 저장을 한 쓰기 트랜잭션에서**(코덱스 CLI #1015) — 크론이 옛 동의를 읽은 직후 사람이
+ * 재동의하면, 그 요청의 [resumePrerenderAfterReconsent] 는 아직 클레임 중인 이 행을 못 보고 지나간다. 쓰기 트랜잭션은 차례로
+ * 돌므로, 재동의가 먼저 커밋됐으면 여기서 보여 표식 없이 클레임만 돌려놓고, 나중이면 그 요청이 이 표식을 본다. 둘을 나눠
+ * 두면 사이의 일시 실패가 표식을 영구히 남긴다(크론은 건너뛰고 앱은 다시 묻지 않는다).
+ */
+export async function deferPrerenderForReconsent(
+  db: Client,
+  voiceProfileId: string,
+  claimToken: string,
+  ownerUserId: string,
+): Promise<void> {
+  await withWriteTransaction(db, async (tx) => {
+    const latest = await loadLatestConsents(tx, ownerUserId);
+    const stillAwaiting = missingConsentTypesFrom(latest, SENSITIVE_REQUIRED_CONSENTS).length > 0;
+    await tx.execute({
+      sql: `UPDATE voice_prerender_queue
+            SET claimed_at = ?, claim_token = NULL, updated_at = datetime('now')
+            WHERE voice_profile_id = ? AND status = 'pending' AND claim_token = ?`,
+      args: [stillAwaiting ? PRERENDER_AWAITING_CONSENT_CLAIMED_AT : null, voiceProfileId, claimToken],
+    });
+  });
+}
+
+/** 재동의 대기 표식을 지운다 — 그 사람의 사전렌더가 다음 틱에 다시 잡힌다. */
+export async function resumePrerenderAfterReconsent(db: DbExecutor, ownerUserId: string): Promise<void> {
+  await db.execute({
+    sql: `UPDATE voice_prerender_queue
+          SET claimed_at = NULL, updated_at = datetime('now')
+          WHERE owner_user_id = ? AND status = 'pending' AND claim_token IS NULL AND claimed_at = ?`,
+    args: [ownerUserId, PRERENDER_AWAITING_CONSENT_CLAIMED_AT],
+  });
+}
+
 /** 해당 목소리의 사전렌더 완료 표시(missing 이 0이 됐을 때). */
 export async function markPrerenderDone(
   db: Client,
@@ -1240,8 +1293,18 @@ export async function runPrerenderBatch(
     if (subrequestExhausted || budgetDeferred) break;
     const voice = voiceById.get(claim.voiceProfileId);
     if (!voice) continue;
-    if (await missingConsentType(db, claim.ownerUserId, SENSITIVE_REQUIRED_CONSENTS)) {
-      await markPrerenderFailed(db, voice.id, claim.claimToken);
+    const ownerConsents = await loadLatestConsents(db, claim.ownerUserId);
+    const missingSensitive = missingConsentTypesFrom(ownerConsents, SENSITIVE_REQUIRED_CONSENTS);
+    if (missingSensitive.length > 0) {
+      // ⚠ **재동의 대기는 실패가 아니다**(코덱스 CLI #1015). 최소 버전을 올린 회차(8판 — 국외 이전 8)에는 동의했던 사람도 앱을
+      //   열어 다시 동의할 때까지 빠짐으로 읽힌다. 실패로 세면 5회 뒤 `failed` 로 내려앉고, 재동의해도 크론은 `pending` 만 잡아
+      //   생성이 멈춘다. 그래서 횟수를 쓰지 않고 재동의 대기로 뺀다(크론 조회에서 빠져 다른 사람의 몫을 막지 않는다) —
+      //   재동의하면 표식이 지워져 다음 틱에 굽는다. 거절·미동의는 예전대로 실패.
+      if (awaitsReconsentOnly(ownerConsents, missingSensitive)) {
+        await deferPrerenderForReconsent(db, voice.id, claim.claimToken, claim.ownerUserId);
+      } else {
+        await markPrerenderFailed(db, voice.id, claim.claimToken);
+      }
       continue;
     }
     if (budgetUsed >= maxClips) {
