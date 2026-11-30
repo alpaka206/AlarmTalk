@@ -110,6 +110,18 @@
       main 릴리스·1.3 게재와 맞춘다.
 - [ ] **ASC 서버 알림 V2 — 샌드박스 URL**(`https://api-dev.alarm-talk.com/api/billing/apple/notifications`) 등록 → Request a Test
       Notification 으로 dev 수신 확인(dev 에는 #948 이 배포돼 있다). 운영 URL 은 main 배포 뒤 항목이다.
+- [x] **새 스톡 묶음 dev 게시·공개**(2026-11-30) — 오너 검수 문장으로 `cheer_v2`·`wake_v1`·`fortune_v2`(사주 운세)·`weather_v2`·
+      `medication_v2` 를 굽고(시청본 588, 끝 무음 0.5초) dev 에 게시 576·인사말 교체 12 → 다섯 묶음 공개. **운영도 이 명령 그대로**
+      (`--env prod` 로 — 아래 옛 네 명령은 응원·기상 인사만 다루므로 쓰지 않는다):
+      ```
+      npm run publish:stock -- --env prod --category cheer_v2,wake,fortune_v2,weather_v2,medication_v2,greeting --dry-run
+      npm run publish:stock -- --env prod --category cheer_v2,wake,fortune_v2,weather_v2,medication_v2,greeting
+      for s in cheer_v2 wake_v1 fortune_v2 weather_v2 medication_v2; do
+        npm run publish:stock -- --env prod --release $s --dry-run   # 4목소리 × 3언어 × 전 항목이 다 올라갔는지
+        npm run publish:stock -- --env prod --release $s
+      done
+      ```
+      (Node 는 사내 TLS 검사 때문에 `NODE_EXTRA_CA_CERTS=.claude/certs/eprism-ssl.pem` 을 붙여 돌린다.)
 - [ ] **응원·기상 인사 스톡**: 세 언어 문장 검수 → `cost:stock` → `preview:stock -- --category cheer_v2`(와 `wake`) → 청취 검수 →
       게시·공개를 환경마다 한다(`packages/backend` 에서 — R2·DB 가 환경별이라 **두 번**이다). 새 묶음은 기본 게시에서 빠지므로
       `--category` 를 꼭 댄다. 공개(`--release`)는 묶음 이름이다(카테고리 `wake` → 묶음 `wake_v1`).
@@ -125,8 +137,8 @@
 - [ ] **main 릴리스** — §2 순서(1 의 운영 DB 확인 먼저).
 - [ ] **ASC 서버 알림 V2 — 운영 URL**(`https://api.alarm-talk.com/api/billing/apple/notifications`) — main 배포와 마이그레이션 #136 뒤에
       등록하고 테스트 알림 수신(로그 `outcome: test`)을 확인한다. 운영 서버에는 그 전까지 이 라우트가 없다.
-- [ ] **운영 스톡 게시·공개** — main 배포와 마이그레이션 성공을 확인한 **뒤**, dev 에서 들은 그 문장 그대로 위 네 명령을 `--env prod`
-      로(`--release … --dry-run` 먼저). 1.3 앱 게재 전에 끝내 둔다 — 새 앱이 받을 클립이 먼저 있어야 한다.
+- [ ] **운영 스톡 게시·공개** — main 배포와 마이그레이션 성공을 확인한 **뒤**, dev 에서 들은 그 문장 그대로 위 '새 스톡 묶음' 항목의
+      `--env prod` 명령으로(다섯 묶음 — `--release … --dry-run` 먼저). 1.3 앱 게재 전에 끝내 둔다 — 새 앱이 받을 클립이 먼저 있어야 한다.
 - [ ] **1.3 앱 빌드·심사·게재** → 게재 확인 뒤에만 `minSupported` 상향.
 - [ ] **App Privacy 고치기** — 1.3 게재와 함께 `이름` 을 지우고 `구입 내역` 에 분석 목적을 더한다(`docs/legal/store-disclosures.ko.md` §0).
       저장하는 즉시 공개되므로 미리 고치지 않는다.
