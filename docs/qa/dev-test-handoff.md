@@ -8,8 +8,8 @@
 
 | 스토어 | 게재 중 | 대기 | 등록정보 |
 | --- | --- | --- | --- |
-| Google Play | **`36 (1.2.16)` — `PUBLISHED`**(2026-10-25 확인) | **`39 (1.3.0)`** — 2026-11-30 제출(38 을 대체). 트랙 API 는 `inProgress`·20% 로 읽히지만 **관리형 게시라 아직 사용자에게 나가지 않았다** — Play Console 게시 개요가 '검토 중인 변경사항 · 20%부터 단계적 출시 시작' 으로 보인다(2026-11-30 확인). 트랙 상태만 보고 게재로 읽지 말 것. ⚠ **관리형 게시라 승인 뒤 Play Console 게시 개요에서 '게시' 를 눌러야** 나간다(API 로 못 누른다). 37 은 사전 출시 로봇에서 카카오 SDK R8 크래시(Sentry ALARMTALK-ANDROID-1W)로, 38 은 승인(`APPROVED_NOT_PUBLISHED`)됐지만 사전 출시 로봇에서 사용 기록 칸이 R8 로 줄어 업로드가 400 으로 막혀(ALARMTALK-ANDROID-1X, #1012) 게시하지 않고 39 로 바꿨다 | **(C)** — (D) 는 39 게재 뒤 |
-| App Store | **1.2.16(빌드 14)** — `READY_FOR_SALE`(2026-10-25 확인) · 플러스 구독 `APPROVED` | **1.3.0(빌드 15)** `WAITING_FOR_REVIEW` — 2026-11-30 제출, `AFTER_APPROVAL` + 단계적 출시(7일). 설명 (D)·출시 노트·심사 메모(`.claude/release-tools/review-notes-1.3.0.txt`) | 1.3.0 레코드 |
+| Google Play | **`39 (1.3.0)` — `PUBLISHED`, 100%(completed)** — 2026-11-30 승인 → 19:0x 게시 개요에서 '게시'(광고 선언·데이터 보안과 함께) → 곧바로 API 로 100%(`.claude/release-tools/play-complete-130-39.mjs`, 추가 심사 없음). 게시 전 Sentry 에 39 오류 0. 37 은 사전 출시 로봇에서 카카오 SDK R8 크래시(ALARMTALK-ANDROID-1W)로, 38 은 승인됐지만 사용 기록 칸 R8 이름 축소(ALARMTALK-ANDROID-1X, #1012)로 게시하지 않고 39 로 바꿨다 | 없음 | **(C)** — (D) 는 39 게재 뒤(이제 올릴 차례) |
+| App Store | **1.3.0(빌드 15)** — `READY_FOR_SALE`(2026-11-30 승인, `AFTER_APPROVAL` + 단계적 출시 7일 — 자동 업데이트만 나눠 주고 손으로는 누구나 받는다) · 플러스 구독 `APPROVED` | 없음. ⚠ App Privacy(이름 삭제·구입 내역 분석)는 아직 — ASC 화면이 항목 이름을 그리지 못해(2026-11-30) 오너가 한다 | 1.3.0 레코드 |
 
 - 2026-11-30 v1.3: main 릴리스(#983 → f0b398a5e, 운영 마이그레이션 156), 운영 스톡 다섯 묶음 공개(cheer_v2·wake_v1·fortune_v2·weather_v2·
   medication_v2), ASC 서버 알림 V2 운영 URL 등록·테스트 알림 SUCCESS. **강제 업데이트 하한은 Android 39·iOS 15** — 두 스토어 게재를
