@@ -3,6 +3,7 @@ import type { AppEnv } from '../types';
 import { getDB } from '../lib/db';
 import { DELETION_GRACE_DAYS, requestAccountDeletion } from '../lib/account-deletion';
 import { logRouteError } from '../lib/logger';
+import { resumePrerenderAfterReconsent } from '../lib/stock-clips';
 import { deleteSensitiveVoiceDataForUser, type DowngradedAlarm } from '../lib/paid-voice-cleanup';
 import {
   notifyDowngradedAlarms,
@@ -223,6 +224,11 @@ user.post('/consents', async (c) => {
     // 철회했으면 이 계정에 목소리 접근권 상실을 알린다 — 알람은 기기에만 있고(#147) 발사는 로컬이며 울림 시점 동의
     // 게이트도 없어, 알리지 않으면 그 기기는 지워진 녹음으로 계속 울린다.
     await notifyDowngradedAlarms(db, c.env, downgradedAlarms, voiceAccessRevokedUserIds);
+    // 재동의(최소 버전 상향 회차)로 민감 동의가 다시 유효해졌으면, 그동안 쉬던 사전렌더를 곧바로 다시 잡히게 한다
+    // (`deferPrerenderForReconsent`). 실패해도 1시간 뒤에는 저절로 풀리므로 응답을 막지 않는다.
+    if (SENSITIVE_REQUIRED_CONSENTS.some((type) => finalAgreedByType.get(type) === true)) {
+      await resumePrerenderAfterReconsent(db, userPk).catch((err) => logRouteError(c, err));
+    }
     return c.json({ success: true, recorded: rows.length });
   } catch (err) {
     logRouteError(c, err);

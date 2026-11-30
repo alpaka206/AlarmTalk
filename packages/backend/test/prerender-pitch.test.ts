@@ -61,7 +61,7 @@ vi.mock('../src/lib/vertex-translate', async (importOriginal) => {
   };
 });
 
-import { runPrerenderBatch } from '../src/lib/stock-clips';
+import { resumePrerenderAfterReconsent, runPrerenderBatch } from '../src/lib/stock-clips';
 
 const ENV = { VOICE_BUCKET: {}, ELEVENLABS_API_KEY: 'k' } as never;
 
@@ -220,9 +220,19 @@ describe('사전렌더 — 재동의 대기(최소 버전 상향 회차)', () =>
     try {
       await db.execute(`UPDATE user_consents SET policy_version = '5' WHERE consent_type = 'overseas_transfer'`);
       for (let tick = 0; tick < 6; tick += 1) await runPrerenderBatch(db as never, ENV, { maxClips: 4, maxVoices: 1 });
-      const q = await db.execute(`SELECT status, attempts, claim_token FROM voice_prerender_queue WHERE voice_profile_id = 'vp1'`);
-      expect(q.rows[0]).toMatchObject({ status: 'pending', attempts: 0, claim_token: null });
+      const q = await db.execute(
+        `SELECT status, attempts, claim_token, claimed_at > datetime('now') AS resting FROM voice_prerender_queue WHERE voice_profile_id = 'vp1'`,
+      );
+      // 실패로 세지 않고, 1시간 쉬어 다음 틱들이 같은 항목을 다시 잡지 않는다(다른 사람의 몫을 막지 않는다).
+      expect(q.rows[0]).toMatchObject({ status: 'pending', attempts: 0, claim_token: null, resting: 1 });
       expect(pitchesSeen).toHaveLength(0);
+
+      // 재동의하면 곧바로 다시 잡힌다.
+      await db.execute(`UPDATE user_consents SET policy_version = '8' WHERE consent_type = 'overseas_transfer'`);
+      await resumePrerenderAfterReconsent(db, 'u1');
+      const result = await runPrerenderBatch(db as never, ENV, { maxClips: 4, maxVoices: 1 });
+      expect(result.claimed).toBe(1);
+      expect(pitchesSeen.length).toBeGreaterThan(0);
     } finally {
       cleanup(db, path);
     }

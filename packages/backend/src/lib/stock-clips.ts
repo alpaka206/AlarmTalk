@@ -1108,6 +1108,36 @@ export async function releasePrerenderClaim(
   });
 }
 
+/**
+ * **재동의 대기 — 1시간 쉬게 한다**(코덱스 CLI #1015). 실패로 세지 않지만(`awaitsReconsentOnly`) 클레임만 돌려놓으면 정렬
+ * (`supplement, refresh_existing, requested_at`)상 매 틱 같은 항목이 다시 잡혀 `maxVoices` 를 차지하고, 뒤의 다른 사람의
+ * 생성·교체가 무기한 밀린다. 그래서 임대 시각을 1시간 뒤로 둔다 — 클레임 조건(`claimed_at <= now - 15분`)에 그때까지 안 걸린다.
+ * ⚠ `requested_at` 은 건드리지 않는다 — '이 요청 뒤에 만든 클립인가' 판정(교체·다시 굽기)에 쓰인다.
+ * 재동의(`POST /user/consents`)가 [resumePrerenderAfterReconsent] 로 곧바로 푼다.
+ */
+export async function deferPrerenderForReconsent(
+  db: Client,
+  voiceProfileId: string,
+  claimToken: string,
+): Promise<void> {
+  await db.execute({
+    sql: `UPDATE voice_prerender_queue
+          SET claimed_at = datetime('now', '+45 minutes'), claim_token = NULL, updated_at = datetime('now')
+          WHERE voice_profile_id = ? AND status = 'pending' AND claim_token = ?`,
+    args: [voiceProfileId, claimToken],
+  });
+}
+
+/** 재동의 뒤 [deferPrerenderForReconsent] 로 쉬던 그 사람의 사전렌더를 곧바로 다시 잡히게 한다(임자 없는 임대만 푼다). */
+export async function resumePrerenderAfterReconsent(db: DbExecutor, ownerUserId: string): Promise<void> {
+  await db.execute({
+    sql: `UPDATE voice_prerender_queue
+          SET claimed_at = NULL, updated_at = datetime('now')
+          WHERE owner_user_id = ? AND status = 'pending' AND claim_token IS NULL AND claimed_at IS NOT NULL`,
+    args: [ownerUserId],
+  });
+}
+
 /** 해당 목소리의 사전렌더 완료 표시(missing 이 0이 됐을 때). */
 export async function markPrerenderDone(
   db: Client,
@@ -1251,9 +1281,10 @@ export async function runPrerenderBatch(
     if (missingSensitive.length > 0) {
       // ⚠ **재동의 대기는 실패가 아니다**(코덱스 CLI #1015). 최소 버전을 올린 회차(8판 — 국외 이전 8)에는 동의했던 사람도 앱을
       //   열어 다시 동의할 때까지 빠짐으로 읽힌다. 실패로 세면 5회 뒤 `failed` 로 내려앉고, 재동의해도 크론은 `pending` 만 잡아
-      //   생성이 멈춘다. 그래서 횟수를 쓰지 않고 클레임만 돌려놓는다 — 동의하면 다음 틱에 그대로 굽는다. 거절·미동의는 예전대로 실패.
+      //   생성이 멈춘다. 그래서 횟수를 쓰지 않고 1시간 쉬게 한다(다른 사람의 몫을 막지 않게) — 재동의하면 곧바로 풀려 다음 틱에
+      //   굽는다. 거절·미동의는 예전대로 실패.
       if (awaitsReconsentOnly(ownerConsents, missingSensitive)) {
-        await releasePrerenderClaim(db, voice.id, claim.claimToken);
+        await deferPrerenderForReconsent(db, voice.id, claim.claimToken);
       } else {
         await markPrerenderFailed(db, voice.id, claim.claimToken);
       }
