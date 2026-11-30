@@ -11,26 +11,31 @@ import java.util.UUID
  * ⚠ **칸을 늘리면 서버를 먼저** 올린다 — 서버는 모르는 칸을 400 으로 거절하고, 앱은 성공한 배치만 지우므로
  *   그 배치가 큐 맨 앞에서 영원히 다시 간다.
  * ⚠ 문구 원문·이름·이메일·기사 원문을 넣을 칸은 없다. 코드 칸에는 [code] 가 걸러 낸 짧은 코드만 들어간다.
+ * ⚠ **모든 칸에 `@SerializedName` 을 단다 — 이름이 서버 칸과 같아도.** Gson 은 필드 이름을 리플렉션으로 읽는데, 릴리스
+ *   빌드의 R8 이 이름표 없는 필드를 `a`·`b` 로 줄인다(`proguard-rules.pro` 는 이름표 단 필드만 지킨다). 1.3.0(38)이 그랬다 —
+ *   `scope`·`surface`·`outcome` 같은 칸이 `{"a":…}` 로 나가 서버 `.strict()` 가 배치째 400 을 냈고, 앱은 성공한 배치만
+ *   지우므로 그 기기의 기록이 통째로 멈췄다(2026-11-30 Play 사전 출시 로봇 — Sentry ALARMTALK-ANDROID-1X). 디버그·유닛
+ *   테스트는 이름을 줄이지 않아 보이지 않는다. 회귀 테스트: `UsageEventPropsWireNamesTest`.
  */
 data class UsageEventProps(
     // 준비
-    val scope: String? = null,
-    val language: String? = null,
-    val revision: String? = null,
+    @SerializedName("scope") val scope: String? = null,
+    @SerializedName("language") val language: String? = null,
+    @SerializedName("revision") val revision: String? = null,
     @SerializedName("cache_state") val cacheState: String? = null,
     @SerializedName("target_count") val targetCount: Int? = null,
     @SerializedName("completed_count") val completedCount: Int? = null,
-    val bytes: Long? = null,
+    @SerializedName("bytes") val bytes: Long? = null,
     /** **단조 시계**(`SystemClock.elapsedRealtime`)로 잰 밀리초. */
     @SerializedName("duration_ms") val durationMs: Long? = null,
     @SerializedName("error_code") val errorCode: String? = null,
     // 결과·사유
-    val outcome: String? = null,
-    val reason: String? = null,
-    val method: String? = null,
-    val step: String? = null,
+    @SerializedName("outcome") val outcome: String? = null,
+    @SerializedName("reason") val reason: String? = null,
+    @SerializedName("method") val method: String? = null,
+    @SerializedName("step") val step: String? = null,
     @SerializedName("is_first") val isFirst: Boolean? = null,
-    val prepared: Boolean? = null,
+    @SerializedName("prepared") val prepared: Boolean? = null,
     // 직접 입력
     @SerializedName("reuse_location") val reuseLocation: String? = null,
     @SerializedName("charged_source") val chargedSource: String? = null,
@@ -41,7 +46,7 @@ data class UsageEventProps(
     // 콘텐츠
     @SerializedName("content_mode") val contentMode: String? = null,
     // 결제·광고
-    val surface: String? = null,
+    @SerializedName("surface") val surface: String? = null,
     @SerializedName("product_id") val productId: String? = null,
     @SerializedName("store_offer") val storeOffer: String? = null,
     @SerializedName("from_plan") val fromPlan: String? = null,
