@@ -212,3 +212,31 @@ describe('사전렌더 — 목소리 높이', () => {
     }
   });
 });
+
+describe('사전렌더 — 재동의 대기(최소 버전 상향 회차)', () => {
+  it('국외 이전 동의가 최소 버전 아래면 굽지 않고, 실패 횟수도 쓰지 않은 채 큐를 pending 으로 돌려놓는다', async () => {
+    pitchesSeen.length = 0;
+    const { db, path } = await prerenderDb(null);
+    try {
+      await db.execute(`UPDATE user_consents SET policy_version = '5' WHERE consent_type = 'overseas_transfer'`);
+      for (let tick = 0; tick < 6; tick += 1) await runPrerenderBatch(db as never, ENV, { maxClips: 4, maxVoices: 1 });
+      const q = await db.execute(`SELECT status, attempts, claim_token FROM voice_prerender_queue WHERE voice_profile_id = 'vp1'`);
+      expect(q.rows[0]).toMatchObject({ status: 'pending', attempts: 0, claim_token: null });
+      expect(pitchesSeen).toHaveLength(0);
+    } finally {
+      cleanup(db, path);
+    }
+  });
+
+  it('국외 이전을 거절했으면 예전대로 실패로 센다', async () => {
+    const { db, path } = await prerenderDb(null);
+    try {
+      await db.execute(`UPDATE user_consents SET agreed = 0 WHERE consent_type = 'overseas_transfer'`);
+      await runPrerenderBatch(db as never, ENV, { maxClips: 4, maxVoices: 1 });
+      const q = await db.execute(`SELECT status, attempts FROM voice_prerender_queue WHERE voice_profile_id = 'vp1'`);
+      expect(q.rows[0]).toMatchObject({ status: 'pending', attempts: 1 });
+    } finally {
+      cleanup(db, path);
+    }
+  });
+});

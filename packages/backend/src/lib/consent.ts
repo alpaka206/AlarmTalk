@@ -383,6 +383,16 @@ export async function missingConsentTypes(
 }
 
 /** 충족되지 않은 첫 유형(없으면 null). 403 응답에 어떤 동의가 빠졌는지 싣는 용도. */
+/**
+ * 빠진 유형이 **전부 '동의는 했는데 최소 버전에 못 미침'**(재동의 대기)인가. 거절·미동의가 하나라도 섞이면 false.
+ *
+ * 최소 버전을 올리는 회차(예: 8판 재동의 — 2026-11-30)에는 멀쩡히 동의한 사람도 앱을 열어 다시 동의할 때까지 '빠짐' 이 된다.
+ * 그걸 철회처럼 다루면 되돌릴 수 없는 처리(사전렌더 실패 횟수 소진 → `failed`)가 일어난다 — 그 자리는 이 판정으로 미룬다.
+ */
+export function awaitsReconsentOnly(latest: LatestConsentMap, missing: readonly string[]): boolean {
+  return missing.length > 0 && missing.every((type) => latest.get(type)?.agreed === true);
+}
+
 export async function missingConsentType(
   db: DbExecutor,
   userIdPK: string,

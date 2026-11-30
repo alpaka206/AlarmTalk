@@ -15,7 +15,13 @@ import {
   type AlarmTextRejectionReason,
 } from './vertex-translate';
 import { withWriteTransaction, type DbExecutor } from './transactions';
-import { missingConsentType, SENSITIVE_REQUIRED_CONSENTS } from './consent';
+import {
+  awaitsReconsentOnly,
+  loadLatestConsents,
+  missingConsentType,
+  missingConsentTypesFrom,
+  SENSITIVE_REQUIRED_CONSENTS,
+} from './consent';
 import { enqueueExternalDeletion } from './audio-retention';
 import { renderStamp, serverRenderSettings } from './render-fingerprint';
 import { measureSynthesis, speechCharacters } from './tts-usage';
@@ -1240,8 +1246,17 @@ export async function runPrerenderBatch(
     if (subrequestExhausted || budgetDeferred) break;
     const voice = voiceById.get(claim.voiceProfileId);
     if (!voice) continue;
-    if (await missingConsentType(db, claim.ownerUserId, SENSITIVE_REQUIRED_CONSENTS)) {
-      await markPrerenderFailed(db, voice.id, claim.claimToken);
+    const ownerConsents = await loadLatestConsents(db, claim.ownerUserId);
+    const missingSensitive = missingConsentTypesFrom(ownerConsents, SENSITIVE_REQUIRED_CONSENTS);
+    if (missingSensitive.length > 0) {
+      // ⚠ **재동의 대기는 실패가 아니다**(코덱스 CLI #1015). 최소 버전을 올린 회차(8판 — 국외 이전 8)에는 동의했던 사람도 앱을
+      //   열어 다시 동의할 때까지 빠짐으로 읽힌다. 실패로 세면 5회 뒤 `failed` 로 내려앉고, 재동의해도 크론은 `pending` 만 잡아
+      //   생성이 멈춘다. 그래서 횟수를 쓰지 않고 클레임만 돌려놓는다 — 동의하면 다음 틱에 그대로 굽는다. 거절·미동의는 예전대로 실패.
+      if (awaitsReconsentOnly(ownerConsents, missingSensitive)) {
+        await releasePrerenderClaim(db, voice.id, claim.claimToken);
+      } else {
+        await markPrerenderFailed(db, voice.id, claim.claimToken);
+      }
       continue;
     }
     if (budgetUsed >= maxClips) {
