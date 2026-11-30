@@ -1122,9 +1122,10 @@ export async function releasePrerenderClaim(
 export const PRERENDER_AWAITING_CONSENT_CLAIMED_AT = '9999-12-31 00:00:00';
 
 /**
- * 재동의 대기로 뺀다. ⚠ **뺀 뒤 동의를 다시 읽는다** — 크론이 옛 동의를 읽은 직후 사람이 재동의하면, 그 요청의
- * [resumePrerenderAfterReconsent] 는 아직 클레임 중인 이 행을 못 보고 지나간다. 뺀 다음 다시 읽어 이미 유효하면 곧바로 되돌린다 —
- * 동의 기록이 먼저 커밋되면 여기서 보이고, 나중에 커밋되면 그 요청의 되돌리기가 이 행을 본다.
+ * 재동의 대기로 뺀다. ⚠ **동의 재확인과 표식 저장을 한 쓰기 트랜잭션에서**(코덱스 CLI #1015) — 크론이 옛 동의를 읽은 직후 사람이
+ * 재동의하면, 그 요청의 [resumePrerenderAfterReconsent] 는 아직 클레임 중인 이 행을 못 보고 지나간다. 쓰기 트랜잭션은 차례로
+ * 돌므로, 재동의가 먼저 커밋됐으면 여기서 보여 표식 없이 클레임만 돌려놓고, 나중이면 그 요청이 이 표식을 본다. 둘을 나눠
+ * 두면 사이의 일시 실패가 표식을 영구히 남긴다(크론은 건너뛰고 앱은 다시 묻지 않는다).
  */
 export async function deferPrerenderForReconsent(
   db: Client,
@@ -1132,16 +1133,16 @@ export async function deferPrerenderForReconsent(
   claimToken: string,
   ownerUserId: string,
 ): Promise<void> {
-  await db.execute({
-    sql: `UPDATE voice_prerender_queue
-          SET claimed_at = ?, claim_token = NULL, updated_at = datetime('now')
-          WHERE voice_profile_id = ? AND status = 'pending' AND claim_token = ?`,
-    args: [PRERENDER_AWAITING_CONSENT_CLAIMED_AT, voiceProfileId, claimToken],
+  await withWriteTransaction(db, async (tx) => {
+    const latest = await loadLatestConsents(tx, ownerUserId);
+    const stillAwaiting = missingConsentTypesFrom(latest, SENSITIVE_REQUIRED_CONSENTS).length > 0;
+    await tx.execute({
+      sql: `UPDATE voice_prerender_queue
+            SET claimed_at = ?, claim_token = NULL, updated_at = datetime('now')
+            WHERE voice_profile_id = ? AND status = 'pending' AND claim_token = ?`,
+      args: [stillAwaiting ? PRERENDER_AWAITING_CONSENT_CLAIMED_AT : null, voiceProfileId, claimToken],
+    });
   });
-  const latest = await loadLatestConsents(db, ownerUserId);
-  if (missingConsentTypesFrom(latest, SENSITIVE_REQUIRED_CONSENTS).length === 0) {
-    await resumePrerenderAfterReconsent(db, ownerUserId);
-  }
 }
 
 /** 재동의 대기 표식을 지운다 — 그 사람의 사전렌더가 다음 틱에 다시 잡힌다. */
