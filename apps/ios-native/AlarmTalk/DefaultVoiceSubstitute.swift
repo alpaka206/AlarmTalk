@@ -144,10 +144,12 @@ enum DefaultVoiceSubstitute {
         language: String,
         expectedVariants: ExpectedVariantCounts?
     ) -> [StockClip]? {
-        let ordered = orderedClips(clips, voiceID: voiceID, bucket: bucket, language: language)
+        // 운세는 사주 묶음이 다 있으면 그것 — 편집기·재바인더와 같은 판정(`SajuFortuneClips.stockCategory`).
+        let category = SajuFortuneClips.stockCategory(forBucket: bucket, clips: clips, voiceProfileID: voiceID, language: language)
+        let ordered = orderedClips(clips, voiceID: voiceID, bucket: category, language: language)
         guard !ordered.isEmpty else { return nil }
         let expected = expectedVariants
-            .flatMap { $0.count(category: bucket, isSystemVoice: isSystemVoiceId(voiceID)) }
+            .flatMap { $0.count(category: category, isSystemVoice: isSystemVoiceId(voiceID)) }
             .flatMap { $0 > 0 ? $0 : nil }
             ?? ordered.count
         return ordered.map(\.variant) == Array(0..<expected).map(Optional.some) ? ordered : nil

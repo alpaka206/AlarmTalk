@@ -220,12 +220,22 @@ extension CheerVariety {
     /// ⚠ 예전에는 서버 알람 사본의 쓰기(`POST/PATCH /alarm`)가 이 판정을 했다. 사본을 없앤 뒤(2026-10-29)로는 앱이 판정해
     ///   `POST /voice/:id/content-supplement` 로 알린다. 안드로이드 짝은 `data/CheerVariety.kt` 의 `needsCloneCheerSupplement`.
     static func needsCloneSupplement(saved: LocalAlarmRecord, previous: LocalAlarmRecord?) -> Bool {
-        guard saved.bucketId == bucketID,
+        cloneSupplementTheme(saved: saved, previous: previous) == bucketID
+    }
+
+    /// 등록 목소리(클론)가 **보충 묶음**을 받는 테마 — 응원(`cheer_v2`)·운세(`fortune_v2`, 사주 일진). 서버
+    /// `CLONE_CONTENT_SUPPLEMENTS` 의 테마와 같아야 한다. 안드로이드 `CloneSupplementThemes` 짝.
+    static let cloneSupplementThemes: Set<String> = [bucketID, SajuFortuneClips.bucketID]
+
+    /// 이 저장이 클론 보충을 요청해야 하면 그 테마, 아니면 nil — 판정은 `needsCloneSupplement` 와 같다(테마나 목소리를 새로
+    /// 골랐을 때만). 안드로이드 `cloneContentSupplementTheme` 짝.
+    static func cloneSupplementTheme(saved: LocalAlarmRecord, previous: LocalAlarmRecord?) -> String? {
+        guard let theme = saved.bucketId.nilIfBlank, cloneSupplementThemes.contains(theme),
               saved.playModeEnum != .alarmOnly,
               saved.voiceSourceEnum != .localAudio,
               let voiceID = saved.voiceProfileId.nilIfBlank,
-              !isSystemVoiceId(voiceID) else { return false }
-        guard let previous else { return true }
-        return previous.bucketId != bucketID || previous.voiceProfileId != voiceID
+              !isSystemVoiceId(voiceID) else { return nil }
+        guard let previous else { return theme }
+        return (previous.bucketId != theme || previous.voiceProfileId != voiceID) ? theme : nil
     }
 }

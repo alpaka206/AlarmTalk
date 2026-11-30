@@ -5,7 +5,7 @@ import { sendVoiceShareChangedPush } from './fcm';
 import { computeTtsCacheKey, generatedTtsObjectKey, STOCK_TTS_CACHE_SCOPE } from './audio-cache';
 import { createSynthesisAttempts, normalizeSynthesisLanguage } from './voice-provider';
 import { appliedPitchSemitones, voicePitchFromRow, type VoicePitch } from './voice-pitch';
-import { TTS_MODEL_ID } from './tts-model';
+import { CLIP_TAIL_SILENCE_MS, TTS_MODEL_ID } from './tts-model';
 import {
   parseSpeechStyle,
   withVoiceEnergy,
@@ -182,19 +182,28 @@ export const STOCK_CLIP_PRESETS: readonly StockClipPreset[] = [
   // 매니페스트·`expected_variants` 에 나온다(`releasedStockContentSets`).
   presetFromContentSet('cheer_v2'),
   presetFromContentSet('wake_v1'),
+  // 사주 일진 운세 20개(테마 `fortune`, 스펙 §5-1). 옛 운세(`fortune` 5개)는 옛 앱이 쓰므로 그대로 두고 따로 둔다 —
+  // 새 앱만 이 묶음을 묶는다. 이것도 공개 표식이 있어야 매니페스트에 나온다.
+  presetFromContentSet('fortune_v2'),
+  // 새 날씨 9개·새 약 2개(2026-11-30 오너). 옛 날씨·약(위 리터럴)은 옛 앱이 쓰므로 그대로 두고 따로 둔다 — 새 앱만 묶는다
+  // (안드로이드 `stockCategoryForBucket`, iOS `SajuFortuneClips.stockCategory`). 기본 목소리 전용이라 클론 보충이 없다.
+  presetFromContentSet('weather_v2'),
+  presetFromContentSet('medication_v2'),
   {
     // 목소리 창에서 "이 목소리는 이런 느낌" 을 들려주는 인사 샘플(미리듣기). 같은 문장을
     // 4개 목소리로 들려줘야 음색 비교가 되므로 보이스별 개별 멘트 없이 공통 문구 하나다.
     category: STOCK_GREETING_CATEGORY,
+    // 2026-11-30 오너 검수로 다시 썼다(목소리 소개 — 알람 시간마다 이 목소리로 인사한다). 앱 번들 인사말(`res/raw/voice_greeting_*`)은
+    // 이 문장을 구운 시청본의 사본이다 — 새 앱만 새 인사말을 싣는다(옛 앱은 자기 번들을 그대로 쓴다).
     texts: {
       ko: [
-        '안녕하세요, 만나서 반가워요. 앞으로 아침마다 이 목소리로 깨워 드릴게요. 어때요? 이 목소리, 마음에 드나요?',
+        '안녕하세요, 반가워요! 앞으로 알람 시간마다 제 목소리로 인사할게요. 아침엔 잠도 깨워 주고, 응원도 해 줄 거예요. 들을 때마다 반가웠으면 좋겠어요!',
       ],
       en: [
-        "Hi, it's nice to meet you. I'll be waking you up with this voice every morning. So, what do you think? Do you like it?",
+        "Hi, it's nice to meet you! From now on, I'll be greeting you whenever your alarm goes off. I'll help you wake up in the morning and cheer you on, too. I hope you're happy to hear my voice each time!",
       ],
       ja: [
-        'はじめまして。お会いできてうれしいです。 これから毎朝、この声で起こしますね。 どうですか? この声、気に入ってもらえましたか?',
+        'こんにちは、よろしくお願いします！これからは、アラームの時間になるたびに私の声でごあいさつしますね。朝は起きるお手伝いをして、応援もしていきます。聞くたびに、ちょっとうれしい気持ちになってもらえたらと思います！',
       ],
     },
   },
@@ -214,6 +223,12 @@ const RENAMED_STOCK_CATEGORIES: Readonly<Record<string, string>> = {
   love: 'cheer',
 };
 
+/** 클론 본보기 대사를 새 묶음에서 가져오는 카테고리(기본 세트 카테고리 → 새 묶음 카테고리, 자리 축이 같다). */
+const UPDATED_REFERENCE_CATEGORIES: Readonly<Record<string, string>> = {
+  weather: 'weather_v2',
+  medication: 'medication_v2',
+};
+
 /**
  * 클론 시드(`CLONE_CLIP_SEEDS`)와 **같은 의도**를 사람이 직접 쓴 기본 목소리 대사. 두 목록은 카테고리와
  * 순서가 맞물려 있다(날씨 9·운세 5·응원 3, 약은 앞의 2개). 문구 생성이 리듬·쉼·공감→권유 흐름을
@@ -224,9 +239,32 @@ const RENAMED_STOCK_CATEGORIES: Readonly<Record<string, string>> = {
 export function stockReferenceLine(category: string, index: number, language: string): string | null {
   const key = normalizeStockCategory(category);
   if (key === STOCK_GREETING_CATEGORY) return null;
-  const preset = STOCK_CLIP_PRESETS.find((p) => p.category === key);
+  // 날씨·약은 새로 쓴 기본 목소리 대사(새 묶음 — 같은 자리 축)를 본보기로 삼는다(2026-11-30 오너 검수). 운세·응원은 클론 기본
+  // 세트의 자리가 옛 대사와 맞물려 있어 그대로 둔다.
+  const reference = UPDATED_REFERENCE_CATEGORIES[key];
+  const preset =
+    (reference ? STOCK_CLIP_PRESETS.find((p) => p.category === reference) : undefined) ??
+    STOCK_CLIP_PRESETS.find((p) => p.category === key);
   const texts = preset?.texts[language as (typeof STOCK_CLIP_LANGUAGES)[number]] as readonly string[] | undefined;
   return texts?.[index] ?? null;
+}
+
+/**
+ * **이 클립 끝에 무음을 붙이는가**(밀리초, 0 이면 붙이지 않는다 — `CLIP_TAIL_SILENCE_MS`).
+ *
+ * 붙이는 것은 **이번에 새로 굽는 것**뿐이다 — 이미 게시된 소리에 붙이면 캐시 키·렌더 지문이 갈려 옛 앱이 문 클립까지 다시
+ * 올라간다:
+ *  - 기본 목소리: 공개 전 묶음(`stock-content.json` 의 `baseline` 이 아닌 묶음 — 새 응원·기상 인사·사주 운세·새 날씨·새 약)과
+ *    인사말(목소리 소개 — 문구를 새로 써서 다시 굽는다). 옛 날씨·약·운세·옛 응원은 0 이다.
+ *  - 클론(`clone`): 사전렌더·보충 전부. 이미 구운 클론 클립은 다시 굽지 않으므로(자리가 있으면 건너뛴다) 새로 굽는 것만이다.
+ *
+ * 서버(`generateStockClip`)와 게시 스크립트(`scripts/publish-stock-clips.ts`)가 **같은 함수**로 정해야 키가 맞는다.
+ */
+export function clipTailSilenceMs(category: string, options: { clone: boolean }): number {
+  if (options.clone) return CLIP_TAIL_SILENCE_MS;
+  const key = normalizeStockCategory(category);
+  if (key === STOCK_GREETING_CATEGORY) return CLIP_TAIL_SILENCE_MS;
+  return stockContentSetForCategory(key)?.baseline === false ? CLIP_TAIL_SILENCE_MS : 0;
 }
 
 /** 옛 카테고리 이름을 현재 이름으로 접는다. 모르는 값은 그대로 돌려준다(검증은 호출부 몫). */
@@ -325,15 +363,16 @@ export const CLONE_CLIP_SEEDS: {
     // 클라가 무음/오재생(맑음) 대신 이 클립으로 폴백해 정직하게 안내한다(클라 bucketVariantIndex 의
     // size-1 규약 = 마지막 클립). resolvePrerenderWeatherIndex 는 0..7 만 반환하므로 8 은 오직 폴백용.
     seeds: [
-      '오늘 날씨가 맑고 좋다고 알린 뒤, 이런 날 계속 누워 있기엔 아깝다고 공감해 주고, 슬슬 일어나 바깥바람을 쐬어 보자고 권한다.',
-      '오늘 비가 온다고 알리고, 빗소리 들으며 더 누워 있고 싶은 마음에 먼저 공감한 뒤, 그래도 이제 일어나 보자고 하며 우산을 꼭 챙기라고 당부한다.',
-      '오늘 눈이 온다고 알리고, 눈 오는 풍경이 예쁘다고 말하며 창밖을 보자고 이끈 뒤, 따뜻하게 입고 미끄러우니 천천히 가라고 챙긴다.',
-      '오늘 미세먼지가 심하다고 알리고, 겉보기와 달리 공기가 답답할 수 있다고 일러 준 뒤, 귀찮아도 마스크를 꼭 챙기라고 당부하며 그래도 아침은 힘차게 시작하자고 한다.',
-      '오늘 하늘이 흐리다고 알리고, 이런 날 더 눕고 싶어지는 마음에 공감한 뒤, 계속 누워 있으면 더 일어나기 싫어진다며 커튼부터 열고 하루를 시작하자고 한다.',
-      '오늘 안개가 짙다고 알리고, 앞이 안 보이면 평소보다 시간이 더 걸릴 수 있다고 일러 준 뒤, 여유 있게 준비하려면 지금 일어나야 한다고 이끌고 서두르지 말라고 당부한다.',
-      '오늘 많이 덥다고 알리고, 하루 종일 시원한 데 있고 싶은 마음에 공감한 뒤, 더 더워지기 전에 일어나자고 권하며 물을 자주 마시라고 챙긴다.',
-      '오늘 많이 춥다고 알리고, 이불 밖으로 나오기 싫은 마음에 공감한 뒤, 따뜻한 물로 세수하면 잠이 깰 거라고 이끌며 옷 따뜻하게 입으라고 챙긴다.',
-      '인터넷이 안 돼 오늘 날씨를 확인하지 못했다고 미안한 듯 알리고, 나가기 전에 창밖과 날씨를 꼭 확인하라고 부탁한 뒤, 그래도 이제 일어나 하루를 시작하자고 응원한다.',
+      // 2026-11-30 오너 검수 방향으로 다시 썼다 — 예보를 전하고 구체적으로 챙겨 주는 당부(본보기 대사는 `weather_v2`).
+      '예보에서 들은 대로 오늘은 날씨가 맑을 거라고 전하고, 시간이 나면 잠깐 산책해 보라고 권한 뒤, 나갈 때 하늘도 한번 올려다보고 기분 좋게 하루를 시작하자고 한다.',
+      '예보에서 들은 대로 오늘은 비가 올 거라고 전하고, 나갈 때 우산을 꼭 챙기고 바닥이 미끄러울 수 있으니 발밑을 잘 보며 조심해서 다녀오라고 당부한다.',
+      '예보에서 들은 대로 오늘은 눈이 올 거라고 전하고, 나갈 때 따뜻하게 입고 길이 미끄러울 수 있으니 조심해서 걸으며 급하더라도 너무 서두르지 말라고 당부한다.',
+      '예보에서 들은 대로 오늘은 미세먼지가 심할 거라고 전하고, 나갈 때 마스크를 꼭 쓰고 돌아오면 손도 잘 씻으라고 당부한 뒤, 공기가 얼른 깨끗해지면 좋겠다고 한다.',
+      '예보에서 들은 대로 오늘은 하늘이 좀 흐릴 거라고 전하고, 날이 흐리면 괜히 기분도 가라앉을 때가 있다고 공감한 뒤, 그래도 오늘 하루 기분 좋은 일이 많았으면 좋겠다고 한다.',
+      '예보에서 들은 대로 오늘 아침에는 안개가 많이 낄 거라고 전하고, 익숙한 길도 앞이 잘 보이지 않으면 위험할 수 있으니 평소보다 천천히 조심해서 가라고 당부한다.',
+      '예보에서 들은 대로 오늘은 날이 많이 더울 거라고 전하고, 밖에 있을 때는 물을 자주 마시고 너무 더우면 잠깐씩 쉬어 가라고 당부한다.',
+      '예보에서 들은 대로 오늘은 많이 추울 거라고 전하고, 나갈 때 따뜻한 외투를 꼭 입고 감기에 걸리지 않게 조심하라고 당부한다.',
+      '오늘 날씨를 알려 주려 했지만 날씨 정보를 불러오지 못했다고 분명히 알리고, 나가기 전에 날씨를 한번 확인하라고 당부한다.',
     ],
   },
   {
@@ -359,9 +398,10 @@ export const CLONE_CLIP_SEEDS: {
   {
     category: 'medication',
     seeds: [
-      '약 먹을 시간이라고 알리고, 미뤄 두면 금방 잊어버리기 쉽다고 일러 준 뒤, 알람 끄기 전에 지금 바로 챙겨 먹으라고 당부한다.',
-      '혹시 약 먹는 걸 잊고 있진 않았는지 부드럽게 묻고, 바쁘면 깜빡하게 된다고 공감한 뒤, 하던 일은 잠깐 내려놓고 약부터 챙겨 먹으라고 한다.',
-      '약 드실 시간이라고 알리며, 물이랑 같이 챙겨 드시라고 하고, 오늘 하루도 건강하게 잘 보내시라고 따뜻하게 응원한다.',
+      // 2026-11-30 오너 "까먹었는지 물어보는 게 아니라 챙겨 먹으라는 것" — 셋 다 지금 챙겨 먹으라고 한다(묻지 않는다).
+      '약 먹을 시간이라고 알리고, 하던 일을 잠깐 멈추고 잊기 전에 지금 바로 약을 챙겨 먹으라고 당부한다.',
+      '이제 약 먹을 시간이라고 알리고, 잠깐 시간을 내서 지금 약부터 챙겨 먹으라고 부드럽게 권한다.',
+      '약 먹을 시간이라고 알리고, 지금 물과 함께 약을 챙겨 먹으라고 당부한 뒤, 오늘도 건강하게 지내길 바란다고 따뜻하게 응원한다.',
     ],
   },
 ];
@@ -389,6 +429,9 @@ export const CLONE_CONTENT_SUPPLEMENTS: readonly CloneContentSupplement[] = STOC
   category: set.category,
   seeds: set.items.map((item) => item.clone_seed!),
 }));
+
+/** 보충 묶음이 있는 테마 — `POST /voice/:id/content-supplement` 가 받는 값(응원·운세). */
+export const CLONE_SUPPLEMENT_THEMES: ReadonlySet<string> = new Set(CLONE_CONTENT_SUPPLEMENTS.map((s) => s.theme));
 
 /** 보충 묶음의 저장 카테고리 — 기본 세트 개수(`prerender-status`·`advance`)에서 뺀다. */
 export const CLONE_SUPPLEMENT_CATEGORIES: readonly string[] = CLONE_CONTENT_SUPPLEMENTS.map((s) => s.category);
@@ -1609,6 +1652,8 @@ export async function generateStockClip(
     // 클론의 등록 높이를 굽는다(시스템 스톡은 값이 없다). 음량은 모든 클립에 같은 만큼 올린다(스펙 §10). 굽기가
     // 실패하면 던진다 — 받은 소리로 게시하면 '완료' 로 남아 다시 굽지 않는다(`bakeVoiceMp3`).
     pitch: target.pitch ?? null,
+    // 새로 굽는 클립 끝의 무음(`clipTailSilenceMs` — 게시 스크립트와 같은 판정).
+    tailSilenceMs: clipTailSilenceMs(target.category, { clone: target.toneAdapt }),
   });
   if (attempts.length === 0) {
     throw new Error('No synthesis provider available (ELEVENLABS_API_KEY missing?)');
@@ -1631,6 +1676,8 @@ export async function generateStockClip(
     pitchSemitones: attempt.pitchSemitones,
     // 올린 음량도 키에 든다(스펙 §10). ⚠ 게시 스크립트도 같은 셈으로 올린 바이트에 같은 값을 넣는다 — 다르면 키가 갈린다.
     loudnessBoostDb: attempt.loudnessBoostDb,
+    // 끝 무음도 같다(0 이면 빠진다).
+    tailSilenceMs: attempt.tailSilenceMs,
   });
 
   // dev 월 예산은 **이 클립이 보낼 글자**로 본다 — 모자라면 굽지 않고 남긴다(`PrerenderBudgetDeferredError`). 회차 앞의

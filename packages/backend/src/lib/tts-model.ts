@@ -37,6 +37,18 @@ export const TTS_VOICE_SETTINGS = { stability: 0.5, similarity_boost: 0.8 } as c
 export const TTS_LOUDNESS_BOOST_DB = 4;
 
 /**
+ * **새로 굽는 알람 클립 끝에 붙이는 무음**(밀리초) — 2026-11-30 오너 "끝에 목소리 안 잘리게 그 여유 공간도 두고".
+ * v4 Turbo 가 스스로 두는 끝 무음은 0.10~0.35초라(2026-10-01 실측 — 스펙 §10), 재생기가 마지막 프레임을 조금만 덜 내도
+ * 말끝이 닿는다. 그래서 반복 사이 쉼(앱의 0.9초)과 따로, 파일 자체에 여유를 둔다.
+ *
+ * ⚠ **이미 게시된 소리에는 붙이지 않는다** — 붙이는 순간 캐시 키(`computeTtsCacheKey` 의 `tailSilenceMs`)와 렌더 지문이
+ *   갈려 옛 앱이 문 클립까지 전부 다시 올라간다. 붙이는 곳은 `clipTailSilenceMs`(`stock-clips.ts`)가 정한다: 새 묶음
+ *   (`stock-content.json` 의 공개 전 묶음)·기본 목소리 인사말·클론 사전렌더. 직접 입력은 붙이지 않는다(키가 갈리면 같은
+ *   문구를 다시 받을 때 새 제작으로 센다 — `docs/spec/tts-render-and-budget.md`).
+ */
+export const CLIP_TAIL_SILENCE_MS = 500;
+
+/**
  * **합성 글자를 만드는 규칙의 세대** — 공백 접기(`audio-cache.ts` 의 `normalizeTtsText`), 글자 웃음 → `[laughs]`
  * (`lib/typed-laughter.ts`), 화면 문구 → 합성 문구 같은 **같은 입력에서 다른 글자를 제공자에게 보내게 되는** 규칙을
  * 바꾸면 올린다. 렌더 지문과 캐시 키(기준값과 다를 때만)에 들어간다(`lib/render-fingerprint.ts`).

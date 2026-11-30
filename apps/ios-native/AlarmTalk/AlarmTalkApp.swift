@@ -755,6 +755,15 @@ struct AlarmTalkApp: App {
             }
             return
         }
+        // 업데이트 전에 저장한 등록 목소리의 운세 알람 — 그 클론의 사주 묶음 보충을 부탁한다(멱등, 답을 기다리지 않는다).
+        // 받아지면 다음 회차의 재바인딩이 사주 묶음으로 갈아태운다. 안드로이드 `StockClipPrefetchWorker` 의 같은 단계 짝.
+        let supplementSession = liveSession(for: startAccount)
+        let supplementClips = voiceStudio.stockClips
+        Task {
+            await rebinder.requestMissingSajuFortuneSupplements(
+                session: supplementSession, clips: supplementClips, callerUserId: startAccount
+            )
+        }
         // ⚠ **날씨는 옮기고 나서 조건을 받아 와야 한다**(2026-09-03 리뷰 6차). 방금 만든
         //   행은 `contextVariantIndex` 가 없는데, 날씨 버킷은 그 값이 없으면 발사 때
         //   **마지막 클립("인터넷이 안 돼 날씨를 못 알아봤어요")** 으로 폴백한다

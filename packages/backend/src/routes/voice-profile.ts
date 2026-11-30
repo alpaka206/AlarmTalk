@@ -27,6 +27,7 @@ import {
   PrerenderSupersededError,
   releasePrerenderClaim,
   requestCloneContentSupplement,
+  CLONE_SUPPLEMENT_THEMES,
   retiredIsNullClause,
   SPEECH_STYLE_ANALYSIS_WAIT_SQL,
 } from '../lib/stock-clips';
@@ -2651,7 +2652,8 @@ voiceProfile.post('/:id/content-supplement', async (c) => {
   }
   const body = await c.req.json<{ theme?: unknown }>().catch(() => ({}) as { theme?: unknown });
   const theme = typeof body?.theme === 'string' ? body.theme.trim() : '';
-  if (theme !== 'cheer') {
+  // 보충 묶음이 있는 테마만 받는다 — 응원(`cheer_v2`)·운세(`fortune_v2`, 사주 일진). 목록은 `stock-content.json` 에서 온다.
+  if (!CLONE_SUPPLEMENT_THEMES.has(theme)) {
     return c.json({ error: 'Unsupported theme', error_code: 'INVALID_BUCKET_ID' }, 400);
   }
 

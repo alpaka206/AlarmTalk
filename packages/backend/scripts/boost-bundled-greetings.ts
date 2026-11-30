@@ -23,6 +23,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 
 import { TTS_LOUDNESS_BOOST_DB } from '../src/lib/tts-model.ts';
+import { clipTailSilenceMs, STOCK_GREETING_CATEGORY } from '../src/lib/stock-clips.ts';
 import { SYNTHESIS_PCM_SAMPLE_RATE } from '../src/lib/voice-pitch.ts';
 import { type BundledClip, bundledVoiceClips, LANDING_AUDIO_DIR, RAW_DIR } from './bundled-voice-clips.ts';
 import {
@@ -78,7 +79,11 @@ async function boostAll(clips: BundledClip[]): Promise<void> {
       console.log(`[건너뜀] ${clip.label} — 이미 표지가 있다(${marker} dB)`);
       continue;
     }
-    const boosted = await boostMp3(source, decode);
+    // 인사말은 끝에 무음을 붙인다(서버 게시본과 같은 판정 — `clipTailSilenceMs`). 랜딩 미리듣기 파일은 그대로다.
+    const tailSilenceMs = basename(clip.rawPath).startsWith('voice_greeting_')
+      ? clipTailSilenceMs(STOCK_GREETING_CATEGORY, { clone: false })
+      : 0;
+    const boosted = await boostMp3(source, decode, { tailSilenceMs });
     writeFileSync(clip.rawPath, boosted.bytes);
     const gainText = `배율 +${(20 * Math.log10(boosted.gain)).toFixed(2)} dB`;
     if (!boosted.reencoded) {
