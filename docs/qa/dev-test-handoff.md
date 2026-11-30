@@ -8,8 +8,12 @@
 
 | 스토어 | 게재 중 | 대기 | 등록정보 |
 | --- | --- | --- | --- |
-| Google Play | **`36 (1.2.16)` — `PUBLISHED`**(2026-10-25 확인) | 없음 | **(C)**(2026-10-21) |
-| App Store | **1.2.16(빌드 14)** — `READY_FOR_SALE`(2026-10-25 확인) · 플러스 구독 `APPROVED` | 없음 | 1.2.16 레코드 |
+| Google Play | **`36 (1.2.16)` — `PUBLISHED`**(2026-10-25 확인) | **`38 (1.3.0)`** 프로덕션 `inProgress` 20%(단계적) — 2026-11-30 제출, 심사 중. ⚠ **관리형 게시라 승인 뒤 Play Console 게시 개요에서 '게시' 를 눌러야** 나간다(API 로 못 누른다). 37 은 사전 출시 로봇에서 카카오 SDK R8 크래시(Sentry ALARMTALK-ANDROID-1W)로 공개 전에 38 로 바꿨다 | **(C)** — (D) 는 38 게재 뒤 |
+| App Store | **1.2.16(빌드 14)** — `READY_FOR_SALE`(2026-10-25 확인) · 플러스 구독 `APPROVED` | **1.3.0(빌드 15)** `WAITING_FOR_REVIEW` — 2026-11-30 제출, `AFTER_APPROVAL` + 단계적 출시(7일). 설명 (D)·출시 노트·심사 메모(`.claude/release-tools/review-notes-1.3.0.txt`) | 1.3.0 레코드 |
+
+- 2026-11-30 v1.3: main 릴리스(#983 → f0b398a5e, 운영 마이그레이션 156), 운영 스톡 다섯 묶음 공개(cheer_v2·wake_v1·fortune_v2·weather_v2·
+  medication_v2), ASC 서버 알림 V2 운영 URL 등록·테스트 알림 SUCCESS. **강제 업데이트 하한은 Android 38·iOS 15** — 두 스토어 게재를
+  확인한 뒤에만 올린다(`docs/qa/v1-3-handoff.md` §4-1). 남은 오너 일: 카카오 연결 해제 웹훅을 운영 주소로(콘솔 계정), Play '게시'.
 
 - 2026-10-26: 두 스토어 1.2.16 게재 확인 뒤 강제 업데이트(`app-version.ts` Android 36·iOS 14)를 올렸다. 옛 앱 호환
   응답 정리는 그다음 서버 릴리스다(`docs/spec/plan-gates.md` 「강제 업데이트」 4).
