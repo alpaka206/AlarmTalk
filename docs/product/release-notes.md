@@ -29,7 +29,7 @@ node -e "const m=require('fs').readFileSync('docs/product/release-notes.md','utf
 v1.3 출시(`docs/qa/v1-3-handoff.md`). 무료 체험·직접 입력 무료 3회·카카오 로그인·응원 다양하게/고정·기상 인사와, 2026-11-30 오너
 검수 문장(사주 일진 운세 20 · 새 날씨·약 · 응원 14 · 기상 인사 · 첫 인사)과 클립 끝 무음이 실린다(`docs/spec/voice-and-message.md`
 §5-1). 새 문장은 새 묶음이라 **공개(`--release`)해야** 앱에 나온다 — dev 는 2026-11-30 공개했고 운영은 main 배포 뒤 공개한다.
-문안은 GPT 초안(2026-11-30)이고 오너 확인 전이다. 길이는 위 명령으로 쟀다(Play 최대 441자 — en-US).
+문안은 GPT 초안(2026-11-30)이고 오너 확인 전이다. 끝 무음은 새로 구운 문구에만 있다(직접 입력·옛 클립 제외 — `clipTailSilenceMs`) — 문안도 '새로 바뀐 문구' 로 좁혔다. 길이는 위 명령으로 쟀다(Play 최대 441자 — en-US).
 
 ### Play (Android 37)
 
@@ -42,7 +42,7 @@ v1.3 출시(`docs/qa/v1-3-handoff.md`). 무료 체험·직접 입력 무료 3회
 • 오늘의 운세가 열 가지 테마와 20가지 문장으로 다양해지고, 같은 문장이 덜 반복돼요.
 • 14가지 응원 문구가 번갈아 나와요. 마음에 드는 하나로 고정할 수도 있어요.
 • 기본 목소리로 짧게 깨워 주는 기상 인사가 생겼어요.
-• 알람 목소리 끝이 잘리지 않도록 여유를 더했어요.
+• 새로 바뀐 알람 문구는 끝에 여유를 두어 말끝이 잘리지 않아요.
 ```
 
 ### en-US
@@ -54,7 +54,7 @@ v1.3 출시(`docs/qa/v1-3-handoff.md`). 무료 체험·직접 입력 무료 3회
 • Daily fortunes now offer ten themes and 20 phrases, with fewer repeats.
 • Enjoy 14 encouraging messages. Rotate them or pick a favorite.
 • Added short wake-up greetings in the default voice.
-• Alarm voices have extra time to finish.
+• The new alarm phrases leave a little room at the end so the last words aren't cut off.
 ```
 
 ### ja-JP
@@ -66,7 +66,7 @@ v1.3 출시(`docs/qa/v1-3-handoff.md`). 무료 체험·직접 입력 무료 3회
 • 今日の運勢は十種類のテーマと20種類の文章で、同じ文章の繰り返しが少なくなりました。
 • 14種類の応援メッセージが入れ替わって表示されます。お気に入りの一つに固定することもできます。
 • 基本の声で短く起こしてくれる朝のあいさつを追加しました。
-• アラームの声の最後が切れないよう、終わりに余裕を持たせました。
+• 新しくなったアラームの文章は、最後が切れないよう終わりに余裕を持たせました。
 ```
 
 ### App Store (iOS 빌드 15)
@@ -80,7 +80,7 @@ v1.3 출시(`docs/qa/v1-3-handoff.md`). 무료 체험·직접 입력 무료 3회
 • 오늘의 운세는 생일과 날짜에 따라 열 가지 테마 중 하나로 정해져요. 20가지 문장으로 다양해지고, 같은 문장이 자주 반복되지 않아요.
 • 응원 문구가 14가지로 늘었어요. 다양한 문구가 번갈아 나오거나, 마음에 드는 하나로 고정할 수 있어요.
 • 기본 목소리로 짧게 깨워 주는 기상 인사가 생겼어요.
-• 알람 목소리 끝에 여유를 더해 마지막 말이 잘리지 않도록 했어요.
+• 새로 바뀐 알람 문구는 끝에 여유를 두어 마지막 말이 잘리지 않아요.
 ```
 
 ### en-US
@@ -92,7 +92,7 @@ v1.3 출시(`docs/qa/v1-3-handoff.md`). 무료 체험·직접 입력 무료 3회
 • Daily fortunes choose one of ten themes based on your birth date and today's date, with 20 phrases and fewer repeats.
 • There are now 14 encouraging messages. Let them rotate for variety or keep a favorite.
 • Start your day with a short wake-up greeting in the default voice.
-• Added extra time at the end of alarm voices to help keep the final words from being cut off.
+• The new alarm phrases leave a little room at the end so the final words aren't cut off.
 ```
 
 ### ja-JP
@@ -104,7 +104,7 @@ v1.3 출시(`docs/qa/v1-3-handoff.md`). 무료 체험·직접 입력 무료 3회
 • 今日の運勢は、生年月日とその日の日付をもとに十種類のテーマから一つを選びます。20種類の文章で、同じ文章の繰り返しも少なくなりました。
 • 応援メッセージが14種類に増えました。さまざまなメッセージが入れ替わって表示されます。お気に入りの一つに固定することもできます。
 • 基本の声で短く起こしてくれる朝のあいさつを追加しました。
-• アラームの声の最後が切れないよう、音声の終わりに余裕を持たせました。
+• 新しくなったアラームの文章は、最後の言葉が切れないよう音声の終わりに余裕を持たせました。
 ```
 
 ---
