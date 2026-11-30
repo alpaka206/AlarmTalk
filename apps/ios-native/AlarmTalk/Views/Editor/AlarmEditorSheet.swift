@@ -1695,6 +1695,15 @@ struct AlarmEditorSheet: View {
     /// (운영이 시드를 늘리면 앱 업데이트 없이 따라와야 한다). 그리고 **기본 목소리와 등록
     /// 목소리는 개수가 다르다** — `medication` 이 지금도 2 vs 3 이라 하나로 합치면 한쪽이 깨진다.
     func hasCompleteBucket(category: String, profileID: String) -> Bool {
+        // 새 묶음(사주 운세·새 날씨·새 약)으로 풀렸으면 그 판정이 이미 0..<크기 를 빠짐없이 봤다(`SajuFortuneClips.stockCategory`).
+        // ⚠ 여기서 옛 카테고리의 기대 개수로 다시 세지 말 것(Codex #1002) — 운세는 20 대 5 라 언제나 '모자람' 이 되고, 클론은
+        //   보충 묶음의 기대 개수가 매니페스트에 없어 준비 페이지로만 보낸다.
+        let language = bucketClipLanguage(forCategory: category, profileID: profileID)
+        if SajuFortuneClips.stockCategory(
+            forBucket: category, clips: voiceStudio.stockClips, voiceProfileID: profileID, language: language
+        ) != category {
+            return true
+        }
         let variants = Set(stockClips(forCategory: category).compactMap { $0.variant })
         guard !variants.isEmpty,
               let expected = voiceStudio.expectedVariants?.count(
