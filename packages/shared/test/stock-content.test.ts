@@ -10,7 +10,7 @@ import {
 } from '../src/index.js';
 
 /**
- * 응원·기상 인사 원본(`stock-content.json`)의 계약 — 스펙 `docs/spec/voice-and-message.md` §5-4.
+ * 응원·기상 인사·사주 운세 원본(`stock-content.json`)의 계약 — 스펙 `docs/spec/voice-and-message.md` §5-4.
  */
 describe('stock-content', () => {
   const newSets = STOCK_CONTENT_SETS.filter((set) => !set.baseline);
@@ -30,28 +30,63 @@ describe('stock-content', () => {
     }
   });
 
-  it('지시서 12.2 의 한국어 원문 그대로다', () => {
+  // 2026-11-30 오너가 GPT 초안을 몇 차례 고쳐 확정한 한국어 문장이다(지시서 12.2 초안을 대신한다). 공개한 뒤에는 고치지
+  // 않고 새 묶음을 만든다 — 그전까지는 이 표와 JSON 을 함께 고친다.
+  it('오너가 확정한 한국어 문장 그대로다', () => {
     expect(stockContentSet('cheer_v2')!.items.map((item) => item.texts.ko)).toEqual([
-      '좋은 아침이에요. 오늘도 한 가지씩 시작해봐요.',
-      '지금은 첫걸음만 생각해도 괜찮아요.',
-      '서두르지 말고, 편한 속도로 시작해요.',
-      '오늘 해야 할 일 중 하나부터 골라봐요.',
-      '어제와 똑같지 않아도 괜찮아요.',
-      '완벽하게 시작하지 않아도 괜찮아요.',
-      '작은 일 하나를 끝내는 아침이면 충분해요.',
-      '눈을 뜬 지금부터 오늘을 천천히 준비해요.',
-      '오늘은 나에게 다정하게 말해봐요.',
-      '준비되면 몸을 일으켜볼까요?',
-      '어깨에 힘을 조금 풀고 시작해요.',
-      '오늘의 속도는 내가 정해도 괜찮아요.',
-      '마음에 두었던 작은 일부터 시작해봐요.',
-      '새로운 아침이에요. 오늘의 첫 장을 열어봐요.',
+      '오늘은 많이 웃었으면 좋겠어요! 별것 아닌 얘기에도 웃음이 터지고, 나중에 생각나서 혼자 또 웃고요.',
+      '요즘 자주 듣는 노래 있어요? 시간 날 때 한번 틀어 봐요. 흥얼거리면서 듣다 보면 기분도 좀 풀릴 거예요!',
+      '어제 좀 아쉬운 일이 있었어도 오늘은 또 모르잖아요. 뜻밖에 잘 풀릴 수도 있으니까, 다시 한번 해 봐요!',
+      '잘할 수 있을지 걱정돼도 너무 겁먹지는 말아요. 처음부터 다 잘할 필요는 없잖아요. 제가 응원하고 있을게요!',
+      '혹시 실수한 게 있어도 너무 오래 속상해하지 말아요. 누구나 그럴 때 있잖아요! 고칠 수 있는 것부터 고치면 돼요.',
+      '남들보다 조금 늦는다고 너무 조급해하지 말아요. 익숙해지는 데 걸리는 시간은 사람마다 다르잖아요!',
+      '오늘은 마음 졸일 일 없이 편안하게 보냈으면 좋겠어요. 신경 쓰이던 일도 별일 없이 잘 지나가면 좋겠고요.',
+      '지쳤으면 잠깐 쉬어 가요. 꼭 다 끝내고 나서 쉬어야 하는 건 아니잖아요. 어깨에 힘 좀 빼고 편하게 있어 봐요.',
+      '오늘은 뭐 하나 고를 때 마음에 드는 걸로 골라 봐요. 다른 사람들이 다 좋다고 해도 꼭 따라갈 필요는 없어요. 취향은 다 다르니까요.',
+      '미뤄 둔 일 중에 금방 할 수 있는 거 하나 있어요? 오늘은 그것부터 한번 끝내 봐요. 끝내 놓고 나면 은근히 뿌듯할 거예요!',
+      '오늘은 기운이 좀 안 나요? 속상한 일이 있었다면 편한 사람한테 얘기해 봐요. 누가 들어 주기만 해도 좀 낫잖아요.',
+      '누가 부탁해도 지금 여유가 없으면 어렵다고 말해도 돼요. 도와주고 싶다고 다 할 수 있는 건 아니잖아요. 너무 미안해하지는 말아요.',
+      '칭찬 한마디 들으면 나중에 생각나서 또 기분 좋잖아요. 오늘은 그런 얘기 들을 일이 생기면 좋겠네요!',
+      '밤에 누웠을 때 오늘 꽤 괜찮았네 싶으면 좋겠어요. 대단한 일을 한 날이 아니어도, 하루 무사히 보냈으면 스스로한테 수고했다고 한마디 해 줘요!',
     ]);
     expect(stockContentSet('wake_v1')!.items.map((item) => item.texts.ko)).toEqual([
-      '좋은 아침이에요. 일어날 시간이 됐어요.',
-      '알람 시간이 됐어요. 천천히 눈을 떠볼까요?',
-      '아침이에요. 오늘 하루를 시작할 준비를 해봐요.',
+      '좋은 아침이에요! 잘 잤어요? 벌써 일어날 시간이네요. 아직 졸리겠지만, 눈 뜨고 천천히 일어나 볼까요?',
+      '조금만 더 자고 싶죠? 우선 눈부터 뜨고 기지개 한번 쭉 켜 봐요. 이불 걷고 천천히 몸을 일으켜요. 오늘도 잘 보내 봐요!',
+      '아침이에요! 오늘 기대되는 일 있어요? 딱히 없어도 좋아요. 보고 싶었던 영상 하나 볼 생각이라도 하면서 일어나요. 그런 작은 재미도 있어야죠!',
     ]);
+  });
+
+  it('사주 운세 묶음은 십신 열 가지 × 두 문장이고, 운세 테마로 나온다(옛 운세 `fortune` 과 따로)', () => {
+    const set = stockContentSet('fortune_v2')!;
+    expect(set.theme).toBe('fortune');
+    expect(set.category).toBe('fortune_v2');
+    expect(set.legacy).toBe(false);
+    expect(set.baseline).toBe(false);
+    // 앱의 `SajuFortune.VARIANT_COUNT`(안드로이드)·`SajuFortune.variantCount`(iOS)와 같아야 한다 — 자리 번호가 곧 십신이다.
+    expect(set.items).toHaveLength(20);
+    expect(set.items.every((item) => !!item.clone_seed)).toBe(true);
+    expect(stockThemeForCategory('fortune_v2')).toBe('fortune');
+    expect(stockContentInfo('fortune_v2', 19)).toEqual({
+      contentId: 'fortune_v2_20',
+      setId: 'fortune_v2',
+      theme: 'fortune',
+      selectable: true,
+    });
+    expect(stockContentInfo('fortune', 0)).toBeNull();
+    expect(set.items[0]!.texts.ko.startsWith('오늘은 친한 사람하고')).toBe(true);
+  });
+
+  it('사주 운세는 아침을 단정하지 않고, 장담하지 않는다(알람은 아무 때나 울린다 · 재미로 보는 운세)', () => {
+    const banned: Record<string, RegExp> = {
+      ko: /좋은 아침|잘 잤|일어나요|할 거예요|\d/,
+      en: /\b(?:good morning|morning|wake up)\b|\bwill (?:definitely|surely)\b|\d/i,
+      ja: /おはよう|朝|起きて|\d/,
+    };
+    for (const item of stockContentSet('fortune_v2')!.items) {
+      for (const lang of STOCK_CONTENT_LANGUAGES) {
+        expect(item.texts[lang], `${item.id}/${lang}`).not.toMatch(banned[lang]!);
+      }
+    }
   });
 
   // ⚠ 옛 응원은 이미 게시된 클립의 문장이다 — 한 글자라도 바뀌면 캐시 키가 갈라져 게시 스크립트가 다시 굽는다.
@@ -95,13 +130,14 @@ describe('stock-content', () => {
   });
 
   // 날짜·요일·운세·건강 효과·돈·수익을 약속하지 않는다(지시서 12.2). 매일 아무 날에나 울려도 맞는 말이어야 한다.
-  it('새 묶음은 날짜·운세·건강 효과·수익을 말하지 않는다', () => {
+  // 운세 묶음(`fortune_v2`)은 운세가 곧 내용이라 빼고, 위 사주 운세 검사가 따로 본다. '기운이' 의 '운이' 는 운이 아니다.
+  it('새 묶음은 날짜·운세·건강 효과·수익을 말하지 않는다(운세 묶음 빼고)', () => {
     const banned: Record<string, RegExp> = {
-      ko: /운세|행운|운이|건강|돈|수익|부자|로또|[월화수목금토일]요일|주말|날씨|\d/,
+      ko: /운세|행운|(?<!기)운이|건강|돈|수익|부자|로또|[월화수목금토일]요일|주말|날씨|\d/,
       en: /\b(?:luck|lucky|fortune|health|healthy|money|rich|profit|lottery|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|weather)\b|\d/i,
       ja: /運|健康|お金|儲|宝くじ|曜日|週末|天気|\d/,
     };
-    for (const set of newSets) {
+    for (const set of newSets.filter((s) => s.theme !== 'fortune')) {
       for (const item of set.items) {
         for (const lang of STOCK_CONTENT_LANGUAGES) {
           expect(item.texts[lang], `${item.id}/${lang}`).not.toMatch(banned[lang]!);

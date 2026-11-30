@@ -273,8 +273,8 @@ describe('POST /voice/:id/content-supplement — 막히는 요청', () => {
     expect(((await res.json()) as { error_code: string }).error_code).toBe('INVALID_VOICE_PROFILE_ID');
   });
 
-  it.each([[{ theme: 'wake' }], [{ theme: 'weather' }], [{ theme: 'cheer_v2' }], [{}], [{ theme: 1 }]])(
-    '응원이 아닌 테마는 400 INVALID_BUCKET_ID — %j',
+  it.each([[{ theme: 'wake' }], [{ theme: 'weather' }], [{ theme: 'cheer_v2' }], [{ theme: 'fortune_v2' }], [{}], [{ theme: 1 }]])(
+    '보충 묶음이 없는 테마(응원·운세 말고)는 400 INVALID_BUCKET_ID — %j',
     async (body) => {
       const res = await requestSupplement(CLONE, body);
       expect(res.status).toBe(400);
@@ -393,6 +393,8 @@ describe('클론은 응원을 고른 것만 보충한다', () => {
     expect(await requestCloneContentSupplement(db, { voiceProfileId: CLONE, ownerUserId: 'someone-else', theme: 'cheer' })).toBe('no_queue');
     expect(await requestCloneContentSupplement(db, { voiceProfileId: SYSTEM_VOICE, ownerUserId: USER, theme: 'cheer' })).toBe('no_queue');
     expect(await requestCloneContentSupplement(db, { voiceProfileId: CLONE, ownerUserId: USER, theme: 'wake' })).toBe('no_supplement');
+    // 사주 운세(`fortune_v2`, 테마 fortune)도 보충 묶음이다 — 이 환경에 아직 공개되지 않았으면 아무 일도 하지 않는다.
+    expect(await requestCloneContentSupplement(db, { voiceProfileId: CLONE, ownerUserId: USER, theme: 'fortune' })).toBe('not_released');
     for (let v = 5; v < 14; v += 1) await addPreset(CLONE, USER, 'cheer_v2', v);
     expect(await requestCloneContentSupplement(db, { voiceProfileId: CLONE, ownerUserId: USER, theme: 'cheer' })).toBe('already_complete');
     await db.execute({ sql: `DELETE FROM stock_content_releases WHERE content_set = 'cheer_v2'`, args: [] });

@@ -151,8 +151,11 @@ struct AlarmEditorSheet: View {
     }
 
     /// 스톡 클립 messageId → 그 클립의 테마(카테고리). 매니페스트에 없으면 nil.
+    /// 사주 운세 묶음(`fortune_v2`)의 클립은 행에 `fortune` 으로 적는다(`SajuFortuneClips.bucketID(forCategory:)`).
     private func stockCategory(messageID: String) -> String? {
-        voiceStudio.stockClips.first { $0.messageId == messageID }?.category?.nilIfBlank
+        SajuFortuneClips.bucketID(
+            forCategory: voiceStudio.stockClips.first { $0.messageId == messageID }?.category?.nilIfBlank
+        )
     }
 
     /// 저장 중 음원 준비·생성이 실패했을 때. **조용히 `return` 하지 말 것** —
@@ -1814,9 +1817,13 @@ struct AlarmEditorSheet: View {
     func stockClips(forCategory category: String) -> [StockClip] {
         guard let profileID = (voiceStudio.selectedProfileID).nilIfBlank else { return [] }
         let language = bucketClipLanguage(forCategory: category, profileID: profileID)
+        // 운세는 사주 묶음(`fortune_v2`)이 다 있으면 그것을 묶는다 — 안드로이드 `bindStockBucketClips` 와 같은 판정.
+        let resolved = SajuFortuneClips.stockCategory(
+            forBucket: category, clips: voiceStudio.stockClips, voiceProfileID: profileID, language: language
+        )
         return voiceStudio.stockClips.filter {
             $0.voiceProfileId == profileID
-                && $0.category == category
+                && $0.category == resolved
                 && ($0.language ?? "ko") == language
         }
     }
@@ -3096,11 +3103,12 @@ struct AlarmEditorSheet: View {
         }
         rememberChoicesUsed(merged)
         recordSaveUsageEvent(record: merged, previous: existing)
-        // 내 클론으로 응원을 새로 골랐으면 서버에 보충을 알린다 — 답을 기다리지 않고, 실패해도 저장은 그대로다(잃는 것은 보충이
-        // 한 번 늦는 것뿐이고 다음 응원 저장이 다시 알린다). 안드로이드 `MainViewModelAlarmActions` 의 `requestCloneCheerSupplementIfNeeded` 짝.
-        if CheerVariety.needsCloneSupplement(saved: merged, previous: existing),
+        // 내 클론으로 응원·운세를 새로 골랐으면 서버에 보충을 알린다 — 답을 기다리지 않고, 실패해도 저장은 그대로다(잃는 것은
+        // 보충이 한 번 늦는 것뿐이고 다음 저장이 다시 알린다). 안드로이드 `MainViewModelAlarmActions` 의
+        // `requestCloneContentSupplementIfNeeded` 짝.
+        if let theme = CheerVariety.cloneSupplementTheme(saved: merged, previous: existing),
            let voiceID = merged.voiceProfileId, let token = auth.session?.token {
-            Task { try? await AlarmTalkAPI.shared.requestVoiceContentSupplement(id: voiceID, theme: CheerVariety.bucketID, token: token) }
+            Task { try? await AlarmTalkAPI.shared.requestVoiceContentSupplement(id: voiceID, theme: theme, token: token) }
         }
         // 응원 선택(`content_selected`) — 저장에 성공했을 때만, 저장을 **시작한** 계정으로(예약을 기다리는 사이 바뀌어도).
         if let props = CheerVariety.contentSelectionProps(for: merged) {

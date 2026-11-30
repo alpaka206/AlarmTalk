@@ -494,6 +494,21 @@ class StockClipPrefetchWorker(
                             .alarmMutationLock,
                     )
                 }.onFailure { AlarmTalkLog.reportError("Legacy live-generation rebind failed", it) }
+                // 업데이트 전에 저장한 등록 목소리의 운세 알람 — 그 클론의 사주 묶음 보충을 부탁한다(멱등).
+                // 받아지면 다음 회차의 재바인딩이 사주 묶음으로 갈아태운다.
+                runCatching {
+                    StockClipLanguageRebinder.requestMissingSajuFortuneSupplements(
+                        context = applicationContext,
+                        api = api,
+                        auth = auth,
+                        clips = allClips,
+                        language = language,
+                        callerUserId = session.user.id,
+                    )
+                }.onFailure { error ->
+                    if (error is kotlin.coroutines.cancellation.CancellationException) throw error
+                    android.util.Log.i("StockClipPrefetch", "Saju fortune supplement request failed; the next run asks again", error)
+                }
                 // ⚠ **지우는 것은 언제나 맨 마지막이다**(2026-09-03 지시).
                 //   위 두 재바인딩이 끝난 **뒤에만** 옛 스톡 클립 파일을 정리한다. 아직
                 //   갈아탈 알람이 남아 있으면 함수가 스스로 0을 돌려주고 미룬다 —

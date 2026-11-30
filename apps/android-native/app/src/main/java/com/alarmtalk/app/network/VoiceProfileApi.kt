@@ -109,7 +109,7 @@ data class VoicePrerenderRetryResponse(
     val success: Boolean = false,
 )
 
-/** `POST /voice/:id/content-supplement` — 그 클론으로 이 테마 알람을 저장했다고 알린다(지금은 응원만, 스펙 voice-and-message §5-4). */
+/** `POST /voice/:id/content-supplement` — 그 클론으로 이 테마 알람을 저장했다고 알린다(응원·운세, 스펙 voice-and-message §5-4). */
 data class VoiceContentSupplementRequest(
     val theme: String,
 )

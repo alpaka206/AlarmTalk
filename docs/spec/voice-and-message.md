@@ -1306,7 +1306,7 @@ v4 Turbo(§10)는 클론 목소리를 원래보다 **높게** 낸다 — 협력�
 | --- | --- | --- | --- |
 | **날씨** | 그 **지역**·그 **발사 날짜**의 실제 예보 — 그 나라의 **공식 예보**(기상청·気象庁·NWS)로 서버가 지역마다 **미리 계산해 둔 값**(아래 「서버가 미리 계산해 둔다」) | 저장할 때 + 준비창(48h) 갱신 | 저장 시 1회 |
 | 날씨 **대기 상한** | 저장은 그 응답을 **8초**까지만 기다린다(양 앱 같은 값) | 넘기면 **실패와 같다** — 미해결로 저장하고 뒤에서 받는다 | 저장 시 1회, 최대 8초 |
-| **운세** | **사주 + 발사 날짜**로 기기에서 결정적 계산 | 읽을 때마다(계산이라 저장 불필요) | 없음 |
+| **운세** | **사주 일진** — 생일의 일간과 발사 날짜의 일진으로 십신을 정한다(아래 「운세 — 사주 일진」). 사주 묶음이 없는 알람은 옛 셈(사주 + 발사 날짜의 해시) | 읽을 때마다(계산이라 저장 불필요) | 없음 |
 
 - 자리 번호는 **서버 클립의 `variant` 와 같은 축**이다(0 맑음 / 1 비 / 2 눈 / 3 미세먼지 /
   4 흐림 / 5 안개 / 6 더위 / 7 추위, 마지막 8 = '날씨를 못 봤어요' 안내).
@@ -1347,7 +1347,8 @@ v4 Turbo(§10)는 클론 목소리를 원래보다 **높게** 낸다 — 협력�
   대가가 작아서(안내 클립·백그라운드 재시도) 상한을 둘 수 있었던 것이다.
 - **운세는 같은 사람·같은 날이면 두 기기가 같은 답을 내야 한다.** 네트워크 없이 각자
   계산하므로 산식이 조금만 달라도 조용히 갈라진다. 그래서 기대값 표를 **양 앱 테스트에
-  똑같이 박아** 두었다(`FortuneThemeIndexTest` ↔ `BucketVariantResolverTests`).
+  똑같이 박아** 두었다(옛 셈 `FortuneThemeIndexTest` ↔ `BucketVariantResolverTests`,
+  사주 일진 `SajuFortuneTest` ↔ `SajuFortuneTests`).
 - ⚠ **iOS 는 조건이 바뀌면 다시 예약해야 한다.** 값만 고쳐 두면 행에는 비 문구가 적혀
   있는데 **어제 스테이징한 맑음 파일**이 울린다(위 회전과 같은 이유).
 - ⚠ **발사 날짜가 바뀌면 받아 둔 인덱스를 버린다 — 울린 뒤에도(양 앱).** 인덱스는 **그 날짜의**
@@ -1356,6 +1357,54 @@ v4 Turbo(§10)는 클론 목소리를 원래보다 **높게** 낸다 — 협력�
   그 사이 오프라인이면 **어제 날씨 클립**이 울린다. 안드로이드는 `shouldResetWeatherVariant`
   (날짜·목소리·지역·테마가 바뀌면 참)로 지운다. iOS 는 2026-09-30 까지 울린 뒤에 지우지 않았다
   — 같은 판정으로 맞춘다(구현 지도 **(신규)** 행).
+
+### 운세 — 사주 일진 (2026-11-30 오너)
+
+> 오너 "운세가 저 정도뿐인가? 사주? … c 로 해서 만들어 봐 / 이전 버전은 이전 거 쓰고 업데이트하면 사주로 가게".
+> 그전 운세는 다섯 줄이었고, 받은 사주(성별·생일·태어난 시각)는 **풀이에 쓰이지 않고** 그 값과 날짜를 섞은 해시로
+> 다섯 중 하나를 고를 뿐이었다 — 같은 사람이 닷새에 한 번꼴로 같은 말을 들었다.
+
+**고르는 법**(양 앱 같은 셈 — 안드로이드 `data/SajuFortune.kt`, iOS `SajuFortune.swift`):
+
+1. **일주** — 그날의 60갑자 자리는 `(epochDay + 17) mod 60`(0 = 갑자. 2024-01-01 갑자일 · 2000-01-01 무오일 ·
+   1900-01-01 갑술일로 만세력과 맞춰 봤다). 율리우스 적일 `(JDN − 11) mod 60` 과 같은 셈이다. 날의 경계는 기기 표준시 자정이다.
+2. **일간** — 생일(양력 `yyyy-MM-dd`)의 천간. 태어난 시각이 자시(`23:31~24:00`)면 **다음 날**의 천간으로 본다(사주의 하루는
+   자시에서 시작한다). 음력 생일 입력은 없다 — 두 앱 모두 양력으로만 받는다.
+3. **십신** — 발사 날짜의 천간이 일간에게 무엇인가. 오행(목 화 토 금 수 = 천간 자리 / 2)과 음양(자리 % 2)으로:
+   같음 = 비견·겁재 / 내가 낳음 = 식신·상관 / 내가 이김 = 편재·정재 / 나를 이김 = 편관·정관 / 나를 낳음 = 편인·정인
+   (음양이 같으면 앞의 것). 자리 0..9 가 이 순서다.
+4. **문구** — 테마마다 두 줄. 천간 한 바퀴(열흘, 갑일에서 시작)마다 0 ↔ 1 로 바꾼다. 자리 = 십신 × 2 + 그 값.
+   그래서 **어느 날부터 세든 스무 날 동안 스무 줄이 한 번씩** 나온다(양 앱 테스트가 고정한다).
+
+**문구 묶음은 따로 둔다 — `fortune_v2`(테마 `fortune`, 20개).** 옛 운세(`fortune` 5개)는 고치지도 잇지도 않는다:
+
+- 옛 앱은 `fortune_v2` 를 모르는 카테고리로 지나치고 옛 다섯 줄을 그대로 쓴다(새 응원 `cheer_v2` 를 따로 둔 것과 같은
+  이유 — §5-4 「새 응원을 이어 붙이지 않은 이유」). 공개는 응원처럼 **표식 하나**로 한 번에 한다(§5-4 「공개 순서」).
+- 새 앱은 그 (목소리 · 언어)의 사주 묶음이 **0..19 빠짐없이** 매니페스트에 있을 때만 그것을 묶는다. 하나라도 빠지면 옛 운세를
+  묶는다 — 자리 번호가 곧 십신이라 빠진 묶음을 순서대로 묶으면 뒤 자리가 밀린다. 판정은 한 곳(안드로이드
+  `stockCategoryForBucket`, iOS `SajuFortuneClips.stockCategory`)이고, 묶는 세 자리(편집기 · 재바인더 · 기본 목소리 대체)가 모두 그것을 부른다.
+- **알람 행의 `bucketId` 는 언제나 `fortune` 이다.** 어느 묶음인지는 묶은 클립 수로 갈린다 — 20개면 사주 일진, 아니면 옛 해시
+  (옛 운세와 클론 기본 세트는 5개라 20일 수 없다). 생일을 못 읽으면 20개를 묶었어도 옛 해시로 떨어진다(소리는 언제나 난다).
+- **업데이트한 앱은 저장을 다시 하지 않아도 사주로 간다.** 재바인더가 옛 운세(5개)를 문 운세 알람을, 그 목소리·언어의 사주 묶음이
+  다 있으면 갈아태운다(`needsSajuFortuneUpgrade`, 양 앱 같은 이름). iOS 는 갈아탄 알람을 다시 예약한다(재바인더의 바뀐 id).
+- **등록 목소리(클론)는 보충으로 받는다.** 사주 묶음은 클론 시드(`stock-content.json` 의 `clone_seed`)를 가진 보충 묶음이라,
+  그 클론으로 운세 알람을 저장하면(테마나 목소리를 새로 골랐을 때만) `POST /voice/:id/content-supplement`(테마 `fortune`)로 알린다
+  — 응원과 같은 길이다. 업데이트 전에 저장한 클론 운세 알람은 앱이 매니페스트를 받을 때 한 번 더 묻는다(서버는 멱등 — 이미 있거나
+  줄 서 있으면 그렇게 답한다. 이 환경에 사주 묶음이 공개되기 전에는 묻지 않는다). 받아지면 다음 재바인딩이 갈아태운다.
+  클론의 **기본 세트 운세는 그대로 다섯**이다(`CLONE_CLIP_SEEDS`) — 늘리면 옛 앱의 클론 완전성 판정이 깨진다.
+- 문구 규칙(`packages/shared/test/stock-content.test.ts`): 운세에서 들은 말(`~래요`·`~대요`)로, **가능성으로만**(장담하지 않는다)
+  · 아침을 단정하지 않는다(알람은 아무 때나 울린다) · 사주 용어(십신·일진)를 쓰지 않는다 · 새 인연·연애운은 말하지 않는다.
+  응원·기상 인사의 금지어(운세·돈·건강 등)는 운세 묶음에는 걸지 않는다 — 그게 내용이라서다.
+
+| 구현 | 안드로이드 | iOS | 서버·공용 |
+| --- | --- | --- | --- |
+| 일진·십신 셈 | `data/SajuFortune.kt` 의 `SajuFortune` | `SajuFortune.swift` 의 `SajuFortune` | — |
+| 어느 묶음을 묶나 | `data/SajuFortune.kt` 의 `stockCategoryForBucket` | `SajuFortune.swift` 의 `SajuFortuneClips.stockCategory` | — |
+| 묶는 자리 | `ui/editor/AlarmEditorScreen.kt` 의 `bindStockBucketClips` · `sync/StockClipLanguageRebinder.kt` 의 `bindBucket` · `data/DefaultVoiceFallback.kt` 의 `completeDefaultVoiceClips` | `AlarmEditorSheet.stockClips(forCategory:)` · `StockClipLanguageRebinder.bindBucket` · `DefaultVoiceSubstitute.completeClips` | — |
+| 울릴 때 자리 | `data/AlarmEntity.kt` 의 `bucketVariantIndex` | `BucketVariantResolver.variantIndex(for:)` | — |
+| 업데이트 뒤 갈아타기 | `StockClipLanguageRebinder.needsSajuFortuneUpgrade` | `StockClipLanguageRebinder.needsSajuFortuneUpgrade` | — |
+| 클론 보충 | `data/CheerVariety.kt` 의 `cloneContentSupplementTheme` · `StockClipLanguageRebinder.requestMissingSajuFortuneSupplements` | `CheerVariety.cloneSupplementTheme` · `StockClipLanguageRebinder.requestMissingSajuFortuneSupplements` | `routes/voice-profile.ts` 의 `content-supplement`(`CLONE_SUPPLEMENT_THEMES`) |
+| 문구 원본 | — | — | `packages/shared/src/stock-content.json` 의 `fortune_v2` · `lib/stock-clips.ts` 의 `STOCK_CLIP_PRESETS` |
 
 ⚠ **iOS 는 2026-08-18 까지 이걸 아예 안 했다.** `prerender-variant` 호출이 없어서 날씨
 알람이 저장할 때 미리듣던 클립 하나를 **매일 그대로** 재생했고(회전 대상도 아니라 바뀌지도
@@ -2201,8 +2250,9 @@ AlarmKit 예약을 다시 만들 수 있다.
 - 받는 대상(기본 목소리) = 기본(시스템) 목소리 **전부**(시우·미나·도현·애니 **4종** —
   `data/SystemVoices.kt`) × **기기 언어 하나** × 알람에 쓰는 카테고리 **넷**
   (weather 9 · fortune 5 · cheer 3 · medication 2 = 클립 **19개**) = 4 × 19 = **76개**.
-  §5-4 의 묶음이 공개되면 테마 `cheer` 에 카테고리 cheer_v2 14, 테마 `wake` 에 wake 3 이 더해져 4 × 36 = **144개**다 —
-  셈은 카테고리가 아니라 **매니페스트의 `theme`** 으로 한다(`cheer_v2` 카테고리는 테마 `cheer` 다). 공개 전에는 76개 그대로다.
+  §5-4 의 묶음이 공개되면 테마 `cheer` 에 카테고리 cheer_v2 14, 테마 `wake` 에 wake 3, 테마 `fortune` 에 사주 운세 fortune_v2 20(§5-1)이
+  더해져 4 × 56 = **224개**다 — 셈은 카테고리가 아니라 **매니페스트의 `theme`** 으로 한다(`cheer_v2` 카테고리는 테마 `cheer`,
+  `fortune_v2` 는 테마 `fortune` 이다). 공개 전에는 76개 그대로다.
   ⚠ `cheer` 의 옛 이름이 `love` 다(§2) — 이 표의 이름을 옛 값으로 되돌리지 말 것.
 - 언어를 하나로 좁힌다 — 앱은 한 번에 한 언어만 쓰고, 언어를 바꾸면 다시 돌아 채운다
 - ⚠ **고를 수 있는 것은 전부 받는다**(2026-09-02). §2 대로 기본 목소리도 운세·응원을
@@ -3150,7 +3200,7 @@ R2 파일·ElevenLabs 클론은 DB 트랜잭션 안에서 지울 수 없으므�
 | 응원 선택 — 후보·최근 7개 제외·가장 오래된 것·회차에 묶기·이력은 준비한 것·**고른 목소리에 묶기**(§5-4) | `data/CheerVariety.kt`(`cheerCandidatesFrom`·`pickCheerContent`·`cheerSeedIndex`·`preparedCheer`·`activeCheerSelection`·`isCheerSelectionFor`) ← 저장 `AlarmRepository.createAlarm`·`updateAlarm`, 해제 `AlarmRepository.dismiss`, 울림 `AlarmRepository.resolveBucketClipSelection`(`BucketClipSelection.text` → `ringing/RingingActivity.kt`). 회귀 `CheerVarietyTest`(`downgradedAlarmDoesNotPlayTheOldVoiceSelection`·`editingTheVoiceForTheSameOccurrencePicksTheNewVoiceClip`) | `CheerVariety.swift`(같은 셈, `isSelection(_:for:)`·`needsPreparation`) ← 저장 `AlarmEditorSheet.saveFlow`, 관측된 해제 `LocalAlarmStore.markStopped`·지나간 회차 `prepareForScheduleRecovery`(`prepareCheerForNextOccurrence`), 앱 복귀 `LocalAlarmStore.prepareCheerSelections` ← `AlarmTalkApp.refreshWeatherVariantsAndReconcile`, 예약 `AlarmSoundResolver.rotatedBucketClipKey`. 회귀 `CheerVarietyTests`(`test_downgradedAlarmDoesNotPlayTheOldVoiceSelection`·`test_editingTheVoiceForTheSameOccurrencePicksTheNewVoiceClip`) | — |
 | 응원 카드 — 매니페스트에 새 응원이 없으면 그리지 않는다(§5-4) | `ui/editor/AlarmRandomPromptSettings.kt`(`cheerPhrases`) ← `AlarmEditorScreen.kt`(`cheerPhrasesFrom`)·`applyRandomPromptSettings` | `MessageSettingsPane.cheerVarietyCard`·`onCheerSettingsChange` ← `AlarmEditorSheet.cheerPhrases`·`applyMessageSettings` | — |
 | 기상 인사(`wake`) — 기본 목소리 전용 · 클론 목록에서 뺀다 · greeting 은 여전히 알람이 아니다(§5-4) | `EditorMessageContexts`·`RandomPromptContexts`(`WakeMessageContext`)·`clonePrerenderBucketCategoryFor`·`randomPromptContextForBucket` · `AlarmEditorScreen.kt` 의 클론 `availableContexts`. 회귀 `AlarmEditorStateTest.wakeIsAStockOnlyThemeThatMapsBothWays`·`freeBucketOrderIsDerivedFromTheOneMessageList` | `RandomPromptContext.wake`·`FreeBucket.wake` · `AlarmEditorSheet` 의 클론 `availableContexts`. 회귀 `CheerVarietyTests.test_wakeIsAStockOnlyThemeThatMapsBothWays` | `FREE_BUCKET_CATEGORIES`(`wake` 포함). 시스템 보이스 + `greeting` 의 `INVALID_BUCKET_ID` 는 2026-10-29 서버 알람 사본과 함께 없어졌다 — 막는 곳은 앱의 목록이다(§2) |
-| 클론 보충 — 응원을 고른 클론만(테마·목소리를 새로 고른 저장 뒤 앱이 알린다) · 줄 맨 뒤 · 진행 조회는 done · 실패해도 failed 아님 · 교체 회차가 같이 굽는다 · 다시 굽기가 보충 표시를 내린다 · 직접 입력 장부 무관(§5-4) | 판정 `data/CheerVariety.kt` 의 `needsCloneCheerSupplement` ← `ui/main/MainViewModelAlarmActions.kt` 의 `requestCloneCheerSupplementIfNeeded`(`createAlarm`·`updateAlarm` 의 성공 — 고치기 전 행과 견준다, 답을 기다리지 않는다) → `network/VoiceProfileApi.kt` 의 `requestVoiceContentSupplement`. 회귀 `ServerCopyRemovalTest` | 판정 `CheerVariety.needsCloneSupplement` ← `AlarmEditorSheet.finishScheduling`(저장 성공 뒤, 답을 기다리지 않는다) → `AlarmTalkAPI.requestVoiceContentSupplement` | `POST /voice/:id/content-supplement`(`routes/voice-profile.ts` — 응원만 400 `INVALID_BUCKET_ID` · 권한 403 · 내 ready 클론만 404) → `requestCloneContentSupplement`. 옛 앱의 알람 올리기는 보충을 열지 않는다(2026-10-29 전에는 `routes/alarm-mutation.ts` 가 저장 뒤 요청했다) · 다시 굽기 `replaceVoiceInPlace`·`runSpeechStyleAnalysis`(`routes/voice-profile.ts`, `supplement = 0`; 회귀 `voice-replace-in-place.test.ts`·`voice-profile-speech-style.test.ts`) · `voice_prerender_queue.content_sets`·`supplement`(#143) ← `claimPendingPrerenderVoices`(순서)·`markPrerenderDone`·`markPrerenderFailed`·`listReadyCloneVoices`(`parseContentSets`)·`findMissingStockTargets`·`runPrerenderBatch`(알림) · `GET /voice/:id/prerender-status`(`prerenderSupplementColumnReady`·`excludeSupplementCategoriesSql`)·`prerender/advance`. 회귀 `cheer-variants.test.ts` |
+| 클론 보충 — 응원·운세(사주)를 고른 클론만(테마·목소리를 새로 고른 저장 뒤 앱이 알린다. 운세는 업데이트 전 알람도 매니페스트를 받을 때 묻는다 — §5-1 「운세 — 사주 일진」) · 줄 맨 뒤 · 진행 조회는 done · 실패해도 failed 아님 · 교체 회차가 같이 굽는다 · 다시 굽기가 보충 표시를 내린다 · 직접 입력 장부 무관(§5-4) | 판정 `data/CheerVariety.kt` 의 `cloneContentSupplementTheme` ← `ui/main/MainViewModelAlarmActions.kt` 의 `requestCloneContentSupplementIfNeeded`(`createAlarm`·`updateAlarm` 의 성공 — 고치기 전 행과 견준다, 답을 기다리지 않는다) → `network/VoiceProfileApi.kt` 의 `requestVoiceContentSupplement`. 회귀 `ServerCopyRemovalTest` | 판정 `CheerVariety.cloneSupplementTheme` ← `AlarmEditorSheet.finishScheduling`(저장 성공 뒤, 답을 기다리지 않는다) → `AlarmTalkAPI.requestVoiceContentSupplement` | `POST /voice/:id/content-supplement`(`routes/voice-profile.ts` — 응원·운세 말고는 400 `INVALID_BUCKET_ID`(`CLONE_SUPPLEMENT_THEMES`) · 권한 403 · 내 ready 클론만 404) → `requestCloneContentSupplement`. 옛 앱의 알람 올리기는 보충을 열지 않는다(2026-10-29 전에는 `routes/alarm-mutation.ts` 가 저장 뒤 요청했다) · 다시 굽기 `replaceVoiceInPlace`·`runSpeechStyleAnalysis`(`routes/voice-profile.ts`, `supplement = 0`; 회귀 `voice-replace-in-place.test.ts`·`voice-profile-speech-style.test.ts`) · `voice_prerender_queue.content_sets`·`supplement`(#143) ← `claimPendingPrerenderVoices`(순서)·`markPrerenderDone`·`markPrerenderFailed`·`listReadyCloneVoices`(`parseContentSets`)·`findMissingStockTargets`·`runPrerenderBatch`(알림) · `GET /voice/:id/prerender-status`(`prerenderSupplementColumnReady`·`excludeSupplementCategoriesSql`)·`prerender/advance`. 회귀 `cheer-variants.test.ts` |
 | 제공자 장애를 녹음 탓으로 말하지 않는다(`VOICE_CLONING_FAILED`) | `api_error_voice_cloning_failed`(`res/values{,-en,-ja}/strings.xml`); 회귀 `RecordingReviewTest.cloningFailureDoesNotBlameTheRecording` | `APIErrorMessages.message(for:)`; 회귀 `RecordingReviewTests.test_cloningFailureDoesNotBlameTheRecording` | `POST /voice/clone` 의 마지막 catch(`routes/voice-profile.ts`) |
 
 ## 검증 방법

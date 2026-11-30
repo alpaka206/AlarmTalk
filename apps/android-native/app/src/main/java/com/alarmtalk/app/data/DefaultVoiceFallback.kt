@@ -91,10 +91,12 @@ fun completeDefaultVoiceClips(
     language: String,
     expectedVariants: ExpectedVariantCounts?,
 ): List<StockClip>? {
-    val ordered = orderedDefaultVoiceClips(clips, voiceProfileId, bucket, language)
+    // 운세는 사주 묶음이 다 있으면 그것 — 편집기·재바인더와 같은 판정(`stockCategoryForBucket`).
+    val category = stockCategoryForBucket(bucket, clips, voiceProfileId, language)
+    val ordered = orderedDefaultVoiceClips(clips, voiceProfileId, category, language)
     if (ordered.isEmpty()) return null
     val expected = expectedVariants
-        ?.countFor(bucket, isSystemVoice = isSystemVoiceId(voiceProfileId))
+        ?.countFor(category, isSystemVoice = isSystemVoiceId(voiceProfileId))
         ?.takeIf { it > 0 }
         ?: ordered.size
     return ordered.takeIf { set -> set.map { it.variant } == (0 until expected).toList() }

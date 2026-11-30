@@ -93,7 +93,7 @@ class ServerCopyRemovalTest {
     fun `알람 저장 성공이 응원 보충을 알린다`() {
         val actions = withoutLineComments(readSource("ui/main/MainViewModelAlarmActions.kt"))
         listOf("internal fun MainViewModel.createAlarm(", "internal fun MainViewModel.updateAlarm(").forEach { signature ->
-            assertTrue("$signature 성공이 보충을 알리지 않는다", functionBody(actions, signature).contains("requestCloneCheerSupplementIfNeeded(saved,"))
+            assertTrue("$signature 성공이 보충을 알리지 않는다", functionBody(actions, signature).contains("requestCloneContentSupplementIfNeeded(saved,"))
         }
     }
 

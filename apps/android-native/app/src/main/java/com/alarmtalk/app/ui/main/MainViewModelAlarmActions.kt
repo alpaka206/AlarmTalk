@@ -104,7 +104,7 @@ internal fun MainViewModel.createAlarm(
             rememberVoiceUsed(draft.voiceProfileId)
             rememberMessageChoiceUsed(draft)
             com.alarmtalk.app.data.recordContentSelected(getApplication(), saved, ownerUserId)
-            requestCloneCheerSupplementIfNeeded(saved, previous = null)
+            requestCloneContentSupplementIfNeeded(saved, previous = null)
             // '저장했어요' 같은 성공 토스트는 띄우지 않는다 — 리스트에 행이 생기는 것이 곧 결과다. 대신 그 알람이
             // 언제 우는지를 화면 아래에 잠깐 말한다(`docs/spec/alarm-editor.md` §7 — 전체의 다음 알람이 아니라 이 알람).
             noteRingInApplied(saved)
@@ -149,7 +149,7 @@ internal fun MainViewModel.updateAlarm(
             rememberVoiceUsed(draft.voiceProfileId)
             rememberMessageChoiceUsed(draft)
             com.alarmtalk.app.data.recordContentSelected(getApplication(), saved, ownerUserId)
-            requestCloneCheerSupplementIfNeeded(saved, previous)
+            requestCloneContentSupplementIfNeeded(saved, previous)
             // 생성과 동일 — 성공 토스트는 생략하고, 고친 알람이 언제 우는지만 아래에 잠깐(§7).
             noteRingInApplied(saved)
             onDone()
@@ -225,11 +225,11 @@ internal fun MainViewModel.deleteAlarm(alarmId: String) {
  * 내 클론으로 응원 알람을 저장했으면 서버에 보충을 알린다(`needsCloneCheerSupplement` — 스펙 voice-and-message §5-4).
  * 답을 기다리지 않고 실패해도 저장은 그대로다 — 잃는 것은 보충이 한 번 늦는 것뿐이고, 다음 응원 저장이 다시 알린다.
  */
-private fun MainViewModel.requestCloneCheerSupplementIfNeeded(
+private fun MainViewModel.requestCloneContentSupplementIfNeeded(
     saved: com.alarmtalk.app.data.AlarmEntity,
     previous: com.alarmtalk.app.data.AlarmEntity?,
 ) {
-    if (!com.alarmtalk.app.data.needsCloneCheerSupplement(saved, previous)) return
+    val theme = com.alarmtalk.app.data.cloneContentSupplementTheme(saved, previous) ?: return
     val session = authSession ?: return
     val voiceId = saved.voiceProfileId ?: return
     viewModelScope.launch {
@@ -237,11 +237,11 @@ private fun MainViewModel.requestCloneCheerSupplementIfNeeded(
             api.requestVoiceContentSupplement(
                 com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token),
                 voiceId,
-                com.alarmtalk.app.network.VoiceContentSupplementRequest(theme = com.alarmtalk.app.data.CHEER_BUCKET_ID),
+                com.alarmtalk.app.network.VoiceContentSupplementRequest(theme = theme),
             )
         }.onFailure { error ->
             if (error is kotlin.coroutines.cancellation.CancellationException) throw error
-            android.util.Log.i("AlarmActions", "Cheer supplement request failed; the next cheer save asks again", error)
+            android.util.Log.i("AlarmActions", "Clone supplement request failed (theme=$theme); the next save asks again", error)
         }
     }
 }

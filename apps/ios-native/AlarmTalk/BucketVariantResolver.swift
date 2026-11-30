@@ -70,7 +70,16 @@ enum BucketVariantResolver {
         let raw: Int
         switch bucketId {
         case "fortune":
-            raw = fortuneThemeIndex(
+            // 사주 묶음(20)을 묶은 알람은 일진으로 고른다(스펙 §5-1). 옛 운세 5개를 문 알람과 생일을 못 읽는 알람은 옛 셈
+            // 그대로 — 클립 수가 곧 어느 묶음인지다. 안드로이드 `AlarmEntity.bucketVariantIndex()` 와 같은 갈래.
+            let saju = size == SajuFortune.variantCount
+                ? SajuFortune.variantIndex(
+                    birthDate: record.voiceFortuneBirthDate,
+                    birthTime: record.voiceFortuneBirthTime,
+                    fireEpochDay: SajuFortune.epochDay(millis: record.fireAtMillis, calendar: calendar)
+                )
+                : nil
+            raw = saju ?? fortuneThemeIndex(
                 gender: record.voiceFortuneGender,
                 birthDate: record.voiceFortuneBirthDate,
                 birthTime: record.voiceFortuneBirthTime,

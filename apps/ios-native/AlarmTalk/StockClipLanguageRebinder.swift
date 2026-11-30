@@ -125,6 +125,44 @@ struct StockClipLanguageRebinder {
         return finishRebind(rebound: rebound, changedIds: changedIds, callerUserId: callerUserId)
     }
 
+    /// 등록 목소리(클론)의 운세 알람인데 그 클론의 사주 묶음이 아직 없으면 서버에 보충을 부탁한다
+    /// (`POST /voice/:id/content-supplement`, 테마 `fortune`) — 안드로이드 `requestMissingSajuFortuneSupplements` 짝.
+    /// 저장할 때 부탁하는 길(`CheerVariety.cloneSupplementTheme`)을 놓친 옛 알람(업데이트 전에 저장한 것)을 위한 길이다.
+    /// 서버는 이미 있거나 줄 서 있으면 그렇게 답만 한다. 사주 묶음이 이 환경에 아직 공개되지 않았으면 묻지 않는다.
+    /// 목소리마다 한 번만 묻는다. 반환값은 부탁한 목소리 수.
+    @discardableResult
+    func requestMissingSajuFortuneSupplements(
+        session: AuthSession?,
+        clips: [StockClip],
+        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        callerUserId: String?
+    ) async -> Int {
+        guard let token = session?.token else { return 0 }
+        let released = clips.contains { $0.category == SajuFortuneClips.category && isSystemVoiceId($0.voiceProfileId) }
+        guard released else { return 0 }
+        var voices: [String] = []
+        for record in visibleAlarms(callerUserId) {
+            guard Self.normalizedBucketId(record.bucketId) == SajuFortuneClips.bucketID,
+                  record.playModeEnum != .alarmOnly,
+                  record.voiceSourceEnum != .localAudio,
+                  let voiceID = record.voiceProfileId.nilIfBlank,
+                  !isSystemVoiceId(voiceID),
+                  !SajuFortuneClips.hasCompleteSet(clips: clips, voiceProfileID: voiceID, language: language),
+                  !voices.contains(voiceID)
+            else { continue }
+            voices.append(voiceID)
+        }
+        var asked = 0
+        for voiceID in voices {
+            if (try? await AlarmTalkAPI.shared.requestVoiceContentSupplement(
+                id: voiceID, theme: SajuFortuneClips.bucketID, token: token
+            )) != nil {
+                asked += 1
+            }
+        }
+        return asked
+    }
+
     /// 두 재바인더(`rebindIfLanguageChanged`·`rebindLiveGenerationRows`)의 마무리.
     ///
     /// ⚠⚠ **디스크에 앉히고 나서 돌아간다**(2026-09-03 리뷰 17차).
@@ -174,11 +212,31 @@ struct StockClipLanguageRebinder {
         expectedVariants: ExpectedVariantCounts?,
         legacyHints: [String: String] = [:]
     ) -> Bool {
-        needsRebind(record: record, language: language, liveKeys: liveKeys, legacyHints: legacyHints)
+        (needsRebind(record: record, language: language, liveKeys: liveKeys, legacyHints: legacyHints)
             && replacementIsComplete(
                 record: record, clips: clips, language: language, expectedVariants: expectedVariants,
                 legacyHints: legacyHints,
-            )
+            ))
+            || needsSajuFortuneUpgrade(record: record, clips: clips, language: language, legacyHints: legacyHints)
+    }
+
+    /// **옛 운세 5개를 문 알람이 사주 묶음으로 갈아탈 때인가**(스펙 §5-1 「운세 — 사주 일진」) — 안드로이드 같은 이름의 짝.
+    ///
+    /// 업데이트한 앱은 사주로 간다 — 저장을 다시 하지 않아도 그 목소리·언어의 사주 묶음(20)이 빠짐없이 매니페스트에
+    /// 있으면 옛 묶음을 문 운세 알람을 갈아태운다. 언어가 다른 행은 `needsRebind` 가 맡는다.
+    static func needsSajuFortuneUpgrade(
+        record: LocalAlarmRecord,
+        clips: [StockClip],
+        language: String,
+        legacyHints: [String: String] = [:]
+    ) -> Bool {
+        guard resolvedBucketId(record, legacyHints: legacyHints) == SajuFortuneClips.bucketID,
+              record.playModeEnum != .alarmOnly,
+              record.voiceSourceEnum != .localAudio,
+              (record.voiceLanguage ?? "ko") == language,
+              (record.bucketClipKeys ?? []).count != SajuFortune.variantCount
+        else { return false }
+        return SajuFortuneClips.hasCompleteSet(clips: clips, voiceProfileID: record.voiceProfileId, language: language)
     }
 
     /// **이 알람을 다시 묶어야 하는가** — 안드로이드 `needsRebind` 미러.
@@ -472,18 +530,22 @@ struct StockClipLanguageRebinder {
         //   그러면 이 함수가 영원히 false 라 재바인딩이 통째로 막힌다.
         // 저장된 값이 없는 옛 알람은 서버 힌트로 해석한다(`resolvedBucketId`).
         guard let bucket = resolvedBucketId(record, legacyHints: legacyHints) else { return false }
+        // 묶는 쪽(`bindBucket`)과 같은 카테고리를 본다 — 운세는 사주 묶음이 다 있으면 그것.
+        let category = SajuFortuneClips.stockCategory(
+            forBucket: bucket, clips: clips, voiceProfileID: record.voiceProfileId, language: language
+        )
         let variants = Set(
             clips
                 .filter {
                     $0.voiceProfileId == record.voiceProfileId
-                        && $0.category == bucket
+                        && $0.category == category
                         && ($0.language ?? "ko") == language
                 }
                 .compactMap(\.variant)
         )
         guard !variants.isEmpty else { return false }
         guard let expected = expectedVariants?.count(
-            category: bucket,
+            category: category,
             isSystemVoice: isSystemVoiceId(record.voiceProfileId)
         ), expected > 0 else { return true }
         return variants == Set(0..<expected)
@@ -606,10 +668,14 @@ struct StockClipLanguageRebinder {
         language: String,
         token: String
     ) async -> LocalAlarmRecord? {
+        // 운세는 사주 묶음이 다 있으면 그것(편집기 `stockClips(forCategory:)` 와 같은 판정). 행의 bucketId 는 그대로다.
+        let category = SajuFortuneClips.stockCategory(
+            forBucket: bucket, clips: clips, voiceProfileID: record.voiceProfileId, language: language
+        )
         let target = clips
             .filter {
                 $0.voiceProfileId == record.voiceProfileId
-                    && $0.category == bucket
+                    && $0.category == category
                     && ($0.language ?? "ko") == language
             }
             // ⚠ **variant 순으로 정렬하고 중복을 없앤다**(2026-08-18 추가. 그전에는 없었다).

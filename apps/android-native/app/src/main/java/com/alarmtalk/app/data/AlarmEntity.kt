@@ -240,16 +240,24 @@ fun AlarmEntity.bucketVariantIndex(): Int? {
     val size = bucketClipKeys().size
     if (size <= 0) return null
     val raw = when (bucketId) {
-        "fortune" -> fortuneThemeIndex(
-            gender = voiceFortuneGender,
-            birthDate = voiceFortuneBirthDate,
-            birthTime = voiceFortuneBirthTime,
-            date = java.time.Instant.ofEpochMilli(fireAtMillis)
+        "fortune" -> {
+            val fireDate = java.time.Instant.ofEpochMilli(fireAtMillis)
                 .atZone(java.time.ZoneId.systemDefault())
                 .toLocalDate()
-                .toString(),
-            count = size,
-        )
+            // 사주 묶음(20)을 묶은 알람은 일진으로 고른다(스펙 §5-1). 옛 운세 5개를 문 알람과 생일을 못 읽는 알람은
+            // 옛 셈 그대로 — 클립 수가 곧 어느 묶음인지다(옛 운세·클론 기본 세트는 5개라 20일 수 없다).
+            (if (size == SajuFortune.VARIANT_COUNT) {
+                SajuFortune.variantIndex(voiceFortuneBirthDate, voiceFortuneBirthTime, fireDate)
+            } else {
+                null
+            }) ?: fortuneThemeIndex(
+                gender = voiceFortuneGender,
+                birthDate = voiceFortuneBirthDate,
+                birthTime = voiceFortuneBirthTime,
+                date = fireDate.toString(),
+                count = size,
+            )
+        }
         // 날씨 미해결(준비창에서 인터넷이 안 돼 조건을 못 받아옴)이면 마지막 클립(=서버가 마지막 seed 로
         // 넣은 '인터넷이 안 돼서 날씨를 못 알아봤어요' 안내)으로 폴백한다. 무음/오재생(맑음=0) 대신 정직한
         // 안내. 단 안내 클립이 실제로 있는 새 버킷(size == WEATHER_CLONE_CLIP_COUNT)에서만 — 이 변경 전

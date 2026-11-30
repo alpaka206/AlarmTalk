@@ -618,8 +618,10 @@ internal fun AlarmEditorScreen(
         applyIf: () -> Boolean = { true },
     ): Boolean {
         val clipLanguage = clipGate.bucketClipLanguageFor(bucket, profileId)
+        // 운세는 사주 묶음(`fortune_v2`)이 다 있으면 그것을 묶는다. 알람의 bucketId 는 그대로 `fortune` 이다.
+        val category = com.alarmtalk.app.data.stockCategoryForBucket(bucket, stockClips, profileId, clipLanguage)
         val clips = stockClips
-            .filter { it.voiceProfileId == profileId && it.category == bucket && (it.language ?: "ko") == clipLanguage }
+            .filter { it.voiceProfileId == profileId && it.category == category && (it.language ?: "ko") == clipLanguage }
             .sortedBy { it.variant }
             // variant 중복 제거: 매칭 버킷은 절대 인덱스로 keys[i] 를 고르므로, 중복 variant 가 있으면
             // 뒤 인덱스가 밀려 엉뚱한 조건 클립이 재생된다(같은 variant 는 첫 행만).

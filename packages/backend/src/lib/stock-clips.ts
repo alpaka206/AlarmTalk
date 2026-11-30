@@ -182,6 +182,9 @@ export const STOCK_CLIP_PRESETS: readonly StockClipPreset[] = [
   // 매니페스트·`expected_variants` 에 나온다(`releasedStockContentSets`).
   presetFromContentSet('cheer_v2'),
   presetFromContentSet('wake_v1'),
+  // 사주 일진 운세 20개(테마 `fortune`, 스펙 §5-1). 옛 운세(`fortune` 5개)는 옛 앱이 쓰므로 그대로 두고 따로 둔다 —
+  // 새 앱만 이 묶음을 묶는다. 이것도 공개 표식이 있어야 매니페스트에 나온다.
+  presetFromContentSet('fortune_v2'),
   {
     // 목소리 창에서 "이 목소리는 이런 느낌" 을 들려주는 인사 샘플(미리듣기). 같은 문장을
     // 4개 목소리로 들려줘야 음색 비교가 되므로 보이스별 개별 멘트 없이 공통 문구 하나다.
@@ -389,6 +392,9 @@ export const CLONE_CONTENT_SUPPLEMENTS: readonly CloneContentSupplement[] = STOC
   category: set.category,
   seeds: set.items.map((item) => item.clone_seed!),
 }));
+
+/** 보충 묶음이 있는 테마 — `POST /voice/:id/content-supplement` 가 받는 값(응원·운세). */
+export const CLONE_SUPPLEMENT_THEMES: ReadonlySet<string> = new Set(CLONE_CONTENT_SUPPLEMENTS.map((s) => s.theme));
 
 /** 보충 묶음의 저장 카테고리 — 기본 세트 개수(`prerender-status`·`advance`)에서 뺀다. */
 export const CLONE_SUPPLEMENT_CATEGORIES: readonly string[] = CLONE_CONTENT_SUPPLEMENTS.map((s) => s.category);
