@@ -1109,32 +1109,48 @@ export async function releasePrerenderClaim(
 }
 
 /**
- * **재동의 대기 — 1시간 쉬게 한다**(코덱스 CLI #1015). 실패로 세지 않지만(`awaitsReconsentOnly`) 클레임만 돌려놓으면 정렬
- * (`supplement, refresh_existing, requested_at`)상 매 틱 같은 항목이 다시 잡혀 `maxVoices` 를 차지하고, 뒤의 다른 사람의
- * 생성·교체가 무기한 밀린다. 그래서 임대 시각을 1시간 뒤로 둔다 — 클레임 조건(`claimed_at <= now - 15분`)에 그때까지 안 걸린다.
- * ⚠ `requested_at` 은 건드리지 않는다 — '이 요청 뒤에 만든 클립인가' 판정(교체·다시 굽기)에 쓰인다.
- * 재동의(`POST /user/consents`)가 [resumePrerenderAfterReconsent] 로 곧바로 푼다.
+ * 사전렌더 큐의 **재동의 대기** 표식 — `status = 'pending'` 그대로 두고 `claimed_at` 에 이 먼 미래 값을 둔다(`claim_token` 은 NULL).
+ * 클레임 조건(`claimed_at IS NULL OR claimed_at <= now - 15분`)에 걸리지 않으므로 **LIMIT 전에 빠져** 한도(`maxVoices`)를 차지하지
+ * 않고, 진행 조회에는 그대로 `pending`('준비 중')으로 보인다. 큐의 `status` 는 CHECK(pending·done·failed)라 새 값을 쓰지 않는다.
+ *
+ * ⚠ 왜 이렇게까지 하나(코덱스 CLI #1015): 최소 버전을 올린 회차(8판 — 국외 이전 8)에는 동의했던 사람도 다시 동의할 때까지 빠짐으로
+ *   읽힌다. 실패로 세면 5회 뒤 `failed` 로 내려앉고, 클레임만 돌려놓거나 잠시 쉬게 하면 정렬(`supplement, refresh_existing,
+ *   requested_at`)상 큐 앞의 대기 항목들이 매 틱 한도를 차지해 뒤의 다른 사람의 생성·교체가 밀린다. `requested_at` 은 '이 요청 뒤에
+ *   만든 클립인가' 판정에 쓰여 건드리지 않는다. 교체·말투 재렌더처럼 큐를 다시 `pending` 으로 여는 경로는 `claimed_at` 을 NULL 로
+ *   지우므로 그때 다시 판정된다. 재동의(`POST /user/consents`)는 [resumePrerenderAfterReconsent] 로 표식을 지운다.
+ */
+export const PRERENDER_AWAITING_CONSENT_CLAIMED_AT = '9999-12-31 00:00:00';
+
+/**
+ * 재동의 대기로 뺀다. ⚠ **뺀 뒤 동의를 다시 읽는다** — 크론이 옛 동의를 읽은 직후 사람이 재동의하면, 그 요청의
+ * [resumePrerenderAfterReconsent] 는 아직 클레임 중인 이 행을 못 보고 지나간다. 뺀 다음 다시 읽어 이미 유효하면 곧바로 되돌린다 —
+ * 동의 기록이 먼저 커밋되면 여기서 보이고, 나중에 커밋되면 그 요청의 되돌리기가 이 행을 본다.
  */
 export async function deferPrerenderForReconsent(
   db: Client,
   voiceProfileId: string,
   claimToken: string,
+  ownerUserId: string,
 ): Promise<void> {
   await db.execute({
     sql: `UPDATE voice_prerender_queue
-          SET claimed_at = datetime('now', '+45 minutes'), claim_token = NULL, updated_at = datetime('now')
+          SET claimed_at = ?, claim_token = NULL, updated_at = datetime('now')
           WHERE voice_profile_id = ? AND status = 'pending' AND claim_token = ?`,
-    args: [voiceProfileId, claimToken],
+    args: [PRERENDER_AWAITING_CONSENT_CLAIMED_AT, voiceProfileId, claimToken],
   });
+  const latest = await loadLatestConsents(db, ownerUserId);
+  if (missingConsentTypesFrom(latest, SENSITIVE_REQUIRED_CONSENTS).length === 0) {
+    await resumePrerenderAfterReconsent(db, ownerUserId);
+  }
 }
 
-/** 재동의 뒤 [deferPrerenderForReconsent] 로 쉬던 그 사람의 사전렌더를 곧바로 다시 잡히게 한다(임자 없는 임대만 푼다). */
+/** 재동의 대기 표식을 지운다 — 그 사람의 사전렌더가 다음 틱에 다시 잡힌다. */
 export async function resumePrerenderAfterReconsent(db: DbExecutor, ownerUserId: string): Promise<void> {
   await db.execute({
     sql: `UPDATE voice_prerender_queue
           SET claimed_at = NULL, updated_at = datetime('now')
-          WHERE owner_user_id = ? AND status = 'pending' AND claim_token IS NULL AND claimed_at IS NOT NULL`,
-    args: [ownerUserId],
+          WHERE owner_user_id = ? AND status = 'pending' AND claim_token IS NULL AND claimed_at = ?`,
+    args: [ownerUserId, PRERENDER_AWAITING_CONSENT_CLAIMED_AT],
   });
 }
 
@@ -1281,10 +1297,10 @@ export async function runPrerenderBatch(
     if (missingSensitive.length > 0) {
       // ⚠ **재동의 대기는 실패가 아니다**(코덱스 CLI #1015). 최소 버전을 올린 회차(8판 — 국외 이전 8)에는 동의했던 사람도 앱을
       //   열어 다시 동의할 때까지 빠짐으로 읽힌다. 실패로 세면 5회 뒤 `failed` 로 내려앉고, 재동의해도 크론은 `pending` 만 잡아
-      //   생성이 멈춘다. 그래서 횟수를 쓰지 않고 1시간 쉬게 한다(다른 사람의 몫을 막지 않게) — 재동의하면 곧바로 풀려 다음 틱에
-      //   굽는다. 거절·미동의는 예전대로 실패.
+      //   생성이 멈춘다. 그래서 횟수를 쓰지 않고 재동의 대기로 뺀다(크론 조회에서 빠져 다른 사람의 몫을 막지 않는다) —
+      //   재동의하면 표식이 지워져 다음 틱에 굽는다. 거절·미동의는 예전대로 실패.
       if (awaitsReconsentOnly(ownerConsents, missingSensitive)) {
-        await deferPrerenderForReconsent(db, voice.id, claim.claimToken);
+        await deferPrerenderForReconsent(db, voice.id, claim.claimToken, claim.ownerUserId);
       } else {
         await markPrerenderFailed(db, voice.id, claim.claimToken);
       }
