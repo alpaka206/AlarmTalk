@@ -113,6 +113,9 @@ enum APIErrorMessages {
             return String(localized: "지원하지 않는 오디오 형식이에요. 다른 파일로 다시 시도해 주세요.")
         case "VOICE_SLOT_EXHAUSTED", "VOICE_CAPACITY_EXHAUSTED":
             return String(localized: "지금은 목소리 생성 요청이 많아요. 잠시 후 다시 시도해 주세요.")
+        // 무료 계정의 결제 전 미리듣기 안전 한도(24시간 3번) — 안드로이드 `api_error_voice_free_preview_limit` 와 짝이다.
+        case "VOICE_FREE_PREVIEW_LIMIT_REACHED":
+            return String(localized: "녹음으로 만드는 미리 듣기 목소리는 하루 3번까지예요. 내일 다시 시도하거나 플러스 이용권으로 지금 바로 목소리를 저장해 보세요.")
         case "VOICE_LIMIT_REACHED":
             return String(localized: "등록할 수 있는 목소리를 다 채웠어요. 쓰지 않는 목소리를 지워 주세요.")
         case "VOICE_NOT_READY":

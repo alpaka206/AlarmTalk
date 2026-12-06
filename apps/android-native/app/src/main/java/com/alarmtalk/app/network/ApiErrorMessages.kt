@@ -81,6 +81,8 @@ private val API_ERROR_MESSAGES: Map<String, Int> = mapOf(
     "VOICE_SLOT_EXHAUSTED" to R.string.msg_voice_slot_exhausted,
     "VOICE_CAPACITY_EXHAUSTED" to R.string.msg_voice_slot_exhausted,
     "VOICE_LIMIT_REACHED" to R.string.api_error_voice_limit_reached,
+    // 무료 계정의 결제 전 미리듣기 안전 한도(24시간 3번) — iOS `APIErrorMessages.swift` 와 짝이다.
+    "VOICE_FREE_PREVIEW_LIMIT_REACHED" to R.string.api_error_voice_free_preview_limit,
     "VOICE_NOT_READY" to R.string.api_error_voice_not_ready,
     "VOICE_CLONING_FAILED" to R.string.api_error_voice_cloning_failed,
     "VOICE_MONTHLY_CHANGE_LIMIT_REACHED" to R.string.msg_voice_monthly_change_limit,

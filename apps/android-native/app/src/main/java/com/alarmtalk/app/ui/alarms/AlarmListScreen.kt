@@ -124,7 +124,6 @@ internal fun AlarmListScreen(
     /** 목소리 탭의 '이 목소리로 새 알람 만들기' — 그 목소리를 처음 고른 새 알람 편집기를 연다. */
     onCreateAlarmWithVoice: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
-    onDeleteAccount: () -> Unit,
     themeMode: ThemeMode,
     onChangeTheme: (ThemeMode) -> Unit,
     onToggleEnabled: (String, Boolean) -> Unit,
@@ -371,7 +370,6 @@ internal fun AlarmListScreen(
                         onChangeTheme = onChangeTheme,
                         onOpenBilling = { onSelectTab(NativeTab.Billing) },
                         onOpenSettings = onOpenSettings,
-                        onDeleteAccount = onDeleteAccount,
                     )
                 }
             }

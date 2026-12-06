@@ -360,6 +360,7 @@
     <string name="msg_voice_invalid_duration">音声の長さを確認できませんでした。ファイルをもう一度選んでください。</string>
     <string name="msg_voice_name_required">声の名前を入力してください。</string>
     <string name="msg_voice_slot_exhausted">現在、声の作成リクエストが集中しています。しばらくしてからもう一度お試しください。</string>
+    <string name="api_error_voice_free_preview_limit">録音から作れるプレビュー音声は1日3回までです。明日また試すか、プラスプランで今すぐ声を保存できます。</string>
     <string name="msg_voice_tts_audio_load_login_required">保存した音声オーディオを読み込むには、まずログインしてください。</string>
     <string name="msg_voice_tts_generate_login_required">音声オーディオを作成するには、まずログインしてください。</string>
     <string name="rd_audio_upload_local_only">端末に保存した音声のみアップロードできます。</string>
@@ -394,7 +395,6 @@
 
 
     <string name="voices_create_dialog_title">声を作成</string>
-    <string name="voices_create_paid_title">自分の声の作成は有料機能です</string>
     <string name="voices_crop_duration_notice">12秒以上2分以内の区間を選んでください。</string>
     <string name="voices_crop_section_title">区間の切り取り</string>
     <string name="voices_draft_exit_body">今離れると、作成中の声（下書き）が削除され、最初からやり直しになります。</string>
@@ -405,8 +405,6 @@
     <string name="voices_edit_name_title">名前を編集</string>
     <string name="voices_file_duration_unknown">音声の長さを確認できないファイルは使用できません。</string>
     <string name="voices_greeting_preview_preparing">この声のプレビューを準備しています。</string>
-    <string name="voices_listener_title_label">この声があなたを呼ぶ名前（任意）</string>
-    <string name="voices_listener_title_placeholder">例:ママ、あなた、キムさん</string>
     <string name="voices_mic_permission_required">マイクの権限が必要です。</string>
     <string name="voices_name_label">声の名前</string>
     <string name="voices_prerender_ready_title">この声でアラーム文言を作っています</string>
@@ -429,8 +427,9 @@
     <string name="voices_creating_body">少々お待ちください。\n完成したらすぐお聞かせします。</string>
     <string name="voices_preview_text_loading">フレーズを準備しています…</string>
     <string name="voices_preview_text_retry_hint">フレーズをまだ準備できていません。再生ボタンを押してもう一度お試しください。</string>
-    <string name="voices_preview_edit_hint">話し方は自由に変えられます。</string>
-    <string name="voices_preview_edit_action">フレーズを編集</string>
+    <string name="voices_preview_unsaved_hint">保存していない音声は1時間後に削除されます。</string>
+    <string name="voices_save_paid_title">この音声の保存にはプラスプランが必要です</string>
+    <string name="voices_save_paid_message">初めてのご契約なら、1か月無料で始められます。保存していない音声は1時間保管されます。</string>
     <string name="voices_preview_edit_save">再生成</string>
     <string name="voices_preview_edit_saving">再生成中…</string>
     <string name="voices_preview_edit_cancel">キャンセル</string>
@@ -467,9 +466,6 @@
     <string name="voicesr_more">もっと見る</string>
     <string name="voicesr_prerender_progress">アラーム音声を準備中 %1$d%%</string>
     <string name="voicesr_preview">プレビュー</string>
-    <string name="voicesr_relationship_custom_placeholder">例:孫娘、恋人、同僚</string>
-    <string name="voicesr_relationship_label_required">あなたとの関係（任意）</string>
-    <string name="voicesr_relationship_placeholder">例:お母さん、友だち</string>
     <string name="voicesr_required_field">必ず入力してください。</string>
     <string name="voicesr_save">保存</string>
     <string name="voicesr_status_creating">作成中</string>
@@ -521,22 +517,6 @@
     <string name="voices2_register_under_two_minutes">2分以下の音声で登録できます。</string>
     <string name="voices2_select_file_min_duration">12秒以上のファイルを選んでください</string>
     <string name="voices2_record_script">こんにちは。これからAlarmTalkで使う声を、いっしょに作っていきましょう。\n毎朝この声が大切な人を起こしてくれるなんて、わくわくしませんか？\n\n今日は空も晴れて、風もやわらかい、散歩にぴったりの日です。\nこんな日は温かいコーヒーを片手に、近所をひと回りしたくなりますよね。\n\nつぎは、数字も読んでみましょうか？\nいち、に、さん、し、ご、ろく、なな、はち、きゅう、じゅう。\n\nうれしい日は思いきり笑って、疲れた日は「今日もお疲れさま」と声をかけてあげてください。\n朝、窓を大きく開けて深呼吸すると、一日がぐっと軽やかに始まりますよ。\n\nもう最後の文章です。ここまではっきり読んでくださって、ありがとうございます。\n明日の朝は、この声がいちばんやさしいアラームになってくれるはずです。</string>
-    <string name="voices2_relationship_mom">お母さん</string>
-    <string name="voices2_relationship_dad">お父さん</string>
-    <string name="voices2_relationship_grandma">おばあちゃん</string>
-    <string name="voices2_relationship_grandpa">おじいちゃん</string>
-    <string name="voices2_relationship_son">息子</string>
-    <string name="voices2_relationship_daughter">娘</string>
-    <string name="voices2_relationship_granddaughter">孫娘</string>
-    <string name="voices2_relationship_grandson">孫</string>
-    <string name="voices2_relationship_sibling">兄弟・姉妹</string>
-    <string name="voices2_relationship_boyfriend">彼氏</string>
-    <string name="voices2_relationship_girlfriend">彼女</string>
-    <string name="voices2_relationship_husband">夫</string>
-    <string name="voices2_relationship_wife">妻</string>
-    <string name="voices2_relationship_friend">友だち</string>
-    <string name="voices2_relationship_celebrity">芸能人</string>
-    <string name="voices2_relationship_custom">自分で入力</string>
     <string name="msg2_billing_fail_same_plan">すでにご利用中のプランです</string>
     <string name="msg2_billing_fail_no_active_subscription">現在適用中のプランがないため、新しいプランとして適用します</string>
     <string name="msg2_billing_fail_plan_not_found">プラン情報が見つかりませんでした</string>
@@ -648,7 +628,7 @@
     <string name="consent_withdraw_voice_title">撤回すると登録した声がすべて削除されます</string>
     <string name="consent_withdraw_voice_body">これまでに作成した声と録音した元の音声、生成された音声ファイル、保存したアラーム文がすぐに削除され、元に戻せません。この声で鳴っていたアラームは基本の声に変わります。もう一度使うには、最初から録音し直す必要があります。</string>
     <string name="consent_withdraw_voice_confirm">撤回して削除</string>
-    <string name="consent_overseas_withdraw_notice">国外移転への同意はサービスの利用に必須です。撤回するには「その他」から退会してください。</string>
+    <string name="consent_overseas_withdraw_notice">国外移転への同意はサービスの利用に必須です。撤回するには「設定」から退会してください。</string>
     <string name="msg_voice_consent_withdrawn">音声生体情報の同意を撤回しました。登録した声は削除されました。</string>
     <string name="msg_voice_consent_withdraw_failed">同意の撤回に失敗しました。もう一度お試しください。</string>
     <string name="misc2_theme_mode_system_short">システム</string>

@@ -156,7 +156,6 @@ internal fun MenuTabPanel(
     onChangeTheme: (ThemeMode) -> Unit,
     onOpenBilling: () -> Unit,
     onOpenSettings: () -> Unit,
-    onDeleteAccount: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var themeSheetVisible by remember { mutableStateOf(false) }
@@ -249,18 +248,7 @@ internal fun MenuTabPanel(
             )
         }
         // 법적 정보(약관·오픈소스)는 설정 화면 하단으로 이동 — 더보기는 핵심 항목만 남긴다.
-        // 탈퇴하기 — 토스처럼 독립 카드 행. 확인 다이얼로그는 앱 레벨에서 뜬다.
-        if (authSession != null) {
-            SettingsCard(title = null) {
-                // ⚠ **행을 빨갛게 칠하지 말 것**(2026-08-17 지시). 탈퇴도 이 행에서는
-                // 아무 일도 일어나지 않는다 — 확인 모달의 [탈퇴하기]가 빨강이고,
-                // 거기서만 되돌릴 수 없는 일이 벌어진다.
-                MenuTabRow(
-                    label = stringResource(R.string.hs_settings_delete_account),
-                    onClick = onDeleteAccount,
-                )
-            }
-        }
+        // 회원 탈퇴는 설정 화면의 계정 카드(로그아웃 아래)로 옮겼다(2026-12-06 오너 — 더보기 바깥에 두지 않는다).
         Text(
             text = stringResource(R.string.menu_app_version, BuildConfig.VERSION_NAME),
             modifier = Modifier

@@ -360,6 +360,7 @@
     <string name="msg_voice_invalid_duration">Couldn\'t check the audio length. Please select the file again.</string>
     <string name="msg_voice_name_required">Please enter a name for the voice.</string>
     <string name="msg_voice_slot_exhausted">There are a lot of voice creation requests right now. Please try again in a moment.</string>
+    <string name="api_error_voice_free_preview_limit">You can make 3 voice previews from recordings per day. Try again tomorrow, or save a voice now with Plus.</string>
     <string name="msg_voice_tts_audio_load_login_required">Please log in first to load saved voice audio.</string>
     <string name="msg_voice_tts_generate_login_required">Please log in first to create voice audio.</string>
     <string name="rd_audio_upload_local_only">Only locally saved audio can be uploaded.</string>
@@ -394,7 +395,6 @@
 
 
     <string name="voices_create_dialog_title">Create a voice</string>
-    <string name="voices_create_paid_title">Creating your voice is a paid feature</string>
     <string name="voices_crop_duration_notice">Please select a segment between 12 seconds and 2 minutes.</string>
     <string name="voices_crop_section_title">Trim segment</string>
     <string name="voices_draft_exit_body">If you leave now, the voice you were creating (draft) will be deleted and you\'ll have to start over.</string>
@@ -405,8 +405,6 @@
     <string name="voices_edit_name_title">Edit name</string>
     <string name="voices_file_duration_unknown">Files whose audio length can\'t be confirmed can\'t be used.</string>
     <string name="voices_greeting_preview_preparing">Preparing a preview of this voice.</string>
-    <string name="voices_listener_title_label">What this voice will call you (optional)</string>
-    <string name="voices_listener_title_placeholder">e.g. Mom, honey, Mr. Kim</string>
     <string name="voices_mic_permission_required">Microphone permission is required.</string>
     <string name="voices_name_label">Voice name</string>
     <string name="voices_prerender_ready_title">Creating alarm lines in this voice</string>
@@ -429,8 +427,9 @@
     <string name="voices_creating_body">Just a moment.\nWe\'ll play it for you as soon as it\'s ready.</string>
     <string name="voices_preview_text_loading">Preparing the line…</string>
     <string name="voices_preview_text_retry_hint">The line isn\'t ready yet. Tap a play button to try again.</string>
-    <string name="voices_preview_edit_hint">Shape the line however you like.</string>
-    <string name="voices_preview_edit_action">Edit line</string>
+    <string name="voices_preview_unsaved_hint">If you don\'t save this voice, it\'ll be deleted after 1 hour.</string>
+    <string name="voices_save_paid_title">You need Plus to save this voice</string>
+    <string name="voices_save_paid_message">First-time subscribers can start with 1 month free. Your unsaved voice is kept for 1 hour.</string>
     <string name="voices_preview_edit_save">Regenerate</string>
     <string name="voices_preview_edit_saving">Regenerating…</string>
     <string name="voices_preview_edit_cancel">Cancel</string>
@@ -467,9 +466,6 @@
     <string name="voicesr_more">More</string>
     <string name="voicesr_prerender_progress">Preparing alarm voice %1$d%%</string>
     <string name="voicesr_preview">Preview</string>
-    <string name="voicesr_relationship_custom_placeholder">e.g. granddaughter, partner, coworker</string>
-    <string name="voicesr_relationship_label_required">Relationship to you (optional)</string>
-    <string name="voicesr_relationship_placeholder">e.g. Mom, friend</string>
     <string name="voicesr_required_field">This field is required.</string>
     <string name="voicesr_save">Save</string>
     <string name="voicesr_status_creating">Creating</string>
@@ -521,22 +517,6 @@
     <string name="voices2_register_under_two_minutes">You can register voice that is 2 minutes or less.</string>
     <string name="voices2_select_file_min_duration">Choose a file at least 12 seconds long</string>
     <string name="voices2_record_script">Hello! Let\'s create your voice for AlarmTalk together.\nEvery morning, this voice will wake someone you love. Doesn\'t that sound exciting?\n\nThe sky is clear and the breeze is soft today. A perfect day for a walk, isn\'t it?\nOn days like this, don\'t you feel like wandering around with a warm cup of coffee?\n\nNow, shall we read some numbers together?\nOne, two, three, four, five, six, seven, eight, nine, ten.\n\nOn happy days, laugh as much as you want. On tiring days, tell yourself, \"You did well today.\"\nAnd in the morning, open the window and take a deep breath. The day feels so much lighter.\n\nThis is the last part already. Thank you for reading clearly all the way.\nTomorrow morning, this voice will be the warmest alarm of all.</string>
-    <string name="voices2_relationship_mom">Mom</string>
-    <string name="voices2_relationship_dad">Dad</string>
-    <string name="voices2_relationship_grandma">Grandma</string>
-    <string name="voices2_relationship_grandpa">Grandpa</string>
-    <string name="voices2_relationship_son">Son</string>
-    <string name="voices2_relationship_daughter">Daughter</string>
-    <string name="voices2_relationship_granddaughter">Granddaughter</string>
-    <string name="voices2_relationship_grandson">Grandchild</string>
-    <string name="voices2_relationship_sibling">Sibling</string>
-    <string name="voices2_relationship_boyfriend">Boyfriend</string>
-    <string name="voices2_relationship_girlfriend">Girlfriend</string>
-    <string name="voices2_relationship_husband">Husband</string>
-    <string name="voices2_relationship_wife">Wife</string>
-    <string name="voices2_relationship_friend">Friend</string>
-    <string name="voices2_relationship_celebrity">Celebrity</string>
-    <string name="voices2_relationship_custom">Custom</string>
     <string name="msg2_billing_fail_same_plan">You\'re already using this plan</string>
     <string name="msg2_billing_fail_no_active_subscription">You have no active plan, so we\'ll apply this as a new one</string>
     <string name="msg2_billing_fail_plan_not_found">We couldn\'t find the plan information</string>
@@ -648,7 +628,7 @@
     <string name="consent_withdraw_voice_title">Withdrawing deletes every voice you made</string>
     <string name="consent_withdraw_voice_body">Your voices, original recordings, generated audio, and saved alarm messages are deleted right away and can’t be restored. Alarms that used this voice switch to a default voice. To use it again you’ll have to record from scratch.</string>
     <string name="consent_withdraw_voice_confirm">Withdraw and delete</string>
-    <string name="consent_overseas_withdraw_notice">Consent to overseas transfer is required to use AlarmTalk. To withdraw it, delete your account from More.</string>
+    <string name="consent_overseas_withdraw_notice">Consent to overseas transfer is required to use AlarmTalk. To withdraw it, delete your account from Settings.</string>
     <string name="msg_voice_consent_withdrawn">Voice biometric consent withdrawn. Your registered voices were deleted.</string>
     <string name="msg_voice_consent_withdraw_failed">Couldn’t withdraw consent. Please try again.</string>
     <string name="misc2_theme_mode_system_short">System</string>

@@ -1473,7 +1473,6 @@ internal fun AlarmTalkApp(
                           onCreateAlarm = { requestCreateAlarm() },
                           onCreateAlarmWithVoice = { voiceId -> requestCreateAlarm(voiceId) },
                           onOpenSettings = { navController.navigate(AppRoute.Settings) },
-                          onDeleteAccount = viewModel::requestDeleteAccount,
                           themeMode = themeMode,
                           onChangeTheme = viewModel::setThemeMode,
                           onToggleEnabled = { id, enabled ->
@@ -1546,6 +1545,7 @@ internal fun AlarmTalkApp(
                       onOpenConsentHistory = { navController.navigate(AppRoute.ConsentHistory) },
                       onOpenOssLicenses = { navController.navigate(AppRoute.OssLicenses) },
                       onLogout = ::logout,
+                      onDeleteAccount = { viewModel.requestDeleteAccount() },
                   )
               }
               composable(AppRoute.OssLicenses) {
