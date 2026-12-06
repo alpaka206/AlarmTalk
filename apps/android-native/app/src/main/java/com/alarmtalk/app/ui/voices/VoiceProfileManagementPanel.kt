@@ -126,6 +126,22 @@ private const val SourcePitchAnalysisMaxMillis = 45_000L
 // 클론 사전렌더 알람 버킷 4종(잠금화면 발사용). greeting 은 미리듣기 전용이라 준비 게이트에서 제외.
 private val CloneAlarmBucketCategories = listOf("weather", "fortune", "cheer", "medication")
 
+/**
+ * 이용권 화면에 다녀오는 동안 확정 화면에서 고른 톤을 맡아 둔다 — 초안 하나, 메모리에만(프로세스가 죽으면 0 으로 연다).
+ * 다른 초안이 열리면 [peek] 이 null 이라 따라가지 않는다. 서버가 초안을 1시간 뒤 지우므로 오래 남을 값이 아니다.
+ */
+private object DraftTuningStash {
+    private var draftId: String? = null
+    private var tuning: VoiceTuning? = null
+
+    fun put(id: String, value: VoiceTuning) {
+        draftId = id
+        tuning = value
+    }
+
+    fun peek(id: String?): VoiceTuning? = tuning.takeIf { id != null && id == draftId }
+}
+
 @Composable
 private fun androidNavigationBarHeightPadding(): Dp {
     val context = LocalContext.current
@@ -1098,7 +1114,8 @@ internal fun VoiceProfileManagementPanel(
         tuningSuggestion = suggestion
         tuningSuggestionVoiceId = voiceId
         tuningSuggestionClipUri = previewUri
-        if (previewTuning.source != VoiceTuning.SOURCE_MANUAL) previewTuning = suggestion
+        // 맡겨 둔 톤으로 다시 연 초안은 새 추천이 덮지 않는다 — 원본 높이 없이 다시 잰 추천은 처음 것과 다르다.
+        if (previewTuning.source != VoiceTuning.SOURCE_MANUAL && DraftTuningStash.peek(voiceId) == null) previewTuning = suggestion
     }
 
     // 방금 등록한 목소리로 기본 모닝콜(고정 프리셋)을 서버에서 받아 [target] 버튼대로 튼다 — 받은 클립이 아직 없을 때만
@@ -1552,7 +1569,9 @@ internal fun VoiceProfileManagementPanel(
                     confirmPreviewToken = null
                     confirmPreviewAlreadyConfirmed = false
                     tunedReplayDeferred = false
-                    previewTuning = VoiceTuning.NEUTRAL
+                    // 이용권 화면에 다녀오기 전에 고른 톤이 있으면 그것으로 연다(`DraftTuningStash`). 들은 기록은 되살리지 않는다 —
+                    // 저장 전에 그 톤을 한 번 다시 듣는다.
+                    previewTuning = DraftTuningStash.peek(draft.id) ?: VoiceTuning.NEUTRAL
                     tuningSuggestion = null
                     tuningSuggestionVoiceId = null
                     tuningSuggestionClipUri = null
@@ -2209,6 +2228,9 @@ internal fun VoiceProfileManagementPanel(
             message = stringResource(R.string.voices_save_paid_message),
             onConfirm = {
                 voiceSaveGateOpen = false
+                // 이용권 화면으로 가면 이 등록 창이 내려가 고른 톤(`remember`)이 사라진다 — 돌아와 초안이 다시 열릴 때 되살리게
+                // 맡겨 둔다(`DraftTuningStash`, Codex CLI 리뷰 P2). 등록 녹음은 이미 지워 자동 추천을 다시 잴 수도 없다.
+                confirmNewVoice?.id?.let { DraftTuningStash.put(it, previewTuning) }
                 onOpenBilling()
             },
             onDismiss = { voiceSaveGateOpen = false },

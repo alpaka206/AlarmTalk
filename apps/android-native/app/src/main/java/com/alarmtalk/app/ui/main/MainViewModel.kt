@@ -815,7 +815,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * [subscriptionResponse] 를 **이번 실행에서 서버로 받았는가**(처음 값은 디스크 스냅샷이다). 받았던 알람을 미나로
      * 확정하는 2단계가 이걸 기다린다 — 저장해 둔 판정만으로는 되돌릴 수 없는 결정을 내리지 않는다(`promoteFormerReceivedAlarms`).
      */
-    internal var subscriptionAnsweredThisRun: Boolean = false
+    // Compose 상태다 — 배너 광고 판정(`BannerAdGate.shows`)이 읽는다. 답이 디스크에서 되살린 값과 같으면
+    // `subscriptionResponse` 는 바뀌지 않아 재구성이 없으므로, 이 값이 스스로 알려야 한다.
+    internal var subscriptionAnsweredThisRun: Boolean by mutableStateOf(false)
 
     var message by mutableStateOf<String?>(null)
         internal set

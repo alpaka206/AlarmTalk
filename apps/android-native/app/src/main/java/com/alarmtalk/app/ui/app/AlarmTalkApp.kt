@@ -1428,7 +1428,9 @@ internal fun AlarmTalkApp(
                           showBannerAd = com.alarmtalk.app.ads.BannerAdGate.shows(
                               serverEnabled = viewModel.bannerAdsEnabled,
                               configured = com.alarmtalk.app.ads.BannerAds.configured,
-                              subscriptionLoaded = subscriptionResponse != null,
+                              // ⚠ `subscriptionResponse != null` 로 보지 말 것 — 그 값은 디스크에서 되살린 지난 실행의 답일 수
+                              //   있다(다른 기기에서 결제한 사람에게 광고가 뜬다, Codex CLI 리뷰 P2). 이번 실행의 서버 답만 센다.
+                              subscriptionLoaded = viewModel.subscriptionAnsweredThisRun,
                               access = com.alarmtalk.app.resolvePaidVoiceAccess(
                                   subscriptionResponse = subscriptionResponse,
                                   userPlan = authSession?.user?.plan,

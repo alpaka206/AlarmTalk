@@ -4,7 +4,8 @@ import UserMessagingPlatform
 
 /// 무료 계정의 **목록 끝 배너**를 그릴지 — 순수 판정(`docs/spec/ad-rewards.md` §2-1). 안드로이드 `BannerAdGate.shows` 와 같은 표다.
 ///
-/// 넷이 다 참이어야 한다: 서버 스위치(`banner_ads`) · 이 빌드에 배너 단위가 있다 · 구독 현황을 **받았다** · 그 결과가 이용권
+/// 넷이 다 참이어야 한다: 서버 스위치(`banner_ads`) · 이 빌드에 배너 단위가 있다 · 구독 현황을 **이번 실행에 서버에서 받았다**
+/// (디스크에서 되살린 지난 답은 세지 않는다) · 그 결과가 이용권
 /// 없음이다. ⚠ **모르면 그리지 않는다** — 콜드 스타트에 세션의 옛 `plan=free` 만 보고 그리면 결제한 사람에게 광고가 번쩍인다.
 enum BannerAdGate {
     static func shows(
@@ -39,7 +40,9 @@ struct ListEndBannerAd: View {
         BannerAdGate.shows(
             serverEnabled: versionGate.bannerAdsEnabled,
             configured: AdMobConfig.current?.bannerAdUnitID != nil,
-            subscriptionLoaded: socialFeatures.subscription != nil,
+            // ⚠ `subscription != nil` 로 보지 말 것 — 디스크에서 되살린 지난 실행의 답일 수 있다(다른 기기에서 결제한 사람에게
+            //   광고가 뜬다, Codex CLI 리뷰 P2). 이번 실행의 서버 답(구독 + plan)이 다 온 뒤에만 센다.
+            subscriptionLoaded: socialFeatures.entitlementSnapshotComplete,
             access: PaidVoiceGate.resolve(snapshot: PaidVoiceGate.liveSnapshot(
                 subscriptionResponse: socialFeatures.subscription,
                 storeTier: subscriptions.currentTier,
