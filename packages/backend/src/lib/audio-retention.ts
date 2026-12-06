@@ -404,6 +404,13 @@ export async function cleanupStaleDraftVoices(db: Client, now: Date): Promise<vo
                WHERE voice_profile_id IN (${claimedDrafts.sql})`,
         args: claimedDrafts.args,
       }),
+      // ⚠ **미리듣기 문구 행도 지운다**(Codex CLI 리뷰 P2). 미리듣기 합성은 `messages.audio_url` 에도 같은 R2 키를 적는다 —
+      //   남겨 두면 드레인이 '아직 참조가 있다' 로 읽어 파일 삭제를 건너뛰고 예약만 지운다. 자산 행은 아래에서 지워지니
+      //   30일 보관 스윕도 그 파일을 다시 못 찾아, 1시간 기한의 음성이 R2 에 영영 남는다. 초안의 문구는 미리듣기뿐이다.
+      {
+        sql: `DELETE FROM messages WHERE voice_profile_id IN (${claimedDrafts.sql})`,
+        args: claimedDrafts.args,
+      },
       {
         sql: `DELETE FROM voice_uploads WHERE voice_profile_id IN (${claimedDrafts.sql})`,
         args: claimedDrafts.args,

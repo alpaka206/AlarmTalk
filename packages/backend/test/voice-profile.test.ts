@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { PAID_USER_PLANS } from '@alarmtalk/shared';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../src/types';
 import { createMockDB, fakeAuthMiddleware, jsonReq } from './helpers';
@@ -330,6 +331,9 @@ describe('PATCH /:id/preview-text — 미리듣기 문구 수정 (voice-profile)
     expect(sql).toContain('preview_claim_token = NULL');
     expect(sql).toContain("COALESCE(is_draft, 0) = 1");
     expect(sql).toContain("status = 'ready'");
+    // 유료 계정의 초안만 — 무료 미리듣기 초안의 문구를 바꿔 임의 문장을 합성하지 못한다(Codex CLI 리뷰 P1).
+    expect(sql).toContain('FROM users u');
+    expect(mockDB.calls[0]!.args).toEqual(expect.arrayContaining([...PAID_USER_PLANS]));
   });
 
   it('대괄호(태그 주입)는 400', async () => {

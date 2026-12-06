@@ -36,7 +36,8 @@ async function setupDb() {
       ON pending_external_deletions(kind, ref);
     CREATE TABLE messages (
       id TEXT PRIMARY KEY,
-      audio_url TEXT
+      audio_url TEXT,
+      voice_profile_id TEXT
     );
     CREATE TABLE users (id TEXT PRIMARY KEY, google_id TEXT, plan TEXT);
     CREATE TABLE voice_uploads (id TEXT PRIMARY KEY, voice_profile_id TEXT, object_key TEXT);
@@ -120,6 +121,8 @@ describe('cleanupStaleDraftVoices', () => {
       INSERT INTO generated_audio_assets VALUES ('g2', 'official', 'tts/official.mp3');
       INSERT INTO voice_prerender_queue VALUES ('stale');
       INSERT INTO voice_prerender_queue VALUES ('official');
+      INSERT INTO messages (id, audio_url, voice_profile_id) VALUES ('pm1', 'tts/stale-preview.mp3', 'stale');
+      INSERT INTO messages (id, audio_url, voice_profile_id) VALUES ('pm2', 'tts/official.mp3', 'official');
     `);
 
     await cleanupStaleDraftVoices(db, new Date());
@@ -136,6 +139,9 @@ describe('cleanupStaleDraftVoices', () => {
     expect(assets.rows.map((r) => String(r.id))).toEqual(['g2']);
     const queue = await db.execute(`SELECT voice_profile_id FROM voice_prerender_queue`);
     expect(queue.rows.map((r) => String(r.voice_profile_id))).toEqual(['official']);
+    // 미리듣기 문구 행도 지운다 — 남으면 드레인이 '참조 있음' 으로 읽어 R2 파일을 안 지운다(Codex CLI 리뷰 P2).
+    const messages = await db.execute(`SELECT id FROM messages ORDER BY id`);
+    expect(messages.rows.map((r) => String(r.id))).toEqual(['pm2']);
   });
 
   // 지우는 순간의 플랜을 본다 — 막 결제하고 확정을 아직 누르지 않은 사람의 초안을 지우지 않는다.

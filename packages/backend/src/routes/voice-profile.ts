@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import type { ErrorCode } from '@alarmtalk/shared';
+import { PAID_USER_PLANS } from '@alarmtalk/shared';
 import type { AppEnv, Env } from '../types';
 import { ElevenLabsClient } from '../lib/elevenlabs';
 import { getDB } from '../lib/db';
@@ -516,6 +517,11 @@ voiceProfile.patch('/:id/preview-text', async (c) => {
     );
   }
 
+  // ⚠ **유료 계정의 초안만 고친다**(2026-12-06, Codex CLI 리뷰 P1). 초안과 그 미리듣기는 무료에도 열려 있는데
+  //   (결제 전 무료 미리듣기), 여기가 열려 있으면 무료 계정이 문구를 바꿔 가며 **아무 문장이나 자기 등록 목소리로** 횟수
+  //   차감 없이 합성한다 — 미리듣기는 저장된 `preview_text` 를 그대로 읽는다. 새 앱은 이 라우트를 부르지 않는다(연필을 뺐다).
+  //   남은 것은 옛 앱(1.3)의 유료 사용자다. 조건을 UPDATE 안에 둬 한 문장으로 판정한다 — 무료는 404 다.
+  const paidPlans = [...PAID_USER_PLANS];
   const ph = ids.map(() => '?').join(',');
   const updated = await db.execute({
     sql: `UPDATE voice_profiles
@@ -523,8 +529,13 @@ voiceProfile.patch('/:id/preview-text', async (c) => {
               preview_claimed_at = NULL, preview_claim_token = NULL,
               updated_at = datetime('now')
           WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
-            AND COALESCE(is_draft, 0) = 1 AND status = 'ready'`,
-    args: [previewText, id, ...ids],
+            AND COALESCE(is_draft, 0) = 1 AND status = 'ready'
+            AND EXISTS (
+              SELECT 1 FROM users u
+               WHERE (u.id = voice_profiles.user_id OR u.google_id = voice_profiles.user_id)
+                 AND lower(trim(COALESCE(u.plan, ''))) IN (${paidPlans.map(() => '?').join(',')})
+            )`,
+    args: [previewText, id, ...ids, ...paidPlans],
   });
   if ((updated.rowsAffected ?? 0) === 0) {
     return c.json(
