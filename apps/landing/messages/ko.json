@@ -7,7 +7,6 @@
     "features": "기능",
     "pricing": "요금",
     "faq": "자주 묻는 질문",
-    "event": "이벤트",
     "skipToContent": "본문으로 건너뛰기"
   },
   "hero": {
@@ -116,7 +115,6 @@
     "linkAccountDeletion": "계정 삭제",
     "rights": "All rights reserved.",
     "linkPricing": "요금",
-    "linkEvent": "이벤트",
     "businessLabel": "사업자 정보",
     "business": "베일런(Vailen) · 대표 김규원 · 사업자등록번호 819-32-01933 · 인천광역시 서구 서곶로 45, 103동 4301호 · support@alarm-talk.com"
   },
@@ -312,82 +310,6 @@
         "own": "앱 목소리 탭의 내 목소리 묶음. 직접 등록한 목소리 한 줄과 추가 버튼",
         "system": "앱 목소리 탭의 기본 목소리 묶음. 시우, 미나, 도현, 애니 네 줄"
       }
-    }
-  },
-  "eventList": {
-    "meta": {
-      "title": "이벤트",
-      "description": "알람톡이 여는 이벤트 목록. 지금 참여할 수 있는 이벤트를 번호순으로 모았어요."
-    },
-    "headline": "이벤트",
-    "numberAria": "이벤트 {n}.",
-    "open": "참여하기",
-    "backToList": "이벤트 목록",
-    "items": {
-      "cheer": {
-        "title": "마음에 드는 목소리로 듣는 내 이름 음성 메시지"
-      }
-    }
-  },
-  "event": {
-    "meta": {
-      "title": "마음에 드는 목소리로 듣는 내 이름 음성 메시지",
-      "description": "이름을 적으면 AI 로 만든 목소리가 내 이름을 부르는 생일 축하·사랑 메시지를 만들어 줘요. 한국어·영어·일본어로 들을 수 있어요. 실제 인물의 음성이 아닌 AI 목소리입니다."
-    },
-    "hero": {
-      "headline": "마음에 드는 목소리로\n내 이름을 불러 주는 음성 메시지를 들어보세요!"
-    },
-    "studio": {
-      "voiceLabel": "어떤 목소리로 들을까요?",
-      "nameLabel": "이름을 입력해 주세요.",
-      "namePlaceholder": "예: 지민…",
-      "kinds": {
-        "birthday": {
-          "name": "생일 축하"
-        },
-        "love": {
-          "name": "사랑 한마디"
-        }
-      },
-      "generate": "생성하기",
-      "play": "듣기",
-      "stop": "멈춤",
-      "generating": "생성 중",
-      "playAria": "{kind} 듣기 — {celebrity} 목소리",
-      "stopAria": "{kind} 멈추기",
-      "download": "다운로드",
-      "failed": "지금은 만들 수 없어요. 잠시 후 다시 눌러 보세요.",
-      "disclaimer": "실제 인물이 아닌, AI 로 생성한 목소리와 이미지입니다.",
-      "sampleName": "지민",
-      "prevVoice": "이전 인물",
-      "nextVoice": "다음 인물",
-      "likeAria": "{celebrity} 좋아요",
-      "likesCount": "좋아요 {n}",
-      "resultsHeading": "{celebrity} 목소리로 만든 메시지",
-      "retry": "다시 시도",
-      "languageLabel": "언어",
-      "errors": {
-        "VOICE_NOT_AVAILABLE": "이 언어로는 아직 준비 중이에요.",
-        "RATE_LIMITED": "너무 자주 만들었어요. 잠시 후 다시 눌러 주세요."
-      },
-      "fileName": "알람톡 {celebrity} {kind} {language} {name}",
-      "sampleLine": "<b>{name}아</b>, 생일 정말 축하해! 늘 응원해 줘서 고마워.",
-      "downloadAria": "{kind} 다운로드",
-      "ready": "준비됐어요.",
-      "preview": "미리 듣기",
-      "previewAria": "{celebrity} 미리 듣기",
-      "previewStopAria": "미리 듣기 멈추기"
-    },
-    "downloadModal": {
-      "title": "이런 목소리를 더 듣고 싶으신가요?",
-      "body": "알람톡에서는 좋아하는 목소리로 매일 아침 알람을 받을 수 있어요.\n내 이름을 불러 주는 목소리로 하루를 시작해 보세요.",
-      "secondary": "그냥 다운로드",
-      "close": "닫기"
-    },
-    "cta": {
-      "headline": "매일 아침, 이런 목소리로 깨고 싶다면",
-      "body": "알람톡에서는 좋아하는 목소리로 알람을 만들 수 있어요.\n직접 녹음한 목소리도, 가족 목소리도.",
-      "secondary": "알람톡 더 알아보기"
     }
   }
 }

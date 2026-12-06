@@ -66,10 +66,9 @@
 
 ## 정리할 것 (아무 때나, 급하지 않다)
 
-- [ ] 랜딩 이벤트 `love` 의 배포 창 재시도 걷어내기 — prod 가 `love` 를 받는다(2026-10-16 `POST /api/event/1/clips` 에
-      없는 목소리로 `kind: "love"` → 404). 목록은 `apps/landing/components/event/event-api.ts` 의 `DEPLOY_WINDOW_RETRY_DELAYS_MS` 주석.
-- [ ] 랜딩 이벤트 옛 종류 `comfort`·`chuseok` 호환 제거 — 백엔드 `lib/event-voices.ts` 의 `LEGACY_EVENT_MESSAGE_KINDS`·
-      `EVENT_MESSAGES.comfort`·`.chuseok`, 회귀 `event-clips.test.ts` 의 두 케이스, `apps/landing/public/event/voice1.chuseok.jpg`.
+- [x] 랜딩 이벤트 페이지 삭제(2026-12-07 오너 — "아예 완전히") — 페이지·메뉴·사이트맵·문구, 서버 `/api/event/*`·Perso 연동,
+      표 `event_likes`·`event_slot_cursor`(마이그레이션 #158)를 지웠다. 옛 주소(`/event/…`·`/cheer/`)는 홈으로 보낸다(`vercel.json`).
+      남은 일: 두 워커의 `PERSO_API_KEY` 비밀 삭제(그 환경에 배포된 뒤).
 - [x] 백엔드의 닿지 않는 라이브 생성 코드 삭제(2026-11-23) — `tts.ts` 의 `randomRequested` 갈래·동적 문장 블록, `vertex-translate.ts` 의
       동적 생성기, `GOOGLE_VERTEX_DYNAMIC_TEXT_ENABLED` 를 지웠다. 400 `RANDOM_TTS_RETIRED` 와 그 코드는 옛 앱 계약이라 남겼고,
       관계·호칭·지문 판정 테스트는 `prerenderRejectionReason` 으로 옮겼다. 등록 미리듣기 헬퍼(`presetTextWithListenerTitle` 등)는 그대로다.

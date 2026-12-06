@@ -155,11 +155,7 @@ export interface Env {
   BILLING_STUB_ENABLED?: string;
   SENTRY_DSN?: string;
   VOICE_BUCKET?: R2Bucket;
-  /**
-   * Perso API 키(`pk_live_…`) — 랜딩 이벤트 **메시지 클립**(`routes/event.ts`). 없으면 그 라우트만
-   * 503. 프로젝트·문장 슬롯은 비밀이 아니라 코드에 있다(`lib/event-voices.ts`).
-   */
-  PERSO_API_KEY?: string;
+  // `PERSO_API_KEY` 는 없앴다(2026-12-07) — 랜딩 이벤트 페이지와 그 라우트를 지웠다. 워커에 남은 값은 읽지 않는다.
 }
 
 export interface SentryClient {

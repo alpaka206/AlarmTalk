@@ -3880,6 +3880,13 @@ export const migrations: Migration[] = [
     statements: [
       `UPDATE voice_profiles SET speech_style_status = NULL WHERE speech_style_status IN ('pending', 'failed')`,
     ],
+  },  {
+    // 랜딩 이벤트 페이지를 지웠다(2026-12-07 오너 — "아예 완전히"). 좋아요 카운터(#… `event_likes`)와 Perso 슬롯 커서
+    // (`event_slot_cursor`)는 그 라우트(`routes/event.ts`)만 읽고 썼다. 둘 다 사용자와 묶이지 않는 공개 카운터·작업 상태라
+    // 계정·알람 행과 무관하다. 같은 배포에서 라우트를 뺐으니 이 표를 부르는 코드가 없다(배포→마이그레이션 창에도 안전하다).
+    id: 158,
+    name: 'drop-landing-event-tables',
+    statements: [`DROP TABLE IF EXISTS event_likes`, `DROP TABLE IF EXISTS event_slot_cursor`],
   },
 ];
 // Errors that mean the statement was already applied — safe to ignore so

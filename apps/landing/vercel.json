@@ -33,33 +33,63 @@
       "permanent": true
     },
     {
+      "source": "/event",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/event/:path*",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/ko/event",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/ko/event/:path*",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/:locale(en|ja)/event",
+      "destination": "/:locale/",
+      "permanent": true
+    },
+    {
+      "source": "/:locale(en|ja)/event/:path*",
+      "destination": "/:locale/",
+      "permanent": true
+    },
+    {
       "source": "/cheer",
-      "destination": "/event/1/",
+      "destination": "/",
       "permanent": true
     },
     {
       "source": "/cheer/",
-      "destination": "/event/1/",
+      "destination": "/",
       "permanent": true
     },
     {
       "source": "/ko/cheer",
-      "destination": "/event/1/",
+      "destination": "/",
       "permanent": true
     },
     {
       "source": "/ko/cheer/",
-      "destination": "/event/1/",
+      "destination": "/",
       "permanent": true
     },
     {
       "source": "/:locale(en|ja)/cheer",
-      "destination": "/:locale/event/1/",
+      "destination": "/:locale/",
       "permanent": true
     },
     {
       "source": "/:locale(en|ja)/cheer/",
-      "destination": "/:locale/event/1/",
+      "destination": "/:locale/",
       "permanent": true
     },
     {

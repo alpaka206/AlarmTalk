@@ -69,8 +69,8 @@ export const WORKER_SECRET_KEYS = [
   // 카카오 어드민 키 — 탈퇴 파기 뒤 카카오 연결 끊기(`lib/kakao-oauth.ts` `unlinkKakaoUser`). 로그인 확인에는 필요 없다
   // (앱 ID 는 wrangler.toml 의 `KAKAO_APP_ID`). 비어 있으면 skip — 파기 때 연결을 못 끊고 경보가 올라간다.
   'KAKAO_ADMIN_KEY',
-  // Perso(랜딩 이벤트 메시지 클립). 비어 있으면 그 라우트만 503.
-  'PERSO_API_KEY',
+  // `PERSO_API_KEY`(랜딩 이벤트 메시지 클립)는 없앴다(2026-12-07 — 이벤트 페이지와 함께). 워커에 남은 값은 코드가 읽지
+  // 않으니 `wrangler secret delete PERSO_API_KEY --env <dev|production>` 로 치운다.
   // `PERSONAL_PROMO_STARTS_AT`(기간 한정 개인 플랜의 시작 스위치)는 없앴다(2026-11-23 — 그 행사와 함께). 워커에 남은 값은
   // 코드가 읽지 않으니 `wrangler secret delete PERSONAL_PROMO_STARTS_AT --env <dev|production>` 로 치운다(`.dev.vars.*` 의
   // 줄은 여기 없는 키라 올라가지 않는다).

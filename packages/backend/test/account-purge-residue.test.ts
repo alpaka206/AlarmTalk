@@ -62,8 +62,6 @@ const TABLES: Record<string, 'per-user' | 'no-personal-data' | 'retained-pseudon
   pending_external_deletions: 'deletion-queue',
   plans: 'no-personal-data',
   promo_codes: 'no-personal-data',
-  event_likes: 'no-personal-data', // 랜딩 공개 카운터 — 사용자와 묶지 않는다
-  event_slot_cursor: 'no-personal-data',
   weather_region_daily_official: 'no-personal-data', // 공식 원천 캐시(#127)
   store_download_daily: 'no-personal-data', // 스토어가 모아 준 하루 다운로드 수(#138)
   store_download_sync: 'no-personal-data', // 스토어 받아 오기 상태(#138)

@@ -87,7 +87,6 @@ export function SiteHeader() {
         <nav className="hidden items-center gap-1 lg:flex">
           <NavLink href="/#how">{t("features")}</NavLink>
           <NavLink href="/pricing">{t("pricing")}</NavLink>
-          <NavLink href="/event">{t("event")}</NavLink>
           <NavLink href="/faq">{t("faq")}</NavLink>
         </nav>
 

@@ -285,12 +285,7 @@ export const ERROR_CODES = [
   // INVALID_FORMAT·INVALID_INVITE_PLAN·OWNS_ACTIVE_GROUP·SELF_ISSUED)는 2026-10-20 커플·가족 이용권과 함께 지웠다.
   // 마지막 CODE_NOT_FOUND(옛 앱의 코드 등록 호환)는 2026-10-26 그 라우트와 함께 지웠다 — 강제 업데이트(안드로이드 36·iOS 14)가
   // 그 화면이 있는 앱을 막았다.
-  // 랜딩 이벤트 (event.ts) — 앱이 아니라 랜딩 페이지가 받는다(문구는 apps/landing 의 messages).
-  'INVALID_BODY',
-  'INVALID_ID',
-  'PERSO_FAILED',
-  'PERSO_NOT_CONFIGURED',
-  'VOICE_NOT_AVAILABLE',
+  // 랜딩 이벤트(event.ts)의 코드 다섯은 2026-12-07 그 페이지·라우트와 함께 지웠다 — 받는 쪽이 랜딩뿐이었다.
   // 공통·미들웨어 (index.ts, middleware/)
   // ⚠ 라우트 도메인에 속하지 않는 것들. 앱은 이 코드로 "다시 시도" 를 안내한다.
   'DB_INIT_FAILED',
@@ -333,7 +328,6 @@ export const ALERTING_ERROR_CODES: readonly ErrorCode[] = [
   'TTS_GENERATION_FAILED',
   // dev 합성 예산 소진 — dev 테스트가 막혔고, 예산을 올릴지 정하는 것은 운영자다(운영에서는 나지 않는다).
   'TTS_BUDGET_EXHAUSTED',
-  'PERSO_FAILED',
   // 결제 확정이 거절된 갈래. 2026-09-19 사고에서 우리는 증상(VOICE_FEATURE_REQUIRES_PAID_PLAN)만
   // 보고 원인은 한 줄도 못 봤다 — 거절이 구조화 로그에만 남아 있었다. 사용자는 이미 돈을 냈는데
   // 서버가 무료로 보는 상태이고, 고칠 수 있는 것은 우리뿐이다. (`SUBSCRIPTION_EXPIRED` 는 정상
