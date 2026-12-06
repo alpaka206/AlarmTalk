@@ -13,8 +13,6 @@ import {
   ipRateLimitRefundMiddleware,
   authRateLimitMiddleware,
   audioDownloadRateLimitMiddleware,
-  eventLikeRateLimitMiddleware,
-  eventClipRateLimitMiddleware,
   adRewardCallbackRateLimitMiddleware,
   kakaoWebhookRateLimitMiddleware,
 } from './middleware/rateLimit';
@@ -48,7 +46,6 @@ import billingApple from './routes/billing-apple';
 import pushRoutes from './routes/push';
 import eventsRoutes from './routes/events';
 import holidayRoutes from './routes/holiday';
-import eventRoutes from './routes/event';
 import adminRoutes from './routes/admin';
 
 /**
@@ -249,12 +246,6 @@ app.get('/api/app/version', noStore, async (c) => {
 // KR 은 KASI_SERVICE_KEY 설정 시 대체/임시공휴일을 보정한다 (미설정 시 date-holidays 결과만).
 app.use('/api/holiday', publicCache);
 app.route('/api/holiday', holidayRoutes);
-
-// 랜딩 이벤트 좋아요 (인증 불필요). 수가 바뀌므로 캐시하지 않고, POST 는 별도 IP 한도.
-app.use('/api/event/*', noStore);
-app.post('/api/event/*/likes/*', eventLikeRateLimitMiddleware);
-app.post('/api/event/*/clips', eventClipRateLimitMiddleware);
-app.route('/api/event', eventRoutes);
 
 // 이메일+비밀번호 가입/로그인 (인증 미들웨어 미적용)
 // 무차별 대입 방어용 엄격 한도를 일반 한도와 별개 버킷으로 추가 적용한다.

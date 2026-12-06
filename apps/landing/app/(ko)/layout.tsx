@@ -13,7 +13,7 @@ import {
 import { HtmlLangSync } from "@/components/html-lang-sync";
 
 /**
- * 접두사 없는 한국어 라우트 묶음 — `/`, `/pricing/`, `/faq/`, `/event/` … 의 **정식 주소**.
+ * 접두사 없는 한국어 라우트 묶음 — `/`, `/pricing/`, `/faq/` … 의 **정식 주소**.
  *
  * 기본 로케일(ko)은 접두사를 쓰지 않는데(`localePrefix: "as-needed"`) 라우트가 `[locale]`
  * 하나뿐이면 그 주소에 파일이 없다. 배포에서는 Vercel rewrite 에 기댔고 로컬 dev 에서는

@@ -7,7 +7,6 @@
     "features": "機能",
     "pricing": "料金",
     "faq": "よくある質問",
-    "event": "イベント",
     "skipToContent": "本文へスキップ"
   },
   "hero": {
@@ -116,7 +115,6 @@
     "linkAccountDeletion": "アカウント削除",
     "rights": "All rights reserved.",
     "linkPricing": "料金",
-    "linkEvent": "イベント",
     "businessLabel": "事業者情報",
     "business": "Vailen · 代表 キム・ギュウォン · 事業者登録番号 819-32-01933 · 103-4301, 45 Seogot-ro, Seo-gu, Incheon, Republic of Korea · support@alarm-talk.com"
   },
@@ -312,82 +310,6 @@
         "own": "アプリの声タブ、自分の声の欄。登録した声が1件と追加ボタン",
         "system": "アプリの声タブ、基本の声の欄。シウ、ミナ、ドヒョン、エニの4件"
       }
-    }
-  },
-  "eventList": {
-    "meta": {
-      "title": "イベント",
-      "description": "アラームトークのイベント一覧。いま参加できるイベントを番号順にまとめました。"
-    },
-    "headline": "イベント",
-    "numberAria": "イベント{n}。",
-    "open": "参加する",
-    "backToList": "イベント一覧",
-    "items": {
-      "cheer": {
-        "title": "気に入った声で聞く、自分の名前入り音声メッセージ"
-      }
-    }
-  },
-  "event": {
-    "meta": {
-      "title": "気に入った声で聞く、自分の名前入り音声メッセージ",
-      "description": "名前を入れると、AIの声が名前を呼んでくれる誕生日と「大好き」のメッセージを作ります。韓国語・英語・日本語で聞けます。本人の声ではなくAIの声です。"
-    },
-    "hero": {
-      "headline": "気に入った声で\n自分の名前を呼んでくれる音声メッセージを聞いてみて！"
-    },
-    "studio": {
-      "voiceLabel": "どの声で聞きますか。",
-      "nameLabel": "名前を入力してください。",
-      "namePlaceholder": "例: はるか…",
-      "kinds": {
-        "birthday": {
-          "name": "誕生日おめでとう"
-        },
-        "love": {
-          "name": "大好きだよ"
-        }
-      },
-      "generate": "生成する",
-      "play": "再生",
-      "stop": "停止",
-      "generating": "生成中",
-      "playAria": "{kind}を{celebrity}の声で再生",
-      "stopAria": "{kind}を止める",
-      "download": "ダウンロード",
-      "failed": "いまは作れません。少し待ってもう一度押してください。",
-      "disclaimer": "実在の人物ではなく、AIで生成した声と画像です。",
-      "sampleName": "はるか",
-      "prevVoice": "前の人物",
-      "nextVoice": "次の人物",
-      "likeAria": "{celebrity}にいいね",
-      "likesCount": "いいね {n}",
-      "resultsHeading": "{celebrity}の声で作ったメッセージ",
-      "retry": "もう一度",
-      "languageLabel": "言語",
-      "errors": {
-        "VOICE_NOT_AVAILABLE": "この言語ではまだ準備中です。",
-        "RATE_LIMITED": "続けて作りすぎました。少し待ってもう一度押してください。"
-      },
-      "fileName": "アラームトーク {celebrity} {kind} {language} {name}",
-      "sampleLine": "<b>{name}</b>、お誕生日、本当におめでとう！ いつも応援してくれて、ありがとう。",
-      "downloadAria": "{kind}をダウンロード",
-      "ready": "できました。",
-      "preview": "試聴",
-      "previewAria": "{celebrity}を試聴",
-      "previewStopAria": "試聴を止める"
-    },
-    "downloadModal": {
-      "title": "こんな声をもっと聞きたいですか?",
-      "body": "アラームトークなら、好きな声で毎朝アラームを受け取れます。\n名前を呼んでくれる声で一日を始めてみてください。",
-      "secondary": "そのままダウンロード",
-      "close": "閉じる"
-    },
-    "cta": {
-      "headline": "毎朝こんな声で起きたいなら",
-      "body": "アラームトークなら好きな声でアラームを作れます。\n自分で録った声も、家族の声も。",
-      "secondary": "アラームトークをもっと見る"
     }
   }
 }

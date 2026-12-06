@@ -7,7 +7,6 @@
     "features": "Features",
     "pricing": "Pricing",
     "faq": "FAQ",
-    "event": "Event",
     "skipToContent": "Skip to content"
   },
   "hero": {
@@ -116,7 +115,6 @@
     "linkAccountDeletion": "Account deletion",
     "rights": "All rights reserved.",
     "linkPricing": "Pricing",
-    "linkEvent": "Event",
     "businessLabel": "Business information",
     "business": "Vailen · CEO Gyuwon Kim · Business registration no. 819-32-01933 · 103-4301, 45 Seogot-ro, Seo-gu, Incheon, Republic of Korea · support@alarm-talk.com"
   },
@@ -312,82 +310,6 @@
         "own": "The app’s Voices tab, My voices group: one voice you registered and an Add button",
         "system": "The app’s Voices tab, Default voices group: Siwoo, Mina, Dohyun and Aeni"
       }
-    }
-  },
-  "eventList": {
-    "meta": {
-      "title": "Events",
-      "description": "Events from AlarmTalk, numbered in order. See what you can take part in right now."
-    },
-    "headline": "Events",
-    "numberAria": "Event {n}.",
-    "open": "Take part",
-    "backToList": "All events",
-    "items": {
-      "cheer": {
-        "title": "A voice message with your name, in a voice you like"
-      }
-    }
-  },
-  "event": {
-    "meta": {
-      "title": "A voice message with your name, in a voice you like",
-      "description": "Type a name and hear an AI voice say it in a birthday wish and a message of love — in Korean, English and Japanese. AI voices, not real people."
-    },
-    "hero": {
-      "headline": "Hear a voice message that says your name,\nin a voice you like!"
-    },
-    "studio": {
-      "voiceLabel": "Which voice?",
-      "nameLabel": "Enter a name.",
-      "namePlaceholder": "e.g. Jamie…",
-      "kinds": {
-        "birthday": {
-          "name": "Happy birthday"
-        },
-        "love": {
-          "name": "I love you"
-        }
-      },
-      "generate": "Generate",
-      "play": "Play",
-      "stop": "Stop",
-      "generating": "Generating",
-      "playAria": "Play {kind} in {celebrity}’s voice",
-      "stopAria": "Stop {kind}",
-      "download": "Download",
-      "failed": "Can’t make it right now. Try again in a moment.",
-      "disclaimer": "The voice and the image are AI-generated, not a real person.",
-      "sampleName": "Jamie",
-      "prevVoice": "Previous",
-      "nextVoice": "Next",
-      "likeAria": "Like {celebrity}",
-      "likesCount": "{n} likes",
-      "resultsHeading": "Messages in {celebrity}’s voice",
-      "retry": "Try again",
-      "languageLabel": "Language",
-      "errors": {
-        "VOICE_NOT_AVAILABLE": "Not ready in this language yet.",
-        "RATE_LIMITED": "Too many in a row. Try again in a moment."
-      },
-      "fileName": "AlarmTalk {celebrity} {kind} {language} {name}",
-      "sampleLine": "Hey, <b>{name}</b>. Happy birthday! Thank you for always cheering me on.",
-      "downloadAria": "Download {kind}",
-      "ready": "Ready.",
-      "preview": "Preview",
-      "previewAria": "Preview {celebrity}",
-      "previewStopAria": "Stop preview"
-    },
-    "downloadModal": {
-      "title": "Want to hear more voices like this?",
-      "body": "With AlarmTalk, a voice you love can wake you every morning.\nStart your day with a voice that says your name.",
-      "secondary": "Just download",
-      "close": "Close"
-    },
-    "cta": {
-      "headline": "Want to wake up to a voice like this?",
-      "body": "AlarmTalk turns a voice you love into your alarm.\nYour own recording, or a family member’s.",
-      "secondary": "Learn more about AlarmTalk"
     }
   }
 }

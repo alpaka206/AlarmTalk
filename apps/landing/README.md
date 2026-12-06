@@ -26,7 +26,7 @@ npm run build        # next build(정적 export → out/) + scripts/postbuild-la
 프로덕션은 Vercel에 배포되어 있습니다.
 
 - **리디렉션은 `vercel.json`이 담당합니다.** `output: "export"`에서는 `next.config.ts`의 `redirects()`가 동작하지 않고, `public/_redirects`(Netlify/Cloudflare Pages 형식)는 Vercel이 무시합니다. `_redirects`는 다른 정적 호스트로 옮길 때를 대비한 백업입니다.
-- **접두사 없는 경로가 정식 주소이고, 진짜 파일이다.** 기본 로케일 ko 는 접두사를 쓰지 않으므로(`localePrefix: "as-needed"`) `app/(ko)/` 라우트 그룹이 `/`, `/privacy/`, `/terms/`, `/account-deletion/`, `/contact/`, `/event/`, `/pricing/`, `/faq/` 를 **실제 산출물**로 만듭니다(각 페이지는 `[locale]/<page>/page.tsx` 를 ko 로 고정해 다시 내보내는 껍데기, 2026-09-15). 그래서 로컬 dev 에서도 접두사 없는 주소가 바로 열리고, rewrite 없는 정적 호스트에서도 동작합니다. `vercel.json` 은 `/ko/<page>` 로 들어온 요청을 정식 주소로 **308 리디렉트**하는 일과 옛 주소(`/cheer`, `/company`) 정리만 맡습니다.
+- **접두사 없는 경로가 정식 주소이고, 진짜 파일이다.** 기본 로케일 ko 는 접두사를 쓰지 않으므로(`localePrefix: "as-needed"`) `app/(ko)/` 라우트 그룹이 `/`, `/privacy/`, `/terms/`, `/account-deletion/`, `/contact/`, `/pricing/`, `/faq/` 를 **실제 산출물**로 만듭니다(각 페이지는 `[locale]/<page>/page.tsx` 를 ko 로 고정해 다시 내보내는 껍데기, 2026-09-15). 그래서 로컬 dev 에서도 접두사 없는 주소가 바로 열리고, rewrite 없는 정적 호스트에서도 동작합니다. `vercel.json` 은 `/ko/<page>` 로 들어온 요청을 정식 주소로 **308 리디렉트**하는 일과 옛 주소(`/cheer`, `/company`) 정리만 맡습니다.
 - **도메인 설정**: 코드의 canonical/sitemap/robots는 모두 `https://alarm-talk.com`(non-www, `lib/site.ts`의 `SITE_URL`)을 기준으로 합니다. Vercel 대시보드의 Domains 설정에서 반드시 `alarm-talk.com`을 primary로 두고 `www.alarm-talk.com`을 308로 apex에 리디렉션해야 합니다. 반대로 설정하면 canonical URL이 리디렉션을 가리키게 되어 Search Console에서 색인 문제가 발생합니다.
 
 ## 다국어 (i18n)
@@ -82,8 +82,6 @@ app/
     faq/page.tsx          자주 묻는 질문(홈에서 분리, 2026-09-15)
     contact/page.tsx      문의. 내비·사이트맵에서는 뺐고 App Store 지원 URL(/ko/contact/)로만 열린다
     account-deletion/page.tsx  계정 삭제 안내(스토어 정책 요구)
-    event/page.tsx        이벤트 목록(번호순, lib/events.ts)
-    event/[id]/page.tsx   이벤트 본문. 1 = 응원 메시지. 옛 주소 `/cheer/` 는 vercel.json 이 /event/1/ 로 308
 components/
   site-header.tsx         상단 헤더 + 모바일 메뉴 + 로케일 전환
   mobile-menu.tsx         모바일 내비게이션
@@ -95,8 +93,6 @@ components/
   store-badges.tsx        스토어 배지 2종(Google Play + App Store, APP_STORE_LIVE 스위치)
   voice-preview.tsx       목소리 미리듣기
   app-mini/               앱 화면 미니어처(DOM). primitives 가 판·헤더·행 부품, record·pick-message 가 기능 섹션 시각물
-  event/                  이벤트 1(내 이름 음성 메시지): event-catalog(인물·메시지 종류) · event-api(생성·좋아요, 서버 이음매) ·
-                          event-studio(이름·종류·카드) · download-dialog(앱 권유 모달) · use-event-player(재생기)
   legal-markdown.tsx      법무 마크다운 → HTML 렌더러
   motion/                 reveal·reveal-group·scroll-drift·cycling-word 와 reduced-motion 대응
   sections/
