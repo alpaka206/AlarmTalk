@@ -13,12 +13,12 @@
       "permanent": true
     },
     {
-      "source": "/ko/:page(privacy|terms|account-deletion|contact|event|pricing|faq)",
+      "source": "/ko/:page(privacy|terms|account-deletion|contact|pricing|faq)",
       "destination": "/:page/",
       "permanent": true
     },
     {
-      "source": "/ko/:page(privacy|terms|account-deletion|contact|event|pricing|faq)/",
+      "source": "/ko/:page(privacy|terms|account-deletion|contact|pricing|faq)/",
       "destination": "/:page/",
       "permanent": true
     },
