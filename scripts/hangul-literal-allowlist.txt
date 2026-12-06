@@ -14,22 +14,6 @@ data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/editor/
 data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/editor/AlarmFortuneSettings.kt	"여"	목소리 이름 또는 운세 정보의 저장·전송값; 표시 변환은 별도 헬퍼를 쓴다.
 data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/editor/AlarmFortuneSettings.kt	"여성"	목소리 이름 또는 운세 정보의 저장·전송값; 표시 변환은 별도 헬퍼를 쓴다.
 data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/editor/AlarmFortuneSettings.kt	"여자"	목소리 이름 또는 운세 정보의 저장·전송값; 표시 변환은 별도 헬퍼를 쓴다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"남자친구"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"남편"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"딸"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"손녀"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"손주"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"아내"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"아들"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"아빠"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"엄마"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"여자친구"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"연예인"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"직접 입력"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"친구"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"할머니"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"할아버지"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/android-native/app/src/main/java/com/alarmtalk/app/ui/voices/VoiceProfileRowComponents.kt	"형제·자매"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
 data-contract	apps/ios-native/AlarmTalk/LocalAlarmRecord.swift	"알람"	기본 알람 라벨 또는 이전 저장값·존칭 판정; 표시 문구와 구분한다.
 data-contract	apps/ios-native/AlarmTalk/SystemVoices.swift	"도현"	목소리 이름 또는 운세 정보의 저장·전송값; 표시 변환은 별도 헬퍼를 쓴다.
 data-contract	apps/ios-native/AlarmTalk/SystemVoices.swift	"미나"	목소리 이름 또는 운세 정보의 저장·전송값; 표시 변환은 별도 헬퍼를 쓴다.
