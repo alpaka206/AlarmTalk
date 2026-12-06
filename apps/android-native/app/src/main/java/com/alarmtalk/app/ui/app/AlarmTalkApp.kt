@@ -1433,12 +1433,9 @@ internal fun AlarmTalkApp(
                               //   plan 답도 함께 기다린다 — 판정기는 세션의 `plan` 을 구독 행보다 먼저 읽는데, 그 값도 지난 실행의
                               //   것일 수 있다(3차 리뷰). 받았던 알람의 승격이 보는 것과 같은 한 쌍이다(`serverAnswered`).
                               subscriptionLoaded = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun,
-                              access = com.alarmtalk.app.resolvePaidVoiceAccess(
-                                  subscriptionResponse = subscriptionResponse,
-                                  userPlan = authSession?.user?.plan,
-                                  storeEntitled = viewModel.isStoreEntitledNow(),
-                                  nowMillis = System.currentTimeMillis(),
-                              ),
+                              // 판정은 뷰모델 것을 쓴다 — plan 답은 스냅샷(`storeSnapshotUserPlan`)에 실리고 세션의 `plan` 은 그대로일 수
+                              //   있다(결제 전 조회가 `/auth/me` 보다 먼저 끝난 경우, 4차 리뷰). 손으로 조립하면 그 옛 값을 읽는다.
+                              access = viewModel.paidVoiceAccess(),
                           ),
                           // 삭제 경고('지금 지우면 이번 달엔 못 만들어요')는 초안 시도 쿼터가 아니라
                           // 정식 등록 쿼터로 판정해야 한다. 초안 쿼터의 remaining 은 제한 해제 후
