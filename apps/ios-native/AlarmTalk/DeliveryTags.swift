@@ -18,7 +18,7 @@ import Foundation
 /// 기기·서버에 태그가 섞인 옛 행(옛 사전렌더 클립·옛 직접 입력 문구)이 남아 있다.
 enum DeliveryTags {
 
-    /// delivery 태그의 **모양**. 백엔드 `vertex-translate.ts` 의 `TAG_BODY_PATTERN`,
+    /// delivery 태그의 **모양**. 백엔드 `alarm-text.ts` 의 `TAG_BODY_PATTERN`,
     /// 안드로이드 `DeliveryTags.kt` 의 `BRACKETED_RE` 와 같은 문자셋이다.
     ///
     /// ⚠ **쉼표를 빼지 말 것.** `[low, controlled]`·`[measured, deliberate]` 처럼 두 마디로 된

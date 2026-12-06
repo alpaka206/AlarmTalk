@@ -6,10 +6,7 @@
 // 카테고리·몇 번째 문구였는지 알 길이 없었다. 실제로 그 때문에 사고 1건의 대상을 끝내
 // 특정하지 못했다.
 //
-// 그리고 원인 갈래(내용 위반 vs 전송 실패)도 함께 넘긴다. 둘은 **봐야 할 곳이 정반대**다 —
-// 전자는 프롬프트·가드, 후자는 상류·쿼터·자격증명이다.
-//
-// ⚠ 식별자만 넘긴다. 낭독 문구·seed 원문은 개인 목소리 콘텐츠라 관측 파이프라인에
+// ⚠ 식별자만 넘긴다. 낭독 문구는 개인 목소리 콘텐츠라 관측 파이프라인에
 //   올리지 않는다.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createClient, type Client } from '@libsql/client';
@@ -17,7 +14,7 @@ import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** 몇 번째 클립에서 문구 생성이 실패할지 + 무엇으로 실패할지. */
+/** 몇 번째 클립에서 합성이 실패할지 + 무엇으로 실패할지. */
 let failOnCall: number | null = null;
 let failWith: (() => Error) | null = null;
 let generateCalls = 0;
@@ -37,35 +34,23 @@ vi.mock('../src/lib/voice-provider', async (importOriginal) => ({
       providerVoiceId: profile.elevenlabs_voice_id,
       modelId: 'test-model',
       outputFormat: 'mp3',
-      synthesize: async () => ({
+      synthesize: async () => {
+        generateCalls += 1;
+        if (failOnCall !== null && generateCalls === failOnCall) throw failWith!();
+        return {
         bytes: new Uint8Array([1, 2, 3]),
         mimeType: 'audio/mpeg',
         outputFormat: 'mp3',
         provider: 'elevenlabs',
         providerVoiceId: profile.elevenlabs_voice_id,
         modelId: 'test-model',
-      }),
+        };
+      },
     },
   ],
 }));
 
-// 문구 생성만 바꿔 끼운다 — `alarmTextRejectionReasonOf` 와 에러 클래스는 원본 그대로라
-// `instanceof` 판정이 실제 코드와 같은 물건을 본다.
-vi.mock('../src/lib/vertex-translate', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../src/lib/vertex-translate')>();
-  return {
-    ...original,
-    generatePrerenderClipText: async () => {
-      generateCalls += 1;
-      if (failOnCall !== null && generateCalls === failOnCall) throw failWith!();
-      // 회차마다 다른 문구 — 같은 글자면 캐시 키가 겹쳐 두 클립이 한 R2 오브젝트를 공유한다.
-      return { text: `좋은 아침이에요. 잘 잤어요? 오늘도 ${generateCalls}` };
-    },
-  };
-});
-
 import { runPrerenderBatch, type PrerenderClipFailure } from '../src/lib/stock-clips';
-import { AlarmTextPreparationInvalidError } from '../src/lib/vertex-translate';
 
 const ENV = { VOICE_BUCKET: {}, ELEVENLABS_API_KEY: 'k' } as never;
 
@@ -145,13 +130,13 @@ describe('사전렌더 배치 — 클립 1건이 실패하면', () => {
     failWith = null;
   });
 
-  it('나머지를 계속 굽고, 실패한 대상의 식별자와 원인 갈래를 관측자에게 넘긴다', async () => {
+  it('나머지를 계속 굽고, 실패한 대상의 식별자를 관측자에게 넘긴다', async () => {
     const { db, path } = await prerenderDb();
     try {
       // 첫 대상은 `greeting` variant 0 이다 — `sortTargetsByFirstUse` 가 먼저 쓸 것부터
       // 정렬하므로(인사말 → 약 → 날씨 …) 실패 대상이 결정적이다.
       failOnCall = 1;
-      failWith = () => new AlarmTextPreparationInvalidError('too_long');
+      failWith = () => new Error('ElevenLabs upstream unreachable (503)');
 
       const failures: PrerenderClipFailure[] = [];
       const result = await runPrerenderBatch(db as never, ENV, {
@@ -178,7 +163,6 @@ describe('사전렌더 배치 — 클립 1건이 실패하면', () => {
         category: 'greeting',
         variant: 0,
         language: 'ko',
-        reason: 'too_long',
       });
 
       // 진전이 있었으므로 임대만 반납하고 pending 을 유지한다 — 다음 틱이 이어받는다.
@@ -193,28 +177,6 @@ describe('사전렌더 배치 — 클립 1건이 실패하면', () => {
     }
   });
 
-  it('전송 실패는 내용 위반과 다른 갈래로 넘어간다', async () => {
-    const { db, path } = await prerenderDb();
-    try {
-      failOnCall = 1;
-      // 상류가 죽은 경우 — `generatePrerenderClipText` 가 원본 에러를 그대로 올린다.
-      failWith = () => new Error('Vertex upstream unreachable (503)');
-
-      const failures: PrerenderClipFailure[] = [];
-      await runPrerenderBatch(db as never, ENV, {
-        maxClips: 2,
-        maxVoices: 1,
-        onClipError: (_err, failure) => failures.push(failure),
-      });
-
-      expect(failures.length).toBe(1);
-      // 내용 위반이 아니므로 사유가 없다 — cron 은 이걸 보고 `transport` 태그를 붙인다.
-      expect(failures[0]!.reason).toBeNull();
-      expect(failures[0]!.category).toBe('greeting');
-    } finally {
-      cleanup(db, path);
-    }
-  });
 });
 
 describe('사전렌더 배치 — dev 월 예산', () => {
@@ -227,8 +189,8 @@ describe('사전렌더 배치 — dev 월 예산', () => {
   it('클립마다 실제로 보낼 글자로 본다 — 모자라면 굽지 않고 남기고, 실패로 세지 않는다(코덱스 #954)', async () => {
     const { db, path } = await prerenderDb();
     try {
-      // 클립 하나가 22자 남짓이다 — 30자 예산이면 첫 클립만 들어간다. 회차 앞에서 '한 글자라도 남았나' 만 보면 셋 다 굽는다.
-      const budgetEnv = { ...(ENV as object), ENVIRONMENT: 'development', TTS_DEV_MONTHLY_CHAR_BUDGET: '30' } as never;
+      // 첫 클립(인사)이 58자, 다음(약)이 40자다 — 70자 예산이면 첫 클립만 들어간다. 회차 앞에서 '한 글자라도 남았나' 만 보면 셋 다 굽는다.
+      const budgetEnv = { ...(ENV as object), ENVIRONMENT: 'development', TTS_DEV_MONTHLY_CHAR_BUDGET: '70' } as never;
       const failures: PrerenderClipFailure[] = [];
       await runPrerenderBatch(db as never, budgetEnv, {
         maxClips: 3,

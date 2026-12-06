@@ -98,7 +98,7 @@ const PROTECTED_SPANS = new RegExp(
  * 웃음 없는 문구의 합성 글자(곧 캐시 키)가 이 변환 때문에 바뀌면 안 된다.
  *
  * ⚠ 웃음만 있는 문구('ㅋㅋㅋ')도 여기서는 바꾼다. '낭독할 말이 남는가' 는 호출부가 본다
- *   (`vertex-translate.ts` 의 `speakTypedLaughter`) — 태그를 벗기는 규칙이 거기 있다.
+ *   (`alarm-text.ts` 의 `speakTypedLaughter`) — 태그를 벗기는 규칙이 거기 있다.
  */
 export function typedLaughterToTags(text: string): string {
   let changed = false;

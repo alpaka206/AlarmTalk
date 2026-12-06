@@ -1,7 +1,7 @@
 // 결정적 규칙 검사 — 전부 순수 함수다(네트워크·시계·난수 없음).
 //
-// 운영 검사(`packages/backend/src/lib/vertex-translate.ts` 의 `prerenderRejectionReason` 등)를 대신하지 않는다.
-// 운영 검사는 거절 사유 하나를 돌려주고 재시도를 부르는 문지기이고, 여기는 **제공자끼리 나란히 놓고 보는 눈금**이다.
+// 여기는 **제공자끼리 나란히 놓고 보는 눈금**이다. (운영에는 이제 문구를 만드는 모델이 없다 — 2026-12-06 에 Gemini 를
+// 뺐고, 등록 목소리의 대사는 기본 목소리 대사 그대로다. 그때의 운영 검사 `prerenderRejectionReason` 도 함께 지웠다.)
 // 그래서 더 단순하고, 모든 규칙을 끝까지 다 돌려 결과를 모두 남긴다.
 
 import { HANGUL_RE, inferSynthesisLanguage, KANA_RE } from './language.ts';

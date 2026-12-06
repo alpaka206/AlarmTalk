@@ -39,7 +39,7 @@ export type CurrentOutputsFixture = {
 
 /**
  * 운영 경로 가운데 **네트워크 없이 그대로 재현되는 것**: 같은 언어 직접 입력과 프리셋은 Gemini 를 부르지 않고
- * 원문을 그대로 합성한다(`prepareAlarmTextWithVertex` 의 번역 없는 갈래 — 2026-09-30, 프리셋은 `systemStockTexts`).
+ * 원문을 그대로 합성한다(`routes/tts.ts` 의 직접 입력 갈래 — 2026-09-30, 프리셋은 `systemStockTexts`).
  * 그 갈래의 앞뒤 공백 정리만 옮겼다. 글자 웃음(ㅋㅋ) → `[laughs]` 변환은 옮기지 않았다 — 규칙 검사는 그 태그를
  * 허용하므로 판정은 같다.
  */

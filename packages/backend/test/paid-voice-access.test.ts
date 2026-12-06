@@ -96,15 +96,14 @@ describe('paid voice access gates', () => {
     expect((await res.json()).error_code).not.toBe('BASIC_VOICE_PRESET_ONLY');
   });
 
-  // 열린 것은 **직접 입력뿐**이다 — 동적 문구(날씨·운세)는 여전히 막는다.
-  // 그쪽은 매번 새로 만들어야 해서 월 한도로 셀 수 없다.
-  it('still blocks translation on a basic (system) voice even for a paid user', async () => {
+  // 번역은 2026-12-06 에 없앴다 — 옛 앱의 `translate: true` 는 받고 버린다. 친 글 그대로 읽는 직접 입력과 같은 길이라
+  // 기본 목소리에서도 막지 않는다(예전에는 번역이라 403 `BASIC_VOICE_PRESET_ONLY` 였다).
+  it('treats a legacy translate request as plain manual text on a basic (system) voice', async () => {
     mockDB.pushResult([{ plan: 'plus' }]);
     mockDB.pushResult([]);
     mockDB.pushResult([{ id: ID.alarm, user_id: 'system-user', status: 'ready', is_system: 1 }]);
 
     const res = await buildApp().request(
-      // 번역은 매번 새로 만들어야 해서 한도로 셀 수 없다 — 기본 목소리에는 여전히 막힌다.
       jsonReq('POST', '/tts/generate', {
         voice_profile_id: ID.alarm,
         text: 'hello',
@@ -112,8 +111,7 @@ describe('paid voice access gates', () => {
       }),
     );
 
-    expect(res.status).toBe(403);
-    expect((await res.json()).error_code).toBe('BASIC_VOICE_PRESET_ONLY');
+    expect((await res.json()).error_code).not.toBe('BASIC_VOICE_PRESET_ONLY');
   });
 
   // F2 대비군: 유료 사용자가 '자기 커스텀 클론'(is_system=0)을 고르면 직접 입력은 F2 프리셋

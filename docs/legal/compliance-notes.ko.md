@@ -222,6 +222,9 @@
   (`routes/voice-profile.ts`, `routes/tts.ts`, `lib/stock-clips.ts`, `lib/voice-recover.ts` — 가족 알람용
   원본 업로드 경로 `routes/voice-upload.ts` 는 2026-10-20 에 지웠다). 따라서 민감 동의를 가입 게이트에서 빼도 처리 전 동의 확보는 유지된다.
   처리방침/약관/동의문구도 음성=민감정보·생체정보(제23조) 기준이다.
+- ⚠ **2026-12-06 — 서버가 Google Cloud Vertex AI(Gemini)를 더 부르지 않는다**(말투 분석·문구 생성·번역을 지웠다 —
+  `docs/spec/voice-and-message.md` §4-2). 아래 항목과 「수탁 항목」의 Vertex 서술은 그전 상태다. 처리방침·동의 문구·스토어
+  양식에서 Vertex 를 빼는 것은 다음 개정(문서를 실은 앱 릴리스와 짝)에서 한다 — 그때까지 문서는 실제보다 **넓게** 고지한다.
 - **운세 입력·동적 문구 국외 이전**: 운세 문구는 성별·생년월일·출생 시각을 수집하며
   (`lib/dynamic-prompt-settings.ts`), 동적 문구/번역 시 알람 문구와 함께 Google Cloud Vertex AI(미국)로
   전송된다(`routes/tts.ts`, `lib/vertex-translate.ts`). → 처리방침 §1.4·§5에 명시, `overseas_transfer`

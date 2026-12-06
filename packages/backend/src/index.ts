@@ -750,7 +750,7 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
       });
     } else {
       const { runPrerenderBatch } = await import('./lib/stock-clips');
-      // 틱(5분)당 생성 클립 상한. 클립 1개 = Gemini 문구 생성 + ElevenLabs 합성 + R2 업로드다.
+      // 틱(5분)당 생성 클립 상한. 클립 1개 = ElevenLabs 합성 + R2 업로드다.
       //
       // ⚠ **6 → 10 으로 올렸다**(2026-08-20). 6은 목소리 1개 풀셋(21클립)에 4틱 = 20분이
       // 걸린다는 뜻이었고, 실기기 QA 에서 그 대기가 문제로 지적됐다. 상한을 넘겨 서브리퀘스트가
@@ -762,15 +762,13 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
         maxVoices: 5,
         // ⚠ **어느 목소리의 어느 클립인지 함께 올린다.** 예전에는 에러만 보내서, Sentry 에
         // 한 줄이 떠도 대상을 특정할 수 없었다(ALARMTALK-BACKEND-9 — 실제로 1건을 끝내
-        // 못 짚었다). `clip_failure` 는 원인 갈래다: 사유 식별자면 모델이 낸 **내용**이
-        // 걸린 것이고, `transport` 면 전송이 죽은 것이다 — 봐야 할 곳이 정반대라 갈라 둔다.
+        // 못 짚었다).
         onClipError: (genErr, failure) =>
           captureCron('scheduled.stock_clips.generate', genErr, {
             voice_profile_id: failure.voiceProfileId,
             clip_category: failure.category,
             clip_variant: String(failure.variant),
             clip_language: failure.language,
-            clip_failure: failure.reason ?? 'transport',
           }),
       });
       if (result.rendered > 0) {

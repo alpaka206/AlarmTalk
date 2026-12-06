@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../src/types';
 import { createMockDB, fakeAuthMiddleware, jsonReq } from './helpers';
@@ -45,37 +45,6 @@ const ENV: Env = {
   PASSWORD_PEPPER: 'pepper',
   ENVIRONMENT: 'test',
 };
-
-const TOKEN_URI = 'https://oauth2.example.com/token';
-let VERTEX_CREDENTIALS_JSON = '';
-
-function toPem(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]!);
-  const base64 = btoa(binary).replace(/(.{64})/g, '$1\n');
-  return `-----BEGIN PRIVATE KEY-----\n${base64}\n-----END PRIVATE KEY-----\n`;
-}
-
-beforeAll(async () => {
-  const keyPair = (await crypto.subtle.generateKey(
-    {
-      name: 'RSASSA-PKCS1-v1_5',
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: 'SHA-256',
-    },
-    true,
-    ['sign', 'verify'],
-  )) as CryptoKeyPair;
-  const pkcs8 = await crypto.subtle.exportKey('pkcs8', keyPair.privateKey);
-  VERTEX_CREDENTIALS_JSON = JSON.stringify({
-    client_email: 'svc@test.iam.gserviceaccount.com',
-    private_key: toPem(pkcs8),
-    project_id: 'test-project',
-    token_uri: TOKEN_URI,
-  });
-});
 
 function createMockR2Bucket(initial: Record<string, Uint8Array> = {}) {
   const store = new Map<
@@ -125,6 +94,7 @@ function createMockR2Bucket(initial: Record<string, Uint8Array> = {}) {
 }
 
 import ttsRoutes from '../src/routes/tts';
+import { cloneFixedLine, STOCK_CLIP_PRESETS } from '../src/lib/stock-clips';
 
 function buildApp(userId = 'user-1') {
   const app = new Hono<AppEnv>();
@@ -148,24 +118,6 @@ function pushPublicationVoice(overrides: Record<string, string | number | null> 
 
 function reqWithEnv(app: Hono<AppEnv>, r: Request) {
   return app.request(r, undefined, ENV);
-}
-
-function geminiText(text: string) {
-  return new Response(
-    JSON.stringify({
-      candidates: [
-        {
-          content: {
-            parts: [{ text }],
-          },
-        },
-      ],
-    }),
-    {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    },
-  );
 }
 
 function consentRow(type: string) {
@@ -202,7 +154,11 @@ describe('POST /tts/generate — TTS 생성', () => {
     expect(mockTextToSpeech).not.toHaveBeenCalled();
   });
 
-  it('draft 미리듣기는 요청 text를 무시하고 고정 문구를 합성한 뒤 완료 시각을 기록한다', async () => {
+  // 미리듣기 문구는 기본 목소리의 아침 인사 그대로다(2026-12-06 — Gemini 를 뺐다). 확정 뒤 구울 인사 클립과 같은 문장이고,
+  // 관계·호칭은 문구에 들어가지 않는다. 첫 미리듣기에서 그 문장을 초안 행에 영속한다(재생이 캐시 히트로 성립하게).
+  const DRAFT_GREETING = cloneFixedLine('greeting', 0, 'ko');
+
+  it('draft 미리듣기는 요청 text를 무시하고 기본 목소리의 아침 인사를 영속·합성한다', async () => {
     mockDB.pushResult([{ plan: 'plus' }]);
     mockDB.pushResult([
       {
@@ -211,56 +167,68 @@ describe('POST /tts/generate — TTS 생성', () => {
         status: 'ready',
         is_draft: 1,
         elevenlabs_voice_id: 'el-draft',
+        relationship_label: '엄마',
         listener_title: '우리 아들',
       },
     ]);
-    mockDB.pushResult([], 1);
+    mockDB.pushResult([], 1); // preview_text 영속 UPDATE
+    mockDB.pushResult([], 1); // preview claim UPDATE
     mockDB.pushResult([]);
     pushPublicationVoice({
       is_draft: 1,
       elevenlabs_voice_id: 'el-draft',
+      relationship_label: '엄마',
       listener_title: '우리 아들',
     });
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
     mockTextToSpeech.mockResolvedValue(providerPcm());
+    const mockFetch = vi.fn(async () => {
+      throw new Error('draft preview must not call any model');
+    });
+    vi.stubGlobal('fetch', mockFetch);
+    try {
+      const res = await reqWithEnv(
+        buildApp(),
+        jsonReq('POST', '/tts/generate', {
+          voice_profile_id: V1,
+          text: '공격자가 바꾼 문구',
+          language: 'ko',
+          draft_preview: true,
+        }),
+      );
 
-    const res = await reqWithEnv(
-      buildApp(),
-      jsonReq('POST', '/tts/generate', {
-        voice_profile_id: V1,
-        text: '공격자가 바꾼 문구',
-        language: 'ko',
-        draft_preview: true,
-      }),
-    );
-
-    expect(res.status).toBe(201);
-    const body = await res.json();
-    expect(body.text).toBe('우리 아들, 좋은 아침이야. 오늘도 기분 좋게 일어나자.');
-    // 태그를 붙이지 않는다(2026-09-30) — 화면 문구 그대로 합성한다.
-    expect(body.synthesis_text).toBe(body.text);
-    expect(mockTextToSpeech).toHaveBeenCalledWith(
-      'el-draft',
-      body.synthesis_text,
-      expect.any(Object),
-    );
-    expect(body.preview_playback_token).toBeTypeOf('string');
-    expect(body.preview_playback_confirmed).toBe(false);
-    expect(mockDB.calls.some((call) => call.sql.includes('SET previewed_at = datetime'))).toBe(
-      false,
-    );
-    expect(mockDB.calls.some((call) => call.sql.includes('INSERT INTO message_library'))).toBe(
-      false,
-    );
-    const claimCall = mockDB.calls.find((call) => call.sql.includes('preview_claim_token = ?'));
-    expect(claimCall?.sql).toContain("COALESCE(relationship_label, '') = ?");
-    expect(claimCall?.sql).toContain("COALESCE(listener_title, '') = ?");
-    // 목소리의 결도 페르소나다 — 결만 바뀐 PATCH 뒤의 낡은 요청이 claim 을 잡지 못해야 한다(Codex #802).
-    expect(claimCall?.sql).toContain("COALESCE(voice_energy, '') = ?");
-    // `preview_tag` 는 읽지도 쓰지도 않는다(마이그레이션 125 가 DROP).
-    expect(claimCall?.sql).not.toContain('preview_tag');
+      expect(res.status).toBe(201);
+      const body = await res.json();
+      expect(body.text).toBe(DRAFT_GREETING);
+      expect(DRAFT_GREETING).toBe(STOCK_CLIP_PRESETS.find((p) => p.category === 'wake')!.texts.ko[0]);
+      // 호칭을 붙이지 않는다.
+      expect(body.text).not.toContain('우리 아들');
+      // 태그를 붙이지 않는다(2026-09-30) — 화면 문구 그대로 합성한다.
+      expect(body.synthesis_text).toBe(body.text);
+      expect(mockTextToSpeech).toHaveBeenCalledWith('el-draft', body.synthesis_text, expect.any(Object));
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(body.preview_playback_token).toBeTypeOf('string');
+      expect(body.preview_playback_confirmed).toBe(false);
+      expect(mockDB.calls.some((call) => call.sql.includes('SET previewed_at = datetime'))).toBe(false);
+      expect(mockDB.calls.some((call) => call.sql.includes('INSERT INTO message_library'))).toBe(false);
+      // 그 문장을 draft 행에 영속해 이후 재생이 같은 문구(=캐시 히트)로 성립하게 한다.
+      const persist = mockDB.calls.find((call) => call.sql.includes('SET preview_text'));
+      expect(persist).toBeDefined();
+      expect(persist!.args).toContain(DRAFT_GREETING);
+      // 확정/활성 claim 중에는 저장 금지(늦은 영속이 실제 합성 문구와 어긋나는 것 방지).
+      expect(persist!.sql).toContain('previewed_at IS NULL');
+      expect(persist!.sql).toContain('preview_claimed_at IS NULL');
+      const claimCall = mockDB.calls.find((call) => call.sql.includes('preview_claim_token = ?'));
+      expect(claimCall?.sql).toContain("COALESCE(relationship_label, '') = ?");
+      expect(claimCall?.sql).toContain("COALESCE(listener_title, '') = ?");
+      expect(claimCall?.sql).toContain("COALESCE(voice_energy, '') = ?");
+      // `preview_tag` 는 읽지도 쓰지도 않는다(마이그레이션 125 가 DROP).
+      expect(claimCall?.sql).not.toContain('preview_tag');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   // ⚠ iOS `playDraftPreview` 는 **`random:true` 와 `draft_preview:true` 를 함께** 보낸다
@@ -278,6 +246,7 @@ describe('POST /tts/generate — TTS 생성', () => {
         listener_title: '우리 아들',
       },
     ]);
+    mockDB.pushResult([], 1); // preview_text 영속 UPDATE
     mockDB.pushResult([], 1);
     mockDB.pushResult([]);
     pushPublicationVoice({
@@ -306,357 +275,60 @@ describe('POST /tts/generate — TTS 생성', () => {
 
     expect(res.status).toBe(201);
     const body = await res.json();
-    expect(body.text).toBe('우리 아들, 좋은 아침이야. 오늘도 기분 좋게 일어나자.');
+    expect(body.text).toBe(DRAFT_GREETING);
     expect(body.random_context ?? null).toBeNull();
     expect(mockTextToSpeech).toHaveBeenCalledWith('el-draft', body.synthesis_text, expect.any(Object));
     expect(mockDB.calls.some((call) => call.sql.includes('INSERT INTO message_library'))).toBe(false);
   });
 
-  it('draft 미리듣기는 Vertex 설정 시 관계·호칭 톤 적응 문구로 합성한다', async () => {
-    const toneText = '우리 아들, 잘 잤어? 오늘도 기분 좋게 하루 시작해 보자.';
-    const mockFetch = vi.fn(async (url: unknown) => {
-      if (String(url) === TOKEN_URI) {
-        return new Response(JSON.stringify({ access_token: 'test-access-token' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      // Gemini 톤 적응 생성 응답 — {text} JSON(태그 없음)
-      return geminiText(JSON.stringify({ text: toneText }));
-    });
-    vi.stubGlobal('fetch', mockFetch);
-    try {
-      mockDB.pushResult([{ plan: 'plus' }]);
-      mockDB.pushResult([
-        {
-          id: V1,
-          user_id: 'user-1',
-          status: 'ready',
-          is_draft: 1,
-          elevenlabs_voice_id: 'el-draft',
-          relationship_label: '엄마',
-          listener_title: '우리 아들',
-        },
-      ]);
-      mockDB.pushResult([], 1); // preview_text 영속 UPDATE
-      mockDB.pushResult([], 1); // preview claim UPDATE
-      mockDB.pushResult([]);
-      pushPublicationVoice({
-        is_draft: 1,
-        elevenlabs_voice_id: 'el-draft',
-        relationship_label: '엄마',
-        listener_title: '우리 아들',
-      });
-      mockDB.pushResult([], 1);
-      mockDB.pushResult([], 1);
-      mockDB.pushResult([], 1);
-      mockTextToSpeech.mockResolvedValue(providerPcm());
-
-      const res = await buildApp().request(
-        jsonReq('POST', '/tts/generate', {
-          voice_profile_id: V1,
-          language: 'ko',
-          draft_preview: true,
-        }),
-        undefined,
-        { ...ENV, GOOGLE_VERTEX_CREDENTIALS_JSON: VERTEX_CREDENTIALS_JSON },
-      );
-
-      expect(res.status).toBe(201);
-      const body = await res.json();
-      // 고정 예문이 아니라 관계·호칭 톤 적응 생성 문구로 합성/표시된다.
-      expect(body.text).toBe(toneText);
-      expect(body.synthesis_text).toBe(toneText);
-      expect(mockTextToSpeech).toHaveBeenCalledWith(
-        'el-draft',
-        body.synthesis_text,
-        expect.any(Object),
-      );
-      expect(body.preview_playback_token).toBeTypeOf('string');
-      // 생성 문구를 draft 행에 영속해 이후 재생이 같은 문구(=캐시 히트)로 성립하게 한다.
-      const persist = mockDB.calls.find((call) => call.sql.includes('SET preview_text'));
-      expect(persist).toBeDefined();
-      expect(persist!.args).toContain(toneText);
-      // 확정/활성 claim 중에는 저장 금지(늦은 영속이 실제 합성 문구와 어긋나는 것 방지).
-      expect(persist!.sql).toContain('previewed_at IS NULL');
-      expect(persist!.sql).toContain('preview_claimed_at IS NULL');
-      expect(persist!.sql).not.toContain('preview_tag');
-      // 태그·웃음을 쓰게 하지 않는다(2026-09-30).
-      const vertexBodies = mockFetch.mock.calls
-        .filter((call) => String(call[0]) !== TOKEN_URI)
-        .map((call) => String(((call as unknown[])[1] as RequestInit | undefined)?.body ?? ''));
-      expect(vertexBodies.length).toBeGreaterThan(0);
-      expect(vertexBodies.every((b) => !b.includes('LAUGHTER: a laugh is a sound'))).toBe(true);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  // ⚠ **첫 미리듣기는 말투 분석을 잠깐 기다린다**(Codex #802). 등록 화면은 클론 직후 곧바로 미리듣기를
-  // 부르고 분석은 그 뒤에 돈다 — 안 기다리면 결 없이 만든 문구가 영속되고 사용자가 그걸 확정한다.
-  it('첫 미리듣기는 분석이 끝나기를 기다렸다가 그 말투·결로 만든다', async () => {
-    const calmStyle = JSON.stringify({
-      dialect: '', strength: '', register: 'banmal', markers: [], persona: '', childlike: false, energy: 'calm',
-    });
-    const prompts: string[] = [];
-    const mockFetch = vi.fn(async (url: unknown, init?: RequestInit) => {
-      if (String(url) === TOKEN_URI) {
-        return new Response(JSON.stringify({ access_token: 'test-access-token' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      prompts.push(String(init?.body ?? ''));
-      return geminiText(JSON.stringify({ text: '우리 아들, 이제 일어날 시간이야. 천천히 시작하자.' }));
-    });
-    vi.stubGlobal('fetch', mockFetch);
-    try {
-      mockDB.pushResult([{ plan: 'plus' }]);
-      mockDB.pushResult([
-        {
-          id: V1, user_id: 'user-1', status: 'ready', is_draft: 1, elevenlabs_voice_id: 'el-draft',
-          relationship_label: '엄마', listener_title: '우리 아들',
-          speech_style_status: 'pending', speech_style: null,
-        },
-      ]);
-      mockDB.pushResult([{ speech_style: calmStyle, analysis_pending: 0 }]); // 분석 대기 — 곧바로 끝나 있다
-      mockDB.pushResult([], 1); // preview_text 영속
-      mockDB.pushResult([], 1); // preview claim
-      mockDB.pushResult([]);
-      pushPublicationVoice({ is_draft: 1, elevenlabs_voice_id: 'el-draft', relationship_label: '엄마', listener_title: '우리 아들' });
-      mockDB.pushResult([], 1);
-      mockDB.pushResult([], 1);
-      mockDB.pushResult([], 1);
-      mockTextToSpeech.mockResolvedValue(providerPcm());
-
-      const res = await buildApp().request(
-        jsonReq('POST', '/tts/generate', { voice_profile_id: V1, language: 'ko', draft_preview: true }),
-        undefined,
-        { ...ENV, GOOGLE_VERTEX_CREDENTIALS_JSON: VERTEX_CREDENTIALS_JSON },
-      );
-      expect(res.status).toBe(201);
-      const waitCall = mockDB.calls.find((call) => call.sql.includes('AS analysis_pending'));
-      expect(waitCall).toBeDefined();
-      // 방금 끝난 분석의 결(차분)이 생성 프롬프트에 실린다 — 스냅샷(`speech_style: null`)이 아니라.
-      expect(prompts.some((body) => body.includes('VOICE ENERGY') && body.includes('CALM'))).toBe(true);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  // 생성이 실패하면 고정 예문을 태그 없이 합성하고 영속하지 않는다 — 다음 미리듣기가 다시 만든다.
-  it('분석 뒤 생성이 실패하면 고정 예문을 태그 없이 합성하고 영속하지 않는다', async () => {
-    const calmStyle = JSON.stringify({
-      dialect: '', strength: '', register: 'banmal', markers: [], persona: '', childlike: false, energy: 'calm',
-    });
-    const mockFetch = vi.fn(async (url: unknown) => {
-      if (String(url) === TOKEN_URI) {
-        return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
-      }
-      return new Response('upstream down', { status: 503 });
-    });
-    vi.stubGlobal('fetch', mockFetch);
-    try {
-      mockDB.pushResult([{ plan: 'plus' }]);
-      mockDB.pushResult([
-        {
-          id: V1, user_id: 'user-1', status: 'ready', is_draft: 1, elevenlabs_voice_id: 'el-draft',
-          listener_title: '우리 아들', speech_style_status: 'pending',
-        },
-      ]);
-      mockDB.pushResult([{ speech_style: calmStyle, analysis_pending: 0 }]);
-      mockDB.pushResult([], 1); // preview claim
-      mockDB.pushResult([]);
-      pushPublicationVoice({ is_draft: 1, elevenlabs_voice_id: 'el-draft', listener_title: '우리 아들' });
-      mockDB.pushResult([], 1);
-      mockDB.pushResult([], 1);
-      mockDB.pushResult([], 1);
-      mockTextToSpeech.mockResolvedValue(providerPcm());
-
-      const res = await buildApp().request(
-        jsonReq('POST', '/tts/generate', { voice_profile_id: V1, language: 'ko', draft_preview: true }),
-        undefined,
-        { ...ENV, GOOGLE_VERTEX_CREDENTIALS_JSON: VERTEX_CREDENTIALS_JSON },
-      );
-      expect(res.status).toBe(201);
-      const body = await res.json();
-      expect(body.synthesis_text).toBe('우리 아들, 좋은 아침이야. 오늘도 기분 좋게 일어나자.');
-      const claim = mockDB.calls.find((call) => call.sql.includes('preview_claim_token = ?'));
-      expect(claim!.sql).not.toContain('preview_tag');
-      expect(mockDB.calls.some((call) => call.sql.includes('SET preview_text'))).toBe(false);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('분석이 상한까지 안 끝나면 생성하지 않고 고정 예문으로 들려주며 영속하지 않는다', async () => {
-    const mockFetch = vi.fn(async (url: unknown) => {
-      if (String(url) === TOKEN_URI) {
-        return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
-      }
-      throw new Error('analysis still pending — must not call Vertex');
-    });
-    vi.stubGlobal('fetch', mockFetch);
-    vi.useFakeTimers({ toFake: ['setTimeout'] });
-    try {
-      mockDB.pushResult([{ plan: 'plus' }]);
-      mockDB.pushResult([
-        {
-          id: V1, user_id: 'user-1', status: 'ready', is_draft: 1, elevenlabs_voice_id: 'el-draft',
-          listener_title: '우리 아들', speech_style_status: 'pending',
-        },
-      ]);
-      for (let i = 0; i < 6; i += 1) mockDB.pushResult([{ speech_style: null, analysis_pending: 1 }]);
-      mockDB.pushResult([], 1); // preview claim
-      mockDB.pushResult([]);
-      pushPublicationVoice({ is_draft: 1, elevenlabs_voice_id: 'el-draft', listener_title: '우리 아들' });
-      mockDB.pushResult([], 1);
-      mockDB.pushResult([], 1);
-      mockDB.pushResult([], 1);
-      mockTextToSpeech.mockResolvedValue(providerPcm());
-
-      const pending = buildApp().request(
-        jsonReq('POST', '/tts/generate', { voice_profile_id: V1, language: 'ko', draft_preview: true }),
-        undefined,
-        { ...ENV, GOOGLE_VERTEX_CREDENTIALS_JSON: VERTEX_CREDENTIALS_JSON },
-      );
-      for (let i = 0; i < 8; i += 1) await vi.advanceTimersByTimeAsync(3_000);
-      const res = await pending;
-
-      expect(res.status).toBe(201);
-      const body = await res.json();
-      expect(body.text).toBe('우리 아들, 좋은 아침이야. 오늘도 기분 좋게 일어나자.');
-      expect(mockDB.calls.filter((call) => call.sql.includes('AS analysis_pending'))).toHaveLength(6);
-      // 영속하지 않아야 다음 미리듣기가 분석 뒤에 다시 만든다. 확정돼도 재생은 같은 고정 예문이다.
-      expect(mockDB.calls.some((call) => call.sql.includes('SET preview_text'))).toBe(false);
-      expect(mockFetch.mock.calls.some((call) => String(call[0]) !== TOKEN_URI)).toBe(false);
-    } finally {
-      vi.useRealTimers();
-      vi.unstubAllGlobals();
-    }
-  });
-
   it('동시 첫-미리듣기 레이스에서 진 쪽은 승자의 preview_text 를 재사용한다', async () => {
-    const loserText = '우리 아들, 오늘도 상쾌하게 일어나 볼까?';
-    const winnerText = '우리 아들, 잘 잤어? 오늘 하루도 힘내자.';
-    const mockFetch = vi.fn(async (url: unknown) => {
-      if (String(url) === TOKEN_URI) {
-        return new Response(JSON.stringify({ access_token: 'test-access-token' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      return geminiText(JSON.stringify({ text: loserText }));
-    });
-    vi.stubGlobal('fetch', mockFetch);
-    try {
-      mockDB.pushResult([{ plan: 'plus' }]);
-      mockDB.pushResult([
-        {
-          id: V1,
-          user_id: 'user-1',
-          status: 'ready',
-          is_draft: 1,
-          elevenlabs_voice_id: 'el-draft',
-          relationship_label: '엄마',
-          listener_title: '우리 아들',
-        },
-      ]);
-      mockDB.pushResult([], 0); // 조건부 영속 실패(다른 요청이 먼저 씀)
-      mockDB.pushResult([{ preview_text: winnerText }]); // 승자 재조회
-      mockDB.pushResult([], 1); // preview claim
-      mockDB.pushResult([]);
-      pushPublicationVoice({
+    // 승자가 영속한 문구가 지금 기본 대사와 다를 수 있다(대사를 고쳐 쓴 배포 사이의 초안).
+    const winnerText = '좋은 아침이에요. 예전 배포가 영속한 인사예요.';
+    mockDB.pushResult([{ plan: 'plus' }]);
+    mockDB.pushResult([
+      {
+        id: V1,
+        user_id: 'user-1',
+        status: 'ready',
         is_draft: 1,
         elevenlabs_voice_id: 'el-draft',
         relationship_label: '엄마',
         listener_title: '우리 아들',
-      });
-      mockDB.pushResult([], 1);
-      mockDB.pushResult([], 1);
-      mockDB.pushResult([], 1);
-      mockTextToSpeech.mockResolvedValue(providerPcm());
-
-      const res = await buildApp().request(
-        jsonReq('POST', '/tts/generate', {
-          voice_profile_id: V1,
-          language: 'ko',
-          draft_preview: true,
-        }),
-        undefined,
-        { ...ENV, GOOGLE_VERTEX_CREDENTIALS_JSON: VERTEX_CREDENTIALS_JSON },
-      );
-
-      expect(res.status).toBe(201);
-      const body = await res.json();
-      // 진 쪽의 새 생성 문구(loserText)가 아니라 이미 영속된 승자 문구로 합성된다.
-      expect(body.text).toBe(winnerText);
-      expect(body.synthesis_text).toBe(winnerText);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  // ⚠ **결만 바꾼 PATCH 도 생성 왕복을 낡게 만든다**(Codex #802). 첫 미리듣기가 Gemini 를 기다리는
-  // 사이 사용자가 결을 '차분' 으로 바꾸면 PATCH 가 preview_text 를 비운다. 이 요청은 옛 결로 만든
-  // 문구를 들고 있으므로 **저장도 합성도 하면 안 된다** — 저장하면 이후 미리듣기가 그 문구를 재사용한다.
-  it('생성 왕복 중 목소리의 결이 바뀌면 옛 결 문구를 저장하지도 합성하지도 않는다', async () => {
-    const staleText = '우리 아들, 잘 잤어? 오늘도 신나게 시작하자!';
-    const mockFetch = vi.fn(async (url: unknown) => {
-      if (String(url) === TOKEN_URI) {
-        return new Response(JSON.stringify({ access_token: 'test-access-token' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      return geminiText(JSON.stringify({ text: staleText }));
+      },
+    ]);
+    mockDB.pushResult([], 0); // 조건부 영속 실패(다른 요청이 먼저 씀)
+    mockDB.pushResult([{ preview_text: winnerText }]); // 승자 재조회
+    mockDB.pushResult([], 1); // preview claim
+    mockDB.pushResult([]);
+    pushPublicationVoice({
+      is_draft: 1,
+      elevenlabs_voice_id: 'el-draft',
+      relationship_label: '엄마',
+      listener_title: '우리 아들',
     });
-    vi.stubGlobal('fetch', mockFetch);
-    try {
-      mockDB.pushResult([{ plan: 'plus' }]);
-      mockDB.pushResult([
-        {
-          id: V1,
-          user_id: 'user-1',
-          status: 'ready',
-          is_draft: 1,
-          elevenlabs_voice_id: 'el-draft',
-          relationship_label: '엄마',
-          listener_title: '우리 아들',
-          voice_energy: 'lively',
-        },
-      ]);
-      mockDB.pushResult([], 0); // 영속 실패 — PATCH 가 결을 바꿨다
-      mockDB.pushResult([{ preview_text: null }]); // 승자 없음(PATCH 가 비웠다)
-      mockDB.pushResult([], 0); // claim 실패 — 결이 달라 잡지 못한다
+    mockDB.pushResult([], 1);
+    mockDB.pushResult([], 1);
+    mockDB.pushResult([], 1);
+    mockTextToSpeech.mockResolvedValue(providerPcm());
 
-      const res = await buildApp().request(
-        jsonReq('POST', '/tts/generate', {
-          voice_profile_id: V1,
-          language: 'ko',
-          draft_preview: true,
-        }),
-        undefined,
-        { ...ENV, GOOGLE_VERTEX_CREDENTIALS_JSON: VERTEX_CREDENTIALS_JSON },
-      );
+    const res = await reqWithEnv(
+      buildApp(),
+      jsonReq('POST', '/tts/generate', {
+        voice_profile_id: V1,
+        language: 'ko',
+        draft_preview: true,
+      }),
+    );
 
-      expect(res.status).toBe(409);
-      expect((await res.json()).error_code).toBe('VOICE_PREVIEW_IN_PROGRESS');
-      expect(mockTextToSpeech).not.toHaveBeenCalled();
-      const persist = mockDB.calls.find((call) => call.sql.includes('SET preview_text'));
-      expect(persist!.sql).toContain("COALESCE(voice_energy, '') = ?");
-      // 비교 값은 요청이 읽은 그 결이다.
-      expect(persist!.args.at(-1)).toBe('lively');
-      const claim = mockDB.calls.find((call) => call.sql.includes('preview_claim_token = ?'));
-      expect(claim!.args.at(-1)).toBe('lively');
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.text).toBe(winnerText);
+    expect(body.synthesis_text).toBe(winnerText);
   });
 
   it('확정됐지만 preview_text 없는 레거시 draft 재생은 새로 생성하지 않는다(고정 폴백 유지)', async () => {
     const mockFetch = vi.fn(async () => {
-      throw new Error('legacy replay must not call Vertex');
+      throw new Error('legacy replay must not call any model');
     });
     vi.stubGlobal('fetch', mockFetch);
     try {
@@ -683,7 +355,7 @@ describe('POST /tts/generate — TTS 생성', () => {
           draft_preview: true,
         }),
         undefined,
-        { ...ENV, GOOGLE_VERTEX_CREDENTIALS_JSON: VERTEX_CREDENTIALS_JSON },
+        ENV,
       );
 
       expect(res.status).toBe(409);
@@ -805,6 +477,7 @@ describe('POST /tts/generate — TTS 생성', () => {
       { consent_type: 'voice_biometric', policy_version: CURRENT_POLICY_VERSION, agreed: 1 },
       { consent_type: 'overseas_transfer', policy_version: CURRENT_POLICY_VERSION, agreed: 1 },
     ]);
+    mockDB.pushResult([], 1); // preview_text 영속 UPDATE
     mockDB.pushResult([], 1);
     mockDB.pushResult([]);
     pushPublicationVoice({
@@ -1545,7 +1218,7 @@ describe('POST /tts/generate — edge cases', () => {
           category: 'custom',
         }),
         undefined,
-        { ...ENV, GOOGLE_VERTEX_CREDENTIALS_JSON: VERTEX_CREDENTIALS_JSON },
+        ENV,
       );
       expect(res.status).toBe(201);
       const body = await res.json();
@@ -1594,26 +1267,44 @@ describe('POST /tts/generate — edge cases', () => {
     );
   });
 
-  it('번역 요청인데 번역 설정이 없으면 원문 언어로 잘못 합성하지 않고 실패한다', async () => {
-    // free 는 번역 자체가 프리셋 전용 게이트(403)에 먼저 걸린다 — 검증하려는 건 번역 미설정
-    // 실패(503)이므로 게이트를 통과하는 유료 플랜 행으로 둔다.
+  // 번역은 2026-12-06 에 없앴다(Gemini 를 뺐다). 옛 앱이 `translate: true` 를 보내도 친 글 그대로 읽는다 — 예전에는
+  // 번역 설정이 없으면 503 `TRANSLATION_NOT_CONFIGURED` 였다.
+  it('번역 요청(translate:true)도 친 글 그대로 합성한다 — 옮기지 않는다', async () => {
+    const text = '좋은 아침이에요!';
     mockDB.pushResult([{ plan: 'plus' }]);
     mockDB.pushResult([{ id: V1, status: 'ready', elevenlabs_voice_id: 'el-voice-1' }]);
-    const app = buildApp();
-    const res = await reqWithEnv(
-      app,
-      jsonReq('POST', '/tts/generate', {
-        voice_profile_id: V1,
-        text: '좋은 아침이에요!',
-        category: 'custom',
-        language: 'en',
-        translate: true,
-      }),
-    );
+    mockDB.pushResult([]);
+    pushManualQuotaFlow();
+    mockTextToSpeech.mockResolvedValue(providerPcm());
+    pushPublicationVoice();
+    mockDB.pushResult([], 1);
+    const mockFetch = vi.fn(async () => {
+      throw new Error('manual input must not call any model');
+    });
+    vi.stubGlobal('fetch', mockFetch);
+    try {
+      const res = await reqWithEnv(
+        buildApp(),
+        jsonReq('POST', '/tts/generate', {
+          voice_profile_id: V1,
+          text,
+          category: 'custom',
+          language: 'en',
+          translate: true,
+        }),
+      );
 
-    expect(res.status).toBe(503);
-    expect((await res.json()).error_code).toBe('TRANSLATION_NOT_CONFIGURED');
-    expect(mockTextToSpeech).not.toHaveBeenCalled();
+      expect(res.status).toBe(201);
+      const body = await res.json();
+      expect(body.text).toBe(text);
+      expect(body.synthesis_text).toBe(text);
+      expect(body.translated).toBe(false);
+      expect(body.language).toBe('ko');
+      expect(mockTextToSpeech).toHaveBeenCalledWith('el-voice-1', text, expect.objectContaining({ language_code: 'ko' }));
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   // ⚠ **라이브 랜덤 생성은 서버가 거절한다**(핸드오프 「5. 알람 음성의 최종 목적지」 5단계).
@@ -1660,7 +1351,7 @@ describe('POST /tts/generate — edge cases', () => {
           fortune_birth_time: '07:30',
         }),
         undefined,
-        { ...ENV, GOOGLE_VERTEX_CREDENTIALS_JSON: VERTEX_CREDENTIALS_JSON },
+        ENV,
       );
 
       expect(res.status).toBe(400);
@@ -1915,7 +1606,7 @@ describe('POST /tts/generate — 무료 직접 입력(월 3회 · 광고 보상)
     expect(mockDB.calls.some((c) => c.sql.includes('manual_tts_usage'))).toBe(false);
   });
 
-  it('번역 요청은 무료에 열지 않는다', async () => {
+  it('옛 앱의 번역 요청(translate:true)은 보통 직접 입력으로 다룬다 — 번역이라고 막지 않는다', async () => {
     freeSystemVoiceRequest();
 
     const res = await reqWithEnv(
@@ -1923,9 +1614,9 @@ describe('POST /tts/generate — 무료 직접 입력(월 3회 · 광고 보상)
       jsonReq('POST', '/tts/generate', { voice_profile_id: V1, text: '일어나', translate: true, language: 'en' }),
     );
 
-    expect(res.status).toBe(403);
-    expect((await res.json()).error_code).toBe('FREE_PLAN_PRESET_ONLY');
-    expect(mockDB.calls.some((c) => c.sql.includes('manual_tts_usage'))).toBe(false);
+    // 예전에는 번역이라 403 `FREE_PLAN_PRESET_ONLY` 였다. 지금은 월 3회 직접 입력과 같은 길이다(한도를 본다).
+    expect((await res.json()).error_code).not.toBe('FREE_PLAN_PRESET_ONLY');
+    expect(mockDB.calls.some((c) => c.sql.includes('manual_tts_usage'))).toBe(true);
   });
 });
 

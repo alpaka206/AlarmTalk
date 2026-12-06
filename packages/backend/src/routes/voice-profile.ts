@@ -29,7 +29,6 @@ import {
   requestCloneContentSupplement,
   CLONE_SUPPLEMENT_THEMES,
   retiredIsNullClause,
-  SPEECH_STYLE_ANALYSIS_WAIT_SQL,
 } from '../lib/stock-clips';
 import {
   enqueueExternalDeletion,
@@ -43,12 +42,7 @@ import {
   evictLruClonesIfOverCapTx,
   hasCloneSlotCapacity,
 } from '../lib/voice-slots';
-import {
-  analyzeSpeechStyleWithVertex,
-  MIN_SPEECH_TRANSCRIPT_CHARS,
-  SPEECH_STYLE_ANALYSIS_BUDGET_MS,
-  speechCharCount,
-} from '../lib/vertex-translate';
+import { MIN_SPEECH_TRANSCRIPT_CHARS, speechCharCount } from '../lib/alarm-text';
 import { getSharedInMemoryVoiceStorage } from '@alarmtalk/voice';
 import {
   VoiceEnergySchema,
@@ -328,209 +322,7 @@ const CLONE_PRERENDER_TOTAL = CLONE_CLIP_SEEDS.reduce((sum, group) => sum + grou
  * 다시 물어 같은 개수를 받고 '진행 없음' 으로 판단해 화면을 닫는다.
  */
 const PRERENDER_CLAIM_LEASE_SQL = '-2 minutes';
-/** 말투 분석을 기다리는 동안 전진 호출에 돌려주는 재시도 대기 — 분석은 보통 수 초면 끝난다. */
-const SPEECH_STYLE_ANALYSIS_RETRY_MS = 5_000;
 const PRERENDER_CLAIM_LEASE_MS = 2 * 60 * 1000;
-
-/** speech_style_status 기록. NULL=대상 아님, pending=진행중, done=완료, failed=실패(재시도 가능). */
-async function setSpeechStyleStatus(
-  db: DbExecutor,
-  profileId: string,
-  status: 'pending' | 'done' | 'failed',
-): Promise<void> {
-  await db.execute({
-    sql: `UPDATE voice_profiles SET speech_style_status = ?, updated_at = datetime('now')
-          WHERE id = ? AND deleted_at IS NULL`,
-    args: [status, profileId],
-  });
-}
-
-/**
- * 말투 분석 결과(성공·실패)를 쓸 행 — 인자는 `speechStyleResultTargetArgs`.
- *
- * 1. **이 프로필** — 단 분석을 시작할 때 본 것과 **같은 녹음**을 아직 뜻할 때만(Codex #802). 제자리 교체는
- *    id 를 그대로 두고 provider 보이스·원본을 갈아 끼우므로, id 만 보면 옛 녹음의 분석이 새 목소리의 말투를
- *    덮고 클립까지 다시 굽게 된다. 무엇으로 묶는지는 경로마다 다르다:
- *    - 등록(초안): 방금 만든 **provider 보이스**. 원본 저장이 best-effort 라 녹음 키가 없을 수 있다.
- *    - 재시도: 읽은 **원본 녹음 키**(`voice_uploads.object_key`). provider 보이스로 묶으면 안 된다 —
- *      LRU 회수 뒤 복구는 같은 녹음으로 보이스만 다시 만들어, 결과가 버려지고 상태가 'pending' 에 갇힌다.
- * 2. 초안이 분석 도중 교체로 **소비됐으면**, 같은 provider 보이스를 넘겨받은 현역 프로필 — 분석을 기다리는
- *    (pending) 행만. 교체는 한 트랜잭션이라 초안과 현역이 동시에 살아 있지 않다.
- */
-function speechStyleResultTargetSql(handoffStatus: 'pending' | 'done'): string {
-  return `deleted_at IS NULL AND (
-      (id = ?
-        AND (? IS NULL OR elevenlabs_voice_id = ?)
-        AND (? IS NULL OR EXISTS (
-          SELECT 1 FROM voice_uploads su
-          WHERE su.voice_profile_id = voice_profiles.id AND su.object_key = ?)))
-      OR (? IS NOT NULL AND elevenlabs_voice_id = ? AND COALESCE(is_draft, 0) = 0
-        AND speech_style_status = '${handoffStatus}'))`;
-}
-
-export const SPEECH_STYLE_RESULT_TARGET_SQL = speechStyleResultTargetSql('pending');
-/** 결과를 **쓴 뒤** 같은 행을 가리킬 때 — 넘겨받은 현역 행의 상태는 이제 'done' 이다. */
-const SPEECH_STYLE_RESULT_WRITTEN_SQL = speechStyleResultTargetSql('done');
-
-export function speechStyleResultTargetArgs(
-  profileId: string,
-  bind: { providerVoiceId?: string | null; sourceObjectKey?: string | null },
-): (string | null)[] {
-  const provider = bind.providerVoiceId ?? null;
-  const source = bind.sourceObjectKey ?? null;
-  return [profileId, provider, provider, source, source, provider, provider];
-}
-
-/**
- * 등록 녹음 전사(ElevenLabs Scribe) → Vertex 말투 분석 → speech_style 저장.
- * 결과와 무관하게 speech_style_status 를 반드시 기록한다('done' | 'failed') — 실패를 조용히
- * 삼키면 클라가 알 길이 없다. 클론 등록의 waitUntil 경로와 재시도 엔드포인트(동기)가 공유한다.
- * 시작 시·저장 직전에 민감 동의(음성/국외이전)를 재확인한다 — 진행 중 철회되면 외부 전사/
- * 저장을 중단한다(stock-clips generateStockClip 의 assertCloneAuthorization 패턴).
- *
- * ⚠ **'failed' 는 다시 하면 될 수 있는 것만이다**(2026-10-11, 스펙 §4-2). 녹음이 말투를 보여 주지 않은 것
- * (`analyzeSpeechStyleWithVertex` 의 `standard` — 전사가 짧다·확신이 낮다·찾은 것이 없다)은 실패가 아니라 **표준 말투**다 —
- * `speech_style` 을 NULL 로, 상태를 'done' 으로 적고 info 한 줄만 남긴다(오류를 보고하지 않는다). 같은 녹음이라 다시 눌러도
- * 같은 답인데 재시도 버튼을 띄우고 매번 Sentry 에 올렸다 — 2026-10-10 prod 세 건(ALARMTALK-BACKEND-F)이 그랬다. 표준 말투는
- * 사전렌더를 다시 굽지 않는다 — 말투 없이 구운 클립이 이미 그 답이다.
- */
-async function runSpeechStyleAnalysis(
-  env: Env,
-  profileId: string,
-  audioData: ArrayBuffer,
-  options: {
-    mimeType?: string | null;
-    fileName?: string | null;
-    language: string;
-    ownerPk: string;
-    /**
-     * 이 녹음으로 만든 provider 보이스 — 분석 결과가 **목소리를 따라가게** 한다(Codex #802).
-     * 초안이 분석 도중 교체(`replaceVoiceInPlace`)로 소비되면 초안 행은 지워지고 말투·상태(pending)는
-     * 현역 프로필로 옮겨 간다. 초안 id 로만 쓰면 0행이라 현역이 영영 'pending' 에 남고, 사전렌더는
-     * 분석 대기 상한(10분)만큼 멈췄다가 말투 없이 굽는다. 같은 provider 보이스를 문 현역 행을 함께 고친다.
-     */
-    providerVoiceId?: string | null;
-    /** 재시도가 읽은 원본 녹음 키 — 결과를 그 녹음을 아직 문 프로필에만 쓴다(`SPEECH_STYLE_RESULT_TARGET_SQL`). */
-    sourceObjectKey?: string | null;
-    /**
-     * 등록이 말소리 확인(`checkCloneSpeech`)에서 이미 받은 이 녹음의 전사. 있으면 다시 전사하지 않는다 — 등록 한 번에
-     * Scribe 는 한 번이다. 없으면(재시도·등록의 전사가 실패해 그대로 통과시킨 경우) 여기서 전사한다.
-     */
-    transcript?: string | null;
-  },
-): Promise<{ ok: true; written: boolean } | { ok: false; error: unknown }> {
-  const db = getDB(env);
-  // 등록 경로는 `waitUntil`(응답 뒤 30초에 잘린다) — 전사까지 포함해 여기서부터 센다. 말투 분석의 재시도는 이 마감
-  // 안에서만 한다(`SPEECH_STYLE_ANALYSIS_BUDGET_MS`).
-  const deadlineAt = Date.now() + SPEECH_STYLE_ANALYSIS_BUDGET_MS;
-  const targetClause = SPEECH_STYLE_RESULT_TARGET_SQL;
-  const providerVoiceId = options.providerVoiceId ?? null;
-  const targetArgs = speechStyleResultTargetArgs(profileId, {
-    providerVoiceId,
-    sourceObjectKey: options.sourceObjectKey ?? null,
-  });
-  try {
-    // 동의 철회 경쟁(H): 시작 시 재확인 — 철회됐으면 원본을 외부 전사(ElevenLabs)로 보내지 않는다.
-    // 전사를 이미 받았어도 확인한다 — 다음 단계가 그 전사를 Vertex(국외)로 보낸다.
-    const missingAtStart = await missingConsentType(db, options.ownerPk, SENSITIVE_REQUIRED_CONSENTS);
-    if (missingAtStart) {
-      throw new Error(`Speech style analysis aborted: consent withdrawn (${missingAtStart}).`);
-    }
-    let transcript = options.transcript ?? null;
-    if (transcript === null) {
-      if (!env.ELEVENLABS_API_KEY) {
-        throw new Error('ELEVENLABS_API_KEY is not configured for speech style analysis.');
-      }
-      const client = new ElevenLabsClient(env.ELEVENLABS_API_KEY);
-      transcript = await client.speechToText(audioData, {
-        mimeType: options.mimeType,
-        fileName: options.fileName,
-        deadlineAt,
-      });
-    }
-    // 상류 시간 초과·5xx 는 함수 안에서 마감까지 다시 묻는다. 그래도 알아내지 못하면(전송·설정·인증·깨진 답) 실패로
-    // 남긴다 — 재시도로 복구할 여지가 있다. 녹음이 말투를 보여 주지 않은 것은 실패가 아니다(위 머리말).
-    const analysis = await analyzeSpeechStyleWithVertex(env, transcript, options.language, { deadlineAt });
-    if (analysis.kind === 'failed') {
-      throw new Error(`Speech style analysis failed (${analysis.reason}).`);
-    }
-    // 저장 직전 재확인 — 전사·분석 왕복 중 철회됐으면 파생 결과(speech_style)를 저장하지 않는다. 표준 말투도 같다 —
-    // 철회 경쟁은 다시 하면 될 수 있는 실패다('done' 으로 덮지 않는다).
-    const missingBeforeSave = await missingConsentType(db, options.ownerPk, SENSITIVE_REQUIRED_CONSENTS);
-    if (missingBeforeSave) {
-      throw new Error(`Speech style analysis discarded: consent withdrawn (${missingBeforeSave}).`);
-    }
-    if (analysis.kind === 'standard') {
-      // 표준 말투 — 말투를 비우고(재시도로 들어온 행에 옛 값이 있어도) 'done'. 사전렌더 큐는 건드리지 않는다.
-      const cleared = await db.execute({
-        sql: `UPDATE voice_profiles
-              SET speech_style = NULL, speech_style_status = 'done', updated_at = datetime('now')
-              WHERE ${targetClause}`,
-        args: targetArgs,
-      });
-      // 전사 원문은 남기지 않는다 — 길이만(등록의 말소리 확인과 같은 셈 — 소리 표시를 뺀 글자 수).
-      logStructured('info', {
-        at: 'voice.speech_style.standard',
-        reason: analysis.reason,
-        transcript_chars: speechCharCount(transcript),
-      });
-      return { ok: true, written: (cleared.rowsAffected ?? 0) > 0 };
-    }
-    const style = analysis.style;
-    const written = await db.batch(
-      [
-        {
-          sql: `UPDATE voice_profiles
-                SET speech_style = ?, speech_style_status = 'done', updated_at = datetime('now')
-                WHERE ${targetClause}`,
-          args: [JSON.stringify(style), ...targetArgs],
-        },
-        // ⚠ **이미 구운 클립은 다시 굽는다**(Codex #802). 정식 등록된 목소리라면 사전렌더가 이 분석 없이
-        // 돌았을 수 있다 — 분석이 대기 상한을 넘겼거나, 실패했다가 재시도(`/:id/speech-style/retry`)로
-        // 살아난 경우다. 교체 회차와 같은 `refresh_existing` 이고, `requested_at` 을 지금으로 올려
-        // '이 요청 뒤에 만든 클립만 최신' 으로 센다(`findMissingStockTargets` — 같은 provider 보이스라
-        // 보이스 대조만으로는 옛 클립이 '이미 있다' 로 세어진다). 진행 중이던 claim 은 풀어 새 회차가
-        // 처음부터 다시 돈다(옛 결과 새 결이 섞이지 않게). 큐 행이 없으면(아직 초안) 아무 일도 없다.
-        // 말투 저장과 한 batch 라 둘 중 하나만 남지 않는다.
-        // 대상은 **방금 이 말투를 받은 행**이다(같은 대상 조건 + 방금 쓴 값) — 위 UPDATE 가 묶음 조건에
-        // 걸려 0행이면 여기서도 아무것도 다시 굽지 않는다. `requested_at` 은 밀리초까지 남긴다 — 같은 초에
-        // 게시된 옛 클립을 새 것으로 세지 않도록(`findMissingStockTargets` 가 엄격한 `>` 로 비교한다).
-        // ⚠ **보충 표시(`supplement`)는 내린다**(스펙 voice-and-message §5-4). 보충 회차가 대기 중일 때 이 재렌더가
-        // 들어오면 회차의 성격이 바뀐다 — 남겨 두면 진행 조회가 전체 재렌더를 done 으로 답하고, 5번 실패해도 failed 가
-        // 아니라 done 으로 접힌다. 요청된 묶음(`content_sets`)은 그대로 두어 보충분도 같이 다시 굽는다.
-        // `supplement` 는 #143 의 새 컬럼이다 — 배포 창에는 말투 저장과 함께 실패한다(fail-closed, 재시도 가능).
-        {
-          sql: `UPDATE voice_prerender_queue
-                SET status = 'pending', attempts = 0, refresh_existing = 1, supplement = 0,
-                    requested_at = strftime('%Y-%m-%d %H:%M:%f', 'now'),
-                    claimed_at = NULL, claim_token = NULL, updated_at = datetime('now')
-                WHERE voice_profile_id IN (
-                  SELECT id FROM voice_profiles
-                  WHERE COALESCE(is_draft, 0) = 0
-                    AND speech_style_status = 'done' AND speech_style = ?
-                    AND ${SPEECH_STYLE_RESULT_WRITTEN_SQL}
-                )`,
-          args: [JSON.stringify(style), ...targetArgs],
-        },
-      ],
-      'write',
-    );
-    // 0행 = 분석하는 사이 이 녹음을 뜻하던 행이 사라졌다(제자리 교체 등) — 낡은 회차다. 호출자가 가른다.
-    return { ok: true, written: (written[0]?.rowsAffected ?? 0) > 0 };
-  } catch (error) {
-    try {
-      // 실패도 목소리를 따라간다 — 현역이 'pending' 에 남으면 재시도 버튼(`failed` 만 받는다)도 못 쓴다.
-      await db.execute({
-        sql: `UPDATE voice_profiles SET speech_style_status = ?, updated_at = datetime('now')
-              WHERE ${targetClause}`,
-        args: ['failed', ...targetArgs],
-      });
-    } catch {
-      // 상태 기록까지 실패해도 분석 실패 자체는 아래 error 로 호출자가 로깅한다.
-    }
-    return { ok: false, error };
-  }
-}
 
 voiceProfile.get('/', async (c) => {
   const ids = ownerIds(c);
@@ -905,12 +697,11 @@ export async function replaceVoiceInPlace(
     // ⚠ **옛 원본은 새 원본의 유무와 무관하게 폐기한다**(Codex #703 P1). 예전에는 새 원본이
     // 있을 때만 지웠는데, 등록의 `voice_uploads` 저장은 **best-effort** 라(동의 철회·R2 실패)
     // 실패할 수 있다 — 그러면 이 프로필은 **새 목소리를 뜻하게 됐는데 옛 사람의 녹음을 문 채**
-    // 남는다. 그 상태에서 말투 재시도(`/:id/speech-style/retry`)와 evict 복구
+    // 남는다. 그 상태에서 evict 복구
     // (`recloneEvictedVoiceProfile`)는 그 옛 녹음을 '이 프로필의 원본' 으로 읽는다 —
     // `docs/spec/voice-and-message.md` 의 원본 삭제 계약도 조건 없이 지우라고 적혀 있다.
     //
-    // 원본이 없는 상태는 **설계된 폴백**이다: 재시도는 409 `SOURCE_AUDIO_MISSING`,
-    // evict 복구는 `NO_VOICE_ID` 로 재등록을 유도한다. 잃는 것은 그 갈래의 복구 가능성이고,
+    // 원본이 없는 상태는 **설계된 폴백**이다: evict 복구는 `NO_VOICE_ID` 로 재등록을 유도한다. 잃는 것은 그 갈래의 복구 가능성이고,
     // 얻는 것은 프로필이 조용히 **다른 사람 목소리**가 되지 않는 것이다.
     //
     // 순서는 **삭제 → 승계** 다. 뒤집으면 방금 승계한 새 행을 스스로 지운다. 승계 UPDATE 는
@@ -1847,8 +1638,6 @@ voiceProfile.post('/clone', async (c) => {
     if (speechCheck.status === 'no_speech') {
       return jsonError(c, 400, 'VOICE_CLONE_NO_SPEECH', 'voice clone audio contains too little speech');
     }
-    // 말투 분석에 넘긴다 — 등록 한 번에 Scribe 는 한 번이다(전사가 실패했으면 null — 분석이 다시 전사한다).
-    const enrollmentTranscript = speechCheck.status === 'speech' ? speechCheck.transcript : null;
     const profileId = crypto.randomUUID();
 
     const insertResult = await withWriteTransaction(db, async (tx) => {
@@ -2020,9 +1809,8 @@ voiceProfile.post('/clone', async (c) => {
     }
 
     // 등록 원본을 R2+voice_uploads 에 프로필 연결(voice_profile_id)로 남긴다 —
-    // 말투 분석 재시도(/:id/speech-style/retry)의 전사 소스. 실패해도 등록은 막지
-    // 않는다(best-effort, 재시도가 SOURCE_AUDIO_MISSING 409 로 대신 안내).
-    // 확정 목소리의 원본은 재생성·말투 분석 재시도용으로 프로필 수명 동안 보관한다.
+    // evict 복구(`recloneEvictedVoiceProfile`)의 소스. 실패해도 등록은 막지 않는다(best-effort).
+    // 확정 목소리의 원본은 재생성용으로 프로필 수명 동안 보관한다.
     // 계정 삭제(account-deletion)·유료 음성 정리(paid-voice-cleanup)는 사용자 단위로 지우고,
     // 승격되지 않은 draft·미연결 원본만 7일 TTL sweep이 거둔다.
     // R2 저장은 성공했는데 아래 INSERT 가 실패하면 추적행 없는 고아 객체가 남는다
@@ -2079,49 +1867,8 @@ voiceProfile.post('/clone', async (c) => {
       }
     }
 
-    // 화자 말투(사투리·존댓말·특징 어미) 분석 — 응답을 지연시키지 않도록 waitUntil 로
-    // 비동기 실행(실패해도 등록은 성공). 전사는 ElevenLabs Scribe(이미 음성을
-    // 처리하는 고지된 수탁사), Vertex 에는 음성이 아니라 전사 텍스트만 전송한다.
-    // 결과 상태는 speech_style_status 에 반드시 기록한다(pending→done|failed) — 과거처럼
-    // 조용히 삼키면 클라가 알 수 없으므로, failed 는 /:id/speech-style/retry 로 복구한다.
-    // 녹음이 말투를 보여 주지 않은 것은 실패가 아니다 — 표준 말투로 done 이다(`runSpeechStyleAnalysis`).
-    // 첫 자동 미리듣기와 레이스할 수 있다 — 그 경우 첫 미리듣기만 기본 톤이고,
-    // 문구 수정·재생성과 매일 사전렌더부터는 분석 결과가 반영된다.
-    await setSpeechStyleStatus(db, profileId, 'pending');
-    let analysisScheduled = false;
-    if (c.env.ELEVENLABS_API_KEY) {
-      const analysisEnv = c.env;
-      const analysisAudio = audioBuffer;
-      const analysisMime = audioMimeType;
-      const analysisFileName = audioFile.name || undefined;
-      try {
-        // 테스트/로컬 등 ExecutionContext 없는 환경에선 getter 가 throw — 아래 공통 failed 처리.
-        const executionCtx = c.executionCtx;
-        executionCtx.waitUntil(
-          runSpeechStyleAnalysis(analysisEnv, profileId, analysisAudio, {
-            mimeType: analysisMime,
-            fileName: analysisFileName,
-            language: previewLanguage,
-            ownerPk: userPk,
-            providerVoiceId: voiceId,
-            transcript: enrollmentTranscript,
-          }).then((analysis) => {
-            if (!analysis.ok) logRouteError(c, analysis.error);
-          }),
-        );
-        analysisScheduled = true;
-      } catch {
-        // fallthrough — 아래에서 failed 기록.
-      }
-    }
-    if (!analysisScheduled) {
-      // 키 미설정/ExecutionContext 부재로 분석을 시작조차 못 함 — failed 로 남겨 재시도를 유도한다.
-      await setSpeechStyleStatus(db, profileId, 'failed');
-      logRouteError(
-        c,
-        new Error('speech style analysis was not scheduled (missing API key or execution context)'),
-      );
-    }
+    // 말투 분석은 하지 않는다(2026-12-06 — Gemini 를 뺐다). 등록 목소리의 대사는 기본 목소리 대사 그대로라
+    // (`cloneFixedLine`) 녹음의 말투를 알 필요가 없다. `speech_style_status` 는 NULL('대상 아님')로 남는다.
 
     return c.json(
       {
@@ -2343,9 +2090,10 @@ function validateCloneDuration(value: unknown): {
   return null;
 }
 
+// 옛 앱(1.3)의 '말투 분석 다시 시도' — 분석은 2026-12-06 에 없앴다. 그 앱은 상태가 `failed` 일 때만 이 줄을 그리므로,
+// 남아 있던 `failed` 를 `done` 으로 접고 '끝났다' 고 답한다(외부 호출 없음). 마이그레이션이 이미 접었으면 0행이다.
 voiceProfile.post('/:id/speech-style/retry', async (c) => {
   const ids = ownerIds(c);
-  const userPk = (c.get('userIdPK') as string | undefined) || (c.get('userId') as string);
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -2358,7 +2106,7 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
 
   const ph = ids.map(() => '?').join(',');
   const profileRes = await db.execute({
-    sql: `SELECT id, preview_language FROM voice_profiles
+    sql: `SELECT id FROM voice_profiles
           WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
             AND COALESCE(is_system, 0) = 0`,
     args: [id, ...ids],
@@ -2366,113 +2114,12 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
   if (profileRes.rows.length === 0) {
     return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
   }
-
-  // 동의 철회 경쟁(H): 재시도 시작 시 민감 동의(음성/국외이전)를 재확인한다 —
-  // 등록 후 철회한 사용자의 원본을 다시 외부 전사(ElevenLabs)로 보내지 않는다.
-  const missingRetryConsent = await missingConsentType(db, userPk, SENSITIVE_REQUIRED_CONSENTS);
-  if (missingRetryConsent) {
-    return c.json(
-      {
-        error:
-          missingRetryConsent === 'voice_biometric'
-            ? 'Voice biometric consent is required to analyze the voice.'
-            : 'Overseas transfer consent is required for speech style analysis.',
-        error_code: 'CONSENT_REQUIRED',
-        consent: missingRetryConsent,
-      },
-      403,
-    );
-  }
-  // 등록 때와 동일한 언어 화이트리스트(ko/en/ja)로 분석 언어 확정.
-  const requestedLanguage = String(profileRes.rows[0]!.preview_language ?? 'ko').toLowerCase();
-  const language = ['en', 'ja'].includes(requestedLanguage) ? requestedLanguage : 'ko';
-
-  // 전사 소스: clone 등록이 이 프로필에 연결해 남긴 원본 업로드만 쓴다.
-  // '사용자 최신 1건' 폴백은 두지 않는다 — 이 목소리와 무관한 업로드(다른 초안의 녹음 등)를
-  // 말투 분석에 쓰는 사고를 막는다(연결본이 없으면 아래 409).
-  const uploadRes = await db.execute({
-    sql: `SELECT object_key, mime_type, original_name FROM voice_uploads
-          WHERE user_id IN (${ph}) AND voice_profile_id = ?
-          ORDER BY created_at DESC
-          LIMIT 1`,
-    args: [...ids, id],
+  await db.execute({
+    sql: `UPDATE voice_profiles SET speech_style_status = 'done', updated_at = datetime('now')
+          WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
+            AND speech_style_status IN ('failed', 'pending')`,
+    args: [id, ...ids],
   });
-  const upload = uploadRes.rows[0];
-  const storage = c.env.VOICE_BUCKET
-    ? new R2VoiceStorage(c.env.VOICE_BUCKET)
-    : getSharedInMemoryVoiceStorage();
-  const stored = upload ? await storage.get(String(upload.object_key)) : null;
-  if (!stored) {
-    return c.json(
-      {
-        error: 'Source recording is no longer available. Re-register the voice to analyze it.',
-        error_code: 'SOURCE_AUDIO_MISSING',
-      },
-      409,
-    );
-  }
-
-  // 원자적 상태 점유(H): failed 일 때만 pending 으로 클레임한다 — 동시 재시도가 겹치면
-  // 한 요청만 실행되고 나머지는 409 로 떨어져 중복 전사/분석(외부 호출 비용)을 차단한다.
-  // 이미 pending(진행 중)이거나 done/NULL(재시도 대상 아님)이어도 같은 409.
-  // ⚠ **읽은 녹음에 묶는다**(Codex #802). 원본을 읽은 뒤 이 클레임 전에 제자리 교체가 끼면 id 는 같은데
-  // 새 목소리(새 녹음)다 — id 만 보면 새 목소리를 'pending' 으로 잡아 놓고, 결과 기록(녹음에 묶임)은 0행이라
-  // 영영 'pending' 에 갇힌다(재시도는 'failed' 만 받으니 다시 못 누른다).
-  const claimed = await db.execute({
-    sql: `UPDATE voice_profiles
-          SET speech_style_status = 'pending', updated_at = datetime('now')
-          WHERE id = ? AND speech_style_status = 'failed' AND deleted_at IS NULL
-            AND EXISTS (
-              SELECT 1 FROM voice_uploads su
-              WHERE su.voice_profile_id = voice_profiles.id AND su.object_key = ?
-            )`,
-    args: [id, String(upload!.object_key)],
-  });
-  if ((claimed.rowsAffected ?? 0) === 0) {
-    return c.json(
-      {
-        error: 'Speech style analysis is already running or not in a retryable state.',
-        error_code: 'SPEECH_STYLE_RETRY_CONFLICT',
-      },
-      409,
-    );
-  }
-  // Uint8Array 뷰 → 정확한 구간만 ArrayBuffer 로 복사(오프셋 있는 버퍼 안전).
-  const audioBuffer = stored.bytes.buffer.slice(
-    stored.bytes.byteOffset,
-    stored.bytes.byteOffset + stored.bytes.byteLength,
-  ) as ArrayBuffer;
-  const result = await runSpeechStyleAnalysis(c.env, id, audioBuffer, {
-    mimeType: (upload!.mime_type as string | null) ?? stored.meta.mimeType,
-    fileName: (upload!.original_name as string | null) ?? stored.meta.originalName ?? null,
-    language,
-    ownerPk: userPk,
-    // 이 녹음을 아직 뜻하는 프로필에만 쓴다 — 분석 도중 제자리 교체되면 옛 녹음의 말투가 새 목소리를 덮는다.
-    sourceObjectKey: String(upload!.object_key),
-  });
-  if (!result.ok) {
-    logRouteError(c, result.error);
-    return c.json(
-      {
-        error: 'Speech style analysis failed. Try again later.',
-        error_code: 'SPEECH_STYLE_ANALYSIS_FAILED',
-        status: 'failed',
-      },
-      502,
-    );
-  }
-  if (!result.written) {
-    // 분석하는 사이 목소리가 바뀌었다(제자리 교체) — 옛 녹음의 결과는 버렸다. '완료' 라고 답하면 새
-    // 목소리가 분석된 줄 안다. 새 목소리의 상태는 교체가 옮겨 온 그대로다.
-    return jsonError(
-      c,
-      409,
-      'SPEECH_STYLE_RETRY_CONFLICT',
-      'The voice changed while it was being analyzed. Refresh and try again.',
-    );
-  }
-  // 녹음이 말투를 보여 주지 않은 것(표준 말투 — `speech_style` NULL)도 여기다. 실패가 아니다 — 같은 녹음이라 다시
-  // 눌러도 같은 답이므로 502 로 재시도를 권하지 않는다(`runSpeechStyleAnalysis`).
   return c.json({ success: true, status: 'done' });
 });
 
@@ -2707,16 +2354,12 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
 
   const ph = ids.map(() => '?').join(',');
   const profileRes = await db.execute({
-    // `style_analysis_pending` — 말투 분석이 아직 도는 중인가(`SPEECH_STYLE_ANALYSIS_WAIT_SQL` 주석).
-    sql: `SELECT id, preview_language,
-                 CASE WHEN speech_style_status = 'pending'
-                       AND datetime(updated_at) > datetime('now', ?) THEN 1 ELSE 0 END
-                   AS style_analysis_pending
+    sql: `SELECT id, preview_language
           FROM voice_profiles
           WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
             AND COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0
             AND status = 'ready'`,
-    args: [SPEECH_STYLE_ANALYSIS_WAIT_SQL, id, ...ids],
+    args: [id, ...ids],
   });
   if (profileRes.rows.length === 0) {
     return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
@@ -2778,21 +2421,6 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
     args: [id],
   });
   await enqueuePrerender(db, id, userPk, String(profileRes.rows[0]!.preview_language ?? 'ko'));
-
-  // ⚠ **말투 분석이 끝나기 전에는 굽지 않는다**(Codex #802). 결을 '자동' 으로 둔 목소리는 결이
-  // 그 분석에서만 오는데, 지금 구우면 21개가 빈 말투로 게시되고 뒤늦은 분석은 그걸 되돌리지 못한다
-  // (`SPEECH_STYLE_ANALYSIS_WAIT_SQL` 주석). 큐는 위에서 이미 살려 뒀으니 cron 도 분석 뒤에 이어받는다.
-  // 답은 `claim_stuck` 모양으로 준다 — 두 앱이 그걸 '무진전' 으로 세지 않고 말한 만큼 기다렸다가
-  // 다시 민다. 분석은 보통 수 초라 짧게 부른다.
-  if (Number(profileRes.rows[0]!.style_analysis_pending ?? 0) === 1) {
-    return c.json({
-      done: false,
-      generated: await countGenerated(),
-      total: CLONE_PRERENDER_TOTAL,
-      claim_stuck: true,
-      retry_after_ms: SPEECH_STYLE_ANALYSIS_RETRY_MS,
-    });
-  }
 
   // 클레임 규칙 (Codex #609 P1 — 동시 advance 가 서로의 claim 을 덮어써 유료 합성이 중복되는
   // 것 방지):
@@ -2868,7 +2496,7 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
     return c.json({ done: true, generated: await countGenerated(), total: CLONE_PRERENDER_TOTAL });
   }
 
-  // 호출당 2클립: 클립 1개 ≈ Vertex+합성+R2+DB 여러 서브리퀘스트라, 인증/조회분을 감안해
+  // 호출당 2클립: 클립 1개 ≈ 합성+R2+DB 여러 서브리퀘스트라, 인증/조회분을 감안해
   // 한도(무료 플랜 50) 안에 **꼬리 처리 몫까지 남기고** 들어가는 수로 잡는다.
   // 남은 몫은 클라 재호출/cron.
   //

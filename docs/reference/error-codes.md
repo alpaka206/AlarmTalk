@@ -212,8 +212,6 @@
 | `VOICE_AUTHORIZATION_CHANGED` | 합성 도중 목소리 권한이 바뀜 | 409 | `routes/tts.ts` |
 | `MANUAL_TTS_QUOTA_EXCEEDED` | 이번 달 직접 입력 문구 생성 쿼터 소진(+`manual_quota`) | 429 | `routes/tts.ts` |
 | `NO_VOICE_ID` | 프로필에 사용 가능한 voice ID 없음 | 400 | `routes/tts.ts` |
-| `TRANSLATION_NOT_CONFIGURED` | 알람 텍스트 번역 미구성 | 503 | `routes/tts.ts` |
-| `TEXT_PREPARATION_FAILED` | 알람 텍스트 준비가 유효하지 않은 결과 반환 | 502 | `routes/tts.ts` |
 | `TTS_GENERATION_FAILED` | TTS 합성 실패(업스트림) | 500 | `routes/tts.ts` |
 | `MESSAGE_AUDIO_MISSING` | 메시지에 저장된 오디오 없음 | 404 | `routes/tts.ts` |
 | `MESSAGE_AUDIO_NOT_FOUND` | 저장 오디오 객체 미존재(R2) | 404 | `routes/tts.ts` |
@@ -239,9 +237,6 @@
 | `INVALID_VOICE_TRANSITION` | 정식 목소리를 초안으로 되돌릴 수 없음 | 409 | `routes/voice-profile.ts` |
 | `VOICE_TRANSITION_CONFLICT` | 목소리 상태가 바뀜(새로고침 후 재시도) | 409 | `routes/voice-profile.ts` |
 | `VOICE_NOT_READY` | 사전렌더를 걸 수 있는 상태가 아님 | 409 | `routes/voice-profile.ts` |
-| `SOURCE_AUDIO_MISSING` | 원본 녹음이 없어 말투 분석 재시도 불가 | 409 | `routes/voice-profile.ts` |
-| `SPEECH_STYLE_RETRY_CONFLICT` | 말투 분석이 이미 실행 중이거나 재시도 대상 아님 | 409 | `routes/voice-profile.ts` |
-| `SPEECH_STYLE_ANALYSIS_FAILED` | 말투 분석 실패(업스트림) | 502 | `routes/voice-profile.ts` |
 | `VOICE_LIMIT_REACHED` | 음성 프로필 개수 상한 도달 | 409 | `routes/voice-profile.ts` |
 | `VOICE_MONTHLY_CHANGE_LIMIT_REACHED` | 이번 달 공식 목소리 변경 횟수 소진 | 429 | `routes/voice-profile.ts` |
 | `VOICE_SLOT_EXHAUSTED` | 음성 제공자 슬롯 소진(일시적) | 503 | `routes/voice-profile.ts` |

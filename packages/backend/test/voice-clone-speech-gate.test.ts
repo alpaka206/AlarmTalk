@@ -9,11 +9,10 @@
 //   1. 말소리로 센 전사(`speechCharCount` — 소리 표시를 뺀다)가 `MIN_SPEECH_TRANSCRIPT_CHARS` 자 미만 → 400
 //      `VOICE_CLONE_NO_SPEECH`. 초안 행·초안 시도 집계·원장·provider 보이스·R2 원본·삭제 예약·옛 초안 정리 어느 것도 없다
 //      — 그래서 다시 녹음하는 데 횟수 제한이 없다.
-//   2. 전사 자체가 실패하면(네트워크·시간 초과·제공자 4xx/5xx·답에 글이 없음) 막지 않는다 — 예전처럼 등록하고, 말투
-//      분석이 스스로 다시 전사한다. warn 한 줄에는 오류 이름만 남는다.
-//   3. 전사가 있으면 말투 분석이 그것을 쓴다 — 등록 한 번에 Scribe 는 한 번이다. 전사 원문은 어떤 로그에도 없다.
-//   4. 말투 분석의 '표준 말투'(녹음이 말투를 보여 주지 않았다)는 실패가 아니다 — speech_style NULL·done, 오류 보고
-//      없음, 다시 굽기 없음. 다시 하면 될 수 있는 실패만 failed 다. 재시도 엔드포인트도 같다.
+//   2. 전사 자체가 실패하면(네트워크·시간 초과·제공자 4xx/5xx·답에 글이 없음) 막지 않는다 — 예전처럼 등록한다.
+//      warn 한 줄에는 오류 이름만 남는다.
+//   3. 등록 한 번에 Scribe 는 한 번이다. 전사 원문은 어떤 로그에도 없다.
+//   4. 말투 분석은 없다(2026-12-06 — Gemini 를 뺐다). 옛 앱의 재시도는 외부 호출 없이 `done` 으로 접는다.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient, type InStatement, type TransactionMode } from '@libsql/client';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -26,16 +25,15 @@ import { runMigrations } from '../src/lib/migrations';
 
 const directory = mkdtempSync(join(tmpdir(), 'alarmtalk-clone-speech-gate-'));
 const db = createClient({ url: `file:${join(directory, 'test.db')}` });
-const { mockCreateInstantClone, mockSpeechToText, mockAnalyzeSpeechStyle, actualElevenLabs } = vi.hoisted(() => ({
+const { mockCreateInstantClone, mockSpeechToText, actualElevenLabs } = vi.hoisted(() => ({
   mockCreateInstantClone: vi.fn(),
   mockSpeechToText: vi.fn(),
-  mockAnalyzeSpeechStyle: vi.fn(),
   /** 진짜 클라이언트 — 전사 답의 모양을 실제 `speechToText` 로 읽어야 하는 갈래만 쓴다(그때도 fetch 는 대역이다). */
   actualElevenLabs: {} as { Client?: typeof import('../src/lib/elevenlabs').ElevenLabsClient },
 }));
 
 vi.mock('../src/lib/db', () => ({ getDB: () => recordingDb }));
-// 외부는 부르지 않는다 — provider·전사·Vertex 모두 목이다. "부르지 않았다" 가 단언의 절반이다.
+// 외부는 부르지 않는다 — provider·전사 모두 목이다. "부르지 않았다" 가 단언의 절반이다.
 vi.mock('../src/lib/elevenlabs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/lib/elevenlabs')>();
   actualElevenLabs.Client = actual.ElevenLabsClient;
@@ -47,13 +45,8 @@ vi.mock('../src/lib/elevenlabs', async (importOriginal) => {
     }),
   };
 });
-vi.mock('../src/lib/vertex-translate', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/lib/vertex-translate')>();
-  return { ...actual, analyzeSpeechStyleWithVertex: mockAnalyzeSpeechStyle };
-});
-
 import voiceProfile from '../src/routes/voice-profile';
-import { MIN_SPEECH_TRANSCRIPT_CHARS } from '../src/lib/vertex-translate';
+import { MIN_SPEECH_TRANSCRIPT_CHARS } from '../src/lib/alarm-text';
 
 const USER = '77777777-7777-4777-8777-777777777777';
 const OLD_DRAFT = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -223,8 +216,6 @@ beforeEach(async () => {
   mockCreateInstantClone.mockResolvedValue({ voice_id: 'elv-new' });
   mockSpeechToText.mockReset();
   mockSpeechToText.mockResolvedValue(SPEECH);
-  mockAnalyzeSpeechStyle.mockReset();
-  mockAnalyzeSpeechStyle.mockResolvedValue({ kind: 'style', style: STYLE });
   sentry.captureException.mockReset();
   bucket.put.mockClear();
   objects.clear();
@@ -309,7 +300,6 @@ describe('POST /voice/clone — 말소리가 없으면 등록하지 않는다', 
       deadlineAt: expect.any(Number),
     });
     await expectNothingWritten();
-    expect(mockAnalyzeSpeechStyle).not.toHaveBeenCalled();
     // 거절의 기록은 길이 한 줄이다(나가는 4xx 한 줄은 errorCode 미들웨어 몫 — 이 앱에는 없다).
     const checks = logLines.filter((line) => line.includes('"at":"voice.clone.speech_check"'));
     expect(checks).toHaveLength(1);
@@ -320,7 +310,7 @@ describe('POST /voice/clone — 말소리가 없으면 등록하지 않는다', 
     });
   });
 
-  it(`딱 ${MIN_SPEECH_TRANSCRIPT_CHARS}자면 말소리가 있다 — 말투 분석의 '짧은 전사' 와 같은 경계(같은 상수)다`, async () => {
+  it(`딱 ${MIN_SPEECH_TRANSCRIPT_CHARS}자면 말소리가 있다`, async () => {
     mockSpeechToText.mockResolvedValue('가'.repeat(MIN_SPEECH_TRANSCRIPT_CHARS));
 
     const res = await clone();
@@ -332,7 +322,7 @@ describe('POST /voice/clone — 말소리가 없으면 등록하지 않는다', 
     expect(transactionsOpened).toContain('write');
   });
 
-  it('소리 표시는 세지 않을 뿐이다 — 말소리가 있으면 등록하고, 말투 분석에는 표시까지 그대로 넘긴다', async () => {
+  it('소리 표시는 세지 않을 뿐이다 — 말소리가 있으면 등록한다', async () => {
     const withLaugh = `(laughter) ${SPEECH} (laughter)`;
     mockSpeechToText.mockResolvedValue(withLaugh);
     const { ctx, drain } = fakeExecutionCtx();
@@ -342,7 +332,6 @@ describe('POST /voice/clone — 말소리가 없으면 등록하지 않는다', 
     await drain();
 
     expect(mockSpeechToText).toHaveBeenCalledOnce();
-    expect(mockAnalyzeSpeechStyle).toHaveBeenCalledWith(expect.anything(), withLaugh, 'ko', expect.anything());
     const check = logLines.find((line) => line.includes('"at":"voice.clone.speech_check"'));
     expect(JSON.parse(check!)).toMatchObject({ outcome: 'speech', transcript_chars: SPEECH.length });
   });
@@ -407,13 +396,12 @@ describe('POST /voice/clone — 전사가 실패하면 막지 않는다(fail-ope
     expect(logLines.some((line) => line.includes(PROVIDER_BODY))).toBe(false);
 
     await drain();
-    // 받아 둔 전사가 없으니 분석이 같은 녹음을 다시 전사했다.
-    expect(mockSpeechToText).toHaveBeenCalledTimes(2);
-    expect(mockAnalyzeSpeechStyle).toHaveBeenCalledWith(expect.anything(), SPEECH, 'ko', expect.anything());
+    // 등록 뒤에 다시 전사하지 않는다 — 말투 분석이 없다(2026-12-06). 상태는 '대상 아님'(NULL)이다.
+    expect(mockSpeechToText).toHaveBeenCalledTimes(1);
     const profile = await db.execute(
       "SELECT speech_style_status, speech_style FROM voice_profiles WHERE id != 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' AND deleted_at IS NULL",
     );
-    expect(profile.rows[0]).toMatchObject({ speech_style_status: 'done', speech_style: JSON.stringify(STYLE) });
+    expect(profile.rows[0]).toMatchObject({ speech_style_status: null, speech_style: null });
   });
 
   // 2026-10-11 리뷰: 진짜 `speechToText` 가 글(`text`)이 없는 200 답을 빈 글로 바꿔, 응답 모양이 바뀌면(필드 이름·`{}`) 모든
@@ -449,18 +437,10 @@ describe('POST /voice/clone — 전사가 실패하면 막지 않는다(fail-ope
         audio_bytes: AUDIO_BYTES,
       });
 
-      // 말투 분석도 같은 답을 받는다 — 녹음에 대해 알아낸 것이 없으니 표준 말투로 덮지 않고 다시 할 수 있는 실패다.
+      // 등록 뒤에 전사를 다시 부르지 않는다(말투 분석이 없다).
       await drain();
-      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
       for (const [url] of fetchSpy.mock.calls) expect(String(url)).toBe('https://api.elevenlabs.io/v1/speech-to-text');
-      expect(mockAnalyzeSpeechStyle).not.toHaveBeenCalled();
-      const profileId = (await res.json()).profile.id as string;
-      const row = await db.execute({
-        sql: 'SELECT speech_style, speech_style_status FROM voice_profiles WHERE id = ?',
-        args: [profileId],
-      });
-      expect(row.rows[0]).toMatchObject({ speech_style: null, speech_style_status: 'failed' });
-      expect(sentry.captureException).toHaveBeenCalledOnce();
     } finally {
       fetchSpy.mockRestore();
     }
@@ -534,7 +514,7 @@ describe('POST /voice/clone — 말소리 확인 줄의 전사 시간·녹음 �
 });
 
 describe('POST /voice/clone — 등록 한 번에 전사는 한 번', () => {
-  it('말소리 확인의 전사를 말투 분석이 그대로 쓴다 — 전사 원문은 어떤 로그에도 없다', async () => {
+  it('전사는 말소리 확인 한 번뿐이다 — 전사 원문은 어떤 로그에도 없다', async () => {
     const { ctx, drain } = fakeExecutionCtx();
 
     const res = await clone(ctx);
@@ -542,8 +522,6 @@ describe('POST /voice/clone — 등록 한 번에 전사는 한 번', () => {
     await drain();
 
     expect(mockSpeechToText).toHaveBeenCalledOnce();
-    expect(mockAnalyzeSpeechStyle).toHaveBeenCalledOnce();
-    expect(mockAnalyzeSpeechStyle).toHaveBeenCalledWith(expect.anything(), SPEECH, 'ko', expect.anything());
     const check = logLines.find((line) => line.includes('"at":"voice.clone.speech_check"'));
     expect(JSON.parse(check!)).toMatchObject({ outcome: 'speech', transcript_chars: SPEECH.length });
     // 한 조각도 — 앞 열 자만 봐도 걸린다.
@@ -551,50 +529,9 @@ describe('POST /voice/clone — 등록 한 번에 전사는 한 번', () => {
   });
 });
 
-describe('말투 분석 — 녹음이 말투를 보여 주지 않은 것은 실패가 아니다', () => {
-  it.each(['short_transcript', 'low_confidence', 'nothing_detected'] as const)(
-    '등록 분석이 표준 말투(%s)면 speech_style NULL·done, 오류 보고 없음',
-    async (reason) => {
-      mockAnalyzeSpeechStyle.mockResolvedValue({ kind: 'standard', reason });
-      const { ctx, drain } = fakeExecutionCtx();
-
-      const res = await clone(ctx);
-      expect(res.status).toBe(201);
-      const profileId = (await res.json()).profile.id as string;
-      await drain();
-
-      const row = await db.execute({
-        sql: 'SELECT speech_style, speech_style_status FROM voice_profiles WHERE id = ?',
-        args: [profileId],
-      });
-      expect(row.rows[0]).toMatchObject({ speech_style: null, speech_style_status: 'done' });
-      expect(sentry.captureException).not.toHaveBeenCalled();
-      const standard = logLines.filter((line) => line.includes('"at":"voice.speech_style.standard"'));
-      expect(standard).toHaveLength(1);
-      expect(JSON.parse(standard[0]!)).toMatchObject({ level: 'info', reason });
-    },
-  );
-
-  it.each(['transport', 'not_configured', 'rejected', 'incomplete', 'unparseable'] as const)(
-    '등록 분석이 알아내지 못하면(%s) failed — 재시도 버튼, 오류 보고',
-    async (reason) => {
-      mockAnalyzeSpeechStyle.mockResolvedValue({ kind: 'failed', reason });
-      const { ctx, drain } = fakeExecutionCtx();
-
-      const res = await clone(ctx);
-      expect(res.status).toBe(201);
-      const profileId = (await res.json()).profile.id as string;
-      await drain();
-
-      const row = await db.execute({
-        sql: 'SELECT speech_style, speech_style_status FROM voice_profiles WHERE id = ?',
-        args: [profileId],
-      });
-      expect(row.rows[0]).toMatchObject({ speech_style: null, speech_style_status: 'failed' });
-      expect(sentry.captureException).toHaveBeenCalledOnce();
-    },
-  );
-
+// 말투 분석은 2026-12-06 에 없앴다(Gemini 를 뺐다). 옛 앱(1.3)은 상태가 `failed` 인 목소리에 '다시 시도' 줄을 그리므로
+// 라우트는 남아 그 상태를 접어 준다 — 외부 호출 없이.
+describe('옛 앱의 말투 분석 재시도 — 분석 없이 접는다', () => {
   /** 정식 목소리 하나 — 말투 분석이 실패해 재시도를 기다린다. 원본은 R2 대역에, 사전렌더는 이미 끝났다. */
   async function seedRetryableOfficialVoice() {
     const objectKey = `voices/${USER}/source`;
@@ -626,53 +563,32 @@ describe('말투 분석 — 녹음이 말투를 보여 주지 않은 것은 실�
     return buildApp().request(`/voice/${OFFICIAL}/speech-style/retry`, { method: 'POST' }, ENV);
   }
 
-  it('재시도가 표준 말투면 200 done — speech_style NULL, 이미 구운 클립을 다시 굽지 않는다', async () => {
+  it('failed 로 남은 목소리의 재시도는 200 done — 전사도 다시 굽기도 없다', async () => {
     await seedRetryableOfficialVoice();
-    mockAnalyzeSpeechStyle.mockResolvedValue({ kind: 'standard', reason: 'low_confidence' });
 
     const res = await retry();
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, status: 'done' });
+    expect(mockSpeechToText).not.toHaveBeenCalled();
     const row = await db.execute({
-      sql: 'SELECT speech_style, speech_style_status FROM voice_profiles WHERE id = ?',
+      sql: 'SELECT speech_style_status FROM voice_profiles WHERE id = ?',
       args: [OFFICIAL],
     });
-    expect(row.rows[0]).toMatchObject({ speech_style: null, speech_style_status: 'done' });
+    expect(row.rows[0]!.speech_style_status).toBe('done');
     const queue = await db.execute({
       sql: 'SELECT status, refresh_existing FROM voice_prerender_queue WHERE voice_profile_id = ?',
       args: [OFFICIAL],
     });
     expect(queue.rows[0]).toMatchObject({ status: 'done', refresh_existing: 0 });
-    expect(sentry.captureException).not.toHaveBeenCalled();
   });
 
-  it('재시도가 말투를 찾으면 그 말투로 클립을 다시 굽는다(대조군)', async () => {
-    await seedRetryableOfficialVoice();
-
-    const res = await retry();
-
-    expect(res.status).toBe(200);
-    const queue = await db.execute({
-      sql: 'SELECT status, refresh_existing FROM voice_prerender_queue WHERE voice_profile_id = ?',
-      args: [OFFICIAL],
-    });
-    expect(queue.rows[0]).toMatchObject({ status: 'pending', refresh_existing: 1 });
-  });
-
-  it('재시도가 알아내지 못하면 502 failed — 다시 누를 수 있다', async () => {
-    await seedRetryableOfficialVoice();
-    mockAnalyzeSpeechStyle.mockResolvedValue({ kind: 'failed', reason: 'transport' });
-
-    const res = await retry();
-
-    expect(res.status).toBe(502);
-    expect((await res.json()).error_code).toBe('SPEECH_STYLE_ANALYSIS_FAILED');
-    const row = await db.execute({
-      sql: 'SELECT speech_style_status FROM voice_profiles WHERE id = ?',
-      args: [OFFICIAL],
-    });
-    expect(row.rows[0]!.speech_style_status).toBe('failed');
-    expect(sentry.captureException).toHaveBeenCalledOnce();
+  it('남의 목소리는 404', async () => {
+    const res = await buildApp().request(
+      '/voice/dddddddd-dddd-4ddd-8ddd-dddddddddddd/speech-style/retry',
+      { method: 'POST' },
+      ENV,
+    );
+    expect(res.status).toBe(404);
   });
 });

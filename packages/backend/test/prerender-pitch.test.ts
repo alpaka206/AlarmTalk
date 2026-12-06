@@ -49,18 +49,6 @@ vi.mock('../src/lib/voice-provider', async (importOriginal) => ({
   },
 }));
 
-let generateCalls = 0;
-vi.mock('../src/lib/vertex-translate', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../src/lib/vertex-translate')>();
-  return {
-    ...original,
-    generatePrerenderClipText: async () => {
-      generateCalls += 1;
-      return { text: `좋은 아침이에요. 잘 잤어요? 오늘도 ${generateCalls}` };
-    },
-  };
-});
-
 import {
   deferPrerenderForReconsent,
   PRERENDER_AWAITING_CONSENT_CLAIMED_AT,
@@ -132,7 +120,6 @@ function cleanup(db: Client, path: string) {
 describe('사전렌더 — 목소리 높이', () => {
   beforeEach(() => {
     pitchesSeen.length = 0;
-    generateCalls = 0;
   });
 
   it('등록 높이를 모든 클립의 합성에 넘기고, 굽는 클립은 한 틱 몫을 둘로 센다', async () => {
@@ -204,7 +191,6 @@ describe('사전렌더 — 목소리 높이', () => {
     const plain = await prerenderDb(null);
     try {
       await runPrerenderBatch(tuned.db as never, ENV, { maxClips: 2, maxVoices: 1 });
-      generateCalls = 0; // 같은 문구로 굽게 한다
       await runPrerenderBatch(plain.db as never, ENV, { maxClips: 1, maxVoices: 1 });
       const tunedHash = await tuned.db.execute('SELECT request_hash FROM generated_audio_assets');
       const plainHash = await plain.db.execute('SELECT request_hash FROM generated_audio_assets');

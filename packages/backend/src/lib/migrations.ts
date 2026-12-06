@@ -2961,7 +2961,7 @@ export const migrations: Migration[] = [
     atomic: true,
     statements: [
       // 등록할 때 사용자가 고른 목소리의 결('lively'|'calm', NULL/'' = 자동). 알람 문구 생성이 이 결에
-      // 맞춰 문장 에너지와 딜리버리 태그를 고른다(lib/vertex-translate.ts `withVoiceEnergy`).
+      // 맞춰 문장 에너지와 딜리버리 태그를 고른다(그때의 `withVoiceEnergy` — 2026-12-06 에 Gemini 와 함께 지웠다).
       // 관계·호칭처럼 초안 단계에서만 바뀐다(routes/voice-profile.ts PATCH /:id/relationship).
       `ALTER TABLE voice_profiles ADD COLUMN voice_energy TEXT`,
     ],
@@ -3868,6 +3868,18 @@ export const migrations: Migration[] = [
     id: 156,
     name: 'refresh-stock-clips-greeting-2026-11-30-221df1b70006a2fe',
     statements: [`SELECT 1`],
+  },
+  {
+    // **말투 분석을 없앴다**(2026-12-06 오너 — Gemini 를 통째로 뺐다. 등록 목소리의 대사는 기본 목소리 대사 그대로다).
+    // 분석이 돌다 멈춘 `pending` 과 재시도를 기다리던 `failed` 를 '대상 아님'(NULL)으로 접는다 — 옛 앱(1.3)은 `failed` 인
+    // 목소리에 '다시 시도' 줄을 그리는데, 다시 해 줄 분석이 없다. 끝난 분석(`done`)과 그 결과(`speech_style`)는 건드리지
+    // 않는다(쓰는 코드는 없다 — 칸은 다음 정리 때 지운다). 코드가 이 결과에 기대지 않는다 — 사전렌더는 이제 이 상태를 보지
+    // 않고, 옛 앱의 재시도 라우트는 남은 `failed` 를 스스로 접는다(배포→마이그레이션 창 문제가 없다).
+    id: 157,
+    name: 'retire-speech-style-analysis-status',
+    statements: [
+      `UPDATE voice_profiles SET speech_style_status = NULL WHERE speech_style_status IN ('pending', 'failed')`,
+    ],
   },
 ];
 // Errors that mean the statement was already applied — safe to ignore so
