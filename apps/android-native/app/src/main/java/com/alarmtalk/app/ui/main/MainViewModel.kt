@@ -1076,6 +1076,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * 확인이 실패하면 null(숨김)로 되돌린다. 화면에는 `MainActivity` 가 `LocalWeatherAttribution` 으로 내려 준다.
      */
     var weatherAttribution by mutableStateOf<String?>(null)
+
+    /**
+     * 서버의 배너 광고 스위치 — `GET /api/app/version` 의 `banner_ads`. 버전 확인이 실패하면 false(숨김)다. 누구에게 그릴지는
+     * `BannerAdGate.shows`(`ads/BannerAds.kt`)가 정한다.
+     */
+    var bannerAdsEnabled by mutableStateOf(false)
         internal set
     // FLEXIBLE In-App Update 다운로드가 끝나면 InAppUpdateManager 가 true 로 세팅 → 앱이 뒤로 갈 때
     // (알람이 울리는 중이 아니면) completeUpdate() 로 조용히 설치하고 내린다. 화면에 띄우는 것은 없다.

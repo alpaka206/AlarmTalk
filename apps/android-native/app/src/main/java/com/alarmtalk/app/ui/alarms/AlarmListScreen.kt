@@ -77,6 +77,8 @@ internal fun AlarmListScreen(
     /** 스토어가 **지금** 유효하다고 확인해 준 상태인가(기한까지 반영된 값). */
     storeEntitledNow: Boolean,
     voiceDraftQuotaExhausted: Boolean = false,
+    /** 목록 끝에 배너 광고를 그릴지 — 무료가 확인된 계정만(`BannerAdGate.shows`, 스펙 ad-rewards §2-1). */
+    showBannerAd: Boolean = false,
     // 이번 달 목소리 생성 쿼터(추가 버튼 옆 '남은/전체' 표시).
     voiceDraftQuota: com.alarmtalk.app.network.VoiceDraftQuotaResponse? = null,
     onCreateVoiceProfile: (VoiceProfileCreationDraft) -> Boolean,
@@ -319,6 +321,9 @@ internal fun AlarmListScreen(
                         storeEntitledNow = storeEntitledNow,
                     )
                 }
+                if (showBannerAd) {
+                    item(key = "banner_ad_voices") { com.alarmtalk.app.ads.ListEndBannerAd() }
+                }
             }
 
             NativeTab.Alarms -> {
@@ -358,6 +363,11 @@ internal fun AlarmListScreen(
                         },
                         onEnterSelection = { selectedAlarmIds = setOf(alarm.id) },
                     )
+                }
+                // 목록 **끝**의 배너 — 스위치·삭제 같은 행의 조작과 떨어져 있고, 목록이 길면 화면 밖이다. 고르는 중(선택
+                // 모드)에는 그리지 않는다 — 상단의 삭제를 누르려는 손이 광고를 건드리지 않게.
+                if (showBannerAd && alarmsLoaded && !selectionMode) {
+                    item(key = "banner_ad_alarms") { com.alarmtalk.app.ads.ListEndBannerAd() }
                 }
             }
 

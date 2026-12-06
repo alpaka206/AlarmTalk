@@ -249,6 +249,11 @@ android {
     val alarmTalkDevAdmobRewardedAdUnitId =
         admobProperty("alarmTalkDevAdmobRewardedAdUnitId", "ca-app-pub-3940256099942544/5224354917")
     val alarmTalkProdAdmobRewardedAdUnitId = admobProperty("alarmTalkProdAdmobRewardedAdUnitId", "")
+    // 무료 계정의 목록 끝 배너(`docs/spec/ad-rewards.md` §2-1). 보상형과 같은 규칙이다 — dev 기본값은 Google 의 시험용
+    // 적응형 배너 단위, 운영은 `~/.gradle/gradle.properties` 의 `alarmTalkProdAdmobBannerAdUnitId` 가 없으면 배너를 그리지 않는다.
+    val alarmTalkDevAdmobBannerAdUnitId =
+        admobProperty("alarmTalkDevAdmobBannerAdUnitId", "ca-app-pub-3940256099942544/9214589741")
+    val alarmTalkProdAdmobBannerAdUnitId = admobProperty("alarmTalkProdAdmobBannerAdUnitId", "")
 
     signingConfigs {
         if (releaseKeystoreProps != null) {
@@ -295,6 +300,11 @@ android {
                 "ADMOB_REWARDED_AD_UNIT_ID",
                 alarmTalkDevAdmobRewardedAdUnitId.asBuildConfigString(),
             )
+            buildConfigField(
+                "String",
+                "ADMOB_BANNER_AD_UNIT_ID",
+                alarmTalkDevAdmobBannerAdUnitId.asBuildConfigString(),
+            )
             manifestPlaceholders["admobAppId"] = alarmTalkDevAdmobAppId
             // 카카오 로그인 — dev 앱(`com.alarmtalk.app.dev`) 전용 네이티브 앱 키. 같은 카카오 앱(1500680)의 두 번째
             // 키라 서버의 앱 ID 대조는 그대로 통과한다. 네이티브 앱 키는 앱에 실리는 공개 식별자다(키 해시로 지킨다).
@@ -323,6 +333,11 @@ android {
                 "String",
                 "ADMOB_REWARDED_AD_UNIT_ID",
                 alarmTalkProdAdmobRewardedAdUnitId.asBuildConfigString(),
+            )
+            buildConfigField(
+                "String",
+                "ADMOB_BANNER_AD_UNIT_ID",
+                alarmTalkProdAdmobBannerAdUnitId.asBuildConfigString(),
             )
             manifestPlaceholders["admobAppId"] = alarmTalkProdAdmobAppId
             buildConfigField("String", "KAKAO_NATIVE_APP_KEY", KAKAO_PROD_NATIVE_APP_KEY.asBuildConfigString())

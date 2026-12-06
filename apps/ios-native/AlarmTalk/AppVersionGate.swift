@@ -20,6 +20,8 @@ final class AppVersionGate: ObservableObject {
     /// 앱이 원천을 스스로 단정하지 않는다. 저장하지 않고 새로 묻지도 않는다: 실행 때 한 번의 확인이 받아 온 값을
     /// 이 프로세스 동안만 들고, 확인이 실패하면 nil(숨김)이다. 안드로이드 `MainViewModel.weatherAttribution`.
     @Published private(set) var weatherAttribution: String?
+    /// 서버의 배너 광고 스위치(`banner_ads`). 확인이 실패하면 false(숨김)다 — 누구에게 그릴지는 `BannerAdGate.shows`.
+    @Published private(set) var bannerAdsEnabled = false
 
     /// 버전 확인이 **끝났는지**(성공·실패 무관). 안드로이드 `MainViewModel.versionChecked`.
     ///
@@ -57,12 +59,14 @@ final class AppVersionGate: ObservableObject {
             updateRequired = appVersionCode >= 1 && appVersionCode < policy.minSupportedVersion
             // 날씨 출처 줄(약관 및 개인정보 처리 동의 화면) — 서버가 지금 쓰는 원천을 말할 때만 그린다(`WeatherAttribution.showsLine`).
             weatherAttribution = policy.weatherAttribution
+            bannerAdsEnabled = policy.bannerAds == true
         } catch {
             // 정책 조회 실패 시 앱 사용을 막지 않는다.
             updateRequired = false
             // 원천을 확인하지 못했으면 출처를 말하지 않는다 — 앞 응답의 값을 남기면 그 사이 원천을 되돌린
             // 서버에서도 옛 원천을 출처로 적는다.
             weatherAttribution = nil
+            bannerAdsEnabled = false
         }
         // 성공·실패 모두 여기로 온다 — 위 `checked` 주석 참조.
         checked = true

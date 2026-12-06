@@ -231,6 +231,7 @@ app.post('/api/admin/seed-stock-clips', async (c) => {
 app.get('/api/app/version', noStore, async (c) => {
   const { appVersionPolicy } = await import('./lib/app-version');
   const { WEATHER_ATTRIBUTION } = await import('./lib/weather-attribution');
+  const { BANNER_ADS_ENABLED } = await import('./lib/banner-ads');
   const platform = c.req.query('platform') || c.req.header('X-App-Platform') || 'android';
   const policy = appVersionPolicy(platform);
   return c.json({
@@ -239,6 +240,8 @@ app.get('/api/app/version', noStore, async (c) => {
     latest_version: policy.latest,
     store_url: policy.storeUrl,
     weather_attribution: WEATHER_ATTRIBUTION,
+    // 무료 계정의 목록 끝 배너 광고 스위치(`lib/banner-ads.ts`) — 앱은 정확히 true 일 때만 배너를 요청한다.
+    banner_ads: BANNER_ADS_ENABLED,
   });
 });
 

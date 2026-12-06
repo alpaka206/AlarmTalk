@@ -212,6 +212,8 @@ data class AppVersionResponse(
      * (`showsWeatherAttribution`, `ui/editor/AlarmRandomPromptSettings.kt`). 필드가 없는 옛 서버는 null 이다.
      */
     @SerializedName("weather_attribution") val weatherAttribution: String? = null,
+    /** 무료 계정의 목록 끝 배너 광고 스위치(백엔드 `lib/banner-ads.ts`). 필드가 없는 옛 서버는 false — 배너를 요청하지 않는다. */
+    @SerializedName("banner_ads") val bannerAds: Boolean = false,
 )
 
 interface AuthApi {
