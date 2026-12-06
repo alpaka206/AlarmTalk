@@ -1430,7 +1430,9 @@ internal fun AlarmTalkApp(
                               configured = com.alarmtalk.app.ads.BannerAds.configured,
                               // ⚠ `subscriptionResponse != null` 로 보지 말 것 — 그 값은 디스크에서 되살린 지난 실행의 답일 수
                               //   있다(다른 기기에서 결제한 사람에게 광고가 뜬다, Codex CLI 리뷰 P2). 이번 실행의 서버 답만 센다.
-                              subscriptionLoaded = viewModel.subscriptionAnsweredThisRun,
+                              //   plan 답도 함께 기다린다 — 판정기는 세션의 `plan` 을 구독 행보다 먼저 읽는데, 그 값도 지난 실행의
+                              //   것일 수 있다(3차 리뷰). 받았던 알람의 승격이 보는 것과 같은 한 쌍이다(`serverAnswered`).
+                              subscriptionLoaded = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun,
                               access = com.alarmtalk.app.resolvePaidVoiceAccess(
                                   subscriptionResponse = subscriptionResponse,
                                   userPlan = authSession?.user?.plan,
