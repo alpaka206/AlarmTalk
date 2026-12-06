@@ -1,34 +1,7 @@
 import Foundation
 
-extension VoiceRelationshipPreset {
-    var displayLabel: String { localizedDisplayLabel() }
-
-    func localizedDisplayLabel(bundle: Bundle = .main) -> String {
-        switch self {
-        case .custom: return String(localized: "voice.relationship.custom", defaultValue: "직접 입력", bundle: bundle)
-        case .mom: return String(localized: "엄마", bundle: bundle)
-        case .dad: return String(localized: "아빠", bundle: bundle)
-        case .grandma: return String(localized: "할머니", bundle: bundle)
-        case .grandpa: return String(localized: "할아버지", bundle: bundle)
-        case .son: return String(localized: "아들", bundle: bundle)
-        case .daughter: return String(localized: "딸", bundle: bundle)
-        case .granddaughter: return String(localized: "손녀", bundle: bundle)
-        case .grandson: return String(localized: "손주", bundle: bundle)
-        case .sibling: return String(localized: "형제·자매", bundle: bundle)
-        case .boyfriend: return String(localized: "남자친구", bundle: bundle)
-        case .girlfriend: return String(localized: "여자친구", bundle: bundle)
-        case .husband: return String(localized: "남편", bundle: bundle)
-        case .wife: return String(localized: "아내", bundle: bundle)
-        case .friend: return String(localized: "친구", bundle: bundle)
-        case .celebrity: return String(localized: "연예인", bundle: bundle)
-        }
-    }
-}
-
-// ⚠ **목소리의 관계(`relationshipLabel`)는 목록에 보이지 않는다** — 저장·전송만 한다(두 앱 같다,
-// `docs/spec/localization.md` §2). 관계는 출처를 모르는 저장 문자열이라 번역할 수 없어, en·ja
-// 사용자가 「Mom」을 골라도 목록에는 저장된 「엄마」가 떴다. 안드로이드는 처음부터 목록에 그리지 않는다.
-// 등록·수정 폼의 관계 입력(`VoiceRelationshipInputField`)은 그대로다.
+// ⚠ **목소리의 관계(`relationshipLabel`)는 화면에 없다** — 등록 화면의 관계·호칭 칸은 2026-12-06 에 뺐다(대사가 기본 목소리
+// 문장 그대로라 쓸 데가 없다). 옛 목소리가 든 값은 모델에 실려 오기만 한다.
 
 /// 편집기 목소리 선택 시트의 내 목소리 보조 줄(안드로이드 `ui/editor/VoiceAudioCard.kt` 의 `ownedVoiceDetail`).
 func ownVoiceOptionDetail(bundle: Bundle = .main) -> String {

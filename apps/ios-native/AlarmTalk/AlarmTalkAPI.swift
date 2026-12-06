@@ -285,20 +285,6 @@ final class AlarmTalkAPI: @unchecked Sendable {
         return response.previewed
     }
 
-    /// 등록 미리듣기 문구 수정(초안 전용). 서버가 `previewed_at` 을 리셋해 **재청취를
-    /// 강제**하므로, 호출 뒤에는 저장 버튼이 다시 잠겨야 한다.
-    /// 반환값은 서버가 공백 정규화한 최종 문구다(이후 합성 캐시 키와 같다).
-    func updateVoicePreviewText(id: String, previewText: String, token: String) async throws -> String {
-        struct Response: Decodable { let success: Bool; let previewText: String }
-        let response: Response = try await request(
-            "voice/\(id)/preview-text",
-            method: "PATCH",
-            token: token,
-            body: VoicePreviewTextUpdateRequest(previewText: previewText)
-        )
-        return response.previewText
-    }
-
     /// 유료 클론 사전렌더(R2 21클립) 진행 상태. 목소리 탭 준비 표시가 짧게 폴링한다.
     func voicePrerenderStatus(id: String, token: String) async throws -> VoicePrerenderStatus {
         try await request("voice/\(id)/prerender-status", token: token)

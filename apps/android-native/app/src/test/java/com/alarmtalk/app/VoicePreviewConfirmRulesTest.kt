@@ -322,20 +322,15 @@ class VoicePreviewConfirmRulesTest {
     private fun locks(
         fetching: Boolean = false,
         confirming: Boolean = false,
-        savingText: Boolean = false,
         profileBusy: Boolean = false,
-        editing: Boolean = false,
-    ) = confirmStepLocks(fetching, confirming, savingText, profileBusy, editing)
+    ) = confirmStepLocks(fetching, confirming, profileBusy)
 
     @Test
     fun `서버 일이 하나라도 돌면 뒤로가기·다시 만들기·저장·고치기를 잠근다`() {
         assertEquals(ConfirmStepLocks(working = false, toneEnabled = true), locks())
         assertTrue(locks(fetching = true).working)
         assertTrue(locks(confirming = true).working)
-        assertTrue(locks(savingText = true).working)
         assertTrue(locks(profileBusy = true).working)
-        // 입력칸이 열려 있는 것만으로는 서버 일이 아니다 — 뒤로가기·다시 만들기는 그대로다(저장하기는 화면이 따로 잠근다).
-        assertFalse(locks(editing = true).working)
     }
 
     @Test
@@ -343,9 +338,6 @@ class VoicePreviewConfirmRulesTest {
         // 받는 동안 누른 버튼이 받은 뒤에 트는 버튼이다 — 잠그면 진행 표시가 도는 버튼을 멈출 수 없다.
         assertTrue(locks(fetching = true).toneEnabled)
         assertTrue(locks(confirming = true).toneEnabled)
-        // 문구를 고치는 동안(저장 포함)과 등록 확정·초안 삭제 중에는 잠근다.
-        assertFalse(locks(editing = true).toneEnabled)
-        assertFalse(locks(editing = true, savingText = true).toneEnabled)
         assertFalse(locks(profileBusy = true).toneEnabled)
     }
 

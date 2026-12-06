@@ -399,9 +399,9 @@ describe('POST /voice/clone — 전사가 실패하면 막지 않는다(fail-ope
     // 등록 뒤에 다시 전사하지 않는다 — 말투 분석이 없다(2026-12-06). 상태는 '대상 아님'(NULL)이다.
     expect(mockSpeechToText).toHaveBeenCalledTimes(1);
     const profile = await db.execute(
-      "SELECT speech_style_status, speech_style FROM voice_profiles WHERE id != 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' AND deleted_at IS NULL",
+      "SELECT speech_style_status FROM voice_profiles WHERE id != 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' AND deleted_at IS NULL",
     );
-    expect(profile.rows[0]).toMatchObject({ speech_style_status: null, speech_style: null });
+    expect(profile.rows[0]).toMatchObject({ speech_style_status: null });
   });
 
   // 2026-10-11 리뷰: 진짜 `speechToText` 가 글(`text`)이 없는 200 답을 빈 글로 바꿔, 응답 모양이 바뀌면(필드 이름·`{}`) 모든
@@ -542,10 +542,9 @@ describe('옛 앱의 말투 분석 재시도 — 분석 없이 접는다', () =>
     });
     await db.execute({
       sql: `INSERT INTO voice_profiles
-              (id, user_id, name, status, is_draft, elevenlabs_voice_id, preview_language, speech_style, speech_style_status)
-            VALUES (?, ?, '엄마', 'ready', 0, 'elv-official', 'ko', ?, 'failed')`,
-      // 옛 값이 남아 있어도 표준 말투는 그것을 비운다.
-      args: [OFFICIAL, USER, JSON.stringify({ ...STYLE, dialect: '전라' })],
+              (id, user_id, name, status, is_draft, elevenlabs_voice_id, preview_language, speech_style_status)
+            VALUES (?, ?, '엄마', 'ready', 0, 'elv-official', 'ko', 'failed')`,
+      args: [OFFICIAL, USER],
     });
     await db.execute({
       sql: `INSERT INTO voice_uploads (id, user_id, object_key, mime_type, size_bytes, original_name, voice_profile_id)

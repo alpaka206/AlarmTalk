@@ -3888,6 +3888,14 @@ export const migrations: Migration[] = [
     name: 'drop-landing-event-tables',
     statements: [`DROP TABLE IF EXISTS event_likes`, `DROP TABLE IF EXISTS event_slot_cursor`],
   },
+  {
+    // 말투 분석 결과(JSON)를 담던 칸이다(#66). 2026-12-06 에 말투 분석·문구 생성(Gemini)을 통째로 지워 읽는 코드가 없고,
+    // 같은 배포에서 초안 → 등록 승격의 복사도 뺐다(`routes/voice-profile.ts`). 녹음을 받아쓴 글에서 뽑은 값이라 남겨 둘
+    // 이유도 없다. 계정·목소리 행은 그대로다. 옛 앱이 읽는 `speech_style_status` 는 남긴다.
+    id: 159,
+    name: 'drop-voice-speech-style',
+    statements: [`ALTER TABLE voice_profiles DROP COLUMN speech_style`],
+  },
 ];
 // Errors that mean the statement was already applied — safe to ignore so
 // we can recover databases whose `_migrations` ledger is out of sync with

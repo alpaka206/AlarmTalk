@@ -41,8 +41,8 @@ async function replacementDb(): Promise<{ db: Client; path: string }> {
     "INSERT INTO users (id, google_id, email, plan) VALUES ('u1','g1','u1@test.com','plus')",
     `INSERT INTO voice_profiles
        (id, user_id, name, status, elevenlabs_voice_id, is_draft, previewed_at,
-        preview_language, speech_style, speech_style_status)
-     VALUES ('vp1','u1','옛 목소리','ready','eleven-old',0,datetime('now'),'ko','{}','done')`,
+        preview_language, speech_style_status)
+     VALUES ('vp1','u1','옛 목소리','ready','eleven-old',0,datetime('now'),'ko','done')`,
     `INSERT INTO voice_profiles
        (id, user_id, name, status, elevenlabs_voice_id, is_draft, previewed_at,
         preview_language, speech_style_status)
@@ -194,15 +194,14 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
       expect(String(renderer.rows[0]!.language)).toBe('ja');
 
       const replacedRow = await db.execute(
-        `SELECT speech_style, speech_style_status, custom_audio_invalidated_at, updated_at, voice_energy
+        `SELECT speech_style_status, custom_audio_invalidated_at, updated_at, voice_energy
            FROM voice_profiles WHERE id = 'vp1'`,
       );
       // 결은 관계·호칭과 같은 페르소나라 초안과 함께 옮겨 온다(Codex #802) — 안 옮기면 초안과 함께
       // 지워지고 재렌더 큐가 옛 결로 클립을 다시 만든다.
       expect(String(replacedRow.rows[0]!.voice_energy)).toBe('calm');
-      // 말투 분석 결과와 그 상태는 한 쌍이다 — 하나만 옮기면 실패한 분석이 완료로 보인다.
+      // 옛 앱이 읽는 상태 칸은 초안의 값을 그대로 옮긴다.
       expect(String(replacedRow.rows[0]!.speech_style_status)).toBe('failed');
-      expect(replacedRow.rows[0]!.speech_style).toBeNull();
       // 푸시를 놓친 기기가 스스로 알아챌 표식. 이게 없으면 폴백 경로가 없다.
       expect(replacedRow.rows[0]!.custom_audio_invalidated_at).not.toBeNull();
       expect(replacedRow.rows[0]!.updated_at).not.toBeNull();

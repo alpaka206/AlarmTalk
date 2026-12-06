@@ -430,11 +430,6 @@
     <string name="voices_preview_unsaved_hint">保存していない音声は1時間後に削除されます。</string>
     <string name="voices_save_paid_title">この音声の保存にはプラスプランが必要です</string>
     <string name="voices_save_paid_message">初めてのご契約なら、1か月無料で始められます。保存していない音声は1時間保管されます。</string>
-    <string name="voices_preview_edit_save">再生成</string>
-    <string name="voices_preview_edit_saving">再生成中…</string>
-    <string name="voices_preview_edit_cancel">キャンセル</string>
-    <string name="voices_preview_edit_empty">フレーズを入力してください。</string>
-    <string name="voices_preview_edit_failed">フレーズを更新できませんでした。</string>
     <string name="voices_record_done">録音を保存しました</string>
     <string name="common_voice_record_preview">録音を再生</string>
     <string name="common_voice_record_again">録り直す</string>

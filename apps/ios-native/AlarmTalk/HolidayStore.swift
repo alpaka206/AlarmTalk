@@ -183,17 +183,11 @@ final class HolidayStore: ObservableObject {
     nonisolated static let defaultCountryCode = "KR"
     /// Phase 2: 지원 국가는 정확히 이 5개. (EU/GB 없음.)
     /// ⚠ **베트남·중국은 뺐다(2026-08-10).** 목록에서만 감추는 것이라, 이미 그 값을 고른
-    /// 계정은 저장된 코드를 그대로 들고 있을 수 있다 — `localizedCountryName` 은 계속
-    /// 그 코드를 이름으로 풀 수 있어야 하고, 선택 UI 에만 안 나온다.
+    /// 계정은 저장된 코드를 그대로 들고 있을 수 있다.
     nonisolated static let supportedCountryCodes = ["KR", "JP", "US"]
 
     /// UserDefaults 키 — 앱 전역 단일 국가 설정.
     nonisolated static let countryDefaultsKey = "holiday.selectedCountryCode"
-
-    /// region 코드를 현재 로케일 기준 표시명으로. ("KR" → "대한민국" / "South Korea")
-    nonisolated static func localizedCountryName(_ code: String) -> String {
-        Locale.current.localizedString(forRegionCode: code) ?? code
-    }
 
     /// 디바이스 로케일 지역이 지원 집합에 있으면 그것을, 아니면 "KR".
     nonisolated static func defaultCountryFromLocale() -> String {

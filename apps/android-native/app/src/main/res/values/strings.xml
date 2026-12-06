@@ -452,11 +452,6 @@
     <string name="voices_preview_unsaved_hint">저장하지 않은 목소리는 1시간 후 삭제돼요.</string>
     <string name="voices_save_paid_title">저장하려면 플러스 이용권이 필요해요</string>
     <string name="voices_save_paid_message">처음 구독하면 1개월 무료로 시작할 수 있어요. 저장하지 않은 목소리는 1시간 동안 보관돼요.</string>
-    <string name="voices_preview_edit_save">재생성</string>
-    <string name="voices_preview_edit_saving">재생성 중…</string>
-    <string name="voices_preview_edit_cancel">취소</string>
-    <string name="voices_preview_edit_empty">문구를 입력해 주세요.</string>
-    <string name="voices_preview_edit_failed">문구를 수정하지 못했어요.</string>
     <string name="voices_record_done">녹음을 저장했어요</string>
     <string name="common_voice_record_preview">녹음 들어보기</string>
     <string name="common_voice_record_again">다시 녹음</string>

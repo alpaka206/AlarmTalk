@@ -4,8 +4,7 @@
 실제 구매·푸시·심사 준비 완료를 보장하지 않는다. 누락된 값은 명시적으로 실패한다(fail-closed).
 
 > **iOS 는 2026-09-22 에 App Store 에 게재됐다(1.2.8).** 지금 스토어 상태는
-> [`dev-test-handoff.md`](../qa/dev-test-handoff.md) 「스토어 상태」 절, 출시 준비 과정(2026-09-14)은
-> [출시 기록](../qa/ios-release-preparation-2026-09-14.md) 참조. 지금 남은 일도 같은 핸드오프 문서에 있다.
+> [`dev-test-handoff.md`](../qa/dev-test-handoff.md) 「스토어 상태」 절에 있다. 지금 남은 일도 같은 핸드오프 문서에 있다.
 
 > ✅ **가입은 이미 끝났다(2026-09-08 이 맥에서 재확인).** 서명 인증서
 > `Apple Development: <이름>`(`security find-identity -v -p codesigning`), 팀
@@ -293,8 +292,7 @@ HTTP/1.1 이라 APNs 가 거절한다.
 > ✅ **해결(2026-09-14)**: 2026-08-10 에 `.dev.vars.dev` 의 APNs 키(`3CNKCBLC5U`)가 양쪽 호스트에서
 > `InvalidProviderToken` 이었다 — 그 키는 Developer Portal 에 남아 있지 않았다. dev 워커에는 새
 > Sandbox APNs 키를 넣었고, 더미 토큰 요청이 `400 BadDeviceToken`(인증 통과)까지 확인됐다.
-> 운영 키는 Production 전용이라 dev 에 재사용하지 않았다. dev 실기기 배달은 따로 확인할 것
-> ([출시 준비 기록](../qa/ios-release-preparation-2026-09-14.md)).
+> 운영 키는 Production 전용이라 dev 에 재사용하지 않았다. dev 실기기 배달은 따로 확인할 것.
 
 ---
 

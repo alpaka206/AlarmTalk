@@ -39,14 +39,6 @@ enum AlarmPlayMode: String, Codable, CaseIterable, Identifiable {
         case .voiceOnly: return String(localized: "alarm.playMode.voice", defaultValue: "목소리")
         }
     }
-
-    /// 서버 계약(`wake_mode`)은 그대로 둔다 — 안드로이드 구버전과 값이 같아야 한다.
-    var remoteWakeMode: String {
-        switch self {
-        case .voiceOnly: return "voice_only"
-        case .alarmOnly: return "sound_then_voice"
-        }
-    }
 }
 
 // MARK: - Sync State

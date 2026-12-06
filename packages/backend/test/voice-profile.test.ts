@@ -1369,8 +1369,8 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
     ).toBe(false);
     const profileReplace = mockDB.calls.find((call) => call.sql.includes('SET name = ?'));
     // 인자 순서는 SET 절과 같다: name, voice, relationship, listener, preview_text, preview_language,
-    // speech_style, speech_style_status, voice_energy, pitch_semitones, pitch_model_id, id.
-    expect(profileReplace?.args).toHaveLength(12);
+    // speech_style_status, voice_energy, pitch_semitones, pitch_model_id, id.
+    expect(profileReplace?.args).toHaveLength(11);
     expect(profileReplace?.args.at(-1)).toBe(V1);
     expect(
       profileReplace?.sql,
