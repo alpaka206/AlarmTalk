@@ -1127,23 +1127,6 @@
         }
       }
     },
-    "나와의 관계" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Relationship to me"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "私との関係"
-          }
-        }
-      }
-    },
     "나중에 받기" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1225,40 +1208,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "残り期間の料金は日割りで返金され、利用券はすぐに終了します。"
-          }
-        }
-      }
-    },
-    "남자친구" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Boyfriend"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "彼氏"
-          }
-        }
-      }
-    },
-    "남편" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Husband"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "夫"
           }
         }
       }
@@ -1819,23 +1768,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "登録した声で聞く天気・運勢メッセージ"
-          }
-        }
-      }
-    },
-    "딸" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Daughter"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "娘"
           }
         }
       }
@@ -3353,46 +3285,6 @@
         }
       }
     },
-    "손녀" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Granddaughter"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "孫娘"
-          }
-        }
-      }
-    },
-    "손주" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grandchild"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "孫"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "손주"
-          }
-        }
-      }
-    },
     "수" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3508,57 +3400,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "始める"
-          }
-        }
-      }
-    },
-    "아내" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wife"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "妻"
-          }
-        }
-      }
-    },
-    "아들" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Son"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "息子"
-          }
-        }
-      }
-    },
-    "아빠" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dad"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "お父さん"
           }
         }
       }
@@ -4169,40 +4010,6 @@
         }
       }
     },
-    "여자친구" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Girlfriend"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "彼女"
-          }
-        }
-      }
-    },
-    "연예인" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Celebrity"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "芸能人"
-          }
-        }
-      }
-    },
     "영문·숫자 포함" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4216,23 +4023,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "英字と数字を含む"
-          }
-        }
-      }
-    },
-    "예: 손녀, 연인, 동료" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "e.g. granddaughter, partner, coworker"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "例:孫娘、恋人、同僚"
           }
         }
       }
@@ -5363,40 +5153,6 @@
         }
       }
     },
-    "재생성" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Regenerate"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生成"
-          }
-        }
-      }
-    },
-    "재생성 중…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Regenerating…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生成中…"
-          }
-        }
-      }
-    },
     "재생할 녹음이 없어요." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5963,23 +5719,6 @@
         }
       }
     },
-    "친구" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Friend"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "友だち"
-          }
-        }
-      }
-    },
     "캐시된 음성을 준비했어요." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6201,23 +5940,6 @@
         }
       }
     },
-    "할아버지" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grandpa"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "おじいちゃん"
-          }
-        }
-      }
-    },
     "해당 기능은 유료 이용권에서 사용할 수 있어요." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6288,23 +6010,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "現在適用中のプランがないため、新しいプランとして適用します"
-          }
-        }
-      }
-    },
-    "형제·자매" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sibling"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "兄弟・姉妹"
           }
         }
       }
@@ -7038,29 +6743,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@년"
-          }
-        }
-      }
-    },
-    "voice.relationship.custom" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Custom"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自分で入力"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "직접 입력"
           }
         }
       }
@@ -11932,23 +11614,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "情報の更新に失敗しました。"
-          }
-        }
-      }
-    },
-    "문구를 수정하지 못했어요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't update the line."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フレーズを更新できませんでした。"
           }
         }
       }

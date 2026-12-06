@@ -394,7 +394,6 @@ internal fun VoiceProfileManagementPanel(
     onRenameVoiceProfile: (String, String) -> Unit,
     onDeleteVoiceProfile: (String) -> Unit,
     onConfirmVoicePreviewPlayed: suspend (String, String) -> Unit,
-    onUpdateVoicePreviewText: suspend (String, String) -> String,
     /** (초안 id, 교체, 목소리 높이 반음) — 높이는 끝까지 들은 값이고, 0 이면 서버에 보내지 않는다. */
     onPromoteVoiceDraft: (String, Boolean, Float) -> Unit,
     // 사용자가 누른 초안 삭제(확정 화면의 `다시 만들기`·나가기 경고) — 실패하면 사용자에게 말한다.
@@ -532,9 +531,6 @@ internal fun VoiceProfileManagementPanel(
     // 미리듣기 문구(서버가 관계·호칭 톤으로 생성/사용자가 수정) — Preview 스텝에 표시하고
     // 수정하면 이후 미리듣기와 매일 사전렌더 문구의 말투 기준이 된다.
     var confirmPreviewText by remember { mutableStateOf<String?>(null) }
-    var confirmPreviewEditing by remember { mutableStateOf(false) }
-    var confirmPreviewEditText by remember { mutableStateOf("") }
-    var confirmPreviewSaving by remember { mutableStateOf(false) }
     // ── 톤 조절(높이 — 스펙 voice-and-message §4-3) ──
     // 미리듣기에서 들으며 고르는 높이. 기기에 저장하지 않는다 — 등록 확정 요청에 실어 서버에 한 번 보내고
     // (`MainViewModel.promoteVoiceDraft`), 서버가 이 목소리로 만드는 알람 소리에 굽는다.
@@ -645,14 +641,12 @@ internal fun VoiceProfileManagementPanel(
     val registrationWindowShown by remember {
         derivedStateOf { shouldDrawRegistrationWindow(showCreateForm, currentStep, latestCanOpenCreateForm) }
     }
-    // 확정 화면의 잠금표 — 서버 일(받기·청취 확인·문구 저장·등록 확정·초안 삭제)이 도는 동안 무엇을 잠그는지는 한 곳에서
+    // 확정 화면의 잠금표 — 서버 일(받기·청취 확인·등록 확정·초안 삭제)이 도는 동안 무엇을 잠그는지는 한 곳에서
     // 정한다(`confirmStepLocks`). 컨트롤마다 따로 고르면 뒤로가기는 열려 있는데 다시 만들기는 잠기는 식으로 갈라진다.
     val confirmLocks = confirmStepLocks(
         fetching = confirmPreviewBusy,
         confirming = confirmingGeneration != null,
-        savingText = confirmPreviewSaving,
         profileBusy = voiceProfileBusy,
-        editing = confirmPreviewEditing,
     )
 
     fun releasePreviewTuning() {
@@ -1219,69 +1213,6 @@ internal fun VoiceProfileManagementPanel(
         }
     }
 
-    // 연필 — 문구 입력칸을 연다. 입력칸이 열려 있는 동안 톤 카드(막대·두 듣기 버튼)는 잠기므로(`confirmStepLocks`) 트는
-    // 소리·굽기를 여기서 멈춘다 — 안 멈추면 잠긴 버튼으로는 그 소리를 끝날 때까지 멈출 수 없다. 멈춘 재생은 청취가 아니고,
-    // 입력을 취소하면 듣기 버튼으로 다시 듣는다.
-    fun openPreviewTextEditor() {
-        stopMediaPreview(invalidateGreetingPreview = false)
-        confirmPreviewPlaying = false
-        tunedReplayDeferred = false
-        confirmPreviewEditText = confirmPreviewText.orEmpty()
-        confirmPreviewEditing = true
-    }
-
-    // 미리듣기 문구 수정 저장: 서버에 반영(재청취 게이트 리셋) 후 수정본으로 즉시 재합성·재생.
-    // 수정한 문구는 이후 매일 사전렌더 문구의 말투(스타일) 기준으로도 쓰인다.
-    fun savePreviewTextEdit(voice: VoiceProfile) {
-        val newText = confirmPreviewEditText.trim()
-        if (newText.isBlank()) {
-            localMessage = context.getString(R.string.voices_preview_edit_empty)
-            return
-        }
-        if (confirmPreviewSaving) return
-        if (newText == confirmPreviewText) {
-            confirmPreviewEditing = false
-            return
-        }
-        scope.launch {
-            confirmPreviewSaving = true
-            localMessage = null
-            // 진행 중 재생/합성을 멈춘다 — 이후 재생은 수정본 기준이어야 한다. 이미 끝나 확인을 기다리는 옛 재생도
-            // 세대를 올려 무효로 한다.
-            confirmPreviewGeneration += 1
-            confirmPreviewJob?.cancel()
-            confirmPreviewJob = null
-            stopMediaPreview(invalidateGreetingPreview = false)
-            confirmPreviewPlaying = false
-            confirmPreviewBusy = false
-            tunedReplayDeferred = false
-            runCatching {
-                onUpdateVoicePreviewText(voice.id, newText)
-            }.onSuccess { normalized ->
-                confirmPreviewText = normalized
-                confirmPreviewCompleted = false
-                // 옛 문구의 클립·토큰·들은 높이는 이제 아무것도 증명하지 않는다 — 서버가 청취 기록을 지웠다. 비워 두어야
-                // 새 클립을 받기 전에 듣기 버튼이 옛 클립을 틀지 않는다.
-                confirmPreviewAudioUri = null
-                confirmPreviewToken = null
-                confirmPreviewAlreadyConfirmed = false
-                heardTunings = emptySet()
-                confirmPreviewEditing = false
-                confirmPreviewEditText = ""
-                // 수정본을 바로 들려준다(현재 톤 — 끝까지 들으면 저장이 다시 열린다).
-                fetchConfirmPreview(voice, TuningListenTarget.Current)
-            }.onFailure { error ->
-                if (error is kotlin.coroutines.cancellation.CancellationException) throw error
-                AlarmTalkLog.reportError("Failed to update voice preview text", error)
-                localMessage = userFacingError(
-                    error,
-                    context.getString(R.string.voices_preview_edit_failed),
-                )
-            }
-            confirmPreviewSaving = false
-        }
-    }
-
     fun applySelectedAudio(audio: CachedAlarmAudio) {
         stopMediaPreview()
         selectedAudio = audio
@@ -1472,9 +1403,6 @@ internal fun VoiceProfileManagementPanel(
         confirmPreviewPlaying = false
         confirmPreviewText = null
         confirmToneCardShown = false
-        confirmPreviewEditing = false
-        confirmPreviewEditText = ""
-        confirmPreviewSaving = false
         confirmPreviewAudioUri = null
         confirmPreviewToken = null
         confirmPreviewAlreadyConfirmed = false
@@ -1563,8 +1491,6 @@ internal fun VoiceProfileManagementPanel(
                     heardTunings = emptySet()
                     confirmPreviewText = null
                     confirmToneCardShown = false
-                    confirmPreviewEditing = false
-                    confirmPreviewEditText = ""
                     confirmPreviewAudioUri = null
                     confirmPreviewToken = null
                     confirmPreviewAlreadyConfirmed = false
@@ -1639,7 +1565,7 @@ internal fun VoiceProfileManagementPanel(
     LaunchedEffect(currentStep, confirmNewVoice?.id) {
         val voice = confirmNewVoice
         if (currentStep == VoiceRegistrationStep.Preview && voice != null &&
-            confirmPreviewText == null && !confirmPreviewBusy && !confirmPreviewSaving
+            confirmPreviewText == null && !confirmPreviewBusy
         ) {
             fetchConfirmPreview(voice, TuningListenTarget.Current)
         }
@@ -2642,80 +2568,30 @@ internal fun VoiceProfileManagementPanel(
                                                 .padding(16.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            if (confirmPreviewEditing) {
-                                                OutlinedTextField(
-                                                    value = confirmPreviewEditText,
-                                                    onValueChange = {
-                                        confirmPreviewEditText =
-                                            sanitizeUserText(it, allowNewlines = true)
-                                                .takeWithoutSplittingPairs(200)
-                                    },
-                                                    minLines = 2,
-                                                    enabled = !confirmPreviewSaving,
-                                                    shape = WakerInputShape,
-                                                    colors = wakerOutlinedTextFieldColors(),
-                                                    modifier = Modifier.textInputTapTarget().then(Modifier.fillMaxWidth()),
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = when {
+                                                        confirmPreviewText != null -> "“$confirmPreviewText”"
+                                                        confirmPreviewBusy -> stringResource(R.string.voices_preview_text_loading)
+                                                        // 자동 준비 실패(잠시 후 재시도 가능한 409 등) — 준비 중이라고
+                                                        // 속이지 않고 듣기 버튼으로 재시도하게 안내한다(받은 클립이
+                                                        // 없으면 톤 카드의 두 버튼이 서버에서 다시 받는다).
+                                                        else -> stringResource(R.string.voices_preview_text_retry_hint)
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    color = if (confirmPreviewText != null) {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
                                                 )
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            confirmPreviewEditing = false
-                                                            confirmPreviewEditText = ""
-                                                        },
-                                                        enabled = !confirmPreviewSaving,
-                                                        modifier = Modifier.weight(1f),
-                                                        shape = WakerButtonShape,
-                                                        border = wakerCardBorder(),
-                                                        colors = wakerOutlinedButtonColors(),
-                                                    ) {
-                                                        Text(stringResource(R.string.voices_preview_edit_cancel))
-                                                    }
-                                                    // 재생성 — 수정한 문구로 저장하고 바로 다시 합성해 들려준다. 서버 일이
-                                                    // 도는 동안(이 저장 포함)은 잠근다(`confirmStepLocks`).
-                                                    Button(
-                                                        onClick = { savePreviewTextEdit(previewVoice) },
-                                                        enabled = !confirmLocks.working && confirmPreviewEditText.isNotBlank(),
-                                                        colors = wakerButtonColors(),
-                                                        modifier = Modifier.weight(1f),
-                                                        shape = WakerButtonShape,
-                                                    ) {
-                                                        Text(
-                                                            if (confirmPreviewSaving) {
-                                                                stringResource(R.string.voices_preview_edit_saving)
-                                                            } else {
-                                                                stringResource(R.string.voices_preview_edit_save)
-                                                            },
-                                                        )
-                                                    }
-                                                }
-                                            } else {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    Text(
-                                                        text = when {
-                                                            confirmPreviewText != null -> "“$confirmPreviewText”"
-                                                            confirmPreviewBusy -> stringResource(R.string.voices_preview_text_loading)
-                                                            // 자동 준비 실패(잠시 후 재시도 가능한 409 등) — 준비 중이라고
-                                                            // 속이지 않고 듣기 버튼으로 재시도하게 안내한다(받은 클립이
-                                                            // 없으면 톤 카드의 두 버튼이 서버에서 다시 받는다).
-                                                            else -> stringResource(R.string.voices_preview_text_retry_hint)
-                                                        },
-                                                        modifier = Modifier.weight(1f),
-                                                        style = MaterialTheme.typography.bodyLarge,
-                                                        color = if (confirmPreviewText != null) {
-                                                            MaterialTheme.colorScheme.onSurface
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                        },
-                                                    )
-                                                    // 연필(문구 고치기)은 2026-12-06 에 뺐다 — 미리듣기 문구는 기본 목소리 인사 그대로다.
-                                                }
+                                                // 연필(문구 고치기)은 2026-12-06 에 뺐다 — 미리듣기 문구는 기본 목소리 인사 그대로다.
                                             }
+                                            
                                         }
                                     }
 
@@ -2927,8 +2803,8 @@ internal fun VoiceProfileManagementPanel(
                                     },
                                     // ⚠ **지금 높이를 끝까지 들어야** 저장이 열린다 — 굽거나 트는 중에 저장하면 듣지 않은
                                     // 값이 알람에 실린다(Codex #870). `원본 듣기` 를 끝까지 들었으면 0 을 들은 것이다.
-                                    // 서버 일이 도는 동안·문구를 고치는 동안은 잠근다(`confirmStepLocks`).
-                                    enabled = !confirmLocks.working && !confirmPreviewEditing &&
+                                    // 서버 일이 도는 동안은 잠근다(`confirmStepLocks`).
+                                    enabled = !confirmLocks.working &&
                                         confirmPreviewCompleted && !tuningRendering &&
                                         tuningHeardToEnd(previewTuning, heardTunings),
                                     // 잠긴 색은 앞 단계의 `다음`·`등록` 과 같은 한 벌이다(`wakerButtonColors` — M3 기본은 딥네이비

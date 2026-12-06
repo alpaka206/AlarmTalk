@@ -106,7 +106,6 @@ internal fun AlarmListScreen(
     onRenameVoiceProfile: (String, String) -> Unit,
     onDeleteVoiceProfile: (String) -> Unit,
     onConfirmVoicePreviewPlayed: suspend (String, String) -> Unit,
-    onUpdateVoicePreviewText: suspend (String, String) -> String,
     onPromoteVoiceDraft: (String, Boolean, Float) -> Unit,
     onDeleteVoiceDraft: (String) -> Unit,
     // 월 한도로 등록 흐름을 끝내며 초안을 조용히 버린다(실패를 화면에 말하지 않는다) — 목소리 패널에 그대로 넘긴다.
@@ -301,7 +300,6 @@ internal fun AlarmListScreen(
                         onRenameVoiceProfile = onRenameVoiceProfile,
                         onDeleteVoiceProfile = onDeleteVoiceProfile,
                         onConfirmVoicePreviewPlayed = onConfirmVoicePreviewPlayed,
-                        onUpdateVoicePreviewText = onUpdateVoicePreviewText,
                         onPromoteVoiceDraft = onPromoteVoiceDraft,
                         onDeleteVoiceDraft = onDeleteVoiceDraft,
                         onDiscardVoiceDraftQuietly = onDiscardVoiceDraftQuietly,

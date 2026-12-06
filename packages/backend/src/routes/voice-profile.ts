@@ -354,7 +354,7 @@ voiceProfile.get('/', async (c) => {
     }),
     db.execute({
       // ⚠ **`SELECT *` 를 되돌리지 말 것.** 이 결과는 아래에서 스프레드(`...row`)로
-      // 그대로 응답에 실린다. voice_profiles 에는 말투 분석 결과 JSON(`speech_style`),
+      // 그대로 응답에 실린다. voice_profiles 에는
       // 미리듣기 클레임 토큰(`preview_claim_token`), 프로바이더 보이스 id
       // (`elevenlabs_voice_id`) 처럼 **클라가 쓰지도 않고 나가서도 안 되는** 컬럼이 있다.
       // 같은 파일이 users 조회에는 이미 컬럼을 나열하고 있었다 — 여기만 빠져 있었다.
@@ -613,7 +613,7 @@ export async function replaceVoiceInPlace(
     // 게이트 판정과 쓰기가 같은 스냅샷이 된다.
     const draftRes = await tx.execute({
       sql: `SELECT id, user_id, name, elevenlabs_voice_id, relationship_label, listener_title,
-                   voice_energy, preview_text, preview_language, speech_style, speech_style_status,
+                   voice_energy, preview_text, preview_language, speech_style_status,
                    previewed_at
             FROM voice_profiles
             WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
@@ -667,9 +667,8 @@ export async function replaceVoiceInPlace(
     if (!ledgerId) return { status: 'monthly_limit' as const };
 
     await tx.execute({
-      // ⚠ `speech_style` 과 `speech_style_status` 는 **한 쌍이다.** 하나만 옮기면 분석에
-      // 실패한 새 목소리가 '분석 완료'로 보이고(재시도 버튼이 사라진다), 재시도 라우트는
-      // `status = 'failed'` 를 요구해 0행이라 되돌릴 길도 없다.
+      // `speech_style_status` 는 옛 앱(1.3)이 읽는 칸이라 초안의 값을 그대로 옮긴다. 분석 결과 칸(`speech_style`)은
+      // 말투 분석과 함께 없앴다(마이그레이션 #159).
       //
       // ⚠ `custom_audio_invalidated_at` 은 이 교체가 **직접 입력 음원을 무효로 만들었다**는
       // 표식이다. 푸시를 놓친 기기가 다음 목록 조회에서 스스로 알아채는 유일한 근거다
@@ -684,7 +683,7 @@ export async function replaceVoiceInPlace(
       // 높이가 남으면 안 된다(0 이면 비운다). #128 배포 창에는 컬럼이 없어 이 트랜잭션이 롤백된다 — 위와 같은 이유로 옳다.
       sql: `UPDATE voice_profiles
             SET name = ?, elevenlabs_voice_id = ?, relationship_label = ?, listener_title = ?,
-                preview_text = ?, preview_language = ?, speech_style = ?, speech_style_status = ?,
+                preview_text = ?, preview_language = ?, speech_style_status = ?,
                 voice_energy = ?, status = 'ready',
                 pitch_semitones = ?, pitch_model_id = ?,
                 custom_audio_invalidated_at = datetime('now'),
@@ -697,7 +696,6 @@ export async function replaceVoiceInPlace(
         draft.listener_title ?? null,
         draft.preview_text ?? null,
         draft.preview_language ?? null,
-        draft.speech_style ?? null,
         draft.speech_style_status ?? null,
         draft.voice_energy ?? null,
         pitchSemitones !== 0 ? pitchSemitones : null,

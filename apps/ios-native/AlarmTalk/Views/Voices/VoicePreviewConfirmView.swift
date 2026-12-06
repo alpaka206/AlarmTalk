@@ -59,15 +59,11 @@ struct VoicePreviewConfirmView: View {
     }
 
     @State private var previewText: String = ""
-    @State private var editing = false
-    @State private var editDraft = ""
-    /// 고친 문구를 보내는 중('재생성'). 톤 카드를 잠근다.
-    @State private var savingText = false
-    /// 등록 확정('저장하기')을 보내는 중 — **이때만** 하단 `저장하기` 가 진행 표시 + '저장 중…' 이다. 문구 재생성 중에
-    /// 그렇게 그리면 저장하지 않았는데 저장한다고 말한다(안드로이드는 승격이 실제로 나갔을 때만 — `promotedForPrerenderId`).
+    /// 등록 확정('저장하기')을 보내는 중 — **이때만** 하단 `저장하기` 가 진행 표시 + '저장 중…' 이다(안드로이드는 승격이
+    /// 실제로 나갔을 때만 — `promotedForPrerenderId`).
     @State private var promoting = false
-    /// 문구 저장·등록 확정 중 하나라도 도는 중(잠금표의 `saving`).
-    private var saving: Bool { savingText || promoting }
+    /// 등록 확정이 도는 중(잠금표의 `saving`). 문구 고치기(연필)는 2026-12-06 에 뺐다 — 그 갈래는 없다.
+    private var saving: Bool { promoting }
     /// 등록 확정·초안 삭제 요청 중(서버 쓰기).
     @State private var busy = false
     /// 첫 미리듣기 요청이 끝났는지. 빈 문자열을 로딩과 실패로 구분한다.
@@ -120,10 +116,10 @@ struct VoicePreviewConfirmView: View {
     // 순간에 두 폰이 다르게 잠긴다). 판정은 `Self.locks`.
 
     private var locks: Locks {
-        Self.locks(fetching: fetching, confirming: confirming, saving: saving, busy: busy, editing: editing)
+        Self.locks(fetching: fetching, confirming: confirming, saving: saving, busy: busy)
     }
 
-    /// 서버 일이 도는 중 — 뒤로·다시 만들기·저장하기·문구 고치기(연필·재생성)를 잠근다(`Locks.working`).
+    /// 서버 일이 도는 중 — 뒤로·다시 만들기·저장하기를 잠근다(`Locks.working`).
     private var working: Bool { locks.working }
 
     /// 톤 카드(막대·두 듣기 버튼)를 잠근다(`Locks.toneEnabled` 의 반대).
@@ -131,22 +127,20 @@ struct VoicePreviewConfirmView: View {
 
     /// 확정 화면의 잠금 — 화면 상태와 떼어 낸 순수 셈이다(회귀 `VoiceTonePreviewTests`).
     struct Locks: Equatable, Sendable {
-        /// 서버 일 다섯(받기 — 합성·재기, 청취 확인, 문구 저장, 등록 확정, 초안 삭제) 중 하나라도 도는 중.
+        /// 서버 일 넷(받기 — 합성·재기, 청취 확인, 등록 확정, 초안 삭제) 중 하나라도 도는 중.
         let working: Bool
         /// 막대와 두 듣기 버튼을 쓸 수 있는가.
         let toneEnabled: Bool
     }
 
-    /// - 서버 일 다섯 중 하나라도 돌면 `working` 이다. `saving` 은 문구 저장과 등록 확정 둘 다, `busy` 는 등록 확정·초안
-    ///   삭제다.
-    /// - 톤 카드는 문구 입력칸이 열린 동안(문구 저장 포함)과 등록 확정·초안 삭제 중에만 잠근다. 고치는 중인 문구는 아직
-    ///   소리가 없다 — 옛 문구의 소리를 굽지 않는다(입력칸을 열 때 트는 소리도 멈춘다 — 잠긴 버튼으로는 멈출 수 없다).
-    ///   받기·청취 확인으로는 잠그지 않는다 — 받는 중의 진행 표시도 '트는 중' 이라, 그 버튼을 누르면 받기는 그대로 두고 받은
-    ///   뒤에 틀지 않으며 다른 버튼을 누르면 받은 뒤에 그것을 튼다(스펙 §4-3 — `press`). 막대 값은 받은 뒤 구울 때 읽는다.
-    nonisolated static func locks(fetching: Bool, confirming: Bool, saving: Bool, busy: Bool, editing: Bool) -> Locks {
+    /// - 서버 일 넷 중 하나라도 돌면 `working` 이다. `saving` 은 등록 확정, `busy` 는 등록 확정·초안 삭제다.
+    /// - 톤 카드는 등록 확정·초안 삭제 중에만 잠근다. 받기·청취 확인으로는 잠그지 않는다 — 받는 중의 진행 표시도 '트는 중'
+    ///   이라, 그 버튼을 누르면 받기는 그대로 두고 받은 뒤에 틀지 않으며 다른 버튼을 누르면 받은 뒤에 그것을 튼다(스펙 §4-3 —
+    ///   `press`). 막대 값은 받은 뒤 구울 때 읽는다.
+    nonisolated static func locks(fetching: Bool, confirming: Bool, saving: Bool, busy: Bool) -> Locks {
         Locks(
             working: fetching || confirming || saving || busy,
-            toneEnabled: !editing && !saving && !busy
+            toneEnabled: !saving && !busy
         )
     }
 
@@ -254,65 +248,18 @@ struct VoicePreviewConfirmView: View {
 
     // MARK: - 문구 카드
 
-    /// 문구와 고치기(연필)뿐이다 — 재생 버튼은 톤 카드의 `원본 듣기`·`현재 톤 듣기` 로 옮겼다(스펙 §4-1).
+    /// 문구뿐이다 — 재생 버튼은 톤 카드의 `원본 듣기`·`현재 톤 듣기` 로 옮겼다(스펙 §4-1).
     private var previewCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if editing {
-                // 입력칸 — 글자 16(bodyLarge), surface 74% 채움 · outlineVariant 테두리 · 모서리 18. 안드로이드는 같은 자리에
-                // `OutlinedTextField`(minLines 2 · `wakerOutlinedTextFieldColors`)를 둔다. 카드 테두리색이 아니라 입력칸 색이다.
-                TextEditor(text: $editDraft)
-                    .frame(minHeight: 72)
+            HStack(spacing: 8) {
+                Text(previewDisplayText)
                     .font(theme.typography.bodyLarge)
-                    .scrollContentBackground(.hidden)
-                    .padding(10)
-                    .background(
-                        theme.palette.surface.opacity(0.74),
-                        in: RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
+                    .foregroundStyle(
+                        previewText.isEmpty ? theme.palette.onSurfaceVariant : theme.palette.onSurface
                     )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-                            .stroke(theme.palette.outlineVariant, lineWidth: 1)
-                    )
-                    .onChange(of: editDraft) { _, new in
-                        // ⚠ **이 글자는 TTS 가 읽는다** — 제어문자·제로폭이 그대로 들어가면
-                        // 낭독이 망가진다. 줄바꿈은 지우지 않고 공백으로 바꾼다(안드로이드
-                        // `ui/voices/VoiceProfileManagementPanel.kt` 의 `confirmPreviewEditText`
-                        // 와 같은 조합). 길이는 UTF-16 으로 세야 서버와 어긋나지 않는다.
-                        let cleaned = InputSanitizer.clamp(
-                            InputSanitizer.sanitizeUserText(new, allowNewlines: true),
-                            max: 200
-                        )
-                        if cleaned != new { editDraft = cleaned }
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                // 반반 폭 두 버튼 — '취소' 는 외곽선(카드 테두리색 · 글자 onSurface), '재생성' 은 채움. 안드로이드 문구 고치기의
-                // `OutlinedButton` + `Button`(둘 다 `weight(1f)` · `WakerButtonShape`)과 같다. 예전에는 시스템 버튼이라 글자 폭만큼만
-                // 그려졌다.
-                HStack(spacing: 8) {
-                    Button(String(localized: "취소")) {
-                        editing = false
-                        editDraft = ""
-                    }
-                    .buttonStyle(PreviewEditCancelButtonStyle())
-                    .disabled(saving)
-
-                    Button(savingText ? String(localized: "재생성 중…") : String(localized: "재생성")) {
-                        Task { await savePreviewText() }
-                    }
-                    .buttonStyle(EditorActionButtonStyle(kind: .filled))
-                    .disabled(working || editDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            } else {
-                HStack(spacing: 8) {
-                    Text(previewDisplayText)
-                        .font(theme.typography.bodyLarge)
-                        .foregroundStyle(
-                            previewText.isEmpty ? theme.palette.onSurfaceVariant : theme.palette.onSurface
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    // 연필(문구 고치기)은 2026-12-06 에 뺐다 — 미리듣기 문구는 기본 목소리 인사 그대로다(안드로이드도 같다).
-                }
+                // 연필(문구 고치기)은 2026-12-06 에 뺐다 — 미리듣기 문구는 기본 목소리 인사 그대로다(안드로이드도 같다).
             }
         }
         .padding(16)
@@ -530,9 +477,8 @@ struct VoicePreviewConfirmView: View {
     /// 그 버튼의 소리를 처음부터 **한 번** 튼다 — 원본은 받은 클립 그대로, 현재 톤은 막대 값으로 메모리에서 구워서
     /// (서버 왕복 없음). 받은 클립이 없으면 서버 미리듣기부터 받고 튼다(예전 재생 버튼과 같은 요청).
     private func startPreview(_ kind: VoiceTonePreview.Kind) {
-        // 등록 확정·초안 삭제 중(`busy`)에는 틀지 않는다 — 지우는 초안의 소리가 나거나 서버에 새 합성을 부른다. 문구
-        // 입력칸이 열린 동안도 — 그 소리는 고치기 전 문구다.
-        guard !viewGone, !saving, !busy, !editing else { return }
+        // 등록 확정·초안 삭제 중(`busy`)에는 틀지 않는다 — 지우는 초안의 소리가 나거나 서버에 새 합성을 부른다.
+        guard !viewGone, !saving, !busy else { return }
         // 새 재생이 미뤄 둔 '첫 재생이 끝난 뒤 다시 듣기' 를 대신한다 — 새 재생은 지금 막대 값을 굽는다. 남겨 두면 청취
         // 확인을 기다리는 사이 시작한 이 재생을 확인이 돌아온 뒤 다시 끊는다(안드로이드 `confirmFirstListen` 도 그때 트는
         // 것을 끊지 않는다).
@@ -727,10 +673,8 @@ struct VoicePreviewConfirmView: View {
         // ⚠ **끝까지 듣기 전에는 저장할 수 없다.** 서버도 재생 토큰 없이는 승격을 거부하므로, 여기서 열어 두면 눌러도 실패하는
         // 버튼이 된다. ⚠ **지금 톤(막대 값)을 끝까지 들어야** 저장이 열린다 — 바꾼 높이를 굽거나 트는 중에 저장하면 듣지 않은
         // 값이 등록되어 그 목소리의 모든 알람에 구워진다(Codex #870). 판정은 `VoiceTonePreview.canSave`.
-        // ⚠ **문구 입력칸이 열린 동안·고친 문구를 보내는 동안도 잠근다**(잠금표 — `working`·`editing`). 입력칸이 열린 채 저장하면
-        // 친 문구가 말없이 버려지고, 보내는 중이면 들은 기록이 아직 옛 문구의 것이다. 교체는 따로 묻지 않는다 — 이미 등록된
-        // 목소리가 있으면 저장이 곧 교체다(`replaceNotice`).
-        let saveDisabled = working || editing || !VoiceTonePreview.canSave(
+        // 교체는 따로 묻지 않는다 — 이미 등록된 목소리가 있으면 저장이 곧 교체다(`replaceNotice`).
+        let saveDisabled = working || !VoiceTonePreview.canSave(
             listenConfirmed: listened,
             rendering: renderingTuning,
             hearing: hearing,
@@ -823,36 +767,9 @@ struct VoicePreviewConfirmView: View {
         }
     }
 
-    private func savePreviewText() async {
-        guard let token = auth.session?.token else { return }
-        let text = editDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !working else { return }
-        savingText = true
-        // 옛 문구의 재생은 멈춘다 — 이후 재생은 수정본 기준이어야 한다.
-        stopPreview()
-        do {
-            let normalized = try await AlarmTalkAPI.shared.updateVoicePreviewText(
-                id: draft.id,
-                previewText: text,
-                token: token
-            )
-            savingText = false
-            previewText = normalized
-            editing = false
-            editDraft = ""
-            // 서버가 previewed_at 과 재생 토큰을 지웠다 — 새 문구는 안 들어본 문구다. 받아 둔 클립도 옛 문구의 소리다.
-            listened = false
-            discardClip()
-            await fetchPreview(thenPlay: .current)
-        } catch {
-            savingText = false
-            errorMessage = userFacingErrorMessage(error, fallback: String(localized: "문구를 수정하지 못했어요."))
-        }
-    }
-
     private func promote() async {
-        // 저장 버튼과 같은 잠금 — 누른 뒤 이 작업이 시작되기 전에 문구 입력칸이 열렸거나 다른 서버 일이 시작됐을 수 있다.
-        guard !working, !editing, let token = auth.session?.token else { return }
+        // 저장 버튼과 같은 잠금 — 누른 뒤 이 작업이 시작되기 전에 다른 서버 일이 시작됐을 수 있다.
+        guard !working, let token = auth.session?.token else { return }
         // **끝까지 들은** 지금 톤만 싣는다 — 저장 버튼이 이미 막지만, 누른 뒤 요청이 나가기 전에 값이 바뀌었을 수 있다.
         let pitch = tuning.normalized()
         guard VoiceTonePreview.canSave(
@@ -988,15 +905,6 @@ struct VoicePreviewConfirmView: View {
         try? await AlarmTalkAPI.shared.deleteVoiceDraft(id: draft.id, token: token)
         await voice.refresh(session: auth.session, force: true)
         next()
-    }
-}
-
-/// 확정 화면 문구 고치기의 '취소' — 반 폭 외곽선 버튼(카드 테두리색 · 글자 onSurface · 높이 40 · 모서리 18 · labelLarge).
-/// 안드로이드 `OutlinedButton`(`wakerCardBorder()` · `wakerOutlinedButtonColors()`)과 같다.
-/// 옆의 '재생성'(`EditorActionButtonStyle` 채움)과 같은 자로 그린다.
-private struct PreviewEditCancelButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        PreviewEditCancelButtonBody(label: configuration.label, isPressed: configuration.isPressed)
     }
 }
 

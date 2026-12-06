@@ -343,10 +343,6 @@ struct VoicePreviewPlayedRequest: Encodable {
     var previewPlaybackToken: String
 }
 
-struct VoicePreviewTextUpdateRequest: Encodable {
-    var previewText: String
-}
-
 /// `GET voice/{id}/prerender-status` — 유료 클론 사전렌더 진행 상태.
 struct VoicePrerenderStatus: Decodable, Equatable {
     /// "pending" | "done" | "failed" | "none"("none" = 큐 행이 없음 → retry 로 재적재 가능)

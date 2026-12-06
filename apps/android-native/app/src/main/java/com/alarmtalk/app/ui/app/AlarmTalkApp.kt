@@ -1453,7 +1453,6 @@ internal fun AlarmTalkApp(
                           onRenameVoiceProfile = viewModel::renameVoiceProfile,
                           onDeleteVoiceProfile = viewModel::deleteVoiceProfile,
                           onConfirmVoicePreviewPlayed = viewModel::confirmVoicePreviewPlayed,
-                          onUpdateVoicePreviewText = viewModel::updateVoicePreviewText,
                           onPromoteVoiceDraft = viewModel::promoteVoiceDraft,
                           onDeleteVoiceDraft = viewModel::deleteVoiceDraft,
                           // 월 한도로 흐름을 끝내며 버리는 초안 — 사용자가 고른 삭제가 아니라 실패를 말하지 않는다

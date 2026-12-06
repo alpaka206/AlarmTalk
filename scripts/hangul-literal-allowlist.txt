@@ -28,22 +28,6 @@ data-contract	apps/ios-native/AlarmTalk/Views/Common/FortunePromptInputFields.sw
 data-contract	apps/ios-native/AlarmTalk/Views/Common/FortunePromptInputFields.swift	"여"	목소리 이름 또는 운세 정보의 저장·전송값; 표시 변환은 별도 헬퍼를 쓴다.
 data-contract	apps/ios-native/AlarmTalk/Views/Common/FortunePromptInputFields.swift	"여성"	목소리 이름 또는 운세 정보의 저장·전송값; 표시 변환은 별도 헬퍼를 쓴다.
 data-contract	apps/ios-native/AlarmTalk/Views/Common/FortunePromptInputFields.swift	"여자"	목소리 이름 또는 운세 정보의 저장·전송값; 표시 변환은 별도 헬퍼를 쓴다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"남자친구"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"남편"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"딸"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"손녀"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"손주"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"아내"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"아들"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"아빠"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"엄마"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"여자친구"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"연예인"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"직접 입력"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"친구"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"할머니"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"할아버지"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
-data-contract	apps/ios-native/AlarmTalk/Views/Common/VoiceRelationshipInputField.swift	"형제·자매"	관계 프리셋 저장·전송값; 표시할 때 프리셋의 번역 리소스를 조회한다.
 data-contract	apps/ios-native/AlarmTalk/Views/Editor/AlarmEditDraft.swift	"알람"	기본 알람 라벨 또는 이전 저장값·존칭 판정; 표시 문구와 구분한다.
 data-contract	apps/ios-native/Shared/AlarmDefaultLabel.swift	"알람"	기본 알람 라벨 또는 이전 저장값·존칭 판정; 표시 문구와 구분한다.
 endonym	apps/ios-native/AlarmTalk/Views/Settings/MenuView.swift	"한국어"	언어 선택지는 해당 언어의 자기 이름으로 표시한다.

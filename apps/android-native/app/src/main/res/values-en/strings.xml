@@ -430,11 +430,6 @@
     <string name="voices_preview_unsaved_hint">If you don\'t save this voice, it\'ll be deleted after 1 hour.</string>
     <string name="voices_save_paid_title">You need Plus to save this voice</string>
     <string name="voices_save_paid_message">First-time subscribers can start with 1 month free. Your unsaved voice is kept for 1 hour.</string>
-    <string name="voices_preview_edit_save">Regenerate</string>
-    <string name="voices_preview_edit_saving">Regenerating…</string>
-    <string name="voices_preview_edit_cancel">Cancel</string>
-    <string name="voices_preview_edit_empty">Please enter a line.</string>
-    <string name="voices_preview_edit_failed">Couldn\'t update the line.</string>
     <string name="voices_record_done">Recording saved</string>
     <string name="common_voice_record_preview">Play recording</string>
     <string name="common_voice_record_again">Record again</string>

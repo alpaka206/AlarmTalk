@@ -82,27 +82,24 @@ internal fun tuningReleaseAction(
 }
 
 /**
- * 확정 화면의 **잠금표**. 서버 일 다섯 — 받기(미리듣기 합성·재기), 청취 확인, 문구 저장, 등록 확정, 초안 삭제 — 중 하나라도
- * 돌면 [working] 이다. iOS `VoicePreviewConfirmView` 도 같은 표여야 한다(한쪽만 고치면 같은 순간에 두 폰이 다르게 잠긴다).
+ * 확정 화면의 **잠금표**. 서버 일 넷 — 받기(미리듣기 합성·재기), 청취 확인, 등록 확정, 초안 삭제 — 중 하나라도 돌면
+ * [working] 이다. iOS `VoicePreviewConfirmView` 도 같은 표여야 한다(한쪽만 고치면 같은 순간에 두 폰이 다르게 잠긴다).
+ * 문구 고치기(연필)는 2026-12-06 에 뺐다 — 그 갈래(문구 저장·입력칸)는 없다.
  *
- *  - [working] 이면 뒤로가기(상단바·시스템)·다시 만들기·저장하기·문구 고치기(연필·재생성)를 잠근다.
+ *  - [working] 이면 뒤로가기(상단바·시스템)·다시 만들기·저장하기를 잠근다.
  *  - 막대와 두 듣기 버튼([toneEnabled])은 받기·청취 확인으로는 잠그지 않는다 — 받는 동안 누른 버튼이 받은 뒤에 트는
- *    버튼이고([TuningListenAction]), 막대 값은 받은 뒤 구울 때 읽는다. 문구 입력칸이 열려 있을 때(문구 저장 포함)와 등록
- *    확정·초안 삭제 중에만 잠근다. 입력칸을 열 때 트는 소리를 멈춘다 — 잠긴 버튼으로는 멈출 수 없다.
- *  - 저장하기는 여기에 더해 입력칸이 닫혀 있고, 서버가 청취를 확인했고, 지금 막대 값을 끝까지 들었을 때만 열린다
- *    ([tuningHeardToEnd]).
+ *    버튼이고([TuningListenAction]), 막대 값은 받은 뒤 구울 때 읽는다. 등록 확정·초안 삭제 중에만 잠근다.
+ *  - 저장하기는 여기에 더해 서버가 청취를 확인했고, 지금 막대 값을 끝까지 들었을 때만 열린다([tuningHeardToEnd]).
  */
 internal data class ConfirmStepLocks(val working: Boolean, val toneEnabled: Boolean)
 
 internal fun confirmStepLocks(
     fetching: Boolean,
     confirming: Boolean,
-    savingText: Boolean,
     profileBusy: Boolean,
-    editing: Boolean,
 ): ConfirmStepLocks = ConfirmStepLocks(
-    working = fetching || confirming || savingText || profileBusy,
-    toneEnabled = !editing && !savingText && !profileBusy,
+    working = fetching || confirming || profileBusy,
+    toneEnabled = !profileBusy,
 )
 
 /** '끝까지 들은 높이' 를 적는 열쇠 — 범위·눈금에 맞춘 반음(−0 은 0). 구운 소리를 못 틀어 원본을 틀었으면 0 이다. */
