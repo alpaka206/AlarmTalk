@@ -85,6 +85,9 @@ function schedulePostCommitFanout(c: Context<AppEnv>, task: Promise<void>): Prom
 // (유한·계정 공유 슬롯) 무제한 생성 시 전역 슬롯이 고갈된다. 재시도 여유를 두되
 // 사용자당 개수를 제한해 전역 DoS 를 막는다.
 const MAX_DRAFT_VOICE_PROFILES = 1;
+// 무료 계정이 24시간에 만들 수 있는 초안(결제 전 미리듣기) 수 — 화면에 보이지 않는 안전장치다(`POST /voice/clone`).
+const FREE_PREVIEW_DRAFTS_PER_WINDOW = 3;
+const FREE_PREVIEW_WINDOW_HOURS = 24;
 // 정식 등록(= 사용자가 체감하는 '이번 달 만들 수 있는 목소리') 한도. 월 1개.
 // 위 초안 시도 3회는 이 1개를 만들기까지의 재시도 여유다(마음에 안 들면 지우고 다시).
 const MAX_OFFICIAL_VOICE_CHANGES_PER_MONTH = 1;
@@ -1446,14 +1449,34 @@ voiceProfile.post('/clone', async (c) => {
       sql: `SELECT plan FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
       args: [userPk, userId],
     });
-    if (userPlan.rows.length === 0 || !hasPersonalVoiceAccess(userPlan.rows[0]!.plan)) {
-      return c.json(
-        {
-          error: 'Voice features require a paid plan.',
-          error_code: 'VOICE_FEATURE_REQUIRES_PAID_PLAN',
-        },
-        403,
-      );
+    // 계정 행을 못 찾으면 막는다(fail-closed).
+    if (userPlan.rows.length === 0) {
+      return c.json({ ...VOICE_PAID_PLAN_REQUIRED }, 403);
+    }
+    // ⚠ **초안(미리듣기)은 무료에도 연다**(2026-12-06 오너 — "무료 미리듣기 하고 미결제 시 삭제"). 결제 전에 자기 녹음으로
+    //   만든 목소리를 한 문장 들어 볼 수 있어야 한다 — 예전에는 듣기 전에 결제(체험 시작)부터 해야 했다.
+    //   유료가 지키는 것은 **확정(승격)·사전렌더·알람에 쓰기**다(승격 PATCH·`/tts/generate`·오디오 라우트가 그대로 막는다).
+    //   초안은 만든 지 1시간 뒤 cron 이 지운다(`cleanupStaleDraftVoices` — 목소리·원본 녹음·미리듣기 음성).
+    //   화면에는 횟수 제한이 없다. 아래는 **보이지 않는 안전장치**다 — 초안도 만드는 즉시 ElevenLabs 보이스 한 칸(dev·운영
+    //   공용 키)을 쓰므로, 무료 계정 하나가 끝없이 만들고 버리지 못하게 24시간에 몇 번으로 묶는다. 삭제된 초안도 센다.
+    //   엄밀한 한도가 아니다(동시에 온 요청은 함께 지날 수 있다) — 남용의 크기를 묶는 것이 목적이다.
+    if (!hasPersonalVoiceAccess(userPlan.rows[0]!.plan)) {
+      const ids = ownerIds(c);
+      const recent = await db.execute({
+        sql: `SELECT COUNT(*) AS recent_drafts FROM voice_profiles
+              WHERE user_id IN (${ids.map(() => '?').join(',')})
+                AND status != 'failed'
+                AND datetime(created_at) > datetime('now', ?)`,
+        args: [...ids, `-${FREE_PREVIEW_WINDOW_HOURS} hours`],
+      });
+      if (Number(recent.rows[0]?.recent_drafts ?? 0) >= FREE_PREVIEW_DRAFTS_PER_WINDOW) {
+        return jsonError(
+          c,
+          429,
+          'VOICE_FREE_PREVIEW_LIMIT_REACHED',
+          'Too many voice previews today. Try again tomorrow or start a plan.',
+        );
+      }
     }
 
     const missingSensitiveConsent = await missingConsentType(

@@ -360,6 +360,10 @@ tts.post('/generate', async (c) => {
   //   §8). 예전(2026-10-19)에는 광고 보상이 있을 때만 열었다. 기본 목소리 한정이다 — 등록 목소리는 위에서 그대로 막는다.
   //   세는 순서는 월 기본분 → 광고 보상이고(`reserveManualGeneration`), 둘 다 없으면 429 `MANUAL_TTS_QUOTA_EXCEEDED` 다.
   //   서버에 남은 내 결과(캐시 히트)를 다시 받는 것도 한 번이다(2026-10-27) — 둘 다 0 이면 히트여도 429 다.
+  // ⚠ **예외 하나 — 내 초안의 확인용 미리듣기**(2026-12-06 오너: 결제 전 무료 미리듣기). 문구는 서버가 정한 인사 한 문장뿐이고
+  //   (`draft_preview` 는 요청 text 를 버린다), 초안은 알람에 쓸 수 없으며(`VOICE_DRAFT_NOT_USABLE`) 1시간 뒤 지워진다.
+  //   `findUsableVoiceProfile` 이 내 목소리만 돌려주므로 남의 초안은 여기 닿지 않는다.
+  const freeDraftPreview = freePlanRestricted && isDraftVoice && draftPreviewRequested && !isSystemVoice;
   const freeManualEligible =
     freePlanRestricted &&
     isSystemVoice &&
@@ -368,9 +372,10 @@ tts.post('/generate', async (c) => {
   const manualTextOnSystemVoice =
     (!freePlanRestricted || freeManualEligible) &&
     isSystemVoice;
-  const presetOnlyRestricted = (freePlanRestricted || isSystemVoice) && !manualTextOnSystemVoice;
+  const presetOnlyRestricted =
+    (freePlanRestricted || isSystemVoice) && !manualTextOnSystemVoice && !freeDraftPreview;
   // 무료 플랜은 시스템 스톡 보이스만 쓸 수 있다(커스텀 클론 불가). 시스템 보이스면 통과.
-  if (freePlanRestricted && !isSystemVoice) {
+  if (freePlanRestricted && !isSystemVoice && !freeDraftPreview) {
     return c.json(
       {
         error: 'Voice features require a paid plan.',

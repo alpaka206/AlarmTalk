@@ -123,10 +123,11 @@ afterAll(() => {
   rmSync(DIR, { recursive: true, force: true });
 });
 
-describe('목소리 등록 게이트 — 무료는 403, 플러스는 통과', () => {
-  it('초안 만들기(POST /voice/clone)', async () => {
-    expectGate(await call(FREE, 'POST', '/voice/clone', draftForm()), false);
-    expectGate(await call(HOLD, 'POST', '/voice/clone', draftForm()), false);
+describe('목소리 등록 게이트 — 확정은 무료 403·플러스 통과, 초안은 누구나', () => {
+  // ⚠ 2026-12-06 뒤집음 — 초안(결제 전 미리듣기)은 무료에도 연다. 유료가 지키는 것은 아래의 승격·교체다.
+  it('초안 만들기(POST /voice/clone)는 무료도 플랜 게이트에 걸리지 않는다', async () => {
+    expectGate(await call(FREE, 'POST', '/voice/clone', draftForm()), true);
+    expectGate(await call(HOLD, 'POST', '/voice/clone', draftForm()), true);
     expectGate(await call(PAID, 'POST', '/voice/clone', draftForm()), true);
   });
 

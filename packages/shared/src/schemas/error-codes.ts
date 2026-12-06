@@ -51,6 +51,8 @@ export const ERROR_CODES = [
   'VOICE_CLONE_NO_SPEECH',
   'VOICE_CLONING_FAILED',
   'VOICE_DRAFT_REQUIRED',
+  /** 무료 계정의 결제 전 미리듣기(초안)를 24시간에 너무 많이 만들었다 — 보이지 않는 안전장치(`POST /voice/clone`). */
+  'VOICE_FREE_PREVIEW_LIMIT_REACHED',
   'VOICE_LIMIT_REACHED',
   'VOICE_MONTHLY_CHANGE_LIMIT_REACHED',
   'VOICE_NOT_READY',
