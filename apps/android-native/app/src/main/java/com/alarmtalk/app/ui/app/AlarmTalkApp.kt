@@ -1432,7 +1432,9 @@ internal fun AlarmTalkApp(
                               //   있다(다른 기기에서 결제한 사람에게 광고가 뜬다, Codex CLI 리뷰 P2). 이번 실행의 서버 답만 센다.
                               //   plan 답도 함께 기다린다 — 판정기는 세션의 `plan` 을 구독 행보다 먼저 읽는데, 그 값도 지난 실행의
                               //   것일 수 있다(3차 리뷰). 받았던 알람의 승격이 보는 것과 같은 한 쌍이다(`serverAnswered`).
-                              subscriptionLoaded = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun,
+                              //   스토어(Play)에도 물어본 뒤다 — 결제하고 서버 검증 전에 앱을 닫았다 열면 서버는 아직 free 로 답한다(5차 리뷰).
+                              subscriptionLoaded = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun &&
+                                  viewModel.storeEntitlementChecked,
                               // 판정은 뷰모델 것을 쓴다 — plan 답은 스냅샷(`storeSnapshotUserPlan`)에 실리고 세션의 `plan` 은 그대로일 수
                               //   있다(결제 전 조회가 `/auth/me` 보다 먼저 끝난 경우, 4차 리뷰). 손으로 조립하면 그 옛 값을 읽는다.
                               access = viewModel.paidVoiceAccess(),

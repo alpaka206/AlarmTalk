@@ -42,7 +42,8 @@ struct ListEndBannerAd: View {
             configured: AdMobConfig.current?.bannerAdUnitID != nil,
             // ⚠ `subscription != nil` 로 보지 말 것 — 디스크에서 되살린 지난 실행의 답일 수 있다(다른 기기에서 결제한 사람에게
             //   광고가 뜬다, Codex CLI 리뷰 P2). 이번 실행의 서버 답(구독 + plan)이 다 온 뒤에만 센다.
-            subscriptionLoaded: socialFeatures.entitlementSnapshotComplete,
+            //   StoreKit 에도 물어본 뒤다 — 결제하고 서버 검증 전에 앱을 닫았다 열면 서버는 아직 free 로 답한다(5차 리뷰).
+            subscriptionLoaded: socialFeatures.entitlementSnapshotComplete && subscriptions.hasLoadedEntitlements,
             access: PaidVoiceGate.resolve(snapshot: PaidVoiceGate.liveSnapshot(
                 subscriptionResponse: socialFeatures.subscription,
                 storeTier: subscriptions.currentTier,
