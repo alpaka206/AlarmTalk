@@ -733,6 +733,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         internal set
 
     /**
+     * 이번 실행에서 결제를 시작한 적이 있는가 — 배너 광고가 읽는다(`BannerAdGate`). 결제하고 서버 확인이 끝나기 전에는
+     * 판정이 아직 '무료' 라 그 틈에 목록으로 돌아오면 방금 결제한 사람에게 광고를 요청한다(Codex CLI 리뷰 6차).
+     * 취소했어도 이번 실행에는 배너를 내지 않는다 — 다음 실행에서 다시 판정한다. 계정이 바뀌면 내린다.
+     */
+    var purchaseStartedThisRun by mutableStateOf(false)
+        internal set
+
+    /**
      * 스토어 조회와 결제 전 서버 스토어 재조회를 **한 번에 하나만** 돌린다.
      *
      * ⚠ 앱 시작과 탭 진입이 각각 `refreshStoreEntitlement()` 를 던지므로 같은 계정의 조회가
@@ -1452,6 +1460,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         lastUsedVoiceId = null
         subscriptionResponse = null
         subscriptionAnsweredThisRun = false
+        purchaseStartedThisRun = false
         // ⚠ **스토어 신호는 계정 것이다.** 안 지우면 유료 A 가 로그아웃한 뒤 무료 B 가
         // 로그인했을 때(액티비티 재생성 없이) B 가 A 의 등급을 물려받아 모든 게이트를 통과한다.
         storePlanKey = null
