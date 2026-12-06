@@ -38,7 +38,12 @@
       "permanent": true
     },
     {
-      "source": "/event/:path*",
+      "source": "/event/",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/event/:path(.*)",
       "destination": "/",
       "permanent": true
     },
@@ -48,7 +53,12 @@
       "permanent": true
     },
     {
-      "source": "/ko/event/:path*",
+      "source": "/ko/event/",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/ko/event/:path(.*)",
       "destination": "/",
       "permanent": true
     },
@@ -58,7 +68,12 @@
       "permanent": true
     },
     {
-      "source": "/:locale(en|ja)/event/:path*",
+      "source": "/:locale(en|ja)/event/",
+      "destination": "/:locale/",
+      "permanent": true
+    },
+    {
+      "source": "/:locale(en|ja)/event/:path(.*)",
       "destination": "/:locale/",
       "permanent": true
     },
