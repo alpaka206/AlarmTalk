@@ -78,7 +78,7 @@ export const FEATURE_CONSENT_TYPES = ['voice_biometric'] as const;
  *  광고 단계·결제 화면 등, `docs/spec/usage-events.md` §7.5), 응원 방식, 녹음 품질 판정, 무료 체험 등
  *  구독 조건, App Store 서버 알림, 직접 입력 요청 식별자, 보상형 광고와 Google AdMob 처리·국외 이전을 더했다(관리자 지급
  *  기간·음성팩 항목은 2026-11-23 두 기능을 지우며 8판이 main 에 오르기 전에 제자리에서 뺐다 — `docs/legal/README.md`). **아직 어느 유형의 최소 버전도 올리지 않는다** — 서버 먼저(8·7 을 함께 받는다) →
- *  8판 앱 게재·`minSupported` → 그 뒤에 재동의를 받는다(최소 버전 8, 2026-10-27 오너 결정 — `docs/qa/v1-3-handoff.md` 4-1).
+ *  8판 앱 게재·`minSupported` → 그 뒤에 재동의를 받는다(최소 버전 8, 2026-10-27 오너 결정).
  *  사용 기록 2판 칸은 재동의 없이도 8판에 동의한 사람의 사건부터 저장된다(`USAGE_EVENT_DETAIL_MIN_PRIVACY_VERSION`).
  *  '7' (2026-10-20): 커플·가족 이용권과 그것에만 딸린 기능(초대 코드·목소리 공유·가족 알람)을 없애며 그 내용을 걷어낸
  *  **축소 개정**이다. 수집·이용·제공 범위가 줄기만 해 어느 유형의 최소 버전도 올리지 않는다(재동의 없음 — 버전 4 와
@@ -112,7 +112,7 @@ export const FEATURE_CONSENT_TYPES = ['voice_biometric'] as const;
  *  음성=민감정보/생체정보 분류, voice_biometric·overseas_transfer 별도 동의 서버 강제,
  *  Firebase/FCM 수탁 고지를 포함한 처리방침/약관 개정과 동기화한다.
  *  (docs/legal/*.ko.md 의 "최종 개정일"·"정책 버전"과 일치) */
-export const CURRENT_POLICY_VERSION = '8';
+export const CURRENT_POLICY_VERSION = '9';
 
 /**
  * `POST /user/consents` 가 받는 문서 버전(`document_version`) — **앱이 실제로 보여 준 문서**의 버전이다.
@@ -120,7 +120,8 @@ export const CURRENT_POLICY_VERSION = '8';
  * 문서 전문은 앱에 실려 있고 두 스토어의 게재 시점은 다르다. 한 버전만 받으면 그 사이 한쪽 앱의 가입·재동의가 409
  * (`POLICY_VERSION_MISMATCH`)로 막힌다 — 새 앱이 먼저 나오면 새 앱이, 서버가 먼저 오르면 옛 앱이. 그래서 개정 동안은
  * 앞 버전도 함께 받고, **보낸 버전 그대로** 기록한다(본 적 없는 문서에 동의한 기록이 남지 않는다).
- * 지금은 [8] 이다. 7 은 8 을 실은 두 앱(안드로이드 39·iOS 15)을 `minSupported` 로 강제하며 2026-11-30 에 지웠다(8판 재동의와 한 회차).
+ * 지금은 [9, 8] 이다(9 = 2026-12-07 축소 개정 — Vertex 삭제·미리듣기 1시간 삭제. 8 은 9판을 실은 1.4 앱을 `minSupported` 로
+ * 강제한 뒤 지운다). 7 은 8 을 실은 두 앱(안드로이드 39·iOS 15)을 `minSupported` 로 강제하며 2026-11-30 에 지웠다(8판 재동의와 한 회차).
  * 6 은 2026-10-26 에 지웠다 — 7 을 실은 두 앱(안드로이드 36·iOS 14)을 `minSupported` 로 강제했다(`lib/app-version.ts`).
  * (5 는 2026-10-16 에 지웠다 — Android 33 이하는 `minSupported` 34 로 막았고, iOS 1.2.13(빌드 10, 문서 5)은 실사용자가
  * 없었다.)
@@ -128,7 +129,7 @@ export const CURRENT_POLICY_VERSION = '8';
  *   버전은 그대로 ② 새 앱 게재·옛 앱 차단 ③ 최소 버전 상향·앞 버전 제거. 앞 버전 수락은 ③의 최소 버전을 채우지
  *   못하므로 재동의가 새지 않는다(`docs/spec/consent.md`).
  */
-export const ACCEPTED_POLICY_VERSIONS: readonly string[] = [CURRENT_POLICY_VERSION];
+export const ACCEPTED_POLICY_VERSIONS: readonly string[] = [CURRENT_POLICY_VERSION, '8'];
 
 /**
  * 유형별 **최소 정책 버전** — 기록된 동의가 이 버전 이상이어야 유효하다.

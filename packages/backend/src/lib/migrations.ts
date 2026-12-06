@@ -3896,6 +3896,28 @@ export const migrations: Migration[] = [
     name: 'drop-voice-speech-style',
     statements: [`ALTER TABLE voice_profiles DROP COLUMN speech_style`],
   },
+  {
+    // 프로모 코드 이력을 지운다(2026-12-07 오너 — "지워"). 코드는 2026-10-12(#890)에 없앴고 표만 이력으로 남겨 두었다(#154 때
+    // 보존 여부 확인 전이라 남김). 읽고 쓰는 코드가 없다 — 탈퇴 파기의 `DELETE FROM promo_code_redemptions` 도 같은 배포에서
+    // 뺐다. 자식(사용 내역)을 먼저 지운다. 계정·구독·결제 기록(`store_transactions`·`retained_billing_records`)은 그대로다.
+    id: 160,
+    name: 'drop-promo-code-tables',
+    statements: [`DROP TABLE IF EXISTS promo_code_redemptions`, `DROP TABLE IF EXISTS promo_codes`],
+  },
+  {
+    // 목소리의 관계·호칭·결·말투 분석 상태 칸을 지운다(2026-12-07 오너 — "싹 지워"). 넷 다 Gemini 가 문구를 쓰던 시절의
+    // 재료였고, 2026-12-06 부터 등록 목소리는 기본 목소리 대사를 그대로 읽는다. 같은 배포에서 읽고 쓰는 코드를 뺐다 —
+    // 옛 앱(1.3)이 보내는 값은 받고 버리고, 응답에서 빠진 칸은 그 앱의 모델이 전부 선택 칸이라 없어도 읽힌다.
+    // `voice_energy` 는 1.2.10 만 보내던 값이다(최소 지원 39·15 아래). 목소리 행 자체는 그대로다.
+    id: 161,
+    name: 'drop-voice-persona-columns',
+    statements: [
+      `ALTER TABLE voice_profiles DROP COLUMN relationship_label`,
+      `ALTER TABLE voice_profiles DROP COLUMN listener_title`,
+      `ALTER TABLE voice_profiles DROP COLUMN voice_energy`,
+      `ALTER TABLE voice_profiles DROP COLUMN speech_style_status`,
+    ],
+  },
 ];
 // Errors that mean the statement was already applied — safe to ignore so
 // we can recover databases whose `_migrations` ledger is out of sync with

@@ -127,27 +127,6 @@ function normalizeTtsCategory(category: string): (typeof TTS_CATEGORIES)[number]
     : raw) as (typeof TTS_CATEGORIES)[number];
 }
 
-function normalizeRelationshipLabel(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const label = value.trim();
-  if (!label) return null;
-  return label.slice(0, 30);
-}
-
-// 프리셋 문구 앞에 호칭을 붙인다. 프리셋·미리듣기 고정 예문에는 태그가 없다(2026-09-30).
-function presetTextWithListenerTitle(text: string, listenerTitle: string | null): string {
-  const title = listenerTitle?.trim();
-  const base = text.trim();
-  if (!title || !base || base.startsWith(title)) return base;
-  // ⚠ **길이로 호칭을 떨어뜨리지 않는다**(2026-09-02 정정). 예전에는 결과가 200자를 넘으면
-  //   호칭을 통째로 버렸는데, 그 200 은 **사용자가 직접 친 문구**의 상한이지 우리 프리셋의
-  //   상한이 아니다. 실제로 영어 프리셋은 그 자체가 200자를 넘고(최장 308자), 그래서
-  //   20개 중 17개가 **7자짜리 호칭을 붙이는 것만** 거부당했다 — 프리셋 본문은 그대로
-  //   나가면서 호칭만 조용히 사라지는, 앞뒤가 안 맞는 동작이었다.
-  //   호칭 자체는 이미 30자로 잘려 들어오므로(`normalizeRelationshipLabel`) 늘어나는
-  //   길이는 최대 32자로 묶여 있다.
-  return `${title}, ${base}`;
-}
 
 function draftPreviewText(language: string): string {
   if (language === 'ja') return 'おはよう。今日も気持ちよく起きよう。';
@@ -338,12 +317,6 @@ tts.post('/generate', async (c) => {
   if (draftPreviewRequested) requestText = draftPreviewText(storedPreviewLanguage);
 
   const isSystemVoice = Boolean(Number(vp.is_system ?? 0));
-  if (draftPreviewRequested) {
-    // 옛 초안의 재생용이다 — 2026-12-06 전에는 문구 생성이 실패하면 '고정 예문+호칭 접두어' 로 합성했고, 그렇게
-    // 확정된(문구가 영속되지 않은) 초안은 같은 글자여야 캐시 히트로 재생된다. 새 초안은 아래에서 기본 목소리의
-    // 아침 인사(`cloneFixedLine`)로 바꾼다.
-    requestText = presetTextWithListenerTitle(requestText, normalizeRelationshipLabel(vp.listener_title));
-  }
   // 기본(시스템) 목소리는 원칙적으로 '프리셋(날씨/약)'만 허용한다 — 프리셋은 사전렌더 클립으로 받고,
   // 번역은 매번 비용이 들어 유료 커스텀 클론 전용이다.
   //
@@ -727,19 +700,12 @@ tts.post('/generate', async (c) => {
                   updated_at = datetime('now')
               WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
                 AND COALESCE(is_draft, 0) = 1 AND status = 'ready' AND previewed_at IS NULL
-                AND COALESCE(relationship_label, '') = ?
-                AND COALESCE(listener_title, '') = ?
-                AND COALESCE(voice_energy, '') = ?
                 AND (preview_claimed_at IS NULL OR preview_claimed_at <= datetime('now', '-5 minutes'))`,
         args: [
           previewClaimToken,
           body.voice_profile_id,
           userPk,
           userLoginId,
-          String(vp.relationship_label ?? ''),
-          String(vp.listener_title ?? ''),
-          // 결도 페르소나다 — 생성 왕복 중 PATCH 로 결이 바뀌었으면 옛 결로 만든 문구를 합성하지 않는다.
-          String(vp.voice_energy ?? ''),
         ],
       });
       if ((claimed.rowsAffected ?? 0) === 0) {

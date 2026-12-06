@@ -43,8 +43,6 @@ data class VoiceDraftQuotaResponse(
 data class VoiceProfileUpdateRequest(
     val name: String? = null,
     @SerializedName("is_draft") val isDraft: Boolean? = null,
-    @SerializedName("relationship_label") val relationshipLabel: String? = null,
-    @SerializedName("listener_title") val listenerTitle: String? = null,
     // draft→official 승격 시 사전렌더할 앱 언어(서버는 promote 시점에만 사용, 미전송 시 'ko').
     val language: String? = null,
     /**
@@ -108,12 +106,6 @@ data class VoiceContentSupplementResponse(
     val result: String? = null,
 )
 
-data class VoiceSpeechStyleRetryResponse(
-    val success: Boolean = false,
-    // 성공 시 "done".
-    val status: String? = null,
-)
-
 data class VoiceProfile(
     val id: String,
     // Gson 은 JSON 에 name 이 누락되거나 null 이어도 기본값을 통하지 않고 그대로 null 을 주입할 수 있어
@@ -124,10 +116,6 @@ data class VoiceProfile(
     @SerializedName("is_draft") val isDraft: Boolean? = null,
     // 시스템 제공(스톡) 보이스 — 무료 플랜도 사용 가능, 수정·삭제할 수 없다.
     @SerializedName("is_system") val isSystem: Boolean? = null,
-    @SerializedName("relationship_label") val relationshipLabel: String? = null,
-    @SerializedName("listener_title") val listenerTitle: String? = null,
-    // 말투(스피치 스타일) 분석 상태: null | "pending" | "done" | "failed". 클론 보이스 전용.
-    @SerializedName("speech_style_status") val speechStyleStatus: String? = null,
     /**
      * **이 프로필의 직접 입력 음원이 무효가 된 시각**(제자리 교체). 값이 바뀌면 그 목소리로
      * 만들어 둔 직접 입력 알람은 다시 만들 수 없는 옛 목소리다.
@@ -152,11 +140,7 @@ interface VoiceProfileApi {
         @Header("Authorization") authorization: String,
         @Part audio: MultipartBody.Part,
         @Part("name") name: RequestBody,
-        // 관계·호칭은 선택 입력 — 비우면 파트 자체를 보내지 않는다(백엔드 옵셔널).
-        @Part("relationshipLabel") relationshipLabel: RequestBody?,
-        @Part("listenerTitle") listenerTitle: RequestBody?,
-        // 목소리의 결(`voiceEnergy`)은 보내지 않는다 — 서버가 전사로 추정한 말투를 쓴다
-        // (`createVoiceCloneDraft` 주석). 조립은 그 함수 한 곳에서 한다.
+        // 관계·호칭·결은 보내지 않는다(2026-12-06 에 없앴다). 조립은 `createVoiceCloneDraft` 한 곳에서 한다.
         @Part("durationMs") durationMs: RequestBody,
         @Part("isDraft") isDraft: RequestBody,
         // 사전렌더할 앱 언어(미전송 시 서버가 'ko' 폴백 → 비-ko 유저가 클론 버킷을 못 받음).
@@ -218,11 +202,4 @@ interface VoiceProfileApi {
         @Path("id") id: String,
         @Body body: VoiceContentSupplementRequest,
     ): VoiceContentSupplementResponse
-
-    // 말투 분석 재시도 — 실패 502 { error_code: SPEECH_STYLE_ANALYSIS_FAILED }, 소스 없음 409.
-    @POST("voice/{id}/speech-style/retry")
-    suspend fun retryVoiceSpeechStyle(
-        @Header("Authorization") authorization: String,
-        @Path("id") id: String,
-    ): VoiceSpeechStyleRetryResponse
 }

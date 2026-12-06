@@ -84,7 +84,7 @@ internal class AlarmEditorState(
     var rawAudioUri by mutableStateOf(rawAudioUri)
     var voiceSource by mutableStateOf(voiceSource)
     var voiceProfileId by mutableStateOf(voiceProfileId)
-    // 알람별 호칭 덮어쓰기. 비어 있으면 선택한 목소리 프로필의 호칭(listener_title)을 그대로 쓴다.
+    // 알람별 호칭 덮어쓰기. 목소리 프로필의 호칭은 2026-12-06 에 없앴다 — 비어 있으면 호칭이 없다.
     // (DB 저장 없이 편집 세션 동안만 유지 — TTS 생성 요청의 listenerTitle 로만 전달)
     var voiceListenerTitleOverride by mutableStateOf(voiceListenerTitle ?: "")
     // 옛 행에 섞여 있던 delivery 태그를 그대로 실으면 사용자가 그걸 자기 문구로 알고 고치게

@@ -13,10 +13,7 @@ private val TEXT_PLAIN = "text/plain".toMediaType()
  * 뷰모델은 [VoiceProfileCreationDraft] 와 업로드 파트만 넘긴다. 필드가 늘 때마다 호출부에서
  * `toRequestBody` 를 손으로 이어 붙이면 한 필드가 조용히 빠져도 컴파일은 통과한다.
  *
- * - 관계·호칭은 선택 입력이라 비어 있으면 **파트를 보내지 않는다**(서버 옵셔널).
- * - 목소리의 결(`voiceEnergy`)은 **보내지 않는다**(2026-09-29 '목소리 느낌' 선택 제거). 서버는
- *   필드가 없으면 그 컬럼을 건드리지 않고 등록 녹음 전사로 추정한 말투를 쓴다 — 예전의 '자동'
- *   과 같은 결과다(`docs/spec/voice-and-message.md` 4-2).
+ * - 관계·호칭·목소리의 결은 **보내지 않는다**(2026-12-06 — 등록 목소리는 기본 목소리 대사를 그대로 읽는다).
  * - 언어는 초안에 고른 값이 없으면 [fallbackLanguage](앱 로케일)를 쓴다 — 미전송이면 서버가
  *   'ko' 로 떨어져 비-ko 사용자가 클론 문구를 못 받는다.
  */
@@ -31,8 +28,6 @@ internal suspend fun VoiceProfileApi.createVoiceCloneDraft(
         authorization = authorization,
         audio = audio,
         name = text(draft.name),
-        relationshipLabel = draft.relationshipLabel.takeIf { it.isNotBlank() }?.let { text(it) },
-        listenerTitle = draft.listenerTitle.takeIf { it.isNotBlank() }?.let { text(it) },
         durationMs = text(draft.audio.durationMillis?.toString() ?: ""),
         isDraft = text(true.toString()),
         language = text(draft.language ?: fallbackLanguage),

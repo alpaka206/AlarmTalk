@@ -222,8 +222,6 @@
 |---|---|---|---|
 | `INVALID_NAME_LENGTH` | 이름 길이 규칙 위반 | 400 | `routes/voice-profile.ts` |
 | `NAME_TOO_LONG` | 이름 50자 초과 | 400 | `routes/voice-profile.ts` |
-| `INVALID_RELATIONSHIP_LABEL` | relationship_label 형식 오류 | 400 | `routes/voice-profile.ts` |
-| `INVALID_LISTENER_TITLE` | listener_title 형식 오류 | 400 | `routes/voice-profile.ts` |
 | `AUDIO_AND_NAME_REQUIRED` | 클로닝: audio·name 필요 | 400 | `routes/voice-profile.ts` |
 | `INVALID_PREVIEW_TOKEN` | preview_playback_token 이 UUID 아님 | 400 | `routes/voice-profile.ts` |
 | `VOICE_PREVIEW_TEXT_INVALID` | 미리듣기 문구가 1~200자/대괄호 규칙 위반 | 400 | `routes/voice-profile.ts` |
@@ -231,8 +229,6 @@
 | `VOICE_PREVIEW_CONFIRMATION_CONFLICT` | 재생 토큰이 낡았거나 초안이 바뀜 | 409 | `routes/voice-profile.ts` |
 | `VOICE_DRAFT_REQUIRED` | 등록 전 비공개 초안 생성·미리듣기 필요 | 409 | `routes/voice-profile.ts` |
 | `VOICE_FREE_PREVIEW_LIMIT_REACHED` | 무료 계정이 24시간에 만든 초안(결제 전 미리듣기)이 안전 한도를 넘음 | 429 | `routes/voice-profile.ts` |
-| `VOICE_PROMOTION_FIELDS_NOT_ALLOWED` | 등록(승격) 중 페르소나 필드 변경 불가 | 409 | `routes/voice-profile.ts` |
-| `VOICE_PERSONA_LOCKED` | 등록 후 관계·호칭 변경 불가 | 409 | `routes/voice-profile.ts` |
 | `VOICE_PITCH_LOCKED` | 목소리 높이는 등록 확정(초안 → 정식) 요청에서만 정한다 — 등록 후·다른 요청에는 불가 | 409 | `routes/voice-profile.ts` |
 | `INVALID_VOICE_PITCH` | 목소리 높이(톤)가 −10…+6 반음·0.5 눈금 밖 | 400 | `routes/voice-profile.ts` |
 | `INVALID_VOICE_TRANSITION` | 정식 목소리를 초안으로 되돌릴 수 없음 | 409 | `routes/voice-profile.ts` |

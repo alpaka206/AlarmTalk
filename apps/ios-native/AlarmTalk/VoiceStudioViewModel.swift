@@ -477,7 +477,6 @@ final class VoiceStudioViewModel: ObservableObject {
                     language: Self.appVoiceLanguage(),
                     translate: false,
                     random: true,
-                    listenerTitle: draft.listenerTitle,
                     draftPreview: true
                 ),
                 token: token
@@ -521,9 +520,6 @@ final class VoiceStudioViewModel: ObservableObject {
     }
 
     var selectedListenerTitle: String? {
-        if let listener = selectedProfile?.listenerTitle, let trimmed = (listener).nilIfBlank {
-            return trimmed
-        }
         // 시스템(기본) 목소리는 프로필 호칭이 없으니 온보딩/목소리 탭에서 정한 기본 호칭 사용.
         if isSystemVoiceProfile(id: selectedProfileID), let trimmed = defaultListenerTitle?.nilIfBlank {
             return trimmed
@@ -1068,8 +1064,6 @@ final class VoiceStudioViewModel: ObservableObject {
     @discardableResult
     func uploadRecordingForClone(
         session: AuthSession?,
-        relationshipLabel: String? = nil,
-        listenerTitle: String? = nil,
         language: String = VoiceStudioViewModel.appVoiceLanguage()
     ) async -> VoiceProfile? {
         // 지난 등록의 말소리 거절을 이번 등록에 들고 가지 않는다([noSpeechRejected]) — 아래에서 일찍 돌아가도.
@@ -1078,28 +1072,19 @@ final class VoiceStudioViewModel: ObservableObject {
             statusMessage = String(localized: "로그인이 필요해요.")
             return nil
         }
-        guard let fields = requiredVoiceProfileFields(
-            name: cloneName,
-            relationshipLabel: relationshipLabel,
-            listenerTitle: listenerTitle
-        ) else {
-            return nil
-        }
-        cloneName = fields.name
+        guard let cleanName = requiredVoiceName(cloneName) else { return nil }
+        cloneName = cleanName
         guard let url = recorder.latestRecordingURL, let durationMs = recorder.latestDurationMs else {
             // 안드로이드 `voices_prepare_recording_first` 와 같은 말.
             statusMessage = String(localized: "먼저 목소리를 녹음해 주세요.")
             return nil
         }
-        // 나머지(길이·busy·전송·새로고침)는 파일 등록과 같다. 이름·관계·호칭은 이미 정리돼
-        // 있어 다시 정리해도 같은 값이다.
+        // 나머지(길이·busy·전송·새로고침)는 파일 등록과 같다. 이름은 이미 정리돼 있어 다시 정리해도 같은 값이다.
         return await cloneAudioForProfile(
             audioFileURL: url,
-            name: fields.name,
+            name: cleanName,
             durationMs: durationMs,
             session: session,
-            relationshipLabel: fields.relationshipLabel,
-            listenerTitle: fields.listenerTitle,
             language: language,
             tooShortMessage: String(localized: "12초 이상 녹음해 주세요.")
         )
@@ -1112,8 +1097,6 @@ final class VoiceStudioViewModel: ObservableObject {
         durationMs: Int,
         session: AuthSession?,
         uploadFileName: String? = nil,
-        relationshipLabel: String? = nil,
-        listenerTitle: String? = nil,
         language: String = VoiceStudioViewModel.appVoiceLanguage(),
         tooShortMessage: String = String(localized: "12초 이상 2분 이하 구간을 선택해 주세요.")
     ) async -> VoiceProfile? {
@@ -1123,13 +1106,7 @@ final class VoiceStudioViewModel: ObservableObject {
             statusMessage = String(localized: "로그인이 필요해요.")
             return nil
         }
-        guard let fields = requiredVoiceProfileFields(
-            name: name,
-            relationshipLabel: relationshipLabel,
-            listenerTitle: listenerTitle
-        ) else {
-            return nil
-        }
+        guard let cleanName = requiredVoiceName(name) else { return nil }
         guard durationMs >= VoiceProfileLimits.minDurationMs && durationMs <= VoiceProfileLimits.maxDurationMs + VoiceProfileLimits.maxDurationToleranceMs else {
             statusMessage = durationMs < VoiceProfileLimits.minDurationMs
                 ? tooShortMessage
@@ -1147,12 +1124,10 @@ final class VoiceStudioViewModel: ObservableObject {
         do {
             let profile = try await api.cloneVoice(
                 audioFileURL: audioFileURL,
-                name: fields.name,
+                name: cleanName,
                 durationMs: durationMs,
                 token: token,
                 uploadFileName: uploadFileName,
-                relationshipLabel: fields.relationshipLabel,
-                listenerTitle: fields.listenerTitle,
                 language: language
             )
             selectedProfileID = profile.id
@@ -1877,36 +1852,16 @@ final class VoiceStudioViewModel: ObservableObject {
         return false
     }
 
-    private struct RequiredVoiceProfileFields {
-        var name: String
-        var relationshipLabel: String?
-        var listenerTitle: String?
-    }
-
-    private func requiredVoiceProfileFields(
-        name: String,
-        relationshipLabel: String?,
-        listenerTitle: String?
-    ) -> RequiredVoiceProfileFields? {
-        let normalizedName = name.nilIfBlank
-        guard let normalizedName else {
+    /// 등록에 쓸 이름 — 비어 있으면 안내하고 nil.
+    private func requiredVoiceName(_ name: String) -> String? {
+        guard let normalizedName = name.nilIfBlank else {
             statusMessage = String(localized: "목소리 이름을 입력해 주세요.")
             return nil
         }
-        return RequiredVoiceProfileFields(
-            name: normalizedName,
-            // 등록에서는 관계·호칭이 선택값이다.
-            relationshipLabel: relationshipLabel?.nilIfBlank,
-            listenerTitle: listenerTitle?.nilIfBlank
-        )
+        return normalizedName
     }
 
     /// 목소리 **이름 변경**.
-    ///
-    /// ⚠ **관계·호칭을 함께 보내지 말 것.** 등록이 끝난 프로필에 그 둘을 실으면 서버가
-    /// 409 `VOICE_PERSONA_LOCKED` 로 요청 **전체**를 거절해 이름 변경까지 실패한다
-    /// (`voice-profile.ts:733-741`). 알람 클립이 등록 시점 페르소나로 이미 전부 렌더돼
-    /// 있어 바꿀 수 있는 값이 아니다 — 안드로이드도 이름 하나만 보낸다.
     func renameProfile(_ profile: VoiceProfile, newName: String, session: AuthSession?) async {
         guard let token = session?.token else {
             statusMessage = String(localized: "로그인이 필요해요.")
@@ -1924,8 +1879,6 @@ final class VoiceStudioViewModel: ObservableObject {
             _ = try await api.updateVoiceProfile(
                 id: profile.id,
                 name: trimmed,
-                relationshipLabel: nil,
-                listenerTitle: nil,
                 token: token
             )
             // 바꾼 이름을 곧바로 적는다 — 뒤따르는 강제 갱신이 실패하거나 앞서 떠난 갱신이 늦게 와도 옛 이름으로 돌아가지 않는다

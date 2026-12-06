@@ -92,8 +92,6 @@ private val API_ERROR_MESSAGES: Map<String, Int> = mapOf(
     // `APIErrorMessages.swift` 와 짝이다.
     "INVALID_VOICE_PITCH" to R.string.api_error_invalid_voice_pitch,
     "VOICE_PITCH_LOCKED" to R.string.api_error_voice_pitch_locked,
-    // `INVALID_VOICE_ENERGY` 는 표에 두지 않는다 — 이 앱은 목소리의 결을 보내지 않아(2026-09-29
-    // '목소리 느낌' 선택 제거) 그 코드를 받을 길이 없다. 서버는 1.2.10 앱 때문에 아직 낸다.
 
     // ── 알람·문구 ─────────────────────────────────────────────────────────
     "TTS_GENERATION_FAILED" to R.string.api_error_tts_generation_failed,

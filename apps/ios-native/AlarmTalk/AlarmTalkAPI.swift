@@ -21,7 +21,7 @@ final class AlarmTalkAPI: @unchecked Sendable {
         encoder = AlarmTalkAPI.makeJSONEncoder()
     }
 
-    /// 요청 바디 인코더. 키를 snake_case 로 바꾼다(`relationshipLabel` → `relationship_label`).
+    /// 요청 바디 인코더. 키를 snake_case 로 바꾼다(`isDraft` → `is_draft`).
     /// 테스트가 실제로 나가는 바디 모양을 같은 변환으로 검사할 수 있게 한 곳에서 만든다.
     static func makeJSONEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
@@ -151,30 +151,19 @@ final class AlarmTalkAPI: @unchecked Sendable {
 
     /// ⚠ `noiseRemoval` 은 보내지 않는다 — 안드로이드도 보내지 않고, 백엔드도 읽지 않는다.
     ///
-    /// ⚠ `voiceGender`/`speechFormality` 는 **보내지 않는다.** 두 컬럼은 마이그레이션 #83 이
-    /// DROP 했고, 대체재인 `speech_style` 은 등록 녹음 전사를 서버가 **자동 분석**해 채운다
-    /// (`voice-profile.ts` 의 speech_style_status). 안드로이드도 이 둘을 보내지 않고 UI 도 없다
-    /// (`VoiceProfileApi.createVoiceClone` 파라미터 참고). 되살리지 말 것.
+    /// 이름·길이·언어뿐이다 — 관계·호칭·목소리의 결은 **보내지 않는다**(2026-12-06 에 없앴다. 안드로이드
+    /// `createVoiceCloneDraft` 와 같다).
     static func voiceCloneMultipartFields(
         name: String,
         durationMs: Int,
-        relationshipLabel: String? = nil,
-        listenerTitle: String? = nil,
         isDraft: Bool = true,
         language: String = "ko"
     ) -> [String: String] {
         let fields: [String: String] = [
             "name": name.trimmingCharacters(in: .whitespacesAndNewlines),
             "durationMs": String(durationMs),
-            "relationshipLabel": relationshipLabel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
-            "listenerTitle": listenerTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
-            // ⚠ 목소리의 결(`voiceEnergy`)은 **보내지 않는다**(2026-09-29 '목소리 느낌' 선택 제거).
-            //   서버는 필드가 없으면 등록 녹음 전사로 추정한 말투를 쓴다 — 예전의 '자동' 과 같다
-            //   (`docs/spec/voice-and-message.md` §4-2). 안드로이드 `createVoiceCloneDraft` 와 같다.
             // ⚠ **초안(draft)으로 만든다.** 서버는 draft → 미리듣기 확인 → 승격 흐름을
-            // 전제한다(`voice-profile.ts:1080`). 이걸 안 보내면 등록이 곧바로 정식
-            // 프로필이 되어, 사용자가 결과를 들어보기도 전에 페르소나가 잠기고
-            // (`:733-741` 409 VOICE_PERSONA_LOCKED) 마음에 안 들어도 되돌릴 수 없다.
+            // 전제한다. 이걸 안 보내면 등록이 곧바로 정식 프로필이 되어, 사용자가 결과를 들어보기도 전에 확정된다.
             "isDraft": isDraft ? "true" : "false",
             // 미전송 시 서버가 'ko' 로 폴백해 비-한국어 사용자가 클론 버킷을 못 받는다.
             "language": language,
@@ -188,20 +177,15 @@ final class AlarmTalkAPI: @unchecked Sendable {
         durationMs: Int,
         token: String,
         uploadFileName: String? = nil,
-        relationshipLabel: String? = nil,
-        listenerTitle: String? = nil,
         isDraft: Bool = true,
         language: String = "ko"
     ) async throws -> VoiceProfile {
         let fields = Self.voiceCloneMultipartFields(
             name: name,
             durationMs: durationMs,
-            relationshipLabel: relationshipLabel,
-            listenerTitle: listenerTitle,
             isDraft: isDraft,
             language: language
         )
-        // 관계/호칭이 비어 있어도 필드를 포함해 Android 와 같은 서버 검증 경로를 탄다.
         let response: VoiceProfileResponse = try await multipartRequest(
             "voice/clone",
             token: token,
@@ -219,25 +203,19 @@ final class AlarmTalkAPI: @unchecked Sendable {
     func updateVoiceProfile(
         id: String,
         name: String? = nil,
-        relationshipLabel: String? = nil,
-        listenerTitle: String? = nil,
         token: String
     ) async throws -> VoiceProfile {
         let response: VoiceProfileResponse = try await request(
             "voice/\(id)",
             method: "PATCH",
             token: token,
-            body: VoiceProfileUpdateRequest(
-                name: name.nilIfBlank,
-                relationshipLabel: relationshipLabel.nilIfBlank,
-                listenerTitle: listenerTitle.nilIfBlank
-            )
+            body: VoiceProfileUpdateRequest(name: name.nilIfBlank)
         )
         return response.profile
     }
 
     /// 초안(draft)을 정식 프로필로 승격한다. 미리듣기를 확인한 뒤에만 부른다.
-    /// 서버는 이 시점에 페르소나(관계·호칭)를 잠그고 사전렌더 큐를 적재한다.
+    /// 서버는 이 시점에 사전렌더 큐를 적재한다.
     /// - Parameter replaceExisting: 교체 등록 — 이미 등록된 목소리가 있으면 등록 확정 화면이 언제나 true 로 보낸다
     ///   (체크 없음). true 면 한도에 걸려도 막지 않고 **기존 목소리 자리에 이 목소리를 앉힌다**(알람은 그대로 살아 있다).
     /// - Parameter pitchSemitones: 등록 미리듣기에서 들은 목소리 높이(반음). nil·0 이면 보내지 않는다(원래 소리).
@@ -390,14 +368,6 @@ final class AlarmTalkAPI: @unchecked Sendable {
             token: authToken,
             body: Body(token: token)
         )
-    }
-
-    /// 말투 분석 재시도. 실패 502 `SPEECH_STYLE_ANALYSIS_FAILED`, 소스 없음 409.
-    @discardableResult
-    func retryVoiceSpeechStyle(id: String, token: String) async throws -> Bool {
-        struct Response: Decodable { let success: Bool }
-        let response: Response = try await request("voice/\(id)/speech-style/retry", method: "POST", token: token)
-        return response.success
     }
 
     /// 초안 정리 전용 삭제. 서버는 `is_draft=1` 인 경우에만 실제로 지운다(등록된 보이스 보호).

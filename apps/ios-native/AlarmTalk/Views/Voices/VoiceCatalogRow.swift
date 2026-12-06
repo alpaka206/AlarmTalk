@@ -316,18 +316,14 @@ struct VoicePrerenderStatusRow: View {
     }
 }
 
-/// **실패를 보이지 않고 다시 건다**(2026-11-09 오너: "생성에 실패했어요·말투 분석에 실패했어요를 하지 말고 실패했으면 그냥 생성되고
-/// 재시도해야지"). 사전렌더가 `failed`(서버 cron 이 5번 시도하고 멈춤)거나 말투 분석이 `failed` 면 목소리 탭이 재시도 라우트를
-/// **스스로** 부른다 — 한 목소리에 **앱 실행당 한 번**. 사전렌더 재시도는 cron 이 다시 5번을 시도하게 하고, 말투 분석은 실패해도
-/// 클립이 기본 말투로 만들어지므로 막는 것이 없다. 안드로이드 짝 `VoiceAutoRetry`(`ui/voices/VoiceProfileRowComponents.kt`).
+/// **실패를 보이지 않고 다시 건다**(2026-11-09 오너: "생성에 실패했어요를 하지 말고 실패했으면 그냥 생성되고 재시도해야지").
+/// 사전렌더가 `failed`(서버 cron 이 5번 시도하고 멈춤)면 목소리 탭이 재시도 라우트를 **스스로** 부른다 — 한 목소리에
+/// **앱 실행당 한 번**. 안드로이드 짝 `VoiceAutoRetry`(`ui/voices/VoiceProfileRowComponents.kt`). 말투 분석 재시도는
+/// 2026-12-06 에 분석과 함께 없앴다.
 @MainActor
 enum VoiceAutoRetry {
     private static var prerender: Set<String> = []
-    private static var speechStyle: Set<String> = []
 
     /// 이번 실행에서 이 목소리의 사전렌더를 처음 다시 거는가(그렇다면 표시를 남긴다).
     static func claimPrerender(_ voiceID: String) -> Bool { prerender.insert(voiceID).inserted }
-
-    /// 이번 실행에서 이 목소리의 말투 분석을 처음 다시 거는가.
-    static func claimSpeechStyle(_ voiceID: String) -> Bool { speechStyle.insert(voiceID).inserted }
 }

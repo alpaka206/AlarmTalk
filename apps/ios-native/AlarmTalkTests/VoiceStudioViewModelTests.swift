@@ -229,68 +229,23 @@ final class VoiceStudioViewModelTests: XCTestCase {
     }
 
     func test_voiceCloneMultipartFields_matchAndroidRequiredParts() {
-        let fields = AlarmTalkAPI.voiceCloneMultipartFields(
-            name: "  Gia  ",
-            durationMs: 60_000,
-            relationshipLabel: " granddaughter ",
-            listenerTitle: " grandpa "
-        )
+        let fields = AlarmTalkAPI.voiceCloneMultipartFields(name: "  Gia  ", durationMs: 60_000, language: "ja")
 
         XCTAssertEqual(fields["name"], "Gia")
         XCTAssertNil(fields["isShared"], "목소리 공유는 없다 — 공유 선택을 싣지 않는다")
         XCTAssertEqual(fields["durationMs"], "60000")
-        XCTAssertEqual(fields["relationshipLabel"], "granddaughter")
-        XCTAssertEqual(fields["listenerTitle"], "grandpa")
-    }
-
-    func test_voiceCloneMultipartFields_keepOptionalPersonaBlankAndSelectedLanguage() {
-        let fields = AlarmTalkAPI.voiceCloneMultipartFields(
-            name: "Draft",
-            durationMs: 60_000,
-            relationshipLabel: nil,
-            listenerTitle: "   ",
-            language: "ja"
-        )
-
-        XCTAssertEqual(fields["relationshipLabel"], "")
-        XCTAssertEqual(fields["listenerTitle"], "")
-        // ⚠ isDraft 를 **반드시** 보낸다. 예전 주석은 "draft 승격 플로우가 제품에서
-        // 사라졌다" 고 적었지만 사실이 아니다 — 서버는 `/voice/draft`, `preview-played`,
-        // `preview-text` 라우트를 그대로 갖고 있고(`voice-profile.ts:371,497,550`),
-        // 클론 등록도 `isDraft` 를 파싱한다(:1080). 안드로이드도 보낸다. 안 보내면
-        // 등록이 곧바로 정식 프로필이 되어 결과를 들어보기도 전에 페르소나가 잠긴다.
+        // ⚠ isDraft 를 **반드시** 보낸다 — 안 보내면 등록이 곧바로 정식 프로필이 되어 결과를 들어보기도 전에 확정된다.
         XCTAssertEqual(fields["isDraft"], "true")
         // 사전렌더 언어. 미전송 시 서버가 'ko' 로 폴백해 비-한국어 사용자가 버킷을 못 받는다.
         XCTAssertEqual(fields["language"], "ja")
-        // noiseRemoval/noise_removal 필드는 제거됨(Android 도 더는 전송 안 함, 백엔드 무시).
-        XCTAssertNil(fields["noiseRemoval"])
-        XCTAssertNil(fields["noise_removal"])
-        // voiceGender/speechFormality 는 **보내지 않는다** — 마이그레이션 #83 이 두 컬럼을
-        // DROP 했고 대체재 speech_style 은 서버가 등록 녹음에서 자동 분석한다.
-        // 안드로이드도 보내지 않고 UI 도 없다(VoiceProfileApi.createVoiceClone).
-        XCTAssertNil(fields["voiceGender"])
-        XCTAssertNil(fields["speechFormality"])
     }
 
-    // MARK: - 목소리의 결(voice_energy) — 보내지 않는다
-
-    /// '목소리 느낌' 선택을 뺐다(2026-09-29 사용자 결정). 클론 요청은 결을 **어떤 이름으로도**
-    /// 싣지 않는다 — 서버는 필드가 없으면 등록 녹음 전사로 추정한 말투를 쓴다(예전의 '자동').
-    /// 안드로이드 `VoiceCloneRequestTest` 와 짝이다.
-    func test_voiceCloneMultipartFields_omitVoiceEnergy() {
-        let fields = AlarmTalkAPI.voiceCloneMultipartFields(
-            name: "Draft",
-            durationMs: 60_000,
-            relationshipLabel: "엄마",
-            listenerTitle: "우리 딸",
-            language: "ko"
-        )
-        XCTAssertNil(fields["voiceEnergy"])
-        XCTAssertNil(fields["voice_energy"])
-        // 나머지 페르소나 필드는 그대로다.
-        XCTAssertEqual(fields["relationshipLabel"], "엄마")
-        XCTAssertEqual(fields["listenerTitle"], "우리 딸")
-        XCTAssertEqual(fields["isDraft"], "true")
+    /// 관계·호칭·목소리의 결은 **어떤 이름으로도** 싣지 않는다(2026-12-06 에 없앴다). 안드로이드 `VoiceCloneRequestTest` 와 짝이다.
+    func test_voiceCloneMultipartFields_omitRetiredPersonaFields() {
+        let fields = AlarmTalkAPI.voiceCloneMultipartFields(name: "Draft", durationMs: 60_000, language: "ko")
+        for key in ["relationshipLabel", "listenerTitle", "voiceEnergy", "voice_energy", "noiseRemoval", "voiceGender", "speechFormality"] {
+            XCTAssertNil(fields[key], key)
+        }
     }
 
     /// 등록 확정 바디 — 들은 목소리 높이는 `pitch_semitones` 로 실리고(교체 등록도 같다), 원래 소리(0·nil)면 키가

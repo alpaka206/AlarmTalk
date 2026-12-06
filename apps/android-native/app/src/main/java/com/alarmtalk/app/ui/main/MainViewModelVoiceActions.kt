@@ -365,13 +365,7 @@ internal fun MainViewModel.createVoiceProfiles(items: List<VoiceProfileCreationD
     // 스낵바로만 말하면 사용자는 아무 반응 없는 버튼만 본다.
     // 이용권은 여기서 묻지 않는다(2026-12-06 — 결제 전 무료 미리듣기). 초안은 무료도 만들고, 이용권은 확정(`promoteVoiceDraft`)
     // 이 묻는다. 무료 계정의 하루 안전 한도는 서버가 429 `VOICE_FREE_PREVIEW_LIMIT_REACHED` 로 답한다.
-    val drafts = items.map {
-        it.copy(
-            name = it.name.trim(),
-            relationshipLabel = it.relationshipLabel.trim(),
-            listenerTitle = it.listenerTitle.trim(),
-        )
-    }
+    val drafts = items.map { it.copy(name = it.name.trim()) }
     if (drafts.isEmpty() || drafts.any { it.name.isBlank() }) {
         showVoiceRegistrationFailure(
             errorCode = null,
@@ -565,8 +559,6 @@ internal fun MainViewModel.promoteVoiceDraft(
             val official = profile.copy(
                 name = resolvedName,
                 isDraft = false,
-                relationshipLabel = profile.relationshipLabel ?: draft?.relationshipLabel,
-                listenerTitle = profile.listenerTitle ?: draft?.listenerTitle,
             )
             pendingVoiceDraft = null
             // ⚠ **교체한 기기에서 곧바로 내린다 — 목록에 올리기 전에.** 교체는 옛 프로필 행을
@@ -737,11 +729,7 @@ internal fun MainViewModel.renameVoiceProfile(
         }.onSuccess { profile ->
             voiceProfiles = voiceProfiles.map {
                 if (it.id == profile.id) {
-                    it.copy(
-                        name = profile.name,
-                        relationshipLabel = profile.relationshipLabel ?: it.relationshipLabel,
-                        listenerTitle = profile.listenerTitle ?: it.listenerTitle,
-                    )
+                    it.copy(name = profile.name)
                 } else {
                     it
                 }
@@ -1160,30 +1148,6 @@ internal suspend fun MainViewModel.retryVoicePrerender(profileId: String): Boole
         throw error
     } catch (error: Exception) {
         AlarmTalkLog.reportError("Failed to retry voice prerender id=$profileId", error)
-        false
-    }
-}
-
-/**
- * 말투 분석 재시도. 성공하면 프로필의 speech_style_status 를 갱신한다.
- *
- * ⚠ **말없이 다시 건다**(2026-11-09 오너) — 목소리 탭이 실패를 보면 스스로 부른다(`VoiceAutoRetry`). 실패해도 클립은 기본
- *   말투로 만들어지므로 화면에 아무것도 띄우지 않고, 남의 안내(`voiceTabError`)도 지우지 않는다.
- */
-internal suspend fun MainViewModel.retryVoiceSpeechStyleAnalysis(profileId: String): Boolean {
-    val session = authSession ?: return false
-    return try {
-        val response = api.retryVoiceSpeechStyle(AlarmTalkApiClient.bearer(session.token), profileId)
-        if (response.success) {
-            voiceProfiles = voiceProfiles.map {
-                if (it.id == profileId) it.copy(speechStyleStatus = response.status ?: "done") else it
-            }
-        }
-        response.success
-    } catch (error: kotlin.coroutines.cancellation.CancellationException) {
-        throw error
-    } catch (error: Exception) {
-        AlarmTalkLog.reportError("Failed to retry voice speech style analysis id=$profileId", error)
         false
     }
 }

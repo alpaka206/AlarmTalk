@@ -13,10 +13,9 @@ struct VoiceLocalizationTests {
                 == ["en": "My voice", "ja": "自分の声", "ko": "내 목소리"][language])
     }
 
-    @Test("알람 행의 목소리 이름은 관계 라벨이 아니라 이름이다")
+    @Test("알람 행의 목소리 이름은 그 목소리의 이름이다")
     func alarmRowUsesVoiceName() {
-        var own = VoiceProfile(id: "own", name: "우리 엄마 목소리", status: "ready")
-        own.relationshipLabel = "엄마"
+        let own = VoiceProfile(id: "own", name: "우리 엄마 목소리", status: "ready")
         #expect(alarmRowVoiceName(voiceProfileID: "own", profiles: [own]) == "우리 엄마 목소리")
         #expect(alarmRowVoiceName(voiceProfileID: "missing", profiles: [own]) == nil)
     }

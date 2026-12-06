@@ -57,11 +57,9 @@ const TABLES: Record<string, 'per-user' | 'no-personal-data' | 'retained-pseudon
   stock_content_releases: 'no-personal-data', // 환경마다 공개한 문구 묶음(#143) — 사람과 묶이지 않는 운영 표
   subscriptions: 'per-user',
   store_transactions: 'per-user',
-  promo_code_redemptions: 'per-user',
   retained_billing_records: 'retained-pseudonymized',
   pending_external_deletions: 'deletion-queue',
   plans: 'no-personal-data',
-  promo_codes: 'no-personal-data',
   weather_region_daily_official: 'no-personal-data', // 공식 원천 캐시(#127)
   store_download_daily: 'no-personal-data', // 스토어가 모아 준 하루 다운로드 수(#138)
   store_download_sync: 'no-personal-data', // 스토어 받아 오기 상태(#138)
@@ -221,9 +219,6 @@ async function seed(): Promise<void> {
      VALUES ('st-b-play', ?, 'google', 'apple-tx-a-gift', 'personal_monthly', 'personal', 'sub-b', '2026-09-03T00:00:00.000Z')`,
     [B_PK],
   );
-  await run(`INSERT INTO promo_codes (id, code, plan_id, duration_days) VALUES ('promo-1', 'WELCOME', ?, 30)`, [PERSONAL]);
-  await run(`INSERT INTO promo_code_redemptions (id, promo_code_id, user_id) VALUES ('pr-a', 'promo-1', ?)`, [A_PK]);
-  await run(`INSERT INTO promo_code_redemptions (id, promo_code_id, user_id) VALUES ('pr-b', 'promo-1', ?)`, [B_PK]);
   await run(`INSERT INTO paid_voice_retention (user_id, delete_after) VALUES (?, '2026-10-03T00:00:00.000Z')`, [A_PK]);
 
   // ── 목소리·문구·음원 ──────────────────────────────────────────────────────
@@ -446,7 +441,6 @@ describe('탈퇴 파기 뒤 잔존물 (실제 SQLite)', () => {
       expect(await ids(`SELECT transaction_id AS id FROM ad_reward_callbacks`)).toEqual(['adcb-b']);
       expect(await ids(`SELECT id FROM user_consents`)).toEqual(['uc-b']);
       expect(await ids(`SELECT id FROM email_verification_codes`)).toEqual(['evc-b']);
-      expect(await ids(`SELECT id FROM promo_code_redemptions`)).toEqual(['pr-b']);
       expect(await ids(`SELECT id FROM generated_audio_assets WHERE user_id IN (?, ?)`, [A_PK, B_PK])).toEqual(['ga-b']);
       expect(await ids(`SELECT id FROM voice_profiles WHERE user_id IN (?, ?)`, [A_PK, B_PK])).toEqual(['vp-b']);
       expect(await ids(`SELECT id FROM usage_events`)).toEqual(['ue-b']);

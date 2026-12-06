@@ -270,7 +270,7 @@ function stockPresetLine(category: string, index: number, language: string): str
  *  - 약 3번째: 옛 약 대사의 첫 줄(지금 챙겨 먹으라는 문장 — 새 약 묶음은 2개뿐이다).
  *  - 보충 묶음(새 응원·사주 운세): 그 묶음의 대사.
  *
- * 관계·호칭(`relationship_label`·`listener_title`)은 대사에 쓰지 않는다 — 옛 앱이 보내면 받아 적어 두기만 한다.
+ * 관계·호칭은 대사에 쓰지 않는다 — 옛 앱이 보내면 받고 버린다(칸은 #161 이 지웠다).
  */
 export function cloneFixedLine(category: string, index: number, language: string): string {
   const key = normalizeStockCategory(category);

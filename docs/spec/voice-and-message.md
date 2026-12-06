@@ -939,16 +939,14 @@
 - **관계·호칭·말투는 대사에 쓰지 않는다.** 엄마 목소리도 연인 목소리도 같은 해요체 문장을 읽는다. 반말이나 부르는 이름이
   필요하면 직접 입력으로 쓴다.
   - 새 앱의 등록 화면은 **목소리 이름(과 언어)만** 묻는다 — 관계·호칭 칸이 없다.
-  - 옛 앱(1.3)이 보내는 `relationship_label`·`listener_title`·`voice_energy` 는 **받아 적어 두기만** 한다(검증·응답·
-    `VOICE_PERSONA_LOCKED` 는 예전 그대로 — 그 앱의 화면이 그 값을 다시 보여 준다). 대사·합성에는 닿지 않는다.
+  - 옛 앱(1.3)이 보내는 `relationship_label`·`listener_title`·`voice_energy` 는 **받고 버린다**(2026-12-07 — 칸을 지웠다,
+    마이그레이션 #161). 검증도 거절도 없다. 그 값만 실은 `PATCH /voice/:id`·`PATCH /voice/:id/relationship` 은 소유만 확인하고
+    쓰지 않은 채 200 으로 답한다. 응답에도 그 칸이 없다(1.3 앱의 모델은 셋 다 선택 칸이라 없어도 읽는다).
 - **말투 분석은 없다.** 등록 녹음의 전사(ElevenLabs Scribe)는 **말소리가 있는지 확인**하는 데만 쓰고(§4-1 「말소리가 없으면
-  등록하지 않는다」), 그 글자를 어디에도 보내지 않는다. 등록 뒤에 도는 작업이 없으므로 `speech_style_status` 는 NULL('대상
-  아님')로 남고, 사전렌더는 **기다리지 않고 곧바로** 굽는다(예전에는 분석을 최대 10분 기다렸다).
-  - 마이그레이션 #157 이 남아 있던 `pending`·`failed` 를 NULL 로 접는다. 옛 앱은 `failed` 일 때만 '다시 시도' 줄을 그린다 —
-    그 라우트(`POST /voice/:id/speech-style/retry`)는 남겨 두되, 외부 호출 없이 남은 `failed` 를 `done` 으로 접고
-    `200 { success, status: 'done' }` 로 답한다.
-  - `speech_style`·`speech_style_status`·`voice_energy` 칸은 쓰는 코드가 없다 — 옛 앱 응답 호환(`speech_style_status`)이
-    끝나는 강제 업데이트 뒤에 지운다.
+  등록하지 않는다」), 그 글자를 어디에도 보내지 않는다. 등록 뒤에 도는 작업이 없어 사전렌더는
+  **기다리지 않고 곧바로** 굽는다(예전에는 분석을 최대 10분 기다렸다).
+  - `speech_style`(#159)·`speech_style_status`·`voice_energy`·`relationship_label`·`listener_title`(#161) 칸은 지웠다. 옛 앱이
+    부르는 `POST /voice/:id/speech-style/retry` 는 남겨 두되 쓰지 않고 `200 { success, status: 'done' }` 로 답한다.
 - **등록 미리듣기**(`POST /tts/generate` `draft_preview`): 첫 미리듣기에서 인사 문장을 초안 행(`preview_text`)에 영속하고
   그 글자로 합성한다 — 확정 뒤의 재생은 캐시 히트로만 성립하므로, 나중에 기본 대사를 고쳐 써도 이미 들은 초안은 들은 그
   문장으로 재생된다(first-writer-wins — 동시에 온 요청은 먼저 영속된 문장을 쓴다).
