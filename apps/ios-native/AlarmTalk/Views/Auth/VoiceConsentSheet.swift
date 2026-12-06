@@ -170,8 +170,8 @@ struct VoiceConsentSheet: View {
 
     /// 안드로이드 `tts_consent_body` 와 같은 말 — 어미도 '전송돼요.' 로 맞춘다(예전 iOS 는 '전송됩니다.' 였다).
     private static var ttsBody: String { String(localized: """
-        알람 문구를 목소리로 만들 때, 문구와 목소리가 음성 AI 제공자(ElevenLabs)와 문구 생성\
-        (Google, 미국)을 거쳐 처리돼요. 이 과정에서 데이터가 국외로 전송돼요. 동의하지 않아도 \
+        알람 문구를 목소리로 만들 때, 문구와 목소리가 음성 AI 제공자(ElevenLabs)를 거쳐 처리돼요. \
+        이 과정에서 데이터가 국외로 전송돼요. 동의하지 않아도 \
         알람 자체는 쓸 수 있지만, 목소리로 읽어주는 알람은 만들 수 없어요.
         """) }
 }

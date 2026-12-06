@@ -396,12 +396,8 @@ describe('POST /voice/clone — 전사가 실패하면 막지 않는다(fail-ope
     expect(logLines.some((line) => line.includes(PROVIDER_BODY))).toBe(false);
 
     await drain();
-    // 등록 뒤에 다시 전사하지 않는다 — 말투 분석이 없다(2026-12-06). 상태는 '대상 아님'(NULL)이다.
+    // 등록 뒤에 다시 전사하지 않는다 — 말투 분석이 없다(2026-12-06).
     expect(mockSpeechToText).toHaveBeenCalledTimes(1);
-    const profile = await db.execute(
-      "SELECT speech_style_status FROM voice_profiles WHERE id != 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' AND deleted_at IS NULL",
-    );
-    expect(profile.rows[0]).toMatchObject({ speech_style_status: null });
   });
 
   // 2026-10-11 리뷰: 진짜 `speechToText` 가 글(`text`)이 없는 200 답을 빈 글로 바꿔, 응답 모양이 바뀌면(필드 이름·`{}`) 모든
@@ -530,7 +526,7 @@ describe('POST /voice/clone — 등록 한 번에 전사는 한 번', () => {
 });
 
 // 말투 분석은 2026-12-06 에 없앴다(Gemini 를 뺐다). 옛 앱(1.3)은 상태가 `failed` 인 목소리에 '다시 시도' 줄을 그리므로
-// 라우트는 남아 그 상태를 접어 준다 — 외부 호출 없이.
+// 라우트는 남아 '끝났다' 고만 답한다 — 외부 호출도 쓰기도 없다(상태 칸은 #161 이 지웠다).
 describe('옛 앱의 말투 분석 재시도 — 분석 없이 접는다', () => {
   /** 정식 목소리 하나 — 말투 분석이 실패해 재시도를 기다린다. 원본은 R2 대역에, 사전렌더는 이미 끝났다. */
   async function seedRetryableOfficialVoice() {
@@ -542,8 +538,8 @@ describe('옛 앱의 말투 분석 재시도 — 분석 없이 접는다', () =>
     });
     await db.execute({
       sql: `INSERT INTO voice_profiles
-              (id, user_id, name, status, is_draft, elevenlabs_voice_id, preview_language, speech_style_status)
-            VALUES (?, ?, '엄마', 'ready', 0, 'elv-official', 'ko', 'failed')`,
+              (id, user_id, name, status, is_draft, elevenlabs_voice_id, preview_language)
+            VALUES (?, ?, '엄마', 'ready', 0, 'elv-official', 'ko')`,
       args: [OFFICIAL, USER],
     });
     await db.execute({
@@ -562,7 +558,7 @@ describe('옛 앱의 말투 분석 재시도 — 분석 없이 접는다', () =>
     return buildApp().request(`/voice/${OFFICIAL}/speech-style/retry`, { method: 'POST' }, ENV);
   }
 
-  it('failed 로 남은 목소리의 재시도는 200 done — 전사도 다시 굽기도 없다', async () => {
+  it('내 목소리의 재시도는 200 done — 전사도 다시 굽기도 없다', async () => {
     await seedRetryableOfficialVoice();
 
     const res = await retry();
@@ -570,11 +566,6 @@ describe('옛 앱의 말투 분석 재시도 — 분석 없이 접는다', () =>
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, status: 'done' });
     expect(mockSpeechToText).not.toHaveBeenCalled();
-    const row = await db.execute({
-      sql: 'SELECT speech_style_status FROM voice_profiles WHERE id = ?',
-      args: [OFFICIAL],
-    });
-    expect(row.rows[0]!.speech_style_status).toBe('done');
     const queue = await db.execute({
       sql: 'SELECT status, refresh_existing FROM voice_prerender_queue WHERE voice_profile_id = ?',
       args: [OFFICIAL],

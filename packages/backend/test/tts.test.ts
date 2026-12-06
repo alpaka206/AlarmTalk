@@ -167,8 +167,6 @@ describe('POST /tts/generate — TTS 생성', () => {
         status: 'ready',
         is_draft: 1,
         elevenlabs_voice_id: 'el-draft',
-        relationship_label: '엄마',
-        listener_title: '우리 아들',
       },
     ]);
     mockDB.pushResult([], 1); // preview_text 영속 UPDATE
@@ -177,8 +175,6 @@ describe('POST /tts/generate — TTS 생성', () => {
     pushPublicationVoice({
       is_draft: 1,
       elevenlabs_voice_id: 'el-draft',
-      relationship_label: '엄마',
-      listener_title: '우리 아들',
     });
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
@@ -221,9 +217,6 @@ describe('POST /tts/generate — TTS 생성', () => {
       expect(persist!.sql).toContain('previewed_at IS NULL');
       expect(persist!.sql).toContain('preview_claimed_at IS NULL');
       const claimCall = mockDB.calls.find((call) => call.sql.includes('preview_claim_token = ?'));
-      expect(claimCall?.sql).toContain("COALESCE(relationship_label, '') = ?");
-      expect(claimCall?.sql).toContain("COALESCE(listener_title, '') = ?");
-      expect(claimCall?.sql).toContain("COALESCE(voice_energy, '') = ?");
       // `preview_tag` 는 읽지도 쓰지도 않는다(마이그레이션 125 가 DROP).
       expect(claimCall?.sql).not.toContain('preview_tag');
     } finally {
@@ -243,7 +236,6 @@ describe('POST /tts/generate — TTS 생성', () => {
         status: 'ready',
         is_draft: 1,
         elevenlabs_voice_id: 'el-draft',
-        listener_title: '우리 아들',
       },
     ]);
     mockDB.pushResult([], 1); // preview_text 영속 UPDATE
@@ -252,7 +244,6 @@ describe('POST /tts/generate — TTS 생성', () => {
     pushPublicationVoice({
       is_draft: 1,
       elevenlabs_voice_id: 'el-draft',
-      listener_title: '우리 아들',
     });
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
@@ -268,7 +259,6 @@ describe('POST /tts/generate — TTS 생성', () => {
         language: 'ko',
         translate: false,
         random: true,
-        listener_title: '우리 아들',
         draft_preview: true,
       }),
     );
@@ -292,8 +282,6 @@ describe('POST /tts/generate — TTS 생성', () => {
         status: 'ready',
         is_draft: 1,
         elevenlabs_voice_id: 'el-draft',
-        relationship_label: '엄마',
-        listener_title: '우리 아들',
       },
     ]);
     mockDB.pushResult([], 0); // 조건부 영속 실패(다른 요청이 먼저 씀)
@@ -303,8 +291,6 @@ describe('POST /tts/generate — TTS 생성', () => {
     pushPublicationVoice({
       is_draft: 1,
       elevenlabs_voice_id: 'el-draft',
-      relationship_label: '엄마',
-      listener_title: '우리 아들',
     });
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
@@ -340,8 +326,6 @@ describe('POST /tts/generate — TTS 생성', () => {
           status: 'ready',
           is_draft: 1,
           elevenlabs_voice_id: 'el-draft',
-          relationship_label: '엄마',
-          listener_title: '우리 아들',
           previewed_at: '2026-07-15 00:00:00',
         },
       ]);
@@ -377,8 +361,6 @@ describe('POST /tts/generate — TTS 생성', () => {
         status: 'ready',
         is_draft: 1,
         elevenlabs_voice_id: 'el-draft',
-        relationship_label: '엄마',
-        listener_title: '우리 아들',
         preview_text: storedText,
       },
     ]);
@@ -387,8 +369,6 @@ describe('POST /tts/generate — TTS 생성', () => {
     pushPublicationVoice({
       is_draft: 1,
       elevenlabs_voice_id: 'el-draft',
-      relationship_label: '엄마',
-      listener_title: '우리 아들',
     });
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
@@ -426,8 +406,6 @@ describe('POST /tts/generate — TTS 생성', () => {
         status: 'ready',
         is_draft: 1,
         elevenlabs_voice_id: 'el-draft',
-        relationship_label: '엄마',
-        listener_title: '우리 아들',
         preview_text: storedText,
       },
     ]);
@@ -436,8 +414,6 @@ describe('POST /tts/generate — TTS 생성', () => {
     pushPublicationVoice({
       is_draft: 1,
       elevenlabs_voice_id: 'el-draft',
-      relationship_label: '엄마',
-      listener_title: '우리 아들',
     });
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
@@ -469,8 +445,6 @@ describe('POST /tts/generate — TTS 생성', () => {
         status: 'ready',
         is_draft: 1,
         elevenlabs_voice_id: 'el-draft',
-        relationship_label: '엄마',
-        listener_title: '우리 아들',
       },
     ]);
     mockDB.pushResult([
@@ -483,8 +457,6 @@ describe('POST /tts/generate — TTS 생성', () => {
     pushPublicationVoice({
       is_draft: 1,
       elevenlabs_voice_id: 'el-draft',
-      relationship_label: '엄마',
-      listener_title: '우리 아들',
     });
     mockDB.pushResult([]);
     mockTextToSpeech.mockResolvedValue(providerPcm());
@@ -1320,7 +1292,6 @@ describe('POST /tts/generate — edge cases', () => {
         language: 'en',
         random: true,
         random_context: 'preset',
-        listener_title: 'Buddy',
       }),
     );
 

@@ -94,7 +94,6 @@ internal fun AlarmListScreen(
     onGetVoicePrerenderStatus: suspend (String) -> com.alarmtalk.app.network.VoicePrerenderStatusResponse =
         { com.alarmtalk.app.network.VoicePrerenderStatusResponse() },
     onRetryVoicePrerender: suspend (String) -> Boolean = { false },
-    onRetryVoiceSpeechStyle: suspend (String) -> Boolean = { false },
     onReloadStockClips: () -> Unit = {},
     // 목소리 하나의 클립 캐시 — 목소리마다 한 벌만 돈다(드라이브와 나눠 쓴다).
     onCacheVoiceClips: suspend (String, List<com.alarmtalk.app.network.StockClip>, (Int, Int) -> Unit) -> Boolean =
@@ -311,7 +310,6 @@ internal fun AlarmListScreen(
                         voicePrefetchProgress = voicePrefetchProgress,
                         onGetVoicePrerenderStatus = onGetVoicePrerenderStatus,
                         onRetryVoicePrerender = onRetryVoicePrerender,
-                        onRetryVoiceSpeechStyle = onRetryVoiceSpeechStyle,
                         onReloadStockClips = onReloadStockClips,
                         onCacheVoiceClips = onCacheVoiceClips,
                         prerenderDrive = prerenderDrive,

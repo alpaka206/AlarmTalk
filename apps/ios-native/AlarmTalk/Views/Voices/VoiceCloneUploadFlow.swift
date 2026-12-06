@@ -855,10 +855,6 @@ struct VoiceCloneUploadFlow: View {
             resumeSubmitAfterConsent = auth.pendingSensitiveConsent != nil
             return
         }
-        // 관계·호칭은 묻지 않는다(2026-12-06) — 보내지 않는다.
-        let trimmedRelationship: String? = nil
-        let trimmedListener: String? = nil
-
         // 보낸 음원의 갈래와, 고른 파일이면 실제로 올린 파일(구간을 잘랐으면 잘라 낸 사본) — 갈 곳이 정해지면 이것으로
         // 보낸 음원을 정리한다(`sentSourceCleanup`).
         let sentMode = sourceMode
@@ -877,8 +873,6 @@ struct VoiceCloneUploadFlow: View {
             voice.cloneName = trimmedName
             created = await voice.uploadRecordingForClone(
                 session: auth.session,
-                relationshipLabel: trimmedRelationship,
-                listenerTitle: trimmedListener,
                 language: previewLanguage
             )
         case .file:
@@ -891,8 +885,6 @@ struct VoiceCloneUploadFlow: View {
                     durationMs: prepared.durationMs,
                     session: auth.session,
                     uploadFileName: prepared.uploadFileName,
-                    relationshipLabel: trimmedRelationship,
-                    listenerTitle: trimmedListener,
                     language: previewLanguage
                 )
             } catch {

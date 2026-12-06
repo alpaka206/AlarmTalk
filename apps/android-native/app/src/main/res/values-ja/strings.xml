@@ -9,7 +9,7 @@
     <string name="auth_consent_agree_all">すべて同意</string>
     <string name="auth_consent_marketing">［任意］広告・宣伝情報の受信に同意</string>
     <string name="auth_consent_overseas_transfer">［必須］音声AI処理のための国外移転に同意</string>
-    <string name="auth_consent_overseas_transfer_desc">音声AI、翻訳、動的文言処理のため、音声・アラーム文言・占い入力値がElevenLabsやGoogle Vertexなど国外の処理者へ送信される場合があります。</string>
+    <string name="auth_consent_overseas_transfer_desc">音声AI処理のため、音声とアラーム文言がElevenLabsなど国外の処理者へ送信される場合があります。</string>
     <string name="auth_consent_privacy">［必須］プライバシーポリシーに同意</string>
     <string name="auth_consent_processing">処理中…</string>
     <string name="auth_consent_terms">［必須］利用規約に同意</string>
@@ -616,7 +616,7 @@
     <string name="auth_consent_marketing_detail">新機能、イベント、特典のお知らせをアプリ通知やメールでお送りします。同意しなくても登録・利用に制限はなく、いつでも「その他」からオフにできます。広告は午前8時から午後9時までのみ送信し、ご自身で設定したアラームは広告ではないため設定した時刻にそのまま鳴ります。</string>
     <string name="auth_consent_title_updated">規約が更新されました</string>
     <string name="tts_consent_title">アラーム文言の作成には同意が必要です</string>
-    <string name="tts_consent_body">アラーム文言を音声にする際、文言と声は音声AIプロバイダ(ElevenLabs)と文言生成(Google、米国)を通じて処理されます。この過程でデータが国外へ送信されます。同意しなくてもアラーム自体は使えますが、読み上げアラームは作成できません。</string>
+    <string name="tts_consent_body">アラーム文言を音声にする際、文言と声は音声AIプロバイダ(ElevenLabs)を通じて処理されます。この過程でデータが国外へ送信されます。同意しなくてもアラーム自体は使えますが、読み上げアラームは作成できません。</string>
     <string name="onb_voice_title_failed">声を受け取れませんでした</string>
     <string name="msg_consent_update_required">同意を進めるにはアプリの更新が必要です。</string>
     <string name="consent_withdraw_action">同意を撤回</string>

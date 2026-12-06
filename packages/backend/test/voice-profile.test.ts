@@ -477,17 +477,18 @@ describe('PATCH /:id — 이름 변경 (voice-profile)', () => {
     expect(mockDB.calls.some((call) => call.sql.startsWith('UPDATE voice_profiles'))).toBe(false);
   });
 
-  it('draft promotion cannot change the previewed persona in the same request', async () => {
-    mockDB.pushResult([{ id: V1, is_draft: 1, previewed_at: '2026-07-14 00:00:00' }]);
+  it('옛 앱이 관계·호칭만 보내면 아무것도 쓰지 않고 200 이다(칸은 #161 이 지웠다)', async () => {
+    mockDB.pushResult([{ id: V1, is_draft: 0, previewed_at: '2026-07-14 00:00:00' }]);
+    mockDB.pushResult([{ name: '엄마 목소리' }]);
 
     const res = await req(
       buildApp(),
-      jsonReq('PATCH', `/vp/${V1}`, { is_draft: false, listener_title: '다른 호칭' }),
+      jsonReq('PATCH', `/vp/${V1}`, { relationship_label: '친구', listener_title: '다른 호칭' }),
     );
 
-    expect(res.status).toBe(409);
-    expect((await res.json()).error_code).toBe('VOICE_PROMOTION_FIELDS_NOT_ALLOWED');
-    expect(mockDB.calls).toHaveLength(1);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ profile: { id: V1, name: '엄마 목소리' } });
+    expect(mockDB.calls.some((call) => call.sql.startsWith('UPDATE voice_profiles'))).toBe(false);
   });
 });
 
@@ -521,53 +522,23 @@ describe('POST /clone — 음성 클론 (voice-profile)', () => {
     );
   });
 
-  it('초안에서 목소리의 결(voice_energy)을 관계·호칭과 함께 저장하고, 미리듣기를 비운다', async () => {
-    mockDB.pushResult([{ id: V1, is_draft: 1 }]);
-    mockDB.pushResult([], 1);
+  it('옛 앱의 관계·호칭·결 저장(PATCH /:id/relationship)은 받고 버린다 — 쓰지 않는다', async () => {
+    mockDB.pushResult([{ id: V1 }]);
     const res = await req(
       buildApp(),
-      jsonReq('PATCH', `/vp/${V1}/relationship`, { relationship_label: '남자친구', listener_title: '자기', voice_energy: 'calm' }),
+      jsonReq('PATCH', `/vp/${V1}/relationship`, { relationship_label: '남자친구', listener_title: '자기', voice_energy: 'loud' }),
     );
     expect(res.status).toBe(200);
-    expect((await res.json()).profile.voice_energy).toBe('calm');
-    const update = mockDB.calls.find((call) => call.sql.includes('UPDATE voice_profiles'));
-    expect(update?.sql).toContain('voice_energy = ?');
-    expect(update?.sql).toContain('preview_text = NULL');
-    expect(update?.args).toContain('calm');
+    expect(await res.json()).toEqual({ profile: { id: V1 } });
+    expect(mockDB.calls.some((call) => call.sql.includes('UPDATE voice_profiles'))).toBe(false);
   });
 
-  it('결을 보내지 않은 구버전 앱 요청은 voice_energy 컬럼을 건드리지 않는다', async () => {
-    mockDB.pushResult([{ id: V1, is_draft: 1 }]);
-    mockDB.pushResult([], 1);
-    const res = await req(
-      buildApp(),
-      jsonReq('PATCH', `/vp/${V1}/relationship`, { relationship_label: '엄마', listener_title: '우리 딸' }),
-    );
-    expect(res.status).toBe(200);
-    const update = mockDB.calls.find((call) => call.sql.includes('UPDATE voice_profiles'));
-    expect(update?.sql).not.toContain('voice_energy');
+  it('남의 목소리의 관계 저장은 404 다', async () => {
+    mockDB.pushResult([]);
+    const res = await req(buildApp(), jsonReq('PATCH', `/vp/${V1}/relationship`, { relationship_label: '엄마' }));
+    expect(res.status).toBe(404);
   });
 
-  it('모르는 결 값은 400 INVALID_VOICE_ENERGY — 조용히 자동으로 바꾸지 않는다', async () => {
-    const res = await req(
-      buildApp(),
-      jsonReq('PATCH', `/vp/${V1}/relationship`, { relationship_label: '엄마', voice_energy: 'loud' }),
-    );
-    expect(res.status).toBe(400);
-    expect((await res.json()).error_code).toBe('INVALID_VOICE_ENERGY');
-  });
-
-  it('정식 등록 후 관계와 호칭은 프리셋 정합성을 위해 변경할 수 없다', async () => {
-    mockDB.pushResult([{ id: V1, is_draft: 0, previewed_at: '2026-07-14 00:00:00' }]);
-
-    const res = await req(
-      buildApp(),
-      jsonReq('PATCH', `/vp/${V1}`, { relationship_label: '친구' }),
-    );
-
-    expect(res.status).toBe(409);
-    expect((await res.json()).error_code).toBe('VOICE_PERSONA_LOCKED');
-  });
   it('voice_biometric 동의 없으면 403 CONSENT_REQUIRED (B4)', async () => {
     // 생체정보(음성 클론) 별도 동의 미충족 시 클로닝을 차단한다. 동의 쿼리는
     // missing 모드로 두고 빈 결과(미동의)를 돌려준다.
@@ -611,7 +582,7 @@ describe('POST /clone — 음성 클론 (voice-profile)', () => {
     expect(mockCreateInstantClone).toHaveBeenCalledOnce();
   });
 
-  it('초안을 만들 때 목소리의 결(voiceEnergy)을 받아 함께 저장한다 — 안 보내면 컬럼을 건드리지 않는다', async () => {
+  it('옛 앱이 초안에 실은 관계·호칭·결은 받고 버린다 — 이상한 값이어도 등록은 된다', async () => {
     pushPaidPlan();
     mockDB.pushResult([{ count: 0 }]);
     mockDB.pushResult([], 1);
@@ -619,25 +590,20 @@ describe('POST /clone — 음성 클론 (voice-profile)', () => {
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
     mockCreateInstantClone.mockResolvedValue({ voice_id: 'elv-energy' });
-    const withEnergy = cloneForm(new Uint8Array([1, 2]), '남친 목소리');
-    const form = await withEnergy.formData();
-    form.append('voiceEnergy', 'lively');
+    const withLegacy = cloneForm(new Uint8Array([1, 2]), '남친 목소리');
+    const form = await withLegacy.formData();
+    form.append('voiceEnergy', 'loud');
+    form.append('relationshipLabel', '남자친구');
+    form.append('listenerTitle', '자기');
     const res = await req(buildApp(), new Request('http://localhost/vp/clone', { method: 'POST', body: form }));
     expect(res.status).toBe(201);
-    expect((await res.json()).profile.voice_energy).toBe('lively');
+    const profile = (await res.json()).profile;
+    expect(profile).not.toHaveProperty('relationship_label');
+    expect(profile).not.toHaveProperty('voice_energy');
     const insert = mockDB.calls.find((call) => call.sql.includes('INSERT INTO voice_profiles'));
-    expect(insert?.sql).toContain('voice_energy');
-    expect(insert?.args).toContain('lively');
-  });
-
-  it('초안 결 값이 이상하면 400 INVALID_VOICE_ENERGY', async () => {
-    pushPaidPlan();
-    const bad = cloneForm(new Uint8Array([1, 2]), '엄마 목소리');
-    const form = await bad.formData();
-    form.append('voiceEnergy', 'loud');
-    const res = await req(buildApp(), new Request('http://localhost/vp/clone', { method: 'POST', body: form }));
-    expect(res.status).toBe(400);
-    expect((await res.json()).error_code).toBe('INVALID_VOICE_ENERGY');
+    expect(insert?.sql).not.toContain('voice_energy');
+    expect(insert?.sql).not.toContain('relationship_label');
+    expect(insert?.args).not.toContain('남자친구');
   });
 
   // ⚠ **남은 초안은 거절 사유가 아니라 버릴 것이다**(2026-08-25 지시).
@@ -1338,7 +1304,7 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
     mockDB.pushResultFor('SELECT object_key FROM voice_uploads WHERE voice_profile_id', [
       { object_key: 'uploads/old.wav' },
     ]);
-    mockDB.pushResultFor('SELECT id, name, status, relationship_label', [
+    mockDB.pushResultFor('SELECT id, name, status, created_at', [
       {
         id: V1,
         name: '새 목소리',
@@ -1368,22 +1334,13 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
       '공유 선택을 어딘가에 썼다',
     ).toBe(false);
     const profileReplace = mockDB.calls.find((call) => call.sql.includes('SET name = ?'));
-    // 인자 순서는 SET 절과 같다: name, voice, relationship, listener, preview_text, preview_language,
-    // speech_style_status, voice_energy, pitch_semitones, pitch_model_id, id.
-    expect(profileReplace?.args).toHaveLength(11);
+    // 인자 순서는 SET 절과 같다: name, voice, preview_text, preview_language, pitch_semitones, pitch_model_id, id.
+    expect(profileReplace?.args).toHaveLength(7);
     expect(profileReplace?.args.at(-1)).toBe(V1);
-    expect(
-      profileReplace?.sql,
-      '말투 분석 상태를 함께 옮기지 않으면 실패한 분석이 완료로 보인다',
-    ).toContain('speech_style_status = ?');
     expect(
       profileReplace?.sql,
       '푸시를 놓친 기기가 스스로 알아챌 표식이 없다',
     ).toContain('custom_audio_invalidated_at = ');
-    expect(
-      profileReplace?.sql,
-      '초안에서 고른 목소리의 결이 교체된 프로필로 옮겨 오지 않는다(Codex #802)',
-    ).toContain('voice_energy = ?');
 
     expect(
       mockDB.calls.some((call) => touchesAlarmTable(call.sql)),
@@ -1549,7 +1506,7 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
   it('철회 fanout 은 waitUntil 로 넘겨 응답을 막지 않는다', async () => {
     pushReplaceLookups();
     pushReplacementGatesPass(mockDB);
-    mockDB.pushResultFor('SELECT id, name, status, relationship_label', [
+    mockDB.pushResultFor('SELECT id, name, status, created_at', [
       { id: V1, name: '새 목소리', status: 'ready' },
     ]);
     let release!: () => void;
@@ -1576,7 +1533,7 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
   it('ExecutionContext 가 없으면 생략하지 않고 직접 보낸다', async () => {
     pushReplaceLookups();
     pushReplacementGatesPass(mockDB);
-    mockDB.pushResultFor('SELECT id, name, status, relationship_label', [
+    mockDB.pushResultFor('SELECT id, name, status, created_at', [
       { id: V1, name: '새 목소리', status: 'ready' },
     ]);
 

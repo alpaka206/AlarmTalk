@@ -4,7 +4,7 @@ import { runMigrations, runMigrationsRange } from '../src/lib/migrations';
 
 // #154 는 되돌릴 수 없는 정리라(#149·#152 와 같은 이유로) "정말 사라졌는가" 와 "남길 것은 남았는가" 를 실제 스키마로 본다.
 // 대상은 2026-11-23 에 코드째 없앤 관리자 기간 지급(`plan_grants`)과 추가 음성팩(표 셋, 사용 기록의 `pack_id` 칸)뿐이다.
-// 프로모 코드 이력(`promo_codes`·`promo_code_redemptions`)은 오너가 보존 의무를 확인하기 전이라 남는다.
+// 프로모 코드 이력(`promo_codes`·`promo_code_redemptions`)은 이때는 남겼고 #160 이 지웠다.
 
 const DROPPED_TABLES = ['plan_grants', 'voice_pack_events', 'voice_pack_clips', 'voice_packs'];
 const DROPPED_INDEXES = ['idx_plan_grants_user', 'idx_plan_grants_unsettled', 'idx_voice_pack_events_pack'];
@@ -25,7 +25,7 @@ async function columnsOf(db: Client, table: string): Promise<string[]> {
 }
 
 describe('#154 — 은퇴한 관리자 기간 지급·추가 음성팩의 표와 칸을 지운다', () => {
-  it('새 DB 에는 지운 표·색인·칸이 없고, 프로모 코드 이력과 사용 기록의 살아 있는 칸은 남는다', async () => {
+  it('새 DB 에는 지운 표·색인·칸이 없고, 사용 기록의 살아 있는 칸은 남는다', async () => {
     const db = createClient({ url: ':memory:' });
     await runMigrations(db);
     for (const table of DROPPED_TABLES) expect(await tableExists(db, table), table).toBe(false);
@@ -35,8 +35,9 @@ describe('#154 — 은퇴한 관리자 기간 지급·추가 음성팩의 표와
     expect(usageColumns).toEqual(
       expect.arrayContaining(['id', 'user_id', 'type', 'occurred_at', 'step', 'is_first', 'prepared', 'entitlement_source']),
     );
-    expect(await tableExists(db, 'promo_codes')).toBe(true);
-    expect(await tableExists(db, 'promo_code_redemptions')).toBe(true);
+    // 프로모 코드 이력은 #160 이 지운다.
+    expect(await tableExists(db, 'promo_codes')).toBe(false);
+    expect(await tableExists(db, 'promo_code_redemptions')).toBe(false);
     db.close();
   });
 

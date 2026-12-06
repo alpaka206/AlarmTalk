@@ -614,5 +614,13 @@
   "159": {
     "name": "drop-voice-speech-style",
     "sha": "739d96680f8eb668"
+  },
+  "160": {
+    "name": "drop-promo-code-tables",
+    "sha": "132749edef20df6d"
+  },
+  "161": {
+    "name": "drop-voice-persona-columns",
+    "sha": "3a7d95019da6a59a"
   }
 }

@@ -41,12 +41,12 @@ async function replacementDb(): Promise<{ db: Client; path: string }> {
     "INSERT INTO users (id, google_id, email, plan) VALUES ('u1','g1','u1@test.com','plus')",
     `INSERT INTO voice_profiles
        (id, user_id, name, status, elevenlabs_voice_id, is_draft, previewed_at,
-        preview_language, speech_style_status)
-     VALUES ('vp1','u1','옛 목소리','ready','eleven-old',0,datetime('now'),'ko','done')`,
+        preview_language)
+     VALUES ('vp1','u1','옛 목소리','ready','eleven-old',0,datetime('now'),'ko')`,
     `INSERT INTO voice_profiles
        (id, user_id, name, status, elevenlabs_voice_id, is_draft, previewed_at,
-        preview_language, speech_style_status)
-     VALUES ('vp2','u1','새 목소리','ready','eleven-new',1,datetime('now'),'ja','failed')`,
+        preview_language)
+     VALUES ('vp2','u1','새 목소리','ready','eleven-new',1,datetime('now'),'ja')`,
     `INSERT INTO voice_uploads
        (id, user_id, object_key, mime_type, size_bytes, voice_profile_id)
      VALUES ('up-old','u1','uploads/old.wav','audio/wav',100,'vp1')`,
@@ -107,9 +107,6 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
   it('교체 트랜잭션이 원본 승계·custom 철회·재렌더 예약을 함께 커밋한다', async () => {
     const { db, path } = await replacementDb();
     try {
-      // 초안에서 고른 결(차분)이 현역 프로필의 옛 결(경쾌)을 덮어야 한다 — 재렌더가 그 결로 돈다.
-      await db.execute("UPDATE voice_profiles SET voice_energy = 'lively' WHERE id = 'vp1'");
-      await db.execute("UPDATE voice_profiles SET voice_energy = 'calm' WHERE id = 'vp2'");
       // 남의 직접 입력 음원 — 교체는 **대상 목소리의** 직접 입력만 지운다.
       await db.batch([
         "INSERT INTO users (id, google_id, email, plan) VALUES ('u2','g2','u2@test.com','plus')",
@@ -194,14 +191,9 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
       expect(String(renderer.rows[0]!.language)).toBe('ja');
 
       const replacedRow = await db.execute(
-        `SELECT speech_style_status, custom_audio_invalidated_at, updated_at, voice_energy
+        `SELECT custom_audio_invalidated_at, updated_at
            FROM voice_profiles WHERE id = 'vp1'`,
       );
-      // 결은 관계·호칭과 같은 페르소나라 초안과 함께 옮겨 온다(Codex #802) — 안 옮기면 초안과 함께
-      // 지워지고 재렌더 큐가 옛 결로 클립을 다시 만든다.
-      expect(String(replacedRow.rows[0]!.voice_energy)).toBe('calm');
-      // 옛 앱이 읽는 상태 칸은 초안의 값을 그대로 옮긴다.
-      expect(String(replacedRow.rows[0]!.speech_style_status)).toBe('failed');
       // 푸시를 놓친 기기가 스스로 알아챌 표식. 이게 없으면 폴백 경로가 없다.
       expect(replacedRow.rows[0]!.custom_audio_invalidated_at).not.toBeNull();
       expect(replacedRow.rows[0]!.updated_at).not.toBeNull();

@@ -414,8 +414,6 @@ internal fun VoiceProfileManagementPanel(
     onGetVoicePrerenderStatus: suspend (String) -> com.alarmtalk.app.network.VoicePrerenderStatusResponse =
         { com.alarmtalk.app.network.VoicePrerenderStatusResponse() },
     onRetryVoicePrerender: suspend (String) -> Boolean = { false },
-    // 말투 분석 재시도 — 성공 시 ViewModel 이 프로필 speech_style_status 를 갱신한다.
-    onRetryVoiceSpeechStyle: suspend (String) -> Boolean = { false },
     // 서버 사전렌더 완료를 감지했을 때 stockClips 매니페스트를 강제 재조회.
     onReloadStockClips: () -> Unit = {},
     // 목소리 하나의 클립 캐시(`MainViewModel.cacheVoiceClips`) — 목소리마다 한 벌만 돌아
@@ -1138,7 +1136,6 @@ internal fun VoiceProfileManagementPanel(
                         category = "morning",
                         language = previewLanguage,
                         draftPreview = true,
-                        listenerTitle = voice.listenerTitle,
                     ),
                 )
                 // 받는 사이 초안이 바뀌었다 — 옛 초안의 문구·클립을 새 초안의 화면에 두지 않는다(Codex #870).
@@ -1828,18 +1825,6 @@ internal fun VoiceProfileManagementPanel(
         }
     }
 
-    // 말투 분석이 실패한 목소리는 **말없이 다시 건다**(2026-11-09 오너, `VoiceAutoRetry`) — 한 목소리에 이번 프로세스 한 번.
-    // 실패해도 클립은 기본 말투로 만들어지므로 막는 것이 없고, 실패 안내도 띄우지 않는다(`retryVoiceSpeechStyleAnalysis`).
-    val speechStyleFailedIds = ownVoices.filter { it.speechStyleStatus == "failed" }.map { it.id }
-    LaunchedEffect(speechStyleFailedIds) {
-        speechStyleFailedIds.forEach { voiceId ->
-            if (VoiceAutoRetry.claimSpeechStyle(voiceId)) {
-                runCatching { onRetryVoiceSpeechStyle(voiceId) }
-                    .onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }
-            }
-        }
-    }
-
     suspend fun croppedFileAudio(): CachedAlarmAudio {
         val uri = selectedFileUri ?: throw UserFacingException(context.getString(R.string.voices_select_file_first))
         val cropDurationMillis = (cropEndMillis - cropStartMillis)
@@ -1932,9 +1917,6 @@ internal fun VoiceProfileManagementPanel(
         fun creationDraft(audio: CachedAlarmAudio) = VoiceProfileCreationDraft(
             name = trimmedName,
             audio = audio,
-            // 관계·호칭은 묻지 않는다(2026-12-06) — 빈 값이면 ViewModel 이 보내지 않는다.
-            relationshipLabel = "",
-            listenerTitle = "",
             language = profileVoiceLanguage,
         )
         if (trimmedName.isBlank()) {

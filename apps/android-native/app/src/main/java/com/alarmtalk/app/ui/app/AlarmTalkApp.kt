@@ -1471,7 +1471,6 @@ internal fun AlarmTalkApp(
                           onRetryVoicePrerender = viewModel::retryVoicePrerender,
                           prerenderDrive = viewModel.prerenderDrive,
                           onStartPrerenderDrive = viewModel::startPrerenderDrive,
-                          onRetryVoiceSpeechStyle = viewModel::retryVoiceSpeechStyleAnalysis,
                           // 목소리 탭이 '서버는 다 만들었는데 목록에 없다' 를 볼 때 부른다 — 그 뒤에
                           // 출발한 매니페스트여야 한다.
                           onReloadStockClips = { viewModel.loadStockClips(com.alarmtalk.app.ManifestNeed.LATEST) },

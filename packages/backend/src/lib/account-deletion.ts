@@ -527,11 +527,7 @@ export async function purgeUserAccount(
       sql: `DELETE FROM user_consents WHERE user_id IN (?, ?)`,
       args: userIds,
     });
-    // FK 는 없지만 사용자 식별자가 남는 테이블들 — 개인정보 파기 범위에 포함한다.
-    writes.push({
-      sql: `DELETE FROM promo_code_redemptions WHERE user_id IN (?, ?)`,
-      args: userIds,
-    });
+    // FK 는 없지만 사용자 식별자가 남는 테이블 — 개인정보 파기 범위에 포함한다.
     writes.push({
       sql: `DELETE FROM paid_voice_retention WHERE user_id IN (?, ?)`,
       args: userIds,

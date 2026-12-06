@@ -95,20 +95,16 @@ internal sealed interface CloneVoiceReadiness {
 }
 
 /**
- * **실패를 보이지 않고 다시 건다**(2026-11-09 오너: "생성에 실패했어요·말투 분석에 실패했어요를 하지 말고 실패했으면 그냥
- * 생성되고 재시도해야지"). 사전렌더가 `failed`(서버 cron 이 5번 시도하고 멈춤)거나 말투 분석이 `failed` 면 목소리 탭이 재시도
- * 라우트를 **스스로** 부른다 — 한 목소리에 **앱 프로세스당 한 번**. 사전렌더 재시도는 cron 이 다시 5번을 시도하게 하고, 말투
- * 분석은 실패해도 클립은 기본 말투로 만들어지므로 막는 것이 없다. 다음 실행이 또 한 번 다시 건다. iOS 짝 `VoiceAutoRetry`.
+ * **실패를 보이지 않고 다시 건다**(2026-11-09 오너: "생성에 실패했어요를 하지 말고 실패했으면 그냥 생성되고 재시도해야지").
+ * 사전렌더가 `failed`(서버 cron 이 5번 시도하고 멈춤)면 목소리 탭이 재시도 라우트를 **스스로** 부른다 — 한 목소리에
+ * **앱 프로세스당 한 번**. cron 이 다시 5번을 시도하고, 다음 실행이 또 한 번 다시 건다. iOS 짝 `VoiceAutoRetry`.
+ * (말투 분석 재시도는 2026-12-06 에 분석과 함께 없앴다.)
  */
 internal object VoiceAutoRetry {
     private val prerender = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-    private val speechStyle = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     /** 이번 프로세스에서 이 목소리의 사전렌더를 처음 다시 거는가(그렇다면 표시를 남긴다). */
     fun claimPrerender(voiceId: String): Boolean = prerender.add(voiceId)
-
-    /** 이번 프로세스에서 이 목소리의 말투 분석을 처음 다시 거는가. */
-    fun claimSpeechStyle(voiceId: String): Boolean = speechStyle.add(voiceId)
 }
 
 /**
@@ -368,9 +364,7 @@ internal fun VoiceProfileRow(
  * 이 앱의 다른 선택 UI(테마·목소리)가 전부 이 시트라서 톤이 맞고, 손가락이 닿는
  * 화면 아래쪽에서 열려 한 손 조작이 쉽다.
  *
- * '정보 수정'이 아니라 '이름 수정'이다: 알람 클립은 등록 시점에 통째로 렌더되므로 나중에
- * 관계·호칭을 바꿔도 이미 만들어진 클립이 부르는 말은 바뀌지 않는다(서버도 등록 완료 후엔
- * 페르소나 변경을 거부한다). 이름은 클립에 들어가지 않고 목록·선택 시트 표시용이라 언제든
+ * 고칠 것은 이름 하나다. 이름은 클립에 들어가지 않고 목록·선택 시트 표시용이라 언제든
  * 고칠 수 있어야 한다 — 목소리는 계정당 1개, 교체는 월 1회라 등록 때 낸 오타를 못 고치면
  * 한 달을 그대로 산다.
  */

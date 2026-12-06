@@ -180,11 +180,6 @@ struct VoiceProfileManagementPanel: View {
         .task(id: ownVoices.map(\.id).joined(separator: ",")) {
             await pollPrerenderStatuses()
         }
-        // 말투 분석이 실패한 목소리는 **말없이 다시 건다**(2026-11-09 오너, `VoiceAutoRetry`) — 한 목소리에 이번 실행 한 번.
-        // 실패해도 클립은 기본 말투로 만들어지므로 막는 것이 없고, 실패 안내도 띄우지 않는다.
-        .task(id: ownVoices.filter { $0.speechStyleStatus == "failed" }.map(\.id).joined(separator: ",")) {
-            await retryFailedSpeechStylesQuietly()
-        }
         .task(id: "\(auth.session?.user.id ?? "-")|\(ownVoices.map(\.id).joined(separator: ","))") {
             downloadProgress = [:]
             while !Task.isCancelled, !ownVoices.isEmpty {
@@ -197,10 +192,7 @@ struct VoiceProfileManagementPanel: View {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
-        // ⚠ **이름만 고친다.** 관계·호칭을 함께 보내면 서버가 409
-        // `VOICE_PERSONA_LOCKED` 로 거절해(`voice-profile.ts:733-741`) **이름 변경조차
-        // 실패했다.** 등록이 끝난 뒤엔 알람 클립이 이미 그 페르소나로 전부 렌더돼 있어
-        // 바꿀 수 있는 값이 아니다. 관계·호칭 입력은 등록 플로우에만 둔다.
+        // 이름만 고친다.
         .alert(String(localized: "이름 수정"), isPresented: renameAlertBinding) {
             // 상한(`InputSanitizer.voiceNameMaxLength`)에서 입력을 막는다 — 알럿 본문이 그 상한을 말한다(시스템 알럿이라 칸 아래에
             // 경고를 띄울 수 없다). 예전에는 저장할 때 말없이 잘랐다(2026-10-29 두 앱 비교).
@@ -474,7 +466,6 @@ struct VoiceProfileManagementPanel: View {
 
     /// 진행 알약 글자 — 지우는 중이면 '삭제 중', 만드는 중이면 '생성 중', 아니면 nil(보통 행). ⚠ **실패는 보통 행이다** —
     /// '만들지 못했어요' 를 따로 그리지 않는다(안드로이드 `VoiceProfileRow` 도 `processing`·`deleting` 만 가른다).
-    /// 관계(`relationshipLabel`)는 목록에 보이지 않는다(`LocalizedDisplay.swift` 주석).
     private func progressText(for profile: VoiceProfile) -> String? {
         if deletingProfileID == profile.id { return String(localized: "삭제 중") }
         if normalizedStatus(profile.status) == "processing" { return String(localized: "만드는 중") }
@@ -587,17 +578,6 @@ struct VoiceProfileManagementPanel: View {
             guard anyPending || askFailed else { return }
             try? await Task.sleep(nanoseconds: 5_000_000_000)
         }
-    }
-
-    /// 말투 분석이 실패한 목소리를 **말없이** 다시 건다(`VoiceAutoRetry` — 한 목소리에 이번 실행 한 번). 실패해도 아무것도 띄우지
-    /// 않는다 — 클립은 기본 말투로 만들어지고, 다음 실행이 또 건다. 성공하면 목록을 새로 읽어 상태를 맞춘다.
-    private func retryFailedSpeechStylesQuietly() async {
-        guard let token = auth.session?.token else { return }
-        var retried = false
-        for profile in ownVoices where profile.speechStyleStatus == "failed" && VoiceAutoRetry.claimSpeechStyle(profile.id) {
-            if (try? await AlarmTalkAPI.shared.retryVoiceSpeechStyle(id: profile.id, token: token)) == true { retried = true }
-        }
-        if retried { await voice.refresh(session: auth.session, force: true) }
     }
 
     /// `.alert` 는 `item:` 형태가 없어 Bool 바인딩으로 감싼다.

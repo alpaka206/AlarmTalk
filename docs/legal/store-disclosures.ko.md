@@ -33,7 +33,7 @@ App Privacy 의 유형·목적은 App Store Connect 의 '앱이 수집하는 개
 | 기기 또는 기타 ID | FCM 푸시 토큰 | 필수 | 앱 기능 |
 | 위치 > 대략적인 위치 (있음) | 사용자가 고른 나라·도시. 수집을 임시 처리로 적어 공개 페이지에 안 보였는데, 서버가 저장하므로(`users.dynamic_prompt_settings_json`) **임시 처리가 아니다** | 선택 | 앱 기능·맞춤설정 |
 
-전부 '수집' 이고 임시 처리가 아니다. 대략적인 위치의 '공유'(앱 기능)는 그대로 두었다. ElevenLabs·Google Vertex·Sentry 등은 서비스 제공자라 '공유' 로 올리지 않는다(§2). 광고 항목은 광고를 켜는 회차에 더한다(§2).
+전부 '수집' 이고 임시 처리가 아니다. 대략적인 위치의 '공유'(앱 기능)는 그대로 두었다. ElevenLabs·Sentry 등은 서비스 제공자라 '공유' 로 올리지 않는다(§2). 광고 항목은 광고를 켜는 회차에 더한다(§2).
 
 ### App Privacy — 1.3 게재와 함께 두 가지만 고친다
 
@@ -69,7 +69,7 @@ App Privacy 는 저장하는 즉시 공개되므로 1.3 게재 전에 미리 고
 수집 여부는 "예"로 신고하는 것이 안전합니다.
 
 - Personal info: 이메일, 사용자 ID(이름·닉네임은 2026-10-29 부터 받지 않는다)
-- Personal info (기타): 성별, 생년월일·출생 시각 — 운세 문구 기능 사용 시에만 수집(동적 문구 생성용, Google Vertex 미국으로 전송)
+- Personal info (기타): 성별, 생년월일·출생 시각 — 운세 문구 기능 사용 시에만 수집(그날 읽을 문구를 기기에서 고른다. 설정값으로 서버에 저장하고 외부 AI 제공자에게 보내지 않는다. 2026-12-07 9판)
 - Audio files / Voice (민감정보·생체정보): 녹음/업로드 음성, 음성 클론(생체) 데이터, 생성 음성. Play Data safety의 "Audio > Voice or sound recordings"로 신고하고, 음성 클론이 생체정보임을 앱 내 별도 동의로 고지
 - App activity: 알람 생성/수정/삭제, 음성 생성
 - App info and performance: 오류 로그, 진단 정보, 앱 버전
@@ -88,7 +88,7 @@ App Privacy 는 저장하는 즉시 공개되므로 1.3 게재 전에 미리 고
 
 공유 여부:
 
-- Cloudflare, Turso, ElevenLabs, Google Cloud Vertex AI(미국), Firebase Cloud Messaging(Google), Sentry, Google(로그인·배포·결제), 이메일 발송 제공자는 수탁사/서비스 제공자입니다. Google Play form의 "sharing" 정의에 따라 최종 판단해야 합니다.
+- Cloudflare, Turso, ElevenLabs, Firebase Cloud Messaging(Google), Sentry, Google(로그인·배포·결제), 이메일 발송 제공자는 수탁사/서비스 제공자입니다. Google Play form의 "sharing" 정의에 따라 최종 판단해야 합니다.
 - 광고 네트워크 또는 데이터 브로커에 제공하지 않는다면 "advertising or marketing sharing"은 아니라고 보는 방향이 합리적입니다.
 - ⚠️ **보상형 광고를 켜는 회차에 이 표를 다시 쓴다**(처리방침 8판 1.9·제5조, `docs/spec/ad-rewards.md` §6). 광고 SDK(Google AdMob·UMP)가
   Device or other IDs(Android 광고 ID), Approximate location(IP 기반), App interactions(광고 노출·클릭), Diagnostics 를 처리하고,
@@ -98,7 +98,6 @@ App Privacy 는 저장하는 즉시 공개되므로 1.3 게재 전에 미리 고
 - 처리방침 8판에서 줄어든 것: **알람 설정은 서버에 두지 않는다**(2026-10-29, 1.2). 실제 양식에는 알람 설정을 수집으로 적은 항목이 없어 지울 것이 없다(§0).
   사용 기록의 알람 생성·수정·삭제 시각(App activity)은 계속 수집한다.
 - ⚠️ ElevenLabs 처리 조건은 실제 적용 계약·정책·DPA·보관 설정에 맞춰 Google Play Data safety의 audio/user content 항목과 앱 내 음성 동의 화면에 반영해야 합니다.
-- ⚠️ 동적 알람 문구·번역 사용 시 알람 문구와 운세 입력값(성별·생년월일·출생 시각)이 Google Cloud Vertex AI(미국)로 전송됩니다. Personal info(생년월일 등) 및 User content(알람 문구)의 국외 처리/공유 항목에 반영하고, 앱 내에 국외 이전 별도 동의(`overseas_transfer`)를 고지해야 합니다.
 - ⚠️ 음성 클론은 생체정보 처리에 해당하므로, 앱 내 별도 동의(`voice_biometric`)가 서버에서 강제됩니다. Data safety의 audio/voice 항목과 in-app 동의가 이를 일치하게 반영해야 합니다.
 
 보안:
@@ -150,5 +149,5 @@ Account deletion:
 - Does account deletion delete R2 objects and provider-side cloned voice IDs?
 - Are app screenshots and store descriptions clear that AI voice cloning is user-initiated?
 - Are refund, subscription, and plan downgrade effects accurately disclosed?
-- Are the server-enforced consents (`voice_biometric`, `overseas_transfer`) surfaced in-app at the right moments (voice clone, dynamic/translation/fortune), matching the backend gates?
-- Does the Data safety disclosure cover fortune birth data → Google Vertex (US), and the device push token via FCM, consistently with privacy-policy §5?
+- Are the server-enforced consents (`voice_biometric`, `overseas_transfer`) surfaced in-app at the right moments (voice clone), matching the backend gates?
+- Does the Data safety disclosure cover fortune birth data (stored as a setting, not sent to an AI provider) and the device push token via FCM, consistently with privacy-policy §5?

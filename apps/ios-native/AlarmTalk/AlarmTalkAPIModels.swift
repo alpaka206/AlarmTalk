@@ -302,18 +302,6 @@ struct VoiceProfile: Decodable, Identifiable, Equatable {
     /// 작성 중 임시 프로필 여부. promote 하기 전엔 알람 선택에 노출하지 않는다.
     /// Android `VoiceProfileApi.kt:65`.
     var isDraft: Bool? = nil
-    /// 등록할 때 적은 이 목소리와 나의 관계(예: "엄마", "할머니"). 안드로이드 `VoiceProfile.relationshipLabel`.
-    var relationshipLabel: String? = nil
-    /// 이 목소리가 나를 부를 호칭(예: "지호야"). 안드로이드 `VoiceProfile.listenerTitle`.
-    var listenerTitle: String? = nil
-    /// 말투 분석 상태(`ready` / `failed` / nil). 서버가 `GET /voice-profile` 에 실어 보낸다
-    /// (`voice-profile.ts` 의 `speech_style_status`).
-    ///
-    /// ⚠ **`failed` 를 화면에 드러내야 한다.** 분석이 실패하면 그 목소리는 말투 없이
-    /// 밋밋하게 읽는데, iOS 는 상태를 디코딩조차 안 해서 사용자가 **실패한 줄도 모르고
-    /// 다시 시도할 수도 없었다**(서버에는 `/:id/speech-style/retry` 가 있다).
-    /// 안드로이드는 `voicesr_speech_style_failed` + `_retry` 행을 그린다.
-    var speechStyleStatus: String? = nil
     /// **이 프로필의 직접 입력 음원이 무효가 된 시각**(제자리 교체). 값이 바뀌면 그 목소리로
     /// 만들어 둔 직접 입력 알람은 다시 만들 수 없는 옛 목소리다.
     ///
@@ -324,9 +312,6 @@ struct VoiceProfile: Decodable, Identifiable, Equatable {
 }
 
 /// `PATCH voice/{id}` 로 초안을 승격할 때만 쓰는 최소 바디.
-///
-/// ⚠ **이름·관계·호칭을 함께 보내지 말 것.** 정식 프로필이 된 뒤 관계·호칭을 보내면
-/// 서버가 409 `VOICE_PERSONA_LOCKED` 로 거절한다(`voice-profile.ts:733-741`).
 struct VoiceDraftPromoteRequest: Encodable {
     var isDraft: Bool
     /// **교체 등록**. 이미 등록된 목소리가 있으면 등록 확정 화면이 언제나 true 로 보낸다 — 체크는 없고, 그 화면의
@@ -367,8 +352,6 @@ struct VoicePrerenderAdvance: Decodable, Equatable {
 
 struct VoiceProfileUpdateRequest: Encodable {
     var name: String?
-    var relationshipLabel: String?
-    var listenerTitle: String?
 }
 
 /// 이번 달(KST) 목소리 쿼터. Android `VoiceDraftQuotaResponse` 미러.

@@ -42,7 +42,7 @@ describe('#125 — voice_profiles.preview_tag 를 지운다', () => {
     const columns = await columnsOf(db, 'voice_profiles');
     expect(columns).not.toContain('preview_tag');
     // 같은 #65 가 더한 `preview_text` 는 지금도 읽고 쓰는 칸이다.
-    expect(columns).toEqual(expect.arrayContaining(['preview_text', 'previewed_at', 'voice_energy']));
+    expect(columns).toEqual(expect.arrayContaining(['preview_text', 'previewed_at']));
   });
 
   it('값이 있던 옛 행은 그 칸만 잃고 나머지는 그대로다', async () => {

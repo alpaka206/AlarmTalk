@@ -46,7 +46,6 @@ import {
 import { MIN_SPEECH_TRANSCRIPT_CHARS, speechCharCount } from '../lib/alarm-text';
 import { getSharedInMemoryVoiceStorage } from '@alarmtalk/voice';
 import {
-  VoiceEnergySchema,
   VoicePitchSemitonesSchema,
   VOICE_PITCH_MAX_SEMITONES,
   VOICE_PITCH_MIN_SEMITONES,
@@ -99,8 +98,6 @@ const MAX_OFFICIAL_VOICE_CHANGES_PER_MONTH = 1;
 const MIN_CLONE_DURATION_MS = 12_000;
 const MAX_CLONE_DURATION_MS = 120_000;
 const CLONE_DURATION_TOLERANCE_MS = 5_000;
-const MAX_RELATIONSHIP_LABEL_LENGTH = 30;
-const MAX_LISTENER_TITLE_LENGTH = 30;
 const OFFICIAL_VOICE_CHANGE_TYPE = 'official_voice';
 
 // 승격과 제자리 교체가 **같은 몸통**을 돌려줘야 클라가 한 갈래만 처리하면 된다.
@@ -289,16 +286,6 @@ async function activeOfficialVoiceProfileCount(
   return Number(count.rows[0]?.count ?? 0);
 }
 
-function normalizeRelationshipLabel(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  if (value === null) return '';
-  return String(value).trim();
-}
-
-function validateLabelLength(label: string | undefined, max: number): boolean {
-  return label === undefined || label.length <= max;
-}
-
 /**
  * 소유권 검증용 user_id 후보 목록. 일부 라우트는 `user_id` 컬럼에 google sub
  * (= userId)을 저장하고, 다른 라우트는 users.id (= userIdPK)를 저장하기 때문에
@@ -359,7 +346,7 @@ voiceProfile.get('/', async (c) => {
       // (`elevenlabs_voice_id`) 처럼 **클라가 쓰지도 않고 나가서도 안 되는** 컬럼이 있다.
       // 같은 파일이 users 조회에는 이미 컬럼을 나열하고 있었다 — 여기만 빠져 있었다.
       // 목록은 두 앱의 모델(`VoiceProfileApi.kt` / `AlarmTalkAPIModels.swift`)이 읽는 것.
-      sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, relationship_label, listener_title, speech_style_status, previewed_at, ${markerSelect} FROM voice_profiles WHERE (user_id IN (${ph}) OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause} ORDER BY COALESCE(is_system, 0) ASC, created_at DESC LIMIT ? OFFSET ?`,
+      sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, previewed_at, ${markerSelect} FROM voice_profiles WHERE (user_id IN (${ph}) OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause} ORDER BY COALESCE(is_system, 0) ASC, created_at DESC LIMIT ? OFFSET ?`,
       args: [...baseArgs, limit, offset],
     }),
   ]);
@@ -370,8 +357,6 @@ voiceProfile.get('/', async (c) => {
       ...row,
       is_draft: Boolean(Number(row.is_draft ?? 0)),
       is_system: Boolean(Number(row.is_system ?? 0)),
-      // 말투 분석 상태(NULL=대상 아님) — 클라가 실패 표시·재시도 버튼을 띄우는 근거.
-      speech_style_status: (row.speech_style_status as string | null) ?? null,
     })),
     total,
     limit,
@@ -385,7 +370,7 @@ voiceProfile.get('/draft', async (c) => {
   const ph = ids.map(() => '?').join(',');
   const result = await db.execute({
     // 위 목록과 같은 이유로 컬럼을 나열한다 — 아래에서 `...row` 로 그대로 나간다.
-    sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, relationship_label, listener_title, speech_style_status, previewed_at FROM voice_profiles
+    sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, previewed_at FROM voice_profiles
           WHERE user_id IN (${ph}) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 1
             AND status != 'failed'
           ORDER BY created_at DESC LIMIT 1`,
@@ -398,7 +383,6 @@ voiceProfile.get('/draft', async (c) => {
           ...row,
           is_draft: true,
           is_system: false,
-          speech_style_status: (row.speech_style_status as string | null) ?? null,
         }
       : null,
   });
@@ -612,8 +596,7 @@ export async function replaceVoiceInPlace(
     // 다른 요청에 소비되거나 플랜·동의가 바뀔 수 있다. 단일 writer 안에서 읽고 써야
     // 게이트 판정과 쓰기가 같은 스냅샷이 된다.
     const draftRes = await tx.execute({
-      sql: `SELECT id, user_id, name, elevenlabs_voice_id, relationship_label, listener_title,
-                   voice_energy, preview_text, preview_language, speech_style_status,
+      sql: `SELECT id, user_id, name, elevenlabs_voice_id, preview_text, preview_language,
                    previewed_at
             FROM voice_profiles
             WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
@@ -667,24 +650,16 @@ export async function replaceVoiceInPlace(
     if (!ledgerId) return { status: 'monthly_limit' as const };
 
     await tx.execute({
-      // `speech_style_status` 는 옛 앱(1.3)이 읽는 칸이라 초안의 값을 그대로 옮긴다. 분석 결과 칸(`speech_style`)은
-      // 말투 분석과 함께 없앴다(마이그레이션 #159).
-      //
       // ⚠ `custom_audio_invalidated_at` 은 이 교체가 **직접 입력 음원을 무효로 만들었다**는
       // 표식이다. 푸시를 놓친 기기가 다음 목록 조회에서 스스로 알아채는 유일한 근거다
       // (프로필 id 는 그대로라 접근권 대조로는 영원히 안 걸린다). #106 배포 창에는 컬럼이
       // 없어 이 트랜잭션이 통째로 롤백된다 — 재시도하면 되고, 그게 옳다.
       //
-      // ⚠ `voice_energy`(목소리의 결)도 관계·호칭과 같은 **페르소나**다. 안 옮기면 초안에서 고른
-      // 결이 초안과 함께 지워지고, 교체된 프로필은 옛 결(또는 없음)로 아래 재렌더 큐를 돈다
-      // (Codex #802). #122 배포 창에는 위 SELECT 가 던져 롤백된다 — 같은 이유로 그게 옳다.
-      //
       // ⚠ `pitch_semitones`·`pitch_model_id`(목소리 높이, #128)는 **언제나 덮어쓴다** — 교체는 새 목소리라 옛 목소리의
       // 높이가 남으면 안 된다(0 이면 비운다). #128 배포 창에는 컬럼이 없어 이 트랜잭션이 롤백된다 — 위와 같은 이유로 옳다.
       sql: `UPDATE voice_profiles
-            SET name = ?, elevenlabs_voice_id = ?, relationship_label = ?, listener_title = ?,
-                preview_text = ?, preview_language = ?, speech_style_status = ?,
-                voice_energy = ?, status = 'ready',
+            SET name = ?, elevenlabs_voice_id = ?,
+                preview_text = ?, preview_language = ?, status = 'ready',
                 pitch_semitones = ?, pitch_model_id = ?,
                 custom_audio_invalidated_at = datetime('now'),
                 updated_at = datetime('now')
@@ -692,12 +667,8 @@ export async function replaceVoiceInPlace(
       args: [
         draft.name ?? null,
         draft.elevenlabs_voice_id ?? null,
-        draft.relationship_label ?? null,
-        draft.listener_title ?? null,
         draft.preview_text ?? null,
         draft.preview_language ?? null,
-        draft.speech_style_status ?? null,
-        draft.voice_energy ?? null,
         pitchSemitones !== 0 ? pitchSemitones : null,
         pitchSemitones !== 0 ? TTS_MODEL_ID : null,
         targetId,
@@ -865,7 +836,7 @@ export async function replaceVoiceInPlace(
   }
 
   const refreshed = await db.execute({
-    sql: `SELECT id, name, status, relationship_label, listener_title, created_at,
+    sql: `SELECT id, name, status, created_at,
                  custom_audio_invalidated_at
           FROM voice_profiles WHERE id = ? LIMIT 1`,
     args: [replacementState.targetId],
@@ -881,8 +852,6 @@ export async function replaceVoiceInPlace(
           id: String(refreshedRow.id),
           name: String(refreshedRow.name ?? ''),
           status: refreshedRow.status,
-          relationship_label: refreshedRow.relationship_label ?? null,
-          listener_title: refreshedRow.listener_title ?? null,
           created_at: refreshedRow.created_at,
           custom_audio_invalidated_at: refreshedRow.custom_audio_invalidated_at ?? null,
         }
@@ -946,13 +915,13 @@ voiceProfile.patch('/:id', async (c) => {
   const draftValue = body.is_draft ?? body.isDraft;
   const isDraftUpdate = typeof draftValue === 'boolean' ? draftValue : undefined;
   const hasDraft = isDraftUpdate !== undefined;
-  const hasRelationship =
-    body.relationship_label !== undefined || body.relationshipLabel !== undefined;
-  const relationshipLabel = normalizeRelationshipLabel(
-    body.relationship_label ?? body.relationshipLabel,
-  );
-  const hasListenerTitle = body.listener_title !== undefined || body.listenerTitle !== undefined;
-  const listenerTitle = normalizeRelationshipLabel(body.listener_title ?? body.listenerTitle);
+  // 관계·호칭은 2026-12-06 에 없앴다(칸은 마이그레이션 #161 이 지운다). 옛 앱(1.3)이 보내면 받고 버린다 —
+  // 그것만 보낸 요청은 아래에서 아무것도 쓰지 않고 200 이다.
+  const hasLegacyPersona =
+    body.relationship_label !== undefined ||
+    body.relationshipLabel !== undefined ||
+    body.listener_title !== undefined ||
+    body.listenerTitle !== undefined;
   /**
    * 등록 확정 화면의 **체크 하나**. "이전에 저장해둔 목소리는 삭제됩니다 / 직접 입력으로
    * 해둔 알람들도 기본 알람으로 설정됩니다" 에 동의했다는 뜻이다.
@@ -986,7 +955,8 @@ voiceProfile.patch('/:id', async (c) => {
     }
     pitchSemitones = parsedPitch.data;
   }
-  if (!hasName && !hasDraft && !hasRelationship && !hasListenerTitle && !hasPitch) {
+  const legacyPersonaOnly = !hasName && !hasDraft && !hasPitch && hasLegacyPersona;
+  if (!hasName && !hasDraft && !hasPitch && !hasLegacyPersona) {
     return c.json(
       { error: `name must be 1-${VOICE_NAME_MAX_LENGTH} characters`, error_code: 'INVALID_NAME_LENGTH' },
       400,
@@ -995,24 +965,6 @@ voiceProfile.patch('/:id', async (c) => {
   if (hasName && (name.length === 0 || name.length > VOICE_NAME_MAX_LENGTH)) {
     return c.json(
       { error: `name must be 1-${VOICE_NAME_MAX_LENGTH} characters`, error_code: 'INVALID_NAME_LENGTH' },
-      400,
-    );
-  }
-  if (!validateLabelLength(relationshipLabel, MAX_RELATIONSHIP_LABEL_LENGTH)) {
-    return c.json(
-      {
-        error: `relationship_label must be ${MAX_RELATIONSHIP_LABEL_LENGTH} characters or less`,
-        error_code: 'INVALID_RELATIONSHIP_LABEL',
-      },
-      400,
-    );
-  }
-  if (!validateLabelLength(listenerTitle, MAX_LISTENER_TITLE_LENGTH)) {
-    return c.json(
-      {
-        error: `listener_title must be ${MAX_LISTENER_TITLE_LENGTH} characters or less`,
-        error_code: 'INVALID_LISTENER_TITLE',
-      },
       400,
     );
   }
@@ -1026,6 +978,13 @@ voiceProfile.patch('/:id', async (c) => {
   });
   if (existing.rows.length === 0) {
     return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+  }
+  if (legacyPersonaOnly) {
+    const current = await db.execute({
+      sql: 'SELECT name FROM voice_profiles WHERE id = ? LIMIT 1',
+      args: [id],
+    });
+    return c.json({ profile: { id, name: String(current.rows[0]?.name ?? '') } });
   }
   const promotesDraftToOfficial =
     hasDraft && isDraftUpdate === false && Number(existing.rows[0]!.is_draft ?? 0) === 1;
@@ -1051,16 +1010,6 @@ voiceProfile.patch('/:id', async (c) => {
       return jsonError(c, 409, 'VOICE_PITCH_LOCKED', 'Voice pitch can only be set when a draft is registered.');
     }
   }
-  if (promotesDraftToOfficial && (hasRelationship || hasListenerTitle)) {
-    return c.json(
-      {
-        error: 'Preview persona fields cannot change during registration.',
-        error_code: 'VOICE_PROMOTION_FIELDS_NOT_ALLOWED',
-      },
-      409,
-    );
-  }
-
   if (hasDraft && isDraftUpdate === true && Number(existing.rows[0]!.is_draft ?? 0) === 0) {
     return c.json(
       { error: 'An official voice cannot become a draft.', error_code: 'INVALID_VOICE_TRANSITION' },
@@ -1072,15 +1021,6 @@ voiceProfile.patch('/:id', async (c) => {
       {
         error: 'Listen to the preview before keeping this voice.',
         error_code: 'VOICE_PREVIEW_REQUIRED',
-      },
-      409,
-    );
-  }
-  if (Number(existing.rows[0]!.is_draft ?? 0) === 0 && (hasRelationship || hasListenerTitle)) {
-    return c.json(
-      {
-        error: 'Relationship and title are fixed after registration.',
-        error_code: 'VOICE_PERSONA_LOCKED',
       },
       409,
     );
@@ -1162,25 +1102,6 @@ voiceProfile.patch('/:id', async (c) => {
     updates.push('is_draft = ?');
     args.push(isDraftUpdate ? 1 : 0);
   }
-  if (hasRelationship) {
-    updates.push('relationship_label = ?');
-    args.push(relationshipLabel ?? '');
-    updates.push('previewed_at = NULL');
-    updates.push('preview_claimed_at = NULL');
-    updates.push('preview_claim_token = NULL');
-    // 관계가 바뀌면 톤 적응 미리듣기 문구도 무효 — 리셋해 다음 미리듣기가 새 관계로 재생성되게 한다.
-    updates.push('preview_text = NULL');
-  }
-  if (hasListenerTitle) {
-    updates.push('listener_title = ?');
-    args.push(listenerTitle ?? '');
-    if (!hasRelationship) {
-      updates.push('previewed_at = NULL');
-      updates.push('preview_claimed_at = NULL');
-      updates.push('preview_claim_token = NULL');
-      updates.push('preview_text = NULL');
-    }
-  }
   if (promotesDraftToOfficial && pitchSemitones !== 0) {
     // 높이와 **그 높이를 고른 모델**을 함께 적는다 — 높이는 그 모델이 낸 높이를 바로잡는 상대값이라 모델이 바뀌면
     // 굽지 않는다(`appliedPitchSemitones`). 0 이면 아무것도 적지 않는다 — 초안 행은 처음부터 비어 있고, 0 일 때
@@ -1248,10 +1169,7 @@ voiceProfile.patch('/:id', async (c) => {
       })
     : {
         status: 'ok' as const,
-        ...(await updateProfile(
-          db,
-          hasRelationship || hasListenerTitle ? 'AND COALESCE(is_draft, 0) = 1' : '',
-        )),
+        ...(await updateProfile(db)),
       };
   if (updateRes.status === 'voice_limit') {
     return c.json(
@@ -1272,7 +1190,7 @@ voiceProfile.patch('/:id', async (c) => {
     return c.json({ ...VOICE_CONSENT_REQUIRED, consent: updateRes.consent }, 403);
   }
   if ((updateRes.rowsAffected ?? 0) === 0) {
-    if (promotesDraftToOfficial || hasRelationship || hasListenerTitle) {
+    if (promotesDraftToOfficial) {
       return c.json(
         {
           error: 'Voice state changed. Refresh and try again.',
@@ -1298,14 +1216,13 @@ voiceProfile.patch('/:id', async (c) => {
       id,
       name: hasName ? name : String(currentName.rows[0]?.name ?? ''),
       ...(hasDraft ? { is_draft: Boolean(isDraftUpdate) } : {}),
-      ...(hasRelationship ? { relationship_label: relationshipLabel ?? '' } : {}),
-      ...(hasListenerTitle ? { listener_title: listenerTitle ?? '' } : {}),
     },
     // 저장한 높이를 돌려준다 — 앱이 보낸 값이 서버에 실렸는지 확인할 수 있게(높이를 모르는 옛 서버는 이 칸이 없다).
     ...(promotesDraftToOfficial || pitchRetryOfRegistration ? { pitch_semitones: pitchSemitones } : {}),
   });
 });
 
+// 옛 앱(1.3)의 관계·호칭 저장 — 2026-12-06 에 없앴다. 내 목소리인지만 보고, 받은 값은 버린다(쓰지 않는다).
 voiceProfile.patch('/:id/relationship', async (c) => {
   const userId = c.get('userId');
   const db = getDB(c.env);
@@ -1318,111 +1235,14 @@ voiceProfile.patch('/:id/relationship', async (c) => {
       400,
     );
   }
-
-  let body: {
-    relationship_label?: unknown;
-    relationshipLabel?: unknown;
-    listener_title?: unknown;
-    listenerTitle?: unknown;
-    voice_energy?: unknown;
-    voiceEnergy?: unknown;
-  };
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'JSON body required', error_code: 'JSON_BODY_REQUIRED' }, 400);
-  }
-
-  // 목소리의 결(경쾌/차분) — 관계·호칭과 같은 '페르소나' 라 초안에서만 받는다. 보내지 않으면 그대로 둔다
-  // (구버전 앱은 이 필드를 모른다). 모르는 값은 거절한다 — 조용히 '자동' 으로 바꾸면 고른 결이 사라진다.
-  // ⚠ 1.2.10 다음 앱은 결을 보내지 않는다('목소리 느낌' 선택 제거, 2026-09-29). 이 처리는 아직 선택지를
-  //   보여 주는 1.2.10 앱 때문에 남긴 것이다 — 두 스토어의 `minSupported`(`lib/app-version.ts`)가 선택지를
-  //   뺀 릴리스를 넘긴 뒤에 지운다(`docs/spec/voice-and-message.md` 4-2).
-  const rawEnergy = body.voice_energy ?? body.voiceEnergy;
-  const hasVoiceEnergy = rawEnergy !== undefined && rawEnergy !== null;
-  const energyParsed = hasVoiceEnergy ? VoiceEnergySchema.safeParse(rawEnergy) : null;
-  if (energyParsed && !energyParsed.success) {
-    return jsonError(c, 400, 'INVALID_VOICE_ENERGY', "voice_energy must be '', 'lively' or 'calm'");
-  }
-  const voiceEnergy = energyParsed?.success ? energyParsed.data : null;
-
-  const relationshipLabel = normalizeRelationshipLabel(
-    body.relationship_label ?? body.relationshipLabel,
-  );
-  if (
-    relationshipLabel === undefined ||
-    !validateLabelLength(relationshipLabel, MAX_RELATIONSHIP_LABEL_LENGTH)
-  ) {
-    return c.json(
-      {
-        error: `relationship_label must be ${MAX_RELATIONSHIP_LABEL_LENGTH} characters or less`,
-        error_code: 'INVALID_RELATIONSHIP_LABEL',
-      },
-      400,
-    );
-  }
-  const listenerTitleRaw = normalizeRelationshipLabel(body.listener_title ?? body.listenerTitle);
-  const listenerTitle = listenerTitleRaw ?? '';
-  if (!validateLabelLength(listenerTitle, MAX_LISTENER_TITLE_LENGTH)) {
-    return c.json(
-      {
-        error: `listener_title must be ${MAX_LISTENER_TITLE_LENGTH} characters or less`,
-        error_code: 'INVALID_LISTENER_TITLE',
-      },
-      400,
-    );
-  }
-
-  // 내 초안만 고친다. 남의 목소리(공유 보기)에 호칭을 붙이던 갈래는 목소리 공유와 함께 지웠다.
   const owned = await db.execute({
-    sql: `SELECT id, COALESCE(is_draft, 0) AS is_draft
-          FROM voice_profiles WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL`,
+    sql: `SELECT id FROM voice_profiles WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL`,
     args: [id, userPk, userId],
   });
   if (owned.rows.length === 0) {
     return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
   }
-  if (Number(owned.rows[0]!.is_draft ?? 0) !== 1) {
-    return c.json(
-      {
-        error: 'Relationship and title are fixed after registration.',
-        error_code: 'VOICE_PERSONA_LOCKED',
-      },
-      409,
-    );
-  }
-  // 결을 보냈을 때만 그 컬럼을 쓴다 — 안 보낸 구버전 앱 요청은 새 컬럼(#122)을 건드리지 않는다.
-  // 결이 바뀌면 관계·호칭처럼 미리듣기를 비워 새 결로 다시 만든다.
-  const updated = await db.execute({
-    sql: `UPDATE voice_profiles
-          SET relationship_label = ?, listener_title = ?,${hasVoiceEnergy ? ' voice_energy = ?,' : ''} previewed_at = NULL,
-              preview_claimed_at = NULL, preview_claim_token = NULL,
-              preview_text = NULL,
-              updated_at = datetime('now')
-          WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
-            AND COALESCE(is_draft, 0) = 1`,
-    args: hasVoiceEnergy
-      ? [relationshipLabel, listenerTitle, voiceEnergy || null, id, userPk, userId]
-      : [relationshipLabel, listenerTitle, id, userPk, userId],
-  });
-  if ((updated.rowsAffected ?? 0) === 0) {
-    return c.json(
-      {
-        error: 'Voice state changed. Refresh and try again.',
-        error_code: 'VOICE_TRANSITION_CONFLICT',
-      },
-      409,
-    );
-  }
-
-  return c.json({
-    profile: {
-      id,
-      relationship_label: relationshipLabel,
-      listener_title: listenerTitle,
-      ...(hasVoiceEnergy ? { voice_energy: voiceEnergy ?? '' } : {}),
-    },
-  });
+  return c.json({ profile: { id } });
 });
 
 voiceProfile.post('/clone', async (c) => {
@@ -1518,26 +1338,7 @@ voiceProfile.post('/clone', async (c) => {
     const previewLanguage = ['en', 'ja'].includes(requestedPreviewLanguage)
       ? requestedPreviewLanguage
       : 'ko';
-    const relationshipLabel =
-      normalizeRelationshipLabel(
-        formData.get('relationshipLabel') ?? formData.get('relationship_label') ?? undefined,
-      ) ?? '';
-    const listenerTitle =
-      normalizeRelationshipLabel(
-        formData.get('listenerTitle') ?? formData.get('listener_title') ?? undefined,
-      ) ?? '';
-    // 목소리의 결 — 관계·호칭과 같이 초안을 만들 때 받는다(PATCH /:id/relationship 과 같은 규칙).
-    // 보내지 않은 구버전 앱 요청은 새 컬럼(#122)을 건드리지 않는다.
-    // ⚠ 1.2.10 다음 앱도 보내지 않는다('목소리 느낌' 선택 제거, 2026-09-29) — 그러면 전사 추정 말투를 쓴다.
-    //   이 처리는 선택지를 보여 주는 1.2.10 앱 때문에 남긴 것이다. 두 스토어의 `minSupported`
-    //   (`lib/app-version.ts`)가 선택지를 뺀 릴리스를 넘긴 뒤에 지운다(`docs/spec/voice-and-message.md` 4-2).
-    const rawVoiceEnergy = formData.get('voiceEnergy') ?? formData.get('voice_energy');
-    const hasVoiceEnergy = rawVoiceEnergy !== null && rawVoiceEnergy !== undefined;
-    const voiceEnergyParsed = hasVoiceEnergy ? VoiceEnergySchema.safeParse(String(rawVoiceEnergy)) : null;
-    if (voiceEnergyParsed && !voiceEnergyParsed.success) {
-      return jsonError(c, 400, 'INVALID_VOICE_ENERGY', "voice_energy must be '', 'lively' or 'calm'");
-    }
-    const voiceEnergy = voiceEnergyParsed?.success ? voiceEnergyParsed.data : '';
+    // 옛 앱은 관계·호칭·결도 싣는다 — 2026-12-06 에 없앴으므로 읽지 않는다.
 
     // 한도 검사: non-draft 는 MAX_VOICE_PROFILES, draft 는 MAX_DRAFT_VOICE_PROFILES.
     // draft 도 즉시 실제 ElevenLabs 보이스를 생성하므로 반드시 상한을 둬야 무제한
@@ -1618,24 +1419,6 @@ voiceProfile.post('/clone', async (c) => {
     if (name.length > VOICE_NAME_MAX_LENGTH) {
       return c.json(
         { error: `Name must be ${VOICE_NAME_MAX_LENGTH} characters or less`, error_code: 'NAME_TOO_LONG' },
-        400,
-      );
-    }
-    if (!validateLabelLength(relationshipLabel, MAX_RELATIONSHIP_LABEL_LENGTH)) {
-      return c.json(
-        {
-          error: `relationship_label must be ${MAX_RELATIONSHIP_LABEL_LENGTH} characters or less`,
-          error_code: 'INVALID_RELATIONSHIP_LABEL',
-        },
-        400,
-      );
-    }
-    if (!validateLabelLength(listenerTitle, MAX_LISTENER_TITLE_LENGTH)) {
-      return c.json(
-        {
-          error: `listener_title must be ${MAX_LISTENER_TITLE_LENGTH} characters or less`,
-          error_code: 'INVALID_LISTENER_TITLE',
-        },
         400,
       );
     }
@@ -1730,19 +1513,14 @@ voiceProfile.post('/clone', async (c) => {
       }
       await tx.execute({
         sql: `INSERT INTO voice_profiles
-              (id, user_id, name, status, is_draft, relationship_label, listener_title, preview_language${
-                hasVoiceEnergy ? ', voice_energy' : ''
-              })
-              VALUES (?, ?, ?, 'processing', ?, ?, ?, ?${hasVoiceEnergy ? ', ?' : ''})`,
+              (id, user_id, name, status, is_draft, preview_language)
+              VALUES (?, ?, ?, 'processing', ?, ?)`,
         args: [
           profileId,
           userId,
           name,
           isDraft ? 1 : 0,
-          relationshipLabel,
-          listenerTitle,
           previewLanguage,
-          ...(hasVoiceEnergy ? [voiceEnergy || null] : []),
         ],
       });
       return { status: 'ok' as const, ledgerId: null };
@@ -1900,7 +1678,7 @@ voiceProfile.post('/clone', async (c) => {
     }
 
     // 말투 분석은 하지 않는다(2026-12-06 — Gemini 를 뺐다). 등록 목소리의 대사는 기본 목소리 대사 그대로라
-    // (`cloneFixedLine`) 녹음의 말투를 알 필요가 없다. `speech_style_status` 는 NULL('대상 아님')로 남는다.
+    // (`cloneFixedLine`) 녹음의 말투를 알 필요가 없다.
 
     return c.json(
       {
@@ -1911,9 +1689,6 @@ voiceProfile.post('/clone', async (c) => {
           provider,
           status: 'ready',
           is_draft: isDraft,
-          relationship_label: relationshipLabel,
-          listener_title: listenerTitle,
-          ...(hasVoiceEnergy ? { voice_energy: voiceEnergy } : {}),
         },
       },
       201,
@@ -2122,8 +1897,7 @@ function validateCloneDuration(value: unknown): {
   return null;
 }
 
-// 옛 앱(1.3)의 '말투 분석 다시 시도' — 분석은 2026-12-06 에 없앴다. 그 앱은 상태가 `failed` 일 때만 이 줄을 그리므로,
-// 남아 있던 `failed` 를 `done` 으로 접고 '끝났다' 고 답한다(외부 호출 없음). 마이그레이션이 이미 접었으면 0행이다.
+// 옛 앱(1.3)의 '말투 분석 다시 시도' — 분석은 2026-12-06 에 없앴고 상태 칸도 지웠다(#161). 내 목소리면 '끝났다' 고만 답한다.
 voiceProfile.post('/:id/speech-style/retry', async (c) => {
   const ids = ownerIds(c);
   const db = getDB(c.env);
@@ -2146,12 +1920,6 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
   if (profileRes.rows.length === 0) {
     return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
   }
-  await db.execute({
-    sql: `UPDATE voice_profiles SET speech_style_status = 'done', updated_at = datetime('now')
-          WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
-            AND speech_style_status IN ('failed', 'pending')`,
-    args: [id, ...ids],
-  });
   return c.json({ success: true, status: 'done' });
 });
 
