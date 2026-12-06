@@ -91,7 +91,8 @@ struct VoiceRelationshipInputField: View {
                 .foregroundStyle(theme.palette.onSurfaceVariant)
 
             // 고르기 칸 — 다른 입력칸과 같은 모양이다(높이 56 · surface 74% 채움 · outlineVariant 테두리 · 모서리 18 · 글자 16).
-            // 안드로이드는 읽기 전용 `OutlinedTextField` 를 드롭다운 트리거로 쓴다(`RelationshipDropdownField`).
+            // (2026-12-06) 등록 화면의 관계 칸은 두 앱에서 뺐다 — 이 뷰는 지금 그려지는 자리가 없다. 옛 목소리의 관계 표시가
+            // `VoiceRelationshipPreset` 을 쓴다(`LocalizedDisplay.swift`).
             Menu {
                 ForEach(VoiceRelationshipPreset.allCases) { preset in
                     Button(preset.displayLabel) {

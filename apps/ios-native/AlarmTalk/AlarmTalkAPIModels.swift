@@ -732,6 +732,8 @@ struct AppVersionResponse: Decodable, Equatable {
     /// 때만 줄을 그린다(`WeatherAttribution.showsLine`). **옵셔널이어야 한다** — 필드가 없는 옛 서버의 응답도
     /// 디코딩이 깨지지 않고 nil(숨김)이 된다.
     var weatherAttribution: String? = nil
+    /// 무료 계정의 목록 끝 배너 광고 스위치(`banner_ads`, 백엔드 `lib/banner-ads.ts`). 필드가 없는 옛 서버는 nil — 배너를 요청하지 않는다.
+    var bannerAds: Bool? = nil
 }
 
 // MARK: - 이메일/비밀번호 + 인증코드

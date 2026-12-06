@@ -126,6 +126,22 @@ private const val SourcePitchAnalysisMaxMillis = 45_000L
 // 클론 사전렌더 알람 버킷 4종(잠금화면 발사용). greeting 은 미리듣기 전용이라 준비 게이트에서 제외.
 private val CloneAlarmBucketCategories = listOf("weather", "fortune", "cheer", "medication")
 
+/**
+ * 이용권 화면에 다녀오는 동안 확정 화면에서 고른 톤을 맡아 둔다 — 초안 하나, 메모리에만(프로세스가 죽으면 0 으로 연다).
+ * 다른 초안이 열리면 [peek] 이 null 이라 따라가지 않는다. 서버가 초안을 1시간 뒤 지우므로 오래 남을 값이 아니다.
+ */
+private object DraftTuningStash {
+    private var draftId: String? = null
+    private var tuning: VoiceTuning? = null
+
+    fun put(id: String, value: VoiceTuning) {
+        draftId = id
+        tuning = value
+    }
+
+    fun peek(id: String?): VoiceTuning? = tuning.takeIf { id != null && id == draftId }
+}
+
 @Composable
 private fun androidNavigationBarHeightPadding(): Dp {
     val context = LocalContext.current
@@ -430,8 +446,6 @@ internal fun VoiceProfileManagementPanel(
     var profileName by remember { mutableStateOf("") }
     // 이름 상한을 넘겨 쳤다(`boundedNameInput`) — 등록 창의 이름 칸 아래에 이유를 띄운다.
     var profileNameTooLong by remember { mutableStateOf(false) }
-    var relationshipSelection by remember { mutableStateOf(RelationshipSelection()) }
-    var profileListenerTitle by remember { mutableStateOf("") }
     var currentStep by remember { mutableStateOf(VoiceRegistrationStep.Source) }
     var selectedAudio by remember { mutableStateOf<CachedAlarmAudio?>(null) }
     var localMessage by remember { mutableStateOf<String?>(null) }
@@ -476,7 +490,8 @@ internal fun VoiceProfileManagementPanel(
         )
     }
     var profileVoiceLanguage by remember { mutableStateOf(defaultVoiceLanguage) }
-    var voicePlanGateOpen by remember { mutableStateOf(false) }
+    // 확정 화면의 `저장하기` 를 이용권 없이 눌렀다 — 초안은 두고 이용권 안내만 띄운다.
+    var voiceSaveGateOpen by remember { mutableStateOf(false) }
     // 섹션 접힘 상태 — 기본은 모두 펼침(접힌 채 시작하면 쓸 수 있는 목소리가 가려진다).
     var renameTarget by remember { mutableStateOf<VoiceProfile?>(null) }
     var renameName by remember { mutableStateOf("") }
@@ -609,7 +624,10 @@ internal fun VoiceProfileManagementPanel(
     // 그걸 근거로 "먼저 끝내라" 고 하면, 사용자는 **이미 사라진 화면**을 마치라는 말을 듣는다.
     // 서버가 새 등록을 받을 때 옛 초안을 버리고(`discardAbandonedDrafts`), 아무도 다시
     // 시작하지 않는 초안은 cron 이 1시간 뒤 거둔다(`DRAFT_VOICE_TTL_HOURS`).
-    val canOpenCreateForm = canCreateVoice
+    // ⚠ **등록 창은 무료에도 연다**(2026-12-06 오너 — 결제 전 무료 미리듣기). 녹음해서 만든 목소리를 한 문장 들어 보는
+    // 데까지는 이용권이 필요 없다. 이용권은 확정 화면의 `저장하기` 가 묻는다(`voiceSaveGateOpen`). 저장하지 않은 초안은
+    // 서버가 1시간 뒤 지운다(스펙 voice-and-message §4-1 「결제 전 미리듣기」).
+    val canOpenCreateForm = true
     // 생성~결정(만드는 중/미리듣기) 구간 — 이 동안은 다이얼로그를 닫거나 밖으로 나갈 수 없다
     // (유지/삭제를 골라야만 끝난다).
     val inDraftDecisionFlow = currentStep == VoiceRegistrationStep.Creating ||
@@ -636,7 +654,6 @@ internal fun VoiceProfileManagementPanel(
         profileBusy = voiceProfileBusy,
         editing = confirmPreviewEditing,
     )
-    val paidVoiceRequiredMessage = stringResource(R.string.plan_gate_paid_message)
 
     fun releasePreviewTuning() {
         if (previewStreamRaised) {
@@ -1097,7 +1114,8 @@ internal fun VoiceProfileManagementPanel(
         tuningSuggestion = suggestion
         tuningSuggestionVoiceId = voiceId
         tuningSuggestionClipUri = previewUri
-        if (previewTuning.source != VoiceTuning.SOURCE_MANUAL) previewTuning = suggestion
+        // 맡겨 둔 톤으로 다시 연 초안은 새 추천이 덮지 않는다 — 원본 높이 없이 다시 잰 추천은 처음 것과 다르다.
+        if (previewTuning.source != VoiceTuning.SOURCE_MANUAL && DraftTuningStash.peek(voiceId) == null) previewTuning = suggestion
     }
 
     // 방금 등록한 목소리로 기본 모닝콜(고정 프리셋)을 서버에서 받아 [target] 버튼대로 튼다 — 받은 클립이 아직 없을 때만
@@ -1432,8 +1450,6 @@ internal fun VoiceProfileManagementPanel(
         profileName = ""
         profileNameTooLong = false
         profileVoiceLanguage = defaultVoiceLanguage
-        relationshipSelection = RelationshipSelection()
-        profileListenerTitle = ""
         currentStep = VoiceRegistrationStep.Source
         selectedAudio = null
         mediaPlayer?.release()
@@ -1553,7 +1569,9 @@ internal fun VoiceProfileManagementPanel(
                     confirmPreviewToken = null
                     confirmPreviewAlreadyConfirmed = false
                     tunedReplayDeferred = false
-                    previewTuning = VoiceTuning.NEUTRAL
+                    // 이용권 화면에 다녀오기 전에 고른 톤이 있으면 그것으로 연다(`DraftTuningStash`). 들은 기록은 되살리지 않는다 —
+                    // 저장 전에 그 톤을 한 번 다시 듣는다.
+                    previewTuning = DraftTuningStash.peek(draft.id) ?: VoiceTuning.NEUTRAL
                     tuningSuggestion = null
                     tuningSuggestionVoiceId = null
                     tuningSuggestionClipUri = null
@@ -1982,25 +2000,19 @@ internal fun VoiceProfileManagementPanel(
     fun submitCreateProfile(name: String) {
         createSubmitAttempted = true
         val trimmedName = name.trim()
-        // 관계·호칭은 선택 입력 — 비어 있으면 빈 값 그대로 넘기고 ViewModel 이 미전송 처리한다.
-        val trimmedRelationship = relationshipSelection.resolved
-        val trimmedListener = profileListenerTitle.trim()
         // 등록 한 건을 이름 붙인 필드로 만든다 — 자리 순서로 문자열을 넘기면 필드가 늘 때 두 값이
         // 뒤바뀌어도 컴파일이 통과한다. 언어는 부르는 순간의 선택을 읽는다(파일 경로는
         // 비동기 자르기를 거친 뒤 부른다).
         fun creationDraft(audio: CachedAlarmAudio) = VoiceProfileCreationDraft(
             name = trimmedName,
             audio = audio,
-            relationshipLabel = trimmedRelationship,
-            listenerTitle = trimmedListener,
+            // 관계·호칭은 묻지 않는다(2026-12-06) — 빈 값이면 ViewModel 이 보내지 않는다.
+            relationshipLabel = "",
+            listenerTitle = "",
             language = profileVoiceLanguage,
         )
         if (trimmedName.isBlank()) {
             localMessage = null
-            return
-        }
-        if (!canCreateVoice) {
-            localMessage = paidVoiceRequiredMessage
             return
         }
         if (createPreparing) return
@@ -2050,7 +2062,6 @@ internal fun VoiceProfileManagementPanel(
             // 유료는 서버 원장의 남은/총 횟수다. iOS `addVoiceHeaderTrailing` 과 같은 판정이다.
             val monthlyQuota = voiceDraftQuota?.takeIf { canCreateVoice && it.registrationLimit > 0 }
             val quotaLabel = when {
-                !canCreateVoice -> stringResource(R.string.voices_monthly_quota, 0, 0)
                 monthlyQuota != null -> stringResource(
                     R.string.voices_monthly_quota,
                     monthlyQuota.registrationRemaining.coerceAtLeast(0),
@@ -2070,7 +2081,7 @@ internal fun VoiceProfileManagementPanel(
                 onClick = {
                     // 입구 권리 확인 모달은 없앴다 — 권리 보증은 약관 제7조(가입 필수 동의)로 받고, 빠진 법정 동의만
                     // '등록' 을 누를 때 시트로 받는다(2026-11-15 오너).
-                    if (canOpenCreateForm) showCreateForm = true else voicePlanGateOpen = true
+                    showCreateForm = true
                 },
                 enabled = !voiceProfileBusy && !monthlyExhausted,
                 colors = wakerButtonColors(),
@@ -2082,7 +2093,7 @@ internal fun VoiceProfileManagementPanel(
         // 창을 열기로 한 동안 `localMessage` 는 창의 줄이다 — 그려지지 못하는 한 차례(이용권이 끝나 닫히기 직전)에
         // 본문으로 새어 나오지 않게 `registrationWindowShown` 이 아니라 `showCreateForm` 으로 가른다. 그사이의 등록
         // 거절은 스낵바로 간다.
-        if (localMessage != null && !showCreateForm && localMessage != paidVoiceRequiredMessage) {
+        if (localMessage != null && !showCreateForm) {
             // 미리듣기 준비 안내만 흐린 글자이고, 나머지(이름 변경·삭제·다시 시도·미리듣기 재생 실패)는 **빨간 글자**다 — iOS 목소리 탭
             // '내 목소리' 아래 줄(`VoiceSectionMessage` 의 `isError`)과 같다(2026-11-22 두 앱 통일. 그전에는 실패도 회색이었다).
             val text = localMessage.orEmpty()
@@ -2209,15 +2220,20 @@ internal fun VoiceProfileManagementPanel(
     }
 
 
-    if (voicePlanGateOpen) {
+    // 확정 화면의 `저장하기` 를 이용권 없이 눌렀을 때의 안내. 초안은 건드리지 않는다 — 결제하고 목소리 탭으로 돌아오면
+    // 남은 초안이 확정 화면으로 다시 열린다(1시간 안. 그 뒤에는 서버가 지운다).
+    if (voiceSaveGateOpen) {
         PlanGateDialog(
-            title = stringResource(R.string.voices_create_paid_title),
-            message = stringResource(R.string.plan_gate_paid_message),
+            title = stringResource(R.string.voices_save_paid_title),
+            message = stringResource(R.string.voices_save_paid_message),
             onConfirm = {
-                voicePlanGateOpen = false
+                voiceSaveGateOpen = false
+                // 이용권 화면으로 가면 이 등록 창이 내려가 고른 톤(`remember`)이 사라진다 — 돌아와 초안이 다시 열릴 때 되살리게
+                // 맡겨 둔다(`DraftTuningStash`, Codex CLI 리뷰 P2). 등록 녹음은 이미 지워 자동 추천을 다시 잴 수도 없다.
+                confirmNewVoice?.id?.let { DraftTuningStash.put(it, previewTuning) }
                 onOpenBilling()
             },
-            onDismiss = { voicePlanGateOpen = false },
+            onDismiss = { voiceSaveGateOpen = false },
         )
     }
 
@@ -2541,23 +2557,8 @@ internal fun VoiceProfileManagementPanel(
                                             modifier = Modifier.textInputTapTarget().then(Modifier.fillMaxWidth()),
                                         )
                                     }
-                                    // 관계·호칭은 선택 입력 — 비워도 다음 단계로 진행할 수 있다. 관계 칸은 라벨을 스스로 그린다.
-                                    RelationshipDropdownField(
-                                        selection = relationshipSelection,
-                                        onSelectionChange = { relationshipSelection = it },
-                                    )
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        VoiceFieldLabel(stringResource(R.string.voices_listener_title_label))
-                                        OutlinedTextField(
-                                            value = profileListenerTitle,
-                                            onValueChange = { profileListenerTitle = sanitizeDisplayName(it, maxLength = DisplayNameMaxLength) },
-                                            placeholder = { Text(stringResource(R.string.voices_listener_title_placeholder)) },
-                                            singleLine = true,
-                                            shape = WakerInputShape,
-                                            colors = wakerOutlinedTextFieldColors(),
-                                            modifier = Modifier.textInputTapTarget().then(Modifier.fillMaxWidth()),
-                                        )
-                                    }
+                                    // 관계·호칭 칸은 2026-12-06 에 뺐다 — 등록 목소리의 대사는 기본 목소리 대사 그대로라 쓰이는 곳이 없다
+                                    // (스펙 voice-and-message §4-2). 되살리지 말 것.
                                     // ⚠ '목소리 느낌'(자동·경쾌·차분) 선택을 되살리지 말 것(2026-09-29 사용자
                                     // 결정으로 뺐다). 클론 문구의 결은 서버가 등록 녹음 전사로 추정한 말투를
                                     // 따른다(`docs/spec/voice-and-message.md` 4-2).
@@ -2621,11 +2622,15 @@ internal fun VoiceProfileManagementPanel(
                                         // 아래에 있던 이 안내를 이리로 옮겼다(두 번 말하지 않는다). 월 등록 한도
                                         // 경고는 사용자 승인으로 뺐다 — 남은 횟수는 목소리 탭 머리의 '생성 가능
                                         // n/m회' 가 말한다.
-                                        Text(
-                                            text = stringResource(R.string.voices_preview_edit_hint),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        // (2026-12-06) 문구는 기본 목소리 인사 그대로라 고치는 안내가 없다. 이용권이 없을 때만
+                                        // 저장하지 않으면 지워진다는 것을 말한다 — 저장은 이용권 안내로 이어진다.
+                                        if (!canCreateVoice) {
+                                            Text(
+                                                text = stringResource(R.string.voices_preview_unsaved_hint),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
                                     OutlinedCard(
                                         shape = WakerPanelShape,
@@ -2708,22 +2713,7 @@ internal fun VoiceProfileManagementPanel(
                                                             MaterialTheme.colorScheme.onSurfaceVariant
                                                         },
                                                     )
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    // 연필 — 문구 수정 모드로 전환. 문구 카드에는 이것뿐이다 — 재생은
-                                                    // 톤 카드의 `원본 듣기`·`현재 톤 듣기` 가 한다(스펙 §4-1). 서버 일이
-                                                    // 도는 동안은 잠근다(`confirmStepLocks`).
-                                                    IconButton(
-                                                        onClick = { openPreviewTextEditor() },
-                                                        enabled = confirmPreviewText != null && !confirmLocks.working,
-                                                        modifier = Modifier.size(36.dp),
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.Edit,
-                                                            contentDescription = stringResource(R.string.voices_preview_edit_action),
-                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier.size(20.dp),
-                                                        )
-                                                    }
+                                                    // 연필(문구 고치기)은 2026-12-06 에 뺐다 — 미리듣기 문구는 기본 목소리 인사 그대로다.
                                                 }
                                             }
                                         }
@@ -2919,6 +2909,12 @@ internal fun VoiceProfileManagementPanel(
                                             // 들었을 때만 열리지만, 누르는 순간 값이 바뀌었으면 듣지 않은 값이니 보내지 않는다.
                                             val pitch = previewTuning.heardKey()
                                             if (pitch !in heardTunings) return@let
+                                            // 이용권이 없으면 확정을 보내지 않고 이용권 안내를 띄운다 — 초안은 그대로 두므로
+                                            // 결제하고 돌아오면 이 화면에서 이어 저장한다(1시간 안).
+                                            if (!canCreateVoice) {
+                                                voiceSaveGateOpen = true
+                                                return@let
+                                            }
                                             promotedForPrerenderId = it.id
                                             onPromoteVoiceDraft(
                                                 it.id,

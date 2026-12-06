@@ -13,7 +13,7 @@
  *  - voice_biometric  음성(생체정보) 처리 — 음성 클론/등록 시 별도 필수.
  *                     클론된 목소리는 개인을 식별·재현할 수 있는 **생체정보**로 분류한다
  *                     (법적 문구는 후속 wave 에서 정비).
- *  - overseas_transfer 국외 이전 — 크로스보더 TTS/번역(Vertex)이 텍스트를 국외로
+ *  - overseas_transfer 국외 이전 — 크로스보더 TTS(ElevenLabs)가 텍스트·음성을 국외로
  *                     전송하므로 해당 경로 사용 시 별도 필수.
  */
 import type { DbExecutor } from './transactions';
@@ -44,8 +44,8 @@ export const OPTIONAL_CONSENT_TYPES = ['marketing'] as const;
 /**
  * 가입 동의 화면을 **통과하려면 반드시 체크해야 하는** 유형.
  *
- * `overseas_transfer` 가 여기 있는 이유: 무료 플랜의 기본 목소리 알람도 문구 생성(Vertex)과
- * 읽어주기(ElevenLabs)를 거쳐 데이터가 국외로 나간다. 거부하면 알람에 목소리를 못 붙이니
+ * `overseas_transfer` 가 여기 있는 이유: 무료 플랜의 기본 목소리 알람도 읽어주기(ElevenLabs)를
+ * 거쳐 데이터가 국외로 나간다. 거부하면 알람에 목소리를 못 붙이니
  * 사실상 서비스가 성립하지 않는다 — '선택 동의를 거부했다고 서비스를 거부' 하는 게 아니라
  * 계약 이행에 필요한 동의라서 가입 필수로 두는 것이다.
  *

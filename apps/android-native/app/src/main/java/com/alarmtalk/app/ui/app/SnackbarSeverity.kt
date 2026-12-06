@@ -95,6 +95,7 @@ internal object SnackbarSeverities {
         R.string.msg_voice_invalid_duration,
         R.string.msg_voice_invalid_audio_format,
         R.string.msg_voice_slot_exhausted,
+        R.string.api_error_voice_free_preview_limit,
         R.string.msg_voice_create_failed,
         R.string.msg_voice_replace_cleanup_failed,
         R.string.msg_voice_monthly_change_limit,

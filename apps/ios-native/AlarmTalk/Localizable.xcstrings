@@ -792,23 +792,6 @@
         }
       }
     },
-    "국외 이전 동의는 서비스 이용에 반드시 필요해요. 철회하려면 더보기에서 회원 탈퇴를 진행해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Consent to overseas transfer is required to use AlarmTalk. To withdraw it, delete your account from More."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "国外移転への同意はサービスの利用に必須です。撤回するには「その他」から退会してください。"
-          }
-        }
-      }
-    },
     "권한이 꺼져 있어 알람이 울리지 않아요." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1161,23 +1144,6 @@
         }
       }
     },
-    "나와의 관계 (선택)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Relationship to you (optional)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "あなたとの関係（任意）"
-          }
-        }
-      }
-    },
     "나중에 받기" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1310,29 +1276,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自分の声"
-          }
-        }
-      }
-    },
-    "내 목소리 만들기는 유료 기능이에요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Creating your voice is a paid feature"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自分の声の作成は有料機能です"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "내 목소리 만들기는 유료 기능이에요"
           }
         }
       }
@@ -2131,23 +2074,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "14歳以上の確認"
-          }
-        }
-      }
-    },
-    "말투를 원하는 대로 바꿔 보세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shape the line however you like."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "話し方は自由に変えられます。"
           }
         }
       }
@@ -4328,23 +4254,6 @@
         }
       }
     },
-    "예: 엄마, 자기, 김팀장" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "e.g. Mom, honey, Mr. Kim"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "例:ママ、あなた、キムさん"
-          }
-        }
-      }
-    },
     "예시 대본" : {
       "localizations" : {
         "en" : {
@@ -4821,23 +4730,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この端末ではアラーム音を選べないため、基本のアラーム音で鳴ります。"
-          }
-        }
-      }
-    },
-    "이 목소리가 나를 부를 이름 (선택)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What this voice will call you (optional)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この声があなたを呼ぶ名前（任意）"
           }
         }
       }
@@ -12074,6 +11966,87 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · 準備中"
+          }
+        }
+      }
+    },
+    "저장하지 않은 목소리는 1시간 후 삭제돼요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you don’t save this voice, it’ll be deleted after 1 hour."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存していない音声は1時間後に削除されます。"
+          }
+        }
+      }
+    },
+    "저장하려면 플러스 이용권이 필요해요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You need Plus to save this voice"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この音声の保存にはプラスプランが必要です"
+          }
+        }
+      }
+    },
+    "처음 구독하면 1개월 무료로 시작할 수 있어요. 저장하지 않은 목소리는 1시간 동안 보관돼요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First-time subscribers can start with 1 month free. Your unsaved voice is kept for 1 hour."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初めてのご契約なら、1か月無料で始められます。保存していない音声は1時間保管されます。"
+          }
+        }
+      }
+    },
+    "녹음으로 만드는 미리 듣기 목소리는 하루 3번까지예요. 내일 다시 시도하거나 플러스 이용권으로 지금 바로 목소리를 저장해 보세요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can make 3 voice previews from recordings per day. Try again tomorrow, or save a voice now with Plus."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音から作れるプレビュー音声は1日3回までです。明日また試すか、プラスプランで今すぐ声を保存できます。"
+          }
+        }
+      }
+    },
+    "국외 이전 동의는 서비스 이용에 반드시 필요해요. 철회하려면 설정에서 회원 탈퇴를 진행해 주세요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consent to overseas transfer is required to use AlarmTalk. To withdraw it, delete your account from Settings."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "国外移転への同意はサービスの利用に必須です。撤回するには「設定」から退会してください。"
           }
         }
       }

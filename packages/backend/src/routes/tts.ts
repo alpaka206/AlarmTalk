@@ -30,17 +30,14 @@ import {
 import { recloneEvictedVoiceProfile } from '../lib/voice-recover';
 import { voicePitchFromRow } from '../lib/voice-pitch';
 import {
-  AlarmTextPreparationInvalidError,
-  AlarmTextTranslationUnavailableError,
-  generatePrerenderClipText,
   deriveAlarmDisplayText,
+  extractTags,
   normalizeAlarmTextWithoutTags,
-  parseSpeechStyle,
-  withVoiceEnergy,
-  prepareAlarmTextWithVertex,
-} from '../lib/vertex-translate';
+  speakTypedLaughter,
+} from '../lib/alarm-text';
 import {
   CLONE_CLIP_SEEDS,
+  cloneFixedLine,
   findLegacyBucketHints,
   releasedStockContentSets,
   stockCategoryReleased,
@@ -49,7 +46,6 @@ import {
   retiredIsNullClause,
   STOCK_CLIP_PRESETS,
   STOCK_GREETING_CATEGORY,
-  waitForSpeechStyleAnalysis,
 } from '../lib/stock-clips';
 import {
   nextManualQuotaResetAt,
@@ -201,6 +197,7 @@ tts.post('/generate', async (c) => {
     text?: string;
     category?: string;
     language?: string;
+    /** 옛 앱이 보내던 번역 요청 — **받고 버린다**(2026-12-06 번역 폐지). 문구는 언제나 친 글 그대로 읽는다. */
     translate?: boolean;
     /** 옛 앱의 라이브 랜덤 요청 — 받으면 400 `RANDOM_TTS_RETIRED`(초안 미리듣기는 함께 보내도 통과). */
     random?: boolean;
@@ -341,13 +338,11 @@ tts.post('/generate', async (c) => {
   if (draftPreviewRequested) requestText = draftPreviewText(storedPreviewLanguage);
 
   const isSystemVoice = Boolean(Number(vp.is_system ?? 0));
-  let draftPreviewListenerTitle: string | null = null;
   if (draftPreviewRequested) {
-    const listenerTitle = normalizeRelationshipLabel(vp.listener_title);
-    draftPreviewListenerTitle = listenerTitle;
-    // 미리듣기는 아래에서 관계·호칭 톤 적응 생성을 시도한다 — 여기서 만든 '고정 예문+호칭 접두어'는
-    // 생성 실패(Vertex 미설정/모델 오류) 시의 폴백 문구가 된다.
-    requestText = presetTextWithListenerTitle(requestText, listenerTitle);
+    // 옛 초안의 재생용이다 — 2026-12-06 전에는 문구 생성이 실패하면 '고정 예문+호칭 접두어' 로 합성했고, 그렇게
+    // 확정된(문구가 영속되지 않은) 초안은 같은 글자여야 캐시 히트로 재생된다. 새 초안은 아래에서 기본 목소리의
+    // 아침 인사(`cloneFixedLine`)로 바꾼다.
+    requestText = presetTextWithListenerTitle(requestText, normalizeRelationshipLabel(vp.listener_title));
   }
   // 기본(시스템) 목소리는 원칙적으로 '프리셋(날씨/약)'만 허용한다 — 프리셋은 사전렌더 클립으로 받고,
   // 번역은 매번 비용이 들어 유료 커스텀 클론 전용이다.
@@ -359,25 +354,28 @@ tts.post('/generate', async (c) => {
   // 그 비용은 **직접 입력 월 한도**(`reserveManualTtsQuota`)가 이미 세고 있다.
   // 그래서 한도를 차감하는 조건으로 연다.
   //
-  // 여전히 막는 것: 번역. 그쪽은 한도로 세지 않는다(동적 문구는 위에서 `RANDOM_TTS_RETIRED` 로 끝난다).
+  // (번역은 2026-12-06 에 없앴다 — 옛 앱의 `translate` 는 받고 버린다. 동적 문구는 위에서 `RANDOM_TTS_RETIRED` 로 끝난다.)
   //
   // ⚠ **무료도 기본 목소리 직접 입력을 연다 — 월 3회, 다 쓰면 광고 보상**(2026-10-26, `docs/spec/voice-and-message.md`
   //   §8). 예전(2026-10-19)에는 광고 보상이 있을 때만 열었다. 기본 목소리 한정이다 — 등록 목소리는 위에서 그대로 막는다.
   //   세는 순서는 월 기본분 → 광고 보상이고(`reserveManualGeneration`), 둘 다 없으면 429 `MANUAL_TTS_QUOTA_EXCEEDED` 다.
   //   서버에 남은 내 결과(캐시 히트)를 다시 받는 것도 한 번이다(2026-10-27) — 둘 다 0 이면 히트여도 429 다.
+  // ⚠ **예외 하나 — 내 초안의 확인용 미리듣기**(2026-12-06 오너: 결제 전 무료 미리듣기). 문구는 서버가 정한 인사 한 문장뿐이고
+  //   (`draft_preview` 는 요청 text 를 버린다), 초안은 알람에 쓸 수 없으며(`VOICE_DRAFT_NOT_USABLE`) 1시간 뒤 지워진다.
+  //   `findUsableVoiceProfile` 이 내 목소리만 돌려주므로 남의 초안은 여기 닿지 않는다.
+  const freeDraftPreview = freePlanRestricted && isDraftVoice && draftPreviewRequested && !isSystemVoice;
   const freeManualEligible =
     freePlanRestricted &&
     isSystemVoice &&
     !draftPreviewRequested &&
-    body.translate !== true &&
     Boolean(resolvedUserPk);
   const manualTextOnSystemVoice =
     (!freePlanRestricted || freeManualEligible) &&
-    isSystemVoice &&
-    body.translate !== true;
-  const presetOnlyRestricted = (freePlanRestricted || isSystemVoice) && !manualTextOnSystemVoice;
+    isSystemVoice;
+  const presetOnlyRestricted =
+    (freePlanRestricted || isSystemVoice) && !manualTextOnSystemVoice && !freeDraftPreview;
   // 무료 플랜은 시스템 스톡 보이스만 쓸 수 있다(커스텀 클론 불가). 시스템 보이스면 통과.
-  if (freePlanRestricted && !isSystemVoice) {
+  if (freePlanRestricted && !isSystemVoice && !freeDraftPreview) {
     return c.json(
       {
         error: 'Voice features require a paid plan.',
@@ -492,19 +490,12 @@ tts.post('/generate', async (c) => {
       : normalizeSynthesisLanguage(body.language);
 
     if (draftPreviewRequested) {
-      // 미리듣기 문구를 keep(승격) 후 사전렌더될 greeting 과 같은 seed 로 '관계·호칭 톤 적응' 생성한다
-      // — 사용자가 확정 전에 그 목소리의 실제 말투(관계에 맞는 어투 + 호칭)를 듣고 결정하게 하기 위함.
-      // 생성 문구는 요청마다 달라질 수 있으므로 첫 생성분을 draft 행(preview_text)에 영속해
-      // 재생을 결정적으로 만든다 — previewed_at 이후 재생은 캐시 히트로만 성립하므로 같은 문구가 필수.
-      // 관계/호칭 수정 시 previewed_at 과 함께 리셋돼 새 문구로 재생성된다(voice-profile PATCH).
-      // 실패(Vertex 미설정·모델 오류·검증 탈락) 시 위의 고정 예문(+호칭 접두어)으로 폴백해 미리듣기
-      // 자체는 절대 막지 않는다. Vertex(국외) 전송은 위 missingTtsConsent(overseas_transfer 포함) 통과
-      // 뒤에만 일어난다.
+      // 미리듣기 문구는 확정 뒤 사전렌더될 인사 클립과 **같은 문장**이다 — 기본 목소리의 아침 인사 그대로
+      // (`cloneFixedLine`, 2026-12-06. 예전에는 Gemini 가 관계·호칭·말투에 맞춰 목소리마다 새로 썼다).
+      // 첫 미리듣기에서 그 문장을 draft 행(preview_text)에 영속한다 — previewed_at 이후 재생은 캐시 히트로만
+      // 성립하므로, 나중에 기본 대사를 고쳐 써도 이미 들은 초안은 들은 그 문장으로 재생돼야 한다.
       const storedText =
         typeof vp.preview_text === 'string' && vp.preview_text.trim() ? vp.preview_text.trim() : null;
-      // ⚠ 합성은 태그 없이 그 문구 그대로다(2026-09-30 — `lib/vertex-translate.ts` 「태그」 머리말). 예전에는
-      //   `preview_tag` 로 톤 태그를 문장마다 입혀 합성했고 그 값을 영속했다 — 이제 읽지도 쓰지도 않고,
-      //   컬럼은 마이그레이션 125 가 DROP 한다 — 그 뒤에는 칸이 없으니 참조를 되살리지 말 것.
       if (storedText) {
         requestText = storedText;
       } else if (vp.previewed_at) {
@@ -512,84 +503,48 @@ tts.post('/generate', async (c) => {
         // 그때 합성된 문구는 '고정 예문+호칭'이므로 새로 생성하면 캐시 키가 어긋나 재생이
         // VOICE_PREVIEW_UNAVAILABLE 이 된다 → 생성하지 않고 고정 폴백을 유지해 재생 캐시 히트를 지킨다.
       } else {
-        // 생성이 어디서 실패하든 합성은 **영속된 문구 아니면 고정 예문** 둘 중 하나여야 한다 — 생성만 되고
-        // 영속되지 않은 문구로 합성하면, 그대로 확정했을 때 재생(고정 예문)이 캐시를 빗나간다.
+        // 합성은 **영속된 문구 아니면 고정 예문** 둘 중 하나여야 한다 — 영속되지 않은 문구로 합성하면, 그대로
+        // 확정했을 때 재생(고정 예문)이 캐시를 빗나간다.
         const fixedPreviewText = requestText;
         try {
-          const greetingSeed = CLONE_CLIP_SEEDS.find((s) => s.category === STOCK_GREETING_CATEGORY);
-          // ⚠ **말투 분석을 잠깐 기다린다**(Codex #802). 등록 화면은 클론 직후 곧바로 여기로 오고 분석은
-          // 그 뒤에 돈다 — 안 기다리면 첫 미리듣기가 말투·자동 결 없이 만들어져 영속되고, 사용자는 알람
-          // 클립(분석 뒤에 굽는다)과 다른 결을 듣고 확정한다. 상한까지 안 끝나면 **생성하지 않는다** —
-          // 고정 예문(영속 안 함)으로 떨어져, 다음 미리듣기가 분석 뒤에 다시 만든다.
-          let analyzedSpeechStyle: unknown = vp.speech_style;
-          let analysisSettled = true;
-          if (vp.speech_style_status === 'pending') {
-            const waited = await waitForSpeechStyleAnalysis(db, body.voice_profile_id);
-            analysisSettled = waited.settled;
-            if (waited.settled) analyzedSpeechStyle = waited.speechStyle;
-          }
-          if (greetingSeed && analysisSettled) {
-            const generated = await generatePrerenderClipText(c.env, {
-              seed: greetingSeed.seeds[0]!,
-              relationshipLabel: normalizeRelationshipLabel(vp.relationship_label) ?? null,
-              listenerTitle: draftPreviewListenerTitle,
-              targetLanguage: storedPreviewLanguage,
-              // 등록 녹음에서 분석한 화자 말투(사투리 등) — 미리듣기 문구를 그 말투로. 사용자가 고른
-              // 목소리의 결(voice_energy)이 있으면 그게 앞선다(`SELECT *` 라 컬럼이 없던 창에도 안전).
-              speechStyle: withVoiceEnergy(parseSpeechStyle(analyzedSpeechStyle), vp.voice_energy),
-            });
-            // 태그 없는 문구다(`generatePrerenderClipText` 가 벗긴다) — `preview_text` 로 저장돼 **사용자가 직접
-            // 고치는** 문구이고, 그대로 합성한다.
-            requestText = generated.text;
-            // 합성 전에 영속: 합성이 실패해도 재시도가 같은 문구를 쓰게(중복 생성 방지 + 캐시 정합).
-            // 조건부(비어있을 때만) 쓰기 = first-writer-wins: 동시 첫-미리듣기 요청이 겹쳐도 늦은 쪽이
-            // 이미 영속된(재생될) 문구를 덮어써 재생 결정성을 깨지 못한다. 지면 승자 문구를 재사용.
-            // 페르소나 predicate(관계/호칭/결, preview claim 과 동일 기준): 생성 왕복 중 관계·호칭·
-            // 목소리의 결이 편집됐으면 옛 페르소나로 만든 문구를 저장하지 않는다(써 두면 다음 미리듣기가
-            // 재사용). 결은 `vp` 를 읽은 그 값과 비교한다 — PATCH 가 결만 바꿔도 이 요청은 낡은 생성이다(Codex #802).
-            // #122 배포 창에는 컬럼이 없어 이 UPDATE 가 던지고, 아래 claim 도 같은 컬럼을 봐 500 으로 끝난다 —
-            // 재시도하면 되고, 옛 결로 만든 문구가 남지 않는다.
-            // previewed_at/claim 가드: 다른 요청이 이미 확정했거나(폴백 문구로 합성됐을 수 있음)
-            // 활성 claim 으로 합성 중이면 저장하지 않는다 — 늦은 영속이 '실제 합성된 문구'와 다른
-            // 문구를 남겨 재생 캐시 키를 어긋내는 것 방지(claim 과 동일한 5분 lease 기준).
-            const persisted = await db.execute({
-              sql: `UPDATE voice_profiles
-                    SET preview_text = ?, updated_at = datetime('now')
+          requestText = cloneFixedLine(STOCK_GREETING_CATEGORY, 0, storedPreviewLanguage);
+          // 합성 전에 영속: 합성이 실패해도 재시도가 같은 문구를 쓰게(캐시 정합).
+          // 조건부(비어있을 때만) 쓰기 = first-writer-wins: 동시 첫-미리듣기 요청이 겹쳐도 늦은 쪽이
+          // 이미 영속된(재생될) 문구를 덮어써 재생 결정성을 깨지 못한다. 지면 승자 문구를 재사용.
+          // previewed_at/claim 가드: 다른 요청이 이미 확정했거나(폴백 문구로 합성됐을 수 있음)
+          // 활성 claim 으로 합성 중이면 저장하지 않는다 — 늦은 영속이 '실제 합성된 문구'와 다른
+          // 문구를 남겨 재생 캐시 키를 어긋내는 것 방지(claim 과 동일한 5분 lease 기준).
+          const persisted = await db.execute({
+            sql: `UPDATE voice_profiles
+                  SET preview_text = ?, updated_at = datetime('now')
+                  WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
+                    AND COALESCE(is_draft, 0) = 1
+                    AND COALESCE(preview_text, '') = ''
+                    AND previewed_at IS NULL
+                    AND (preview_claimed_at IS NULL
+                      OR preview_claimed_at <= datetime('now', '-5 minutes'))`,
+            args: [
+              // 합성·표시하는 그 문구를 그대로 저장한다 — 갈리면 다음 재생이 캐시를 빗나간다.
+              requestText,
+              body.voice_profile_id,
+              userPk,
+              userLoginId,
+            ],
+          });
+          if ((persisted.rowsAffected ?? 0) === 0) {
+            const winner = await db.execute({
+              sql: `SELECT preview_text FROM voice_profiles
                     WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
-                      AND COALESCE(is_draft, 0) = 1
-                      AND COALESCE(relationship_label, '') = ?
-                      AND COALESCE(listener_title, '') = ?
-                      AND COALESCE(voice_energy, '') = ?
-                      AND COALESCE(preview_text, '') = ''
-                      AND previewed_at IS NULL
-                      AND (preview_claimed_at IS NULL
-                        OR preview_claimed_at <= datetime('now', '-5 minutes'))`,
-              args: [
-                // 합성·표시하는 그 문구를 그대로 저장한다 — 갈리면 다음 재생이 캐시를 빗나간다.
-                requestText,
-                body.voice_profile_id,
-                userPk,
-                userLoginId,
-                String(vp.relationship_label ?? ''),
-                String(vp.listener_title ?? ''),
-                String(vp.voice_energy ?? ''),
-              ],
+                    LIMIT 1`,
+              args: [body.voice_profile_id, userPk, userLoginId],
             });
-            if ((persisted.rowsAffected ?? 0) === 0) {
-              const winner = await db.execute({
-                sql: `SELECT preview_text FROM voice_profiles
-                      WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
-                      LIMIT 1`,
-                args: [body.voice_profile_id, userPk, userLoginId],
-              });
-              const winnerRow = winner.rows[0];
-              const winnerText =
-                typeof winnerRow?.preview_text === 'string' ? winnerRow.preview_text.trim() : '';
-              if (winnerText) requestText = winnerText;
-            }
+            const winnerRow = winner.rows[0];
+            const winnerText =
+              typeof winnerRow?.preview_text === 'string' ? winnerRow.preview_text.trim() : '';
+            if (winnerText) requestText = winnerText;
           }
         } catch {
-          // 고정 예문 폴백 — 생성 뒤 영속 단계에서 던졌어도 고정 예문으로 되돌린다.
+          // 고정 예문 폴백 — 영속 단계에서 던졌으면 고정 예문으로 되돌린다.
           requestText = fixedPreviewText;
         }
       }
@@ -607,22 +562,15 @@ tts.post('/generate', async (c) => {
     //   여기 세 번째 검사는 더해 주는 것이 없다.
 
     const sourceLanguage = inferSynthesisLanguage(requestText, 'ko');
-    // ⚠ **태그를 붙이지 않는다**(2026-09-30 — `lib/vertex-translate.ts` 「태그」 머리말). 미리듣기는
-    //   생성한 문구 그대로, 직접 입력은 `prepareAlarmTextWithVertex` 가 번역할 때만 Gemini 를 부른다 —
-    //   같은 언어 직접 입력은 사용자가 친 글(글자 웃음만 `[laughs]`) 그대로다.
-    let prepared: { text: string; translated: boolean; tags: string[] };
-    if (draftPreviewRequested) {
-      prepared = { text: requestText, translated: false, tags: [] };
-    } else {
-      const shouldTranslate = body.translate === true;
-      prepared = await prepareAlarmTextWithVertex(c.env, requestText, {
-        targetLanguage: shouldTranslate ? requestedLanguage : sourceLanguage,
-        sourceLanguage,
-        translate: shouldTranslate,
-        // 사용자가 친 ㅋㅋ·haha·www 를 글자로 읽지 않고 웃음소리(`[laughs]`)로.
-        speakTypedLaughter: true,
-      });
-    }
+    // ⚠ **태그를 붙이지 않고, 옮기지도(번역) 않는다** — 미리듣기는 고정 문구 그대로, 직접 입력은 사용자가 친 글
+    //   (글자 웃음 ㅋㅋ·haha·www 만 `[laughs]` 로 — 글자로 읽지 않게) 그대로다. 모델을 부르지 않는다(2026-12-06).
+    //   옛 앱이 `translate: true` 를 보내도 친 글 그대로 읽는다.
+    const preparedText = draftPreviewRequested ? requestText : speakTypedLaughter(requestText.trim());
+    const prepared = {
+      text: preparedText,
+      translated: false,
+      tags: draftPreviewRequested ? [] : extractTags(preparedText),
+    };
     const synthesisText = prepared.text;
     // 표시/저장 문구(messageText): 실제 음성 텍스트(synthesisText, 번역됐으면 번역본)에서 서버가 넣은 대괄호만
     // 벗긴 값. requestText 에 사용자가 친 대괄호가 있으면 원문 보존, 없으면 대괄호를 벗긴다(deriveAlarmDisplayText).
@@ -631,26 +579,16 @@ tts.post('/generate', async (c) => {
     //
     // ⚠ **같은 언어의 직접 입력은 사용자가 친 글에서 만든다**(합성 문구가 아니라). 합성 문구의 `[laughs]` 는
     //   사용자가 친 ㅋㅋ·haha 를 소리로 바꾼 것이라, 합성 문구에서 태그를 벗기면 그 웃음이 화면에서 사라진다.
-    //   같은 언어면 합성 문구는 원문에서 웃음만 바꾼 것이다(`prepareAlarmTextWithVertex` — 태그를 붙이지 않는다).
-    //   번역은 합성 문구(번역문)에서 만든다.
-    const typedSameLanguage = !draftPreviewRequested && !prepared.translated;
+    //   합성 문구는 원문에서 웃음만 바꾼 것이다(태그를 붙이지 않는다).
+    const typedSameLanguage = !draftPreviewRequested;
     const messageText = deriveAlarmDisplayText(typedSameLanguage ? requestText : synthesisText, requestText);
     const deliveryTagsJson = JSON.stringify(prepared.tags);
-    // synthesisLanguage 결정 시 요청 언어 의도를 보존한다.
-    // - 번역 경로(translated): requestedLanguage 로 번역했으므로 그대로 사용.
-    // - 그 외(비번역): 텍스트 스크립트로 추론하되, 라틴 스크립트라 en 으로
-    //   떨어지는 지원언어(fr/it 등)는 요청 언어를 우선한다(en 오판 → 잘못된 발음 방지).
-    let synthesisLanguage: string;
-    if (prepared.translated) {
-      synthesisLanguage = requestedLanguage;
-    } else {
-      const inferred = inferSynthesisLanguage(synthesisText, sourceLanguage);
-      // 라틴 스크립트라 en 으로 오추론되는 지원언어(fr/it)만 요청 언어로 보정한다.
-      // 기본 ko/ja 보이스에 영어 텍스트를 넣은 경우(inferred='en')는 그대로 en 으로
-      // 합성해 정상 발음을 유지한다(과교정 방지).
-      const latinOverride = requestedLanguage === 'fr' || requestedLanguage === 'it';
-      synthesisLanguage = inferred === 'en' && latinOverride ? requestedLanguage : inferred;
-    }
+    // synthesisLanguage: 텍스트 스크립트로 추론하되, 라틴 스크립트라 en 으로 떨어지는 지원언어(fr/it)는 요청 언어를
+    // 우선한다(en 오판 → 잘못된 발음 방지). 기본 ko/ja 보이스에 영어 텍스트를 넣은 경우(inferred='en')는 그대로
+    // en 으로 합성해 정상 발음을 유지한다(과교정 방지).
+    const inferredLanguage = inferSynthesisLanguage(synthesisText, sourceLanguage);
+    const latinOverride = requestedLanguage === 'fr' || requestedLanguage === 'it';
+    const synthesisLanguage = inferredLanguage === 'en' && latinOverride ? requestedLanguage : inferredLanguage;
 
     // ⚠ **태그를 뺀 길이로 잰다**(2026-08-13 — C안).
     // 200자는 **사용자에게 들리는 말**의 상한이다. 태그는 낭독되지 않는데 예전에는 그것까지
@@ -1299,15 +1237,6 @@ tts.post('/generate', async (c) => {
       '[tts/generate] failed',
       err instanceof Error ? `${err.name}: ${err.message}\n${err.stack}` : err,
     );
-    if (err instanceof AlarmTextTranslationUnavailableError) {
-      return c.json(
-        {
-          error: 'Alarm text translation is not configured.',
-          error_code: 'TRANSLATION_NOT_CONFIGURED',
-        },
-        503,
-      );
-    }
     if (err instanceof ConsentWithdrawnDuringTtsError) {
       return consentRequired(c, err.consent);
     }
@@ -1323,16 +1252,7 @@ tts.post('/generate', async (c) => {
         409,
       );
     }
-    if (err instanceof AlarmTextPreparationInvalidError) {
-      return c.json(
-        {
-          error: 'Alarm text preparation returned invalid content.',
-          error_code: 'TEXT_PREPARATION_FAILED',
-        },
-        502,
-      );
-    }
-    // K1: 제공자(ElevenLabs/Vertex) 응답 원문을 detail 로 반사하지 않는다. 원문은 위
+    // K1: 제공자(ElevenLabs) 응답 원문을 detail 로 반사하지 않는다. 원문은 위
     // console.error 로만 남기고, 응답에는 안정 에러코드만 노출한다.
     return c.json(
       {

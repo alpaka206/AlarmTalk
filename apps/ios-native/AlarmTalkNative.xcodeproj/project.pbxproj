@@ -225,6 +225,7 @@
 		8841D7970A97CC0AF150153C /* AccountPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BA5B44687C7E74BE1298D82 /* AccountPanel.swift */; };
 		888C1E439AB9D037B3B4EF19 /* PurchaseBlockReasonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A4C840404B77BA8FCE5098 /* PurchaseBlockReasonTests.swift */; };
 		89084CF8D39ABECD33772866 /* AlarmTalkTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A537812556462EBCB324CD35 /* AlarmTalkTheme.swift */; };
+		89624C524B20D2AD95237F26 /* BannerAds.swift in Sources */ = {isa = PBXBuildFile; fileRef = D09A8C23BA54BE4701D12167 /* BannerAds.swift */; };
 		899458BC01E2D85B412765FD /* VoiceProfileManagementComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 381C934DB89DBC2881DBE3D9 /* VoiceProfileManagementComponents.swift */; };
 		8A15F66D4F04702BFAAB6A8A /* LocalAlarmRecordCodableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74D34672FE277577EA788912 /* LocalAlarmRecordCodableTests.swift */; };
 		8A730E049045318613356E6D /* VoiceCatalogRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2EDFA6B7FF78DB736258523 /* VoiceCatalogRow.swift */; };
@@ -754,6 +755,7 @@
 		CD06C2DEED5350166B0868F1 /* voice_greeting_siwoo_ko.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = voice_greeting_siwoo_ko.mp3; sourceTree = "<group>"; };
 		CDCF80B5CA97C17310DA02B5 /* AlarmSoundUriParsingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmSoundUriParsingTests.swift; sourceTree = "<group>"; };
 		D03ECCB0C7064914B464A555 /* AlarmAppContextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmAppContextTests.swift; sourceTree = "<group>"; };
+		D09A8C23BA54BE4701D12167 /* BannerAds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BannerAds.swift; sourceTree = "<group>"; };
 		D0A2D4893E2A513F69B59F66 /* SocialNotificationTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialNotificationTracker.swift; sourceTree = "<group>"; };
 		D0C75DB9B643CF3B45BF58E0 /* WeatherVariantRolloverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherVariantRolloverTests.swift; sourceTree = "<group>"; };
 		D168CB442A2ED0C8153B0785 /* ForegroundModalState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForegroundModalState.swift; sourceTree = "<group>"; };
@@ -1040,6 +1042,7 @@
 			isa = PBXGroup;
 			children = (
 				BDEB4870AAB02927DB41C3B8 /* AdRewardGate.swift */,
+				D09A8C23BA54BE4701D12167 /* BannerAds.swift */,
 				803BF03BCABF3D67AF06AE59 /* RewardedAdFlow.swift */,
 				DCDB2F60A5D85B9D0B5FC0F5 /* RewardedAds.swift */,
 			);
@@ -1757,6 +1760,7 @@
 				E4643AB9099A2D58D5F23E3B /* BackgroundClipDownloader.swift in Sources */,
 				E508250C9F4AD74643AFEC41 /* BackgroundDependencies.swift in Sources */,
 				3AA7E7808270BF5559FDC4F6 /* BackgroundSyncTask.swift in Sources */,
+				89624C524B20D2AD95237F26 /* BannerAds.swift in Sources */,
 				BB1CAC0563FC0292925DC027 /* BillingPanel.swift in Sources */,
 				496C23BF2BF03B282CBF1E97 /* BillingPanelComponents.swift in Sources */,
 				14D7153F328C6DFE552BBAF9 /* BlockingScreen.swift in Sources */,
@@ -2103,6 +2107,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ADMOB_APP_ID = "ca-app-pub-3940256099942544~1458002511";
+				ADMOB_BANNER_AD_UNIT_ID = "$(ADMOB_BANNER_AD_UNIT_ID)";
 				ADMOB_REWARDED_AD_UNIT_ID = "$(ADMOB_REWARDED_AD_UNIT_ID)";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -2257,6 +2262,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ADMOB_APP_ID = "ca-app-pub-3940256099942544~1458002511";
+				ADMOB_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/2435281174";
 				ADMOB_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/1712485313";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;

@@ -38,8 +38,6 @@ class VoiceRegistrationCopyTest {
             }
             assertEquals("$dir 동의 문단", 3, value(dir, "voices_register_biometric_desc")!!.split("\\n").size)
         }
-        assertEquals("Grandchild", value("values-en", "voices2_relationship_grandson"))
-        assertEquals("孫", value("values-ja", "voices2_relationship_grandson"))
     }
 
     private val dirs = listOf("values", "values-en", "values-ja")
@@ -85,11 +83,20 @@ class VoiceRegistrationCopyTest {
     }
 
     @Test
-    fun `말투 안내는 첫 문장만 남긴다`() {
-        assertEquals("말투를 원하는 대로 바꿔 보세요.", value("values", "voices_preview_edit_hint"))
+    fun `확정 화면의 말투 안내와 관계·호칭 칸은 없다 — 이용권이 없을 때의 한 줄만 있다`() {
+        // 2026-12-06: 등록 목소리의 대사는 기본 목소리 대사 그대로다(스펙 voice-and-message §4-2) — 고칠 말투도, 관계·호칭도 없다.
         for (dir in dirs) {
-            assertSingleLine(dir, "voices_preview_edit_hint")
+            for (key in listOf(
+                "voices_preview_edit_hint",
+                "voicesr_relationship_placeholder",
+                "voices2_relationship_grandson",
+                "voices_listener_title_label",
+            )) {
+                assertNull("$dir 에 $key 가 되살아났다", value(dir, key))
+            }
+            assertSingleLine(dir, "voices_preview_unsaved_hint")
         }
+        assertEquals("저장하지 않은 목소리는 1시간 후 삭제돼요.", value("values", "voices_preview_unsaved_hint"))
     }
 
     @Test
@@ -194,6 +201,5 @@ class VoiceRegistrationCopyTest {
         assertTrue("가입 동의 화면이 auth_confirm 을 쓰지 않는다", screen.contains("R.string.auth_confirm"))
         val sheet = File("src/main/java/com/alarmtalk/app/ui/components/VoiceConsentSheet.kt").readText()
         assertTrue("등록 동의 시트가 auth_confirm 을 쓰지 않는다", sheet.contains("R.string.auth_confirm"))
-        assertEquals("예: 엄마, 친구", value("values", "voicesr_relationship_placeholder"))
     }
 }

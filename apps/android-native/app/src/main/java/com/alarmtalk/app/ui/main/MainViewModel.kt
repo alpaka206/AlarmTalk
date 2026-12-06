@@ -733,6 +733,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         internal set
 
     /**
+     * 이번 실행에서 결제를 시작한 적이 있는가 — 배너 광고가 읽는다(`BannerAdGate`). 결제하고 서버 확인이 끝나기 전에는
+     * 판정이 아직 '무료' 라 그 틈에 목록으로 돌아오면 방금 결제한 사람에게 광고를 요청한다(Codex CLI 리뷰 6차).
+     * 취소했어도 이번 실행에는 배너를 내지 않는다 — 다음 실행에서 다시 판정한다. 계정이 바뀌면 내린다.
+     */
+    var purchaseStartedThisRun by mutableStateOf(false)
+        internal set
+
+    /**
      * 스토어 조회와 결제 전 서버 스토어 재조회를 **한 번에 하나만** 돌린다.
      *
      * ⚠ 앱 시작과 탭 진입이 각각 `refreshStoreEntitlement()` 를 던지므로 같은 계정의 조회가
@@ -815,7 +823,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * [subscriptionResponse] 를 **이번 실행에서 서버로 받았는가**(처음 값은 디스크 스냅샷이다). 받았던 알람을 미나로
      * 확정하는 2단계가 이걸 기다린다 — 저장해 둔 판정만으로는 되돌릴 수 없는 결정을 내리지 않는다(`promoteFormerReceivedAlarms`).
      */
-    internal var subscriptionAnsweredThisRun: Boolean = false
+    // Compose 상태다 — 배너 광고 판정(`BannerAdGate.shows`)이 읽는다. 답이 디스크에서 되살린 값과 같으면
+    // `subscriptionResponse` 는 바뀌지 않아 재구성이 없으므로, 이 값이 스스로 알려야 한다.
+    internal var subscriptionAnsweredThisRun: Boolean by mutableStateOf(false)
 
     var message by mutableStateOf<String?>(null)
         internal set
@@ -1076,6 +1086,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * 확인이 실패하면 null(숨김)로 되돌린다. 화면에는 `MainActivity` 가 `LocalWeatherAttribution` 으로 내려 준다.
      */
     var weatherAttribution by mutableStateOf<String?>(null)
+
+    /**
+     * 서버의 배너 광고 스위치 — `GET /api/app/version` 의 `banner_ads`. 버전 확인이 실패하면 false(숨김)다. 누구에게 그릴지는
+     * `BannerAdGate.shows`(`ads/BannerAds.kt`)가 정한다.
+     */
+    var bannerAdsEnabled by mutableStateOf(false)
         internal set
     // FLEXIBLE In-App Update 다운로드가 끝나면 InAppUpdateManager 가 true 로 세팅 → 앱이 뒤로 갈 때
     // (알람이 울리는 중이 아니면) completeUpdate() 로 조용히 설치하고 내린다. 화면에 띄우는 것은 없다.
@@ -1444,6 +1460,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         lastUsedVoiceId = null
         subscriptionResponse = null
         subscriptionAnsweredThisRun = false
+        purchaseStartedThisRun = false
         // ⚠ **스토어 신호는 계정 것이다.** 안 지우면 유료 A 가 로그아웃한 뒤 무료 B 가
         // 로그인했을 때(액티비티 재생성 없이) B 가 A 의 등급을 물려받아 모든 게이트를 통과한다.
         storePlanKey = null

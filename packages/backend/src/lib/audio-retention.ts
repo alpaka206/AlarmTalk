@@ -23,13 +23,15 @@ import type { Env } from '../types';
 import type { DbExecutor } from './transactions';
 import { ElevenLabsClient } from './elevenlabs';
 import { logStructured } from './logger';
+import { PAID_USER_PLANS } from '@alarmtalk/shared';
 
 const VOICE_UPLOAD_TTL_DAYS = 7;
 const GENERATED_TTS_TTL_DAYS = 30;
-// 화자 분리 후보(draft) 보이스의 유예 시간. 다이얼로그 안에서 몇 분 내 선택/정리되는
-// 임시물이라 1시간이면 충분히 넉넉하다 — 앱 강제종료 등으로 클라이언트 정리를 못 거친
-// 고아만 걸린다.
+// 초안(draft) 보이스는 만든 지 1시간 안에 확정하지 않으면 지운다 — 결제 전 무료 미리듣기의 보관 기한이기도 하다
+// (2026-12-06 오너: "1시간 내로 저장 안 하면 삭제"). 처리방침에 적는 숫자와 같아야 한다.
 const DRAFT_VOICE_TTL_HOURS = 1;
+// 주인이 지우는 순간 유료면 이만큼 둔다 — 막 결제한 사람의 초안을 지우지 않는다. 앱이 죽어 남은 유료 고아만 여기 걸린다.
+const PAID_DRAFT_VOICE_TTL_HOURS = 24;
 
 const DRAIN_BATCH_SIZE = 10;
 const TTL_BATCH_SIZE = 10;
@@ -328,13 +330,17 @@ export async function drainExternalDeletions(
 }
 
 /**
- * TTL 이 지난 고아 draft 보이스를 정리한다 — cron 전용.
+ * 만든 지 오래된 초안(draft) 보이스를 지운다 — cron 전용.
  *
- * draft(화자 분리 후보)는 목소리 만들기 다이얼로그가 닫힐 때 클라이언트가 지우는
- * 임시물이지만, 앱 강제종료/크래시로 정리를 못 거치면 영구 고아가 된다: 일반 목록은
- * is_draft=0 만 노출해 사용자가 지울 방법이 없고, draft 쿼터(MAX_DRAFT_VOICE_PROFILES)와
- * ElevenLabs 슬롯을 무기한 점유해 이후 draft 생성이 VOICE_LIMIT_REACHED 로 막힌다.
- * → TTL 경과 draft 를 소프트 삭제하고 클론 voice 는 외부 삭제 큐로 회수한다.
+ * **초안은 저장(확정)하지 않으면 없는 것이다.** 무료 계정도 결제 전에 초안을 만들어 한 문장 들어 볼 수 있고(2026-12-06
+ * 오너 — "무료 미리듣기 하고 미결제 시 삭제"), **1시간 안에 확정하지 않으면 통째로 지운다**: ElevenLabs 보이스, 등록 녹음
+ * 원본(R2), 미리듣기 음성(R2), 프리렌더 큐. 확정은 유료(체험 포함)만 할 수 있으므로 '결제하지 않으면 삭제' 와 같은 말이다.
+ * 앱이 죽어 정리를 못 거친 유료 계정의 고아 초안도 같은 길로 걷힌다(초안 한도·ElevenLabs 칸을 무기한 잡지 않는다).
+ *
+ * - **지우는 순간의 플랜을 본다.** 주인이 **지금 유료**면 `PAID_DRAFT_VOICE_TTL_HOURS` 까지 둔다 — 59분에 결제하고 확정을
+ *   아직 누르지 않은(또는 스토어 확인이 늦게 반영된) 사람의 초안을 지우지 않으려는 것이다. 판정은 원시 `users.plan` 이다.
+ * - 예전에는 보이스만 회수하고 원본·미리듣기 음성은 보관 기한(7일·30일) 스윕에 맡겼다. 지금은 여기서 같이 예약한다 —
+ *   결제하지 않은 사람의 녹음을 일주일 두지 않는다(`discardAbandonedDrafts` 와 같은 범위).
  *
  * created_at 은 datetime('now')(공백 구분) 포맷이고 cutoff 는 ISO(T 구분)라, 원시 텍스트
  * 비교는 같은 날짜에서 항상 참이 되어 방금 만든 draft 까지 쓸어버린다 — 반드시
@@ -342,12 +348,24 @@ export async function drainExternalDeletions(
  */
 export async function cleanupStaleDraftVoices(db: Client, now: Date): Promise<void> {
   const cutoff = new Date(now.getTime() - DRAFT_VOICE_TTL_HOURS * 60 * 60 * 1000).toISOString();
+  const paidCutoff = new Date(
+    now.getTime() - PAID_DRAFT_VOICE_TTL_HOURS * 60 * 60 * 1000,
+  ).toISOString();
+  const paidPlans = [...PAID_USER_PLANS];
   // 고르는 조건과 쓰는 조건은 **같은 조각**이다 — 쓰기 문장이 다시 본다(아래).
   const staleDraft = {
     sql: `COALESCE(is_draft, 0) = 1
           AND deleted_at IS NULL
-          AND datetime(created_at) <= datetime(?)`,
-    args: [cutoff],
+          AND datetime(created_at) <= datetime(?)
+          AND (
+            datetime(created_at) <= datetime(?)
+            OR NOT EXISTS (
+              SELECT 1 FROM users u
+               WHERE (u.id = voice_profiles.user_id OR u.google_id = voice_profiles.user_id)
+                 AND u.plan IN (${paidPlans.map(() => '?').join(', ')})
+            )
+          )`,
+    args: [cutoff, paidCutoff, ...paidPlans],
   };
   const stale = await db.execute({
     sql: `SELECT id FROM voice_profiles
@@ -359,18 +377,52 @@ export async function cleanupStaleDraftVoices(db: Client, now: Date): Promise<vo
   const ids = stale.rows.map((row) => String(row.id));
   if (ids.length === 0) return;
   const ph = ids.map(() => '?').join(', ');
-  // ⚠ **클론 삭제 예약과 소프트 삭제는 한 batch(= 한 트랜잭션)다**(`cleanupExpiredAudio` 의 같은 주석).
+  // 이 회차가 지우는 초안 — 고른 id 로 묶되 **고를 때와 같은 조건을 다시 건다**.
+  const claimedDrafts = {
+    sql: `SELECT id FROM voice_profiles WHERE id IN (${ph}) AND ${staleDraft.sql}`,
+    args: [...ids, ...staleDraft.args],
+  };
+  // ⚠ **삭제 예약과 소프트 삭제는 한 batch(= 한 트랜잭션)다**(`cleanupExpiredAudio` 의 같은 주석).
   //   예전에는 행마다 소프트 삭제를 커밋한 뒤 예약을 **따로** 넣어, 그 사이가 끊기면 draft 는 사라지고
   //   ElevenLabs 클론은 예약 없이 슬롯을 영구히 점유했다.
-  //   두 문장 모두 조건을 **다시 본다** — 고른 뒤 promote(is_draft=0)된 정식 보이스의 클론을 파기하는
-  //   TOCTOU 를 막는다. 예약이 **먼저** 와야 한다: 소프트 삭제 뒤에는 조건이 거짓이 되어 아무것도 못 고른다.
-  const [, claimed] = await db.batch(
+  //   모든 문장이 조건을 **다시 본다** — 고른 뒤 promote(is_draft=0)된 정식 보이스의 클론·원본을 파기하는
+  //   TOCTOU 를 막는다. **소프트 삭제가 맨 뒤**여야 한다: 그 뒤에는 조건이 거짓이 되어 아무것도 못 고른다.
+  const results = await db.batch(
     [
       externalDeletionsFromSelectStatement('elevenlabs_voice', {
         sql: `SELECT trim(elevenlabs_voice_id) AS ref FROM voice_profiles
                WHERE id IN (${ph}) AND ${staleDraft.sql}`,
         args: [...ids, ...staleDraft.args],
       }),
+      externalDeletionsFromSelectStatement('r2_object', {
+        sql: `SELECT trim(object_key) AS ref FROM voice_uploads
+               WHERE voice_profile_id IN (${claimedDrafts.sql})`,
+        args: claimedDrafts.args,
+      }),
+      externalDeletionsFromSelectStatement('r2_object', {
+        sql: `SELECT trim(audio_object_key) AS ref FROM generated_audio_assets
+               WHERE voice_profile_id IN (${claimedDrafts.sql})`,
+        args: claimedDrafts.args,
+      }),
+      // ⚠ **미리듣기 문구 행도 지운다**(Codex CLI 리뷰 P2). 미리듣기 합성은 `messages.audio_url` 에도 같은 R2 키를 적는다 —
+      //   남겨 두면 드레인이 '아직 참조가 있다' 로 읽어 파일 삭제를 건너뛰고 예약만 지운다. 자산 행은 아래에서 지워지니
+      //   30일 보관 스윕도 그 파일을 다시 못 찾아, 1시간 기한의 음성이 R2 에 영영 남는다. 초안의 문구는 미리듣기뿐이다.
+      {
+        sql: `DELETE FROM messages WHERE voice_profile_id IN (${claimedDrafts.sql})`,
+        args: claimedDrafts.args,
+      },
+      {
+        sql: `DELETE FROM voice_uploads WHERE voice_profile_id IN (${claimedDrafts.sql})`,
+        args: claimedDrafts.args,
+      },
+      {
+        sql: `DELETE FROM generated_audio_assets WHERE voice_profile_id IN (${claimedDrafts.sql})`,
+        args: claimedDrafts.args,
+      },
+      {
+        sql: `DELETE FROM voice_prerender_queue WHERE voice_profile_id IN (${claimedDrafts.sql})`,
+        args: claimedDrafts.args,
+      },
       {
         sql: `UPDATE voice_profiles
               SET deleted_at = datetime('now'), updated_at = datetime('now')
@@ -380,7 +432,7 @@ export async function cleanupStaleDraftVoices(db: Client, now: Date): Promise<vo
     ],
     'write',
   );
-  const expired = claimed?.rowsAffected ?? 0;
+  const expired = results.at(-1)?.rowsAffected ?? 0;
   if (expired > 0) {
     logStructured('info', {
       at: 'audio-retention.stale_drafts',

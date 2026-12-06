@@ -1,5 +1,9 @@
 package com.alarmtalk.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 /** `/auth/me`(또는 plan 을 싣는 결제 전 조회)를 **보내기 직전에** 뜬 표 — 보낸 순번을 응답까지 들고 간다. */
 internal data class AccountRequest(val seq: Long)
 
@@ -18,7 +22,8 @@ internal class AccountRequestLedger {
      * 받았던 알람의 승격(`promoteFormerReceivedAlarms`)이 이걸 기다린다 — 저장해 둔 판정만으로 되돌릴 수 없는 결정을 내리지
      * 않는다. 계정이 바뀌면 내린다.
      */
-    var planAnsweredThisRun: Boolean = false
+    // Compose 상태다 — 배너 광고 판정(`BannerAdGate.shows`)이 읽어, 답이 오는 순간 다시 그려진다.
+    var planAnsweredThisRun: Boolean by mutableStateOf(false)
         private set
 
     /** 계정 요청의 순번 — 늦게 도착한 옛 응답이 새 응답을 덮지 않게 한다. */

@@ -6,14 +6,6 @@ import { computeTtsCacheKey, generatedTtsObjectKey, STOCK_TTS_CACHE_SCOPE } from
 import { createSynthesisAttempts, normalizeSynthesisLanguage } from './voice-provider';
 import { appliedPitchSemitones, voicePitchFromRow, type VoicePitch } from './voice-pitch';
 import { CLIP_TAIL_SILENCE_MS, TTS_MODEL_ID } from './tts-model';
-import {
-  parseSpeechStyle,
-  withVoiceEnergy,
-  generatePrerenderClipText,
-  alarmTextRejectionReasonOf,
-  type SpeechStyle,
-  type AlarmTextRejectionReason,
-} from './vertex-translate';
 import { withWriteTransaction, type DbExecutor } from './transactions';
 import {
   awaitsReconsentOnly,
@@ -65,7 +57,7 @@ function presetFromContentSet(setId: string): StockClipPreset {
 
 /**
  * 스톡 클립 프리셋 — 2026-07-19 확정 대사(voice-preview/대사.md)의 3개 언어 '리터럴'
- * 텍스트다(예보 전달어법 `~대요`). 합성 시 번역(Vertex) 없이 이 문구가 그대로 ElevenLabs 로
+ * 텍스트다(예보 전달어법 `~대요`). 합성 시 이 문구가 그대로 ElevenLabs 로
  * 가므로, 다시 구워도 항상 같은 문구가 나온다(`systemStockTexts`).
  *
  * ⚠ **대괄호 태그를 넣지 말 것**(2026-09-30, eleven_v4_turbo). 예전에는 문장마다 `[warmly]` 같은
@@ -236,11 +228,10 @@ const UPDATED_REFERENCE_CATEGORIES: Readonly<Record<string, string>> = {
 };
 
 /**
- * 클론 시드(`CLONE_CLIP_SEEDS`)와 **같은 의도**를 사람이 직접 쓴 기본 목소리 대사. 두 목록은 카테고리와
- * 순서가 맞물려 있다(날씨 9·운세 5·응원 3, 약은 앞의 2개). 문구 생성이 리듬·쉼·공감→권유 흐름을
- * 본보기로 삼는다. 짝이 없으면(인사·약 3번째 등) null.
+ * 클론 기본 세트(`CLONE_CLIP_SEEDS`)와 **같은 자리**의 기본 목소리 대사. 두 목록은 카테고리와 순서가 맞물려 있다
+ * (날씨 9·운세 5·응원 3, 약은 앞의 2개). 짝이 없으면(인사·약 3번째 등) null — 그 자리는 `cloneFixedLine` 이 메운다.
  *
- * ⚠ 인사(greeting)는 짝이 아니다 — 기본 목소리의 인사는 '목소리 소개' 이고 클론 인사 시드는 '아침 인사' 다.
+ * ⚠ 인사(greeting)는 짝이 아니다 — 기본 목소리의 인사는 '목소리 소개' 이고 클론 인사는 '아침 인사' 다.
  */
 export function stockReferenceLine(category: string, index: number, language: string): string | null {
   const key = normalizeStockCategory(category);
@@ -254,6 +245,48 @@ export function stockReferenceLine(category: string, index: number, language: st
   const texts = preset?.texts[language as (typeof STOCK_CLIP_LANGUAGES)[number]] as readonly string[] | undefined;
   return texts?.[index] ?? null;
 }
+
+/** 클론 대사에 기본 목소리 대사가 없는 언어는 한국어로 굽는다(등록 화면이 고르게 하는 언어는 ko·en·ja 다). */
+function cloneLineLanguage(language: string): (typeof STOCK_CLIP_LANGUAGES)[number] {
+  return (STOCK_CLIP_LANGUAGES as readonly string[]).includes(language)
+    ? (language as (typeof STOCK_CLIP_LANGUAGES)[number])
+    : 'ko';
+}
+
+function stockPresetLine(category: string, index: number, language: string): string | null {
+  const preset = STOCK_CLIP_PRESETS.find((p) => p.category === category);
+  const texts = preset?.texts[cloneLineLanguage(language)] as readonly string[] | undefined;
+  return texts?.[index] ?? null;
+}
+
+/**
+ * **등록(클론) 목소리가 읽는 대사** — 기본 목소리 대사 그대로다(2026-12-06 오너 결정: "기본 문장 그대로 따라가도록 하고
+ * Gemini 가 만들어 주는 건 아예 삭제"). 예전에는 Gemini 가 그 목소리의 관계·호칭·말투에 맞춰 목소리마다 새로 썼다.
+ * 이제 모델을 부르지 않으므로 같은 목소리·같은 자리는 언제 구워도 같은 글자다.
+ *
+ * 자리(카테고리·순번)는 예전 그대로다 — 옛 앱의 클론 완전성 판정(`0..N-1` 이 정확히 있는가)이 그 개수를 본다.
+ *  - 날씨 9·운세 5·응원 3·약 앞의 2개: 같은 자리의 기본 목소리 대사(`stockReferenceLine`).
+ *  - 인사: 기본 목소리의 기상 인사 첫 줄(`wake_v1`) — 등록 미리듣기도 이 문장이다(`routes/tts.ts`).
+ *  - 약 3번째: 옛 약 대사의 첫 줄(지금 챙겨 먹으라는 문장 — 새 약 묶음은 2개뿐이다).
+ *  - 보충 묶음(새 응원·사주 운세): 그 묶음의 대사.
+ *
+ * 관계·호칭(`relationship_label`·`listener_title`)은 대사에 쓰지 않는다 — 옛 앱이 보내면 받아 적어 두기만 한다.
+ */
+export function cloneFixedLine(category: string, index: number, language: string): string {
+  const key = normalizeStockCategory(category);
+  const line =
+    key === STOCK_GREETING_CATEGORY
+      ? index === 0
+        ? stockPresetLine(CLONE_GREETING_SOURCE_CATEGORY, 0, language)
+        : null
+      : (stockReferenceLine(key, index, cloneLineLanguage(language)) ??
+        (key === 'medication' && index === 2 ? stockPresetLine('medication', 0, language) : null));
+  if (!line) throw new Error(`클론 대사가 없다: ${category}#${index} (${language})`);
+  return line;
+}
+
+/** 클론 인사(아침 인사)의 출처 — 기본 목소리의 기상 인사 묶음. */
+const CLONE_GREETING_SOURCE_CATEGORY = 'wake';
 
 /**
  * **이 클립 끝에 무음을 붙이는가**(밀리초, 0 이면 붙이지 않는다 — `CLIP_TAIL_SILENCE_MS`).
@@ -338,10 +371,10 @@ export const CLONE_FORTUNE_THEMES = [
 ] as const;
 
 /**
- * 유료 클론 사전렌더의 '의미 seed'. 각 문자열은 최종 문구가 아니라 생성 지시(outcome)이며,
- * generatePrerenderClipText 가 그 목소리의 관계/호칭/말투에 맞춰 실제 문구로 만든다. 소량 유지.
- * greeting=기상 인사(미리듣기 겸용). weather=CLONE_WEATHER_CONDITIONS 순서(0..7) + 미해결 안내 1(마지막),
- * fortune=CLONE_FORTUNE_THEMES 순서(기기 결정적이라 미해결 없음).
+ * 유료 클론 기본 세트의 **자리 목록** — 카테고리마다 몇 줄인가(인사 1·날씨 9·운세 5·응원 3·약 3 = 21).
+ * 각 문자열은 그 자리의 **의도 설명**이다. 예전에는 Gemini 가 이 설명에서 문구를 만들었다 — 2026-12-06 부터 낭독하는
+ * 글자는 `cloneFixedLine`(기본 목소리 대사)이고, 이 문자열은 합성에 쓰이지 않는다(개수와 순서만 계약이다).
+ * weather=CLONE_WEATHER_CONDITIONS 순서(0..7) + 미해결 안내 1(마지막), fortune=CLONE_FORTUNE_THEMES 순서.
  */
 function cloneSeedsOf(setId: string): readonly string[] {
   const set = stockContentSet(setId);
@@ -499,17 +532,10 @@ export interface StockClipTarget {
   /** 같은 (보이스·카테고리·언어) 안에서 문구를 구분/정렬하는 0-based 인덱스. */
   variantIndex: number;
   /**
-   * true 면 baseText 를 '의미 seed' 로 보고 그 목소리의 관계/호칭/말투에 맞춰 문구를 생성한다
-   * (유료 클론). false(시스템)면 baseText 를 리터럴 그대로 합성한다.
+   * 유료 클론의 클립인가. 낭독 글자는 클론도 시스템도 baseText 리터럴 그대로다(클론은 `cloneFixedLine`) —
+   * 이 값은 클론만의 처리(임대·동의 재확인, 끝 무음, 등록 높이)를 가른다. 이름은 Gemini 가 문구를 만들던 때의 것이다.
    */
   toneAdapt: boolean;
-  /** 톤 적응 생성용 관계/호칭(클론만). generatePrerenderClipText 로 전달된다. */
-  relationshipLabel?: string | null;
-  listenerTitle?: string | null;
-  /** 등록 미리듣기에서 확정된 preview_text(클론만) — 톤/어투 스타일 레퍼런스. */
-  styleReference?: string | null;
-  /** 등록 녹음 전사에서 분석한 화자 말투(사투리 등, 클론만). */
-  speechStyle?: SpeechStyle | null;
   /** 그 목소리의 등록 높이(클론만, `PrerenderVoice.pitch`). */
   pitch?: VoicePitch | null;
   claimToken?: string;
@@ -540,15 +566,8 @@ export interface PrerenderVoice {
    * 미지정 시 각 preset 의 languages 를 그대로 쓴다(시스템=ko/en/ja).
    */
   languageOverride?: string;
-  /** true 면 CLONE_CLIP_SEEDS(톤 적응)로, 아니면 STOCK_CLIP_PRESETS(리터럴)로 대상 계산. */
+  /** true 면 클론 기본 세트 자리(`CLONE_CLIP_SEEDS` — 대사는 `cloneFixedLine`)로, 아니면 STOCK_CLIP_PRESETS 로 대상 계산. */
   isClone?: boolean;
-  /** 클론 톤 적응 생성용 관계/호칭. */
-  relationshipLabel?: string | null;
-  listenerTitle?: string | null;
-  /** 등록 미리듣기에서 확정된 preview_text(클론만) — 톤/어투 스타일 레퍼런스. */
-  styleReference?: string | null;
-  /** 등록 녹음 전사에서 분석한 화자 말투(사투리 등, 클론만). */
-  speechStyle?: SpeechStyle | null;
   /** 등록 미리듣기에서 고른 목소리 높이(클론만) — 모든 클립에 굽는다(스펙 §4-3). */
   pitch?: VoicePitch | null;
   claimToken?: string;
@@ -634,17 +653,13 @@ export async function listReadyCloneVoices(
   const ids = [...byId.keys()];
   const ph = ids.map(() => '?').join(',');
   const res = await db.execute({
-    // ⚠ voice_energy 는 마이그레이션 #122 의 새 컬럼이다. 배포 직후 마이그레이션 전 창에는 이 조회가
-    //   실패해 그 회차가 건너뛰어지고 cron 이 다음 주기에 다시 잡는다(fail-closed — 결 없이 만든
-    //   클립을 영구 저장하지 않는다). 그러려면 호출자가 **잡은 임대를 풀고** 던져야 한다(drain·advance).
-    // ⚠ pitch_semitones·pitch_model_id 도 마이그레이션 #128 의 새 컬럼이라 같은 규칙으로 fail-closed 다(새 컬럼을 참조하는
-    //   경로). 그 창에는 높이를 가진 목소리가 아직 있을 수 없어 잃는 것은 그동안의 사전렌더 진행뿐이다 — 크론·전진이
+    // ⚠ pitch_semitones·pitch_model_id 는 마이그레이션 #128 의 새 컬럼이라 fail-closed 다(새 컬럼을 참조하는
+    //   경로 — 호출자가 잡은 임대를 풀고 던진다). 그 창에는 높이를 가진 목소리가 아직 있을 수 없어 잃는 것은 그동안의 사전렌더 진행뿐이다 — 크론·전진이
     //   다음 차례에 다시 잡는다. 이 목록에서 높이를 빼 '견디게' 만들지 말 것: 마이그레이션 뒤 높이를 굽지 않은 클립이
     //   영구히 게시된다(클립은 한 번 게시되면 다시 굽지 않는다).
     // ⚠ `content_sets` 도 마이그레이션 #143 의 새 컬럼이라 같은 규칙으로 fail-closed 다 — 그 창에는 보충을 요청하는
     //   경로도 아직 없다. 빼서 '견디게' 만들면 보충을 요청한 클론의 교체 회차가 보충 클립을 옛 목소리로 남긴다.
-    sql: `SELECT id, name, elevenlabs_voice_id, relationship_label, listener_title, preview_text, speech_style, voice_energy,
-                 pitch_semitones, pitch_model_id,
+    sql: `SELECT id, name, elevenlabs_voice_id, pitch_semitones, pitch_model_id,
                  (SELECT q.content_sets FROM voice_prerender_queue q WHERE q.voice_profile_id = voice_profiles.id)
                    AS content_sets
           FROM voice_profiles
@@ -662,10 +677,6 @@ export async function listReadyCloneVoices(
     const req = byId.get(id);
     const elevenlabsVoiceId = String(row.elevenlabs_voice_id ?? '');
     if (!req || elevenlabsVoiceId.length === 0) continue;
-    const relationshipLabel = ((row.relationship_label as string | null) ?? '').trim() || null;
-    const listenerTitle = ((row.listener_title as string | null) ?? '').trim() || null;
-    const styleReference = ((row.preview_text as string | null) ?? '').trim() || null;
-    const speechStyle = withVoiceEnergy(parseSpeechStyle(row.speech_style), row.voice_energy);
     const contentSets = parseContentSets(row.content_sets);
     out.push({
       id,
@@ -679,10 +690,6 @@ export async function listReadyCloneVoices(
       contentSets,
       languageOverride: normalizeSynthesisLanguage(req.language),
       isClone: true,
-      relationshipLabel,
-      listenerTitle,
-      styleReference,
-      speechStyle,
       pitch: voicePitchFromRow(row as Record<string, unknown>),
       claimToken: req.claimToken,
     });
@@ -769,21 +776,25 @@ export async function findMissingStockTargets(
 
   const targets: StockClipTarget[] = [];
   for (const voice of prerenderVoices) {
-    // 클론=CLONE_CLIP_SEEDS(의미 seed → 관계/호칭 톤 적응 생성, 언어는 확정 시점 앱 언어 1개),
-    // 시스템=STOCK_CLIP_PRESETS(언어별 확정 리터럴 — 번역 없이 그대로 합성).
+    // 클론=기본 세트 자리마다 기본 목소리 대사 그대로(`cloneFixedLine`, 언어는 등록 때 고른 1개),
+    // 시스템=STOCK_CLIP_PRESETS(언어별 확정 리터럴). 둘 다 글자 그대로 합성한다.
+    const cloneLanguage = voice.languageOverride ?? 'ko';
+    const cloneLines = (category: string, count: number) => ({
+      category,
+      perLanguage: [
+        {
+          language: cloneLanguage,
+          entries: Array.from({ length: count }, (_, index) => cloneFixedLine(category, index, cloneLanguage)),
+        },
+      ],
+    });
     const sources = voice.isClone
       ? [
-          ...CLONE_CLIP_SEEDS.map((s) => ({
-            category: s.category,
-            perLanguage: [{ language: voice.languageOverride ?? 'ko', entries: s.seeds }],
-          })),
+          ...CLONE_CLIP_SEEDS.map((s) => cloneLines(s.category, s.seeds.length)),
           // 보충 — 요청된 묶음 중 공개된 것만(스펙 §5-4 「클론은 고른 것만 보충한다」).
           ...CLONE_CONTENT_SUPPLEMENTS.filter(
             (s) => (voice.contentSets ?? []).includes(s.setId) && released.has(s.setId),
-          ).map((s) => ({
-            category: s.category,
-            perLanguage: [{ language: voice.languageOverride ?? 'ko', entries: s.seeds }],
-          })),
+          ).map((s) => cloneLines(s.category, s.seeds.length)),
         ]
       : STOCK_CLIP_PRESETS.filter((p) => stockCategoryReleased(p.category, released)).map((p) => {
           const texts = p.texts as Record<string, readonly string[]>;
@@ -813,10 +824,6 @@ export async function findMissingStockTargets(
             language: lang,
             variantIndex,
             toneAdapt: Boolean(voice.isClone),
-            relationshipLabel: voice.relationshipLabel ?? null,
-            listenerTitle: voice.listenerTitle ?? null,
-            styleReference: voice.styleReference ?? null,
-            speechStyle: voice.speechStyle ?? null,
             pitch: voice.pitch ?? null,
             refreshExisting,
             claimToken: voice.claimToken,
@@ -965,60 +972,6 @@ export async function requestCloneContentSupplement(
 }
 
 /**
- * 말투 분석(`speech_style_status = 'pending'`)을 기다려 주는 최대 시간 — SQLite `datetime` 수정자.
- *
- * ⚠ **분석보다 먼저 구우면 그 클립은 영영 말투·결 없이 남는다**(Codex #802). 결을 '자동' 으로 두면
- * 결은 등록 녹음 전사 분석(`speech_style.energy`)에서만 오고, 분석은 등록 응답 뒤 `waitUntil` 로 돈다.
- * 승격이 그보다 빠르면 사전렌더가 빈 말투로 21개를 만들어 게시하고, 뒤늦은 분석은 그걸 되돌리지
- * 못한다(같은 provider 보이스라 `refresh_existing` 도 '이미 있다' 로 센다). 그래서 **분석이 도는 동안은
- * 굽지 않고 기다린다** — cron claim(`claimPendingPrerenderVoices`)과 소유자 주도 전진
- * (`POST /voice/:id/prerender/advance`) 두 곳 모두.
- *
- * 상한을 두는 이유: `waitUntil` 이 잘리면 상태가 'pending' 인 채 영영 남는다. 그 목소리를 영영
- * 굽지 않는 것보다 말투 없이 굽는 게 낫다. 기준 시각은 프로필의 `updated_at`(분석 시작·승격 때 갱신)이다.
- */
-export const SPEECH_STYLE_ANALYSIS_WAIT_SQL = '-10 minutes';
-
-/**
- * 등록 첫 미리듣기가 말투 분석을 기다리는 간격(ms). 첫 조회는 곧바로 한다. 합계 ≈ 10초, DB 조회 최대 6번 —
- * `POST /tts/generate` 의 서브리퀘스트 예산(Vertex·합성·R2·DB)을 넘기지 않는 선이다.
- */
-export const SPEECH_STYLE_PREVIEW_WAIT_DELAYS_MS: readonly number[] = [0, 1000, 1500, 2000, 2500, 3000];
-
-/**
- * 말투 분석이 끝날 때까지 잠깐 기다린다 — **등록 첫 미리듣기**용(Codex #802).
- *
- * 등록 화면은 클론을 만든 즉시 미리듣기를 부르고, 분석은 그 응답 뒤 `waitUntil` 로 돈다. 기다리지 않으면
- * 첫 미리듣기가 말투·자동 결 없이 생성·영속되고(`preview_text`), 사용자는 그걸 듣고 확정한다 — 알람
- * 클립(분석을 기다려 굽는다)과 다른 결을 승인하는 셈이다. 그 문구는 클립의 스타일 레퍼런스도 된다.
- *
- * 돌려주는 것: 끝났으면 `{ settled: true, speechStyle }`(분석 원문 — 실패했거나 대상이 아니면 그 행의 값),
- * 상한까지 안 끝났으면 `{ settled: false }`. 호출자는 그때 **생성하지 않고** 고정 예문으로 떨어진다 —
- * 영속하지 않으므로 다음 미리듣기가 분석 뒤에 다시 만들고, 이대로 확정해도 재생은 같은 고정 예문이다.
- */
-export async function waitForSpeechStyleAnalysis(
-  db: Pick<Client, 'execute'>,
-  voiceProfileId: string,
-  delaysMs: readonly number[] = SPEECH_STYLE_PREVIEW_WAIT_DELAYS_MS,
-  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-): Promise<{ settled: true; speechStyle: unknown } | { settled: false }> {
-  for (const delay of delaysMs) {
-    if (delay > 0) await sleep(delay);
-    const res = await db.execute({
-      sql: `SELECT speech_style,
-                   CASE WHEN speech_style_status = 'pending'
-                         AND datetime(updated_at) > datetime('now', ?) THEN 1 ELSE 0 END AS analysis_pending
-            FROM voice_profiles WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
-      args: [SPEECH_STYLE_ANALYSIS_WAIT_SQL, voiceProfileId],
-    });
-    const row = res.rows[0];
-    if (!row) return { settled: true, speechStyle: null };
-    if (Number(row.analysis_pending ?? 0) !== 1) return { settled: true, speechStyle: row.speech_style ?? null };
-  }
-  return { settled: false };
-}
-
-/**
  * cron 이 드레인할 pending 큐 항목을 15분 임대로 원자적 claim. limit 은 1..50 로 클램프.
  *
  * ⚠ **새 등록(`refresh_existing = 0`)을 먼저 잡는다**(2026-09-30). 다시 굽는 회차(교체·말투 재렌더·모델 전환
@@ -1039,13 +992,6 @@ export async function claimPendingPrerenderVoices(
             FROM voice_prerender_queue
             WHERE status = 'pending'
               AND (claimed_at IS NULL OR claimed_at <= datetime('now', '-15 minutes'))
-              -- 말투 분석이 도는 중인 목소리는 건너뛴다(SPEECH_STYLE_ANALYSIS_WAIT_SQL 주석).
-              AND NOT EXISTS (
-                SELECT 1 FROM voice_profiles spv
-                WHERE spv.id = voice_prerender_queue.voice_profile_id
-                  AND spv.speech_style_status = 'pending'
-                  AND datetime(spv.updated_at) > datetime('now', ?)
-              )
             -- 보충 회차(supplement = 1, 스펙 §5-4)는 맨 뒤다 — 이미 울릴 클립이 다 있고 더할 뿐이라, 새 등록과
             -- 다시 굽는 회차가 남긴 몫만 쓴다.
             ORDER BY supplement ASC, refresh_existing ASC, requested_at ASC
@@ -1055,7 +1001,7 @@ export async function claimPendingPrerenderVoices(
             AND (claimed_at IS NULL OR claimed_at <= datetime('now', '-15 minutes'))
           RETURNING voice_profile_id, owner_user_id, language, claim_token, refresh_existing, supplement,
                     julianday(requested_at) AS requested_order`,
-    args: [claimToken, SPEECH_STYLE_ANALYSIS_WAIT_SQL, Math.max(1, Math.min(Math.trunc(limit), 50))],
+    args: [claimToken, Math.max(1, Math.min(Math.trunc(limit), 50))],
   });
   // ⚠ RETURNING 의 순서는 정해져 있지 않다(위 ORDER BY 는 **무엇을** 잡을지만 정한다). 배치는 이 순서로 몫을 쓰므로
   //   잡은 기준(새 등록 먼저, 같은 갈래는 요청 순서)으로 다시 세운다 — 안 그러면 id 가 작은 다시 굽는 회차가 한 틱의
@@ -1219,12 +1165,6 @@ export interface PrerenderClipFailure {
   /** 같은 (보이스·카테고리·언어) 안의 0-based 문구 인덱스. */
   variant: number;
   language: string;
-  /**
-   * 내용 위반이면 그 사유 식별자, 전송·인가 실패 등 그 밖이면 null.
-   *
-   * ⚠ 둘은 **대응이 정반대다** — 전자는 프롬프트·가드를, 후자는 상류·쿼터·자격증명을 본다.
-   */
-  reason: AlarmTextRejectionReason | null;
 }
 
 /**
@@ -1356,7 +1296,6 @@ export async function runPrerenderBatch(
           category: target.category,
           variant: target.variantIndex,
           language: target.language,
-          reason: alarmTextRejectionReasonOf(genErr),
         });
         voiceError = true;
         // 이 틱의 서브리퀘스트 한도가 소진되면 남은 시도는 전부 같은 오류다 — 즉시 중단해
@@ -1647,7 +1586,7 @@ export async function findLegacyBucketHints(db: Client): Promise<LegacyBucketHin
 }
 
 /**
- * 스톡 클립 1개 생성: (클론만) Vertex 로 문구 생성 → ElevenLabs 합성 → R2 저장 →
+ * 스톡 클립 1개 생성: ElevenLabs 합성 → R2 저장 →
  * messages(is_preset=1) + generated_audio_assets insert. 멱등 보장은 호출자
  * (findMissingStockTargets) 가 담당한다.
  */
@@ -1678,30 +1617,9 @@ export async function generateStockClip(
   await assertCloneAuthorization();
   const language = normalizeSynthesisLanguage(target.language);
 
-  let synthesisText: string;
-  let displayText: string;
-  let deliveryTagsJson: string;
-  if (target.toneAdapt) {
-    // 유료 클론: baseText 를 '의미 seed' 로 보고 그 목소리의 관계/호칭/말투에 맞춰 문구 생성.
-    // 실패 시 throw → 호출자(cron)가 재시도(나쁜 폴백 문구를 저장하지 않는다).
-    const generated = await generatePrerenderClipText(env, {
-      seed: target.baseText,
-      relationshipLabel: target.relationshipLabel,
-      listenerTitle: target.listenerTitle,
-      targetLanguage: language,
-      styleReference: target.styleReference,
-      speechStyle: target.speechStyle ?? null,
-      humanReference: stockReferenceLine(target.category, target.variantIndex, language),
-    });
-    // 태그 없는 문구다(`generatePrerenderClipText` 가 모델이 낸 태그까지 벗긴다) — 합성 글자와 화면 문구가 같다.
-    synthesisText = generated.text;
-    displayText = generated.text;
-    deliveryTagsJson = '[]';
-  } else {
-    // 시스템 스톡: baseText 가 이미 확정된 언어별 리터럴이다 → 다시 구워도 항상 STOCK_CLIP_PRESETS 문구
-    // 그대로 합성된다. 게시 스크립트와 같은 함수로 만든다(`systemStockTexts`).
-    ({ synthesisText, displayText, deliveryTagsJson } = systemStockTexts(target.baseText));
-  }
+  // baseText 는 확정된 리터럴이다 — 시스템은 STOCK_CLIP_PRESETS, 클론은 `cloneFixedLine`(기본 목소리 대사 그대로).
+  // 다시 구워도 항상 같은 글자가 합성된다. 게시 스크립트와 같은 함수로 만든다(`systemStockTexts`).
+  const { synthesisText, displayText, deliveryTagsJson } = systemStockTexts(target.baseText);
 
   // ⚠ **제공자에게 보내는 바로 그 글자로 캐시 키를 만든다**(2026-09-03 리뷰) — 저장하는 `synthesis_text` 와
   //   같은 글자다. v3 시절에는 여기서 문장 끝에 ` ...`(여운 꼬리)를 붙이고 mp3 뒤에 무음을 덧댔는데, v3 가

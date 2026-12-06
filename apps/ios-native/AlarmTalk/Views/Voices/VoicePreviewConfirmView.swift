@@ -40,6 +40,24 @@ struct VoicePreviewConfirmView: View {
     /// 저장이 **월 등록 한도**로 거절됐다 — 부모가 등록 창을 닫는다(이유는 닫힌 뒤의 알럿이 말한다).
     let onMonthlyLimitRejected: () -> Void
 
+    /// 이용권 판정에 쓴다(`paidVoiceEntitledNow`).
+    @EnvironmentObject private var socialFeatures: SocialFeatureViewModel
+    @EnvironmentObject private var subscriptions: SubscriptionManager
+    /// 저장을 이용권 없이 눌렀다 — 이용권 안내 알럿.
+    @State private var saveGateOpen = false
+    /// 그 알럿의 '이용권 보기' — 이용권 화면을 이 창 위에 시트로 연다.
+    @State private var billingOpen = false
+
+    /// 목소리 탭(`VoiceProfileManagementPanel.paidVoiceEntitledNow`)과 **같은 판정기**다 — 모르면 잠그지 않는다(서버가
+    /// 확정을 다시 판정한다).
+    private var paidVoiceEntitledNow: Bool {
+        PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(
+            subscriptionResponse: socialFeatures.subscription,
+            storeTier: subscriptions.currentTier,
+            user: auth.session?.user
+        ))
+    }
+
     @State private var previewText: String = ""
     @State private var editing = false
     @State private var editDraft = ""
@@ -151,9 +169,13 @@ struct VoicePreviewConfirmView: View {
                             .font(theme.typography.titleMedium)
                             .fontWeight(.semibold)
                             .foregroundStyle(theme.palette.onSurface)
-                        Text(String(localized: "말투를 원하는 대로 바꿔 보세요."))
-                            .font(theme.typography.bodyMedium)
-                            .foregroundStyle(theme.palette.onSurfaceVariant)
+                        // (2026-12-06) 문구는 기본 목소리 인사 그대로라 고치는 안내가 없다. 이용권이 없을 때만 저장하지 않으면
+                        // 지워진다는 것을 말한다(안드로이드 `voices_preview_unsaved_hint`).
+                        if !paidVoiceEntitledNow {
+                            Text(String(localized: "저장하지 않은 목소리는 1시간 후 삭제돼요."))
+                                .font(theme.typography.bodyMedium)
+                                .foregroundStyle(theme.palette.onSurfaceVariant)
+                        }
                     }
 
                     previewCard
@@ -206,6 +228,27 @@ struct VoicePreviewConfirmView: View {
                 .keyboardShortcut(.defaultAction)
         } message: {
             Text(String(localized: "지금 나가면 만들고 있던 목소리(초안)가 삭제되고, 처음부터 다시 만들어야 해요."))
+        }
+        // 결제 전 무료 미리듣기(2026-12-06) — 저장을 이용권 없이 눌렀다. 안드로이드 `voices_save_paid_title`·`_message` 와 같은 말.
+        .alert(String(localized: "저장하려면 플러스 이용권이 필요해요"), isPresented: $saveGateOpen) {
+            Button(String(localized: "닫기"), role: .cancel) {}
+            Button(PaidGateCopy.viewPlans) { billingOpen = true }
+                // 주행동을 채운 캡슐로 그리는 줄이다 — 빼지 말 것(`Views/Editor/VoicePlanGateAlert.swift` 와 같다).
+                .keyboardShortcut(.defaultAction)
+        } message: {
+            Text(String(localized: "처음 구독하면 1개월 무료로 시작할 수 있어요. 저장하지 않은 목소리는 1시간 동안 보관돼요."))
+        }
+        // 이용권 화면은 이 창(전체 화면 덮개) **위에** 시트로 올린다 — 루트 스택에 밀어 넣으면 덮개 아래에 깔려 보이지 않는다.
+        // 닫으면 이 화면으로 돌아와 이어 저장한다.
+        .sheet(isPresented: $billingOpen) {
+            NavigationStack {
+                AuxiliarySheetHost(screen: .billing)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(String(localized: "닫기")) { billingOpen = false }
+                        }
+                    }
+            }
         }
     }
 
@@ -268,21 +311,7 @@ struct VoicePreviewConfirmView: View {
                         )
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Button {
-                        // 입력칸이 열리면 톤 카드가 잠긴다(`toneCardLocked`) — 트던 소리는 여기서 멈춘다(안드로이드도 입력칸을
-                        // 열 때 멈춘다). 그대로 두면 멈출 버튼이 잠긴 채 옛 문구가 끝까지 난다. 멈춘 재생은 청취가 아니다.
-                        replayAfterPlayback = false
-                        stopPreview()
-                        editDraft = previewText
-                        editing = true
-                    } label: {
-                        Image(systemName: "pencil")
-                            .frame(width: 36, height: 36)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(theme.palette.onSurfaceVariant)
-                    .disabled(working || previewText.isEmpty)
-                    .accessibilityLabel(String(localized: "문구 수정"))
+                    // 연필(문구 고치기)은 2026-12-06 에 뺐다 — 미리듣기 문구는 기본 목소리 인사 그대로다(안드로이드도 같다).
                 }
             }
         }
@@ -719,7 +748,12 @@ struct VoicePreviewConfirmView: View {
             .disabled(working)
 
             Button {
-                Task { await promote() }
+                // 이용권이 없으면 확정을 보내지 않고 이용권 안내를 띄운다 — 초안은 그대로 둔다(1시간 안에 결제하고 이어 저장).
+                if paidVoiceEntitledNow {
+                    Task { await promote() }
+                } else {
+                    saveGateOpen = true
+                }
             } label: {
                 if promoting {
                     HStack(spacing: 8) {

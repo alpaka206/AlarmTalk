@@ -22,7 +22,6 @@
     "cost:stock": "esbuild scripts/stock-content-cost.ts --bundle --platform=node --format=esm --log-level=error --outfile=node_modules/.cache/stock-content-cost.mjs && node node_modules/.cache/stock-content-cost.mjs",
     "publish:stock": "esbuild scripts/publish-stock-clips.ts --bundle --platform=node --format=esm --external:@libsql/client --log-level=error --outfile=node_modules/.cache/publish-stock-clips.mjs && node node_modules/.cache/publish-stock-clips.mjs",
     "boost:greetings": "esbuild scripts/boost-bundled-greetings.ts --bundle --platform=node --format=esm --log-level=error --outfile=node_modules/.cache/boost-bundled-greetings.mjs && node node_modules/.cache/boost-bundled-greetings.mjs",
-    "eval:gemini": "esbuild scripts/eval-gemini-prompts.ts --bundle --platform=node --format=esm --external:@libsql/client --log-level=error --outfile=node_modules/.cache/eval-gemini-prompts.mjs && node node_modules/.cache/eval-gemini-prompts.mjs",
     "check:weather": "esbuild scripts/weather-sources-check.ts --bundle --platform=node --format=esm --log-level=error --outfile=node_modules/.cache/weather-sources-check.mjs && node node_modules/.cache/weather-sources-check.mjs"
   },
   "type": "module",

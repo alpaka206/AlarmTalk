@@ -51,6 +51,8 @@ settings:
     #   광고 단위와 위 Release 규칙이 정한다.
     ADMOB_APP_ID: "ca-app-pub-3940256099942544~1458002511"
     ADMOB_REWARDED_AD_UNIT_ID: "$(ADMOB_REWARDED_AD_UNIT_ID)"
+    # 무료 계정의 목록 끝 배너 단위(`docs/spec/ad-rewards.md` §2-1). 같은 규칙 — 비면 배너를 그리지 않는다.
+    ADMOB_BANNER_AD_UNIT_ID: "$(ADMOB_BANNER_AD_UNIT_ID)"
     # 카카오 네이티브 앱 키(카카오 앱 1500680의 기본 키 — iOS 번들 `com.alarmtalk.app` 이 등록돼 있다). 비밀이 아니다:
     # 앱에 실려 나가는 공개 식별자이고 URL 스킴(`kakao<키>`)에도 그대로 보인다. iOS 는 번들이 하나라 Debug·Release 가
     # 같은 키다(안드로이드는 dev 앱에 따로 키가 있다). Info.plist 의 `KAKAO_NATIVE_APP_KEY`·`CFBundleURLSchemes` 가 읽는다.
@@ -90,6 +92,8 @@ settings:
       # Google 이 공개한 **시험용** 보상형 광고 단위(iOS) — DEBUG 에서만. 안드로이드 dev 의 기본값과 같은 취지다. 이 단위는
       # 우리 서버로 확인 콜백을 보내지 않으므로 보상은 쌓이지 않는다(서버 허용 목록에도 없다 — 세션 발급이 `ad_unit` 으로 거절).
       ADMOB_REWARDED_AD_UNIT_ID: "ca-app-pub-3940256099942544/1712485313"
+      # Google 시험용 적응형 배너 단위(iOS) — DEBUG 에서만.
+      ADMOB_BANNER_AD_UNIT_ID: "ca-app-pub-3940256099942544/2435281174"
     Release:
       SWIFT_OPTIMIZATION_LEVEL: "-O"
       GCC_OPTIMIZATION_LEVEL: "s"

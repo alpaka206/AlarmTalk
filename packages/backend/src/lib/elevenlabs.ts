@@ -72,7 +72,7 @@ export class ElevenLabsClient {
     const res = await this.request('/v1/speech-to-text', {
       method: 'POST',
       body: formData,
-      // waitUntil 분석은 전사·Vertex가 같은 마감을 쓴다. 이 signal은 응답 본문 읽기에도 적용된다.
+      // 호출자가 준 마감이다. 이 signal은 응답 본문 읽기에도 적용된다.
       signal: AbortSignal.timeout(Math.min(120_000, remaining)),
     });
     const text = ((await res.json()) as { text?: unknown } | null)?.text;

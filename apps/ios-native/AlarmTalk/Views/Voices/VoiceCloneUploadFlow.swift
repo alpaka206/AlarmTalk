@@ -43,8 +43,6 @@ struct VoiceCloneUploadFlow: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @EnvironmentObject private var auth: AuthViewModel
     @EnvironmentObject private var voice: VoiceStudioViewModel
-    @EnvironmentObject private var socialFeatures: SocialFeatureViewModel
-    @EnvironmentObject private var subscriptions: SubscriptionManager
 
     @Binding var route: VoicesRoute
 
@@ -53,9 +51,6 @@ struct VoiceCloneUploadFlow: View {
     @State private var profileName: String = ""
     /// 이름 상한을 넘겨 쳤다(`InputSanitizer.boundedVoiceName`) — 이름 칸 아래에 이유를 띄운다.
     @State private var profileNameTooLong = false
-    @State private var relationshipSelection = VoiceRelationshipSelection()
-    /// Android 생성 플로우처럼 이 목소리가 나를 부를 호칭을 함께 저장한다.
-    @State private var listenerTitle: String = ""
     @State private var previewLanguage: String = VoiceStudioViewModel.appVoiceLanguage()
     @State private var submitted: Bool = false
     @State private var fileImporterPresented: Bool = false
@@ -343,24 +338,8 @@ struct VoiceCloneUploadFlow: View {
                 }
             }
 
-            // 관계 칸은 라벨을 스스로 그린다(위 라벨과 같은 모양 — `VoiceRelationshipInputField`).
-            VoiceRelationshipInputField(
-                selection: $relationshipSelection,
-                title: String(localized: "나와의 관계 (선택)"),
-                submitted: submitted,
-                required: false
-            )
-
-            VStack(alignment: .leading, spacing: 8) {
-                fieldLabel(String(localized: "이 목소리가 나를 부를 이름 (선택)"))
-                TextField(String(localized: "예: 엄마, 자기, 김팀장"), text: $listenerTitle)
-                    .onChange(of: listenerTitle) { _, newValue in
-                        if newValue.count > 30 {
-                            listenerTitle = InputSanitizer.clampDisplayName(newValue)
-                        }
-                    }
-                    .alarmTalkFieldStyle()
-            }
+            // 관계·호칭 칸은 2026-12-06 에 뺐다 — 등록 목소리의 대사는 기본 목소리 대사 그대로라 쓰이는 곳이 없다
+            // (스펙 voice-and-message §4-2). 안드로이드 `VoiceRegistrationStep.Details` 와 같다. 되살리지 말 것.
         }
     }
 
@@ -865,11 +844,8 @@ struct VoiceCloneUploadFlow: View {
             voice.statusMessage = nil
             return
         }
-        guard hasPaidVoiceAccess else {
-            // 유료 게이트 문장은 하나다 — 안드로이드 `plan_gate_paid_message` 와 같은 말이다.
-            voice.statusMessage = PaidGateCopy.message
-            return
-        }
+        // 이용권은 여기서 묻지 않는다(2026-12-06 — 결제 전 무료 미리듣기). 초안은 무료도 만들고, 이용권은 확정 화면의
+        // `저장하기` 가 묻는다(`VoicePreviewConfirmView`). 무료 계정의 하루 안전 한도는 서버가 429 로 답한다.
         // ⚠ **빠진 민감 동의는 업로드 전에 시트 하나로 받는다**(2026-11-15 오너: "생성할때 모달로 떠서 한번에 다 받고
         // 다음부터 안받게"). 그냥 올리면 녹음이 나간 **뒤에** 403 이 온다. 가입 때 다 받았으면 아무것도 띄우지 않는다.
         // 목소리 권리 확인은 따로 받지 않는다 — 약관 제7조로 갈음한다(`docs/spec/consent.md` 「목소리 권리 확인」).
@@ -879,8 +855,9 @@ struct VoiceCloneUploadFlow: View {
             resumeSubmitAfterConsent = auth.pendingSensitiveConsent != nil
             return
         }
-        let trimmedRelationship = relationshipSelection.resolved.nilIfBlank
-        let trimmedListener = listenerTitle.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank
+        // 관계·호칭은 묻지 않는다(2026-12-06) — 보내지 않는다.
+        let trimmedRelationship: String? = nil
+        let trimmedListener: String? = nil
 
         // 보낸 음원의 갈래와, 고른 파일이면 실제로 올린 파일(구간을 잘랐으면 잘라 낸 사본) — 갈 곳이 정해지면 이것으로
         // 보낸 음원을 정리한다(`sentSourceCleanup`).
@@ -1090,25 +1067,13 @@ struct VoiceCloneUploadFlow: View {
         return noSpeechRejected ? .rerecordForNoSpeech : .details
     }
 
-    /// ⚠ **입구(`VoiceProfileManagementPanel.paidVoiceEntitledNow`)와 같은 판정기다 — 갈라 두지
-    /// 말 것**(2026-09-27). 예전에는 입구가 `PaidVoiceGate`, 여기가 `PlanTier.bestKnown` 이었다.
-    /// 둘의 답이 다르면 사용자는 입구를 통과해 **녹음을 다 마친 뒤 제출에서** "유료 이용권에서
-    /// 사용할 수 있어요" 를 받는다 — 구독 행 없이 `users.plan` 으로 유료인 계정(기간 한정 개인
-    /// 플랜 등)이 정확히 그랬다. 여기도 등록을 여는 게이트라 **모르면 잠그지 않는다**
-    /// (서버가 제출을 다시 판정한다).
-    private var hasPaidVoiceAccess: Bool {
-        PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(
-            subscriptionResponse: socialFeatures.subscription,
-            storeTier: subscriptions.currentTier,
-            user: auth.session?.user
-        ))
-    }
-
     /// ⚠ **슬롯 한도를 여기서 보지 말 것**(2026-08-12 확정). 이미 목소리가 있어도 등록을
     /// 끝까지 진행시키고, 교체는 마지막 확정 화면(`VoicePreviewConfirmView`)이 알린다(그 화면의 저장이 곧 교체다).
     /// 여기서 막으면 그 화면에 도달할 수 없어 교체 기능이 죽는다.
     /// 월 등록 한도는 입구(`VoiceProfileManagementPanel`)가 이미 걸렀다.
-    private var canCreateVoice: Bool { hasPaidVoiceAccess }
+    ///
+    /// ⚠ **이용권도 여기서 보지 않는다**(2026-12-06 — 결제 전 무료 미리듣기). 안드로이드 `canOpenCreateForm` 과 같다.
+    private var canCreateVoice: Bool { true }
 
 
     /// 고른 파일을 앱 사본으로 가져와 길이를 잰다. 문구는 안드로이드 `prepareSelectedFile` 과 같다 — 가져오지 못하면 "선택한

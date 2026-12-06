@@ -363,13 +363,8 @@ internal fun MainViewModel.createVoiceProfiles(items: List<VoiceProfileCreationD
     // 아래 두 거절도 등록 창에서 누른 `등록` 의 답이다 — 창이 열려 있으면 그 안에 쓴다
     // ([showVoiceRegistrationFailure]). 화면이 같은 조건을 먼저 막지만, 두 판정이 어긋난 순간에
     // 스낵바로만 말하면 사용자는 아무 반응 없는 버튼만 본다.
-    if (!isPaidVoiceEntitledOptimistic()) {
-        showVoiceRegistrationFailure(
-            errorCode = null,
-            text = getApplication<android.app.Application>().getString(R.string.plan_gate_paid_message),
-        )
-        return false
-    }
+    // 이용권은 여기서 묻지 않는다(2026-12-06 — 결제 전 무료 미리듣기). 초안은 무료도 만들고, 이용권은 확정(`promoteVoiceDraft`)
+    // 이 묻는다. 무료 계정의 하루 안전 한도는 서버가 429 `VOICE_FREE_PREVIEW_LIMIT_REACHED` 로 답한다.
     val drafts = items.map {
         it.copy(
             name = it.name.trim(),
@@ -823,7 +818,10 @@ internal suspend fun MainViewModel.generateTtsAudio(request: TtsGenerateRequest)
     // 무료가 앱에서 먼저 막는 것은 **등록(클론) 목소리**뿐이다. 기본 목소리 직접 입력은 무료도 월 3회 만든다
     // (`docs/spec/voice-and-message.md` §8, 2026-10-26) — 예전에는 프리셋만 통과시켜 무료의 기본 목소리 직접 입력이 서버에 닿기도
     // 전에 "유료 이용권" 문구로 막혔다. 횟수·광고 보상은 서버의 429 하나가 정한다.
-    if (!isPaidVoiceEntitledOptimistic() && !request.isFreeSystemPresetRequest() && !request.isFreeSystemManualRequest()) {
+    // 초안의 확인용 미리듣기(`draftPreview`)는 무료도 보낸다(2026-12-06) — 문구는 서버가 정한 인사 한 문장뿐이다.
+    if (!isPaidVoiceEntitledOptimistic() && !request.draftPreview &&
+        !request.isFreeSystemPresetRequest() && !request.isFreeSystemManualRequest()
+    ) {
         throw UserFacingException(getApplication<android.app.Application>().getString(R.string.plan_gate_paid_message))
     }
     val session = authSession ?: throw UserFacingException(getApplication<android.app.Application>().getString(R.string.msg_voice_tts_generate_login_required))

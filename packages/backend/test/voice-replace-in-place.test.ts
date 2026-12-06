@@ -21,8 +21,6 @@ import { runMigrations } from '../src/lib/migrations';
 import { CURRENT_POLICY_VERSION, SENSITIVE_REQUIRED_CONSENTS } from '../src/lib/consent';
 import {
   replaceVoiceInPlace,
-  SPEECH_STYLE_RESULT_TARGET_SQL,
-  speechStyleResultTargetArgs,
 } from '../src/routes/voice-profile';
 import { TTS_MODEL_ID } from '../src/lib/tts-model';
 import { markPrerenderFailed } from '../src/lib/stock-clips';
@@ -282,70 +280,6 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
         db.close();
         for (const suffix of ['', '-shm', '-wal']) rmSync(`${path}${suffix}`, { force: true });
       }
-    }
-  });
-
-  // ⚠ **분석 도중 교체되면 결과가 현역 프로필로 가야 한다**(Codex #802). 초안의 말투 분석은 응답 뒤
-  // `waitUntil` 로 돈다. 그 사이 교체가 확정되면 초안은 지워지고 'pending' 이 현역으로 옮겨 간다 —
-  // 초안 id 로만 쓰면 0행이라 현역이 영영 pending 이고, 사전렌더는 대기 상한만큼 멈췄다가 말투 없이 굽는다.
-  it('교체 뒤 끝난 말투 분석은 같은 provider 보이스를 넘겨받은 현역 프로필에 기록된다', async () => {
-    const { db, path } = await replacementDb();
-    try {
-      await db.execute("UPDATE voice_profiles SET speech_style_status = 'pending' WHERE id = 'vp2'");
-      const result = await replaceVoiceInPlace(db as never, {
-        targetUserIds: ['u1'],
-        draftProfileId: 'vp2',
-        language: 'ko',
-        ownerPk: 'u1',
-        loginId: 'g1',
-      });
-      expect(result.ok).toBe(true);
-      const moved = await db.execute("SELECT speech_style_status FROM voice_profiles WHERE id = 'vp1'");
-      expect(String(moved.rows[0]!.speech_style_status)).toBe('pending');
-
-      // 분석이 초안 id(vp2)와 그 녹음의 provider 보이스로 결과를 쓴다.
-      const written = await db.execute({
-        sql: `UPDATE voice_profiles SET speech_style = ?, speech_style_status = 'done'
-              WHERE ${SPEECH_STYLE_RESULT_TARGET_SQL}`,
-        args: ['{"energy":"calm"}', ...speechStyleResultTargetArgs('vp2', { providerVoiceId: 'eleven-new' })],
-      });
-      expect(written.rowsAffected).toBe(1);
-      const target = await db.execute(
-        "SELECT speech_style, speech_style_status FROM voice_profiles WHERE id = 'vp1'",
-      );
-      expect(String(target.rows[0]!.speech_style_status)).toBe('done');
-      expect(String(target.rows[0]!.speech_style)).toBe('{"energy":"calm"}');
-
-      // 이미 끝난(pending 아닌) 현역은 건드리지 않는다 — 늦게 온 옛 분석이 새 결과를 덮지 않게.
-      const again = await db.execute({
-        sql: `UPDATE voice_profiles SET speech_style_status = 'failed' WHERE ${SPEECH_STYLE_RESULT_TARGET_SQL}`,
-        args: speechStyleResultTargetArgs('vp2', { providerVoiceId: 'eleven-new' }),
-      });
-      expect(again.rowsAffected).toBe(0);
-
-      // ⚠ **옛 녹음의 분석은 제자리 교체된 현역을 덮지 않는다**(Codex #802). vp1 은 id 가 그대로지만 이제
-      // 새 녹음(up-new)·새 보이스(eleven-new)를 뜻한다. 교체 전에 옛 녹음(up-old)으로 시작한 재시도,
-      // 옛 보이스(eleven-old)로 시작한 등록 분석은 둘 다 0행이어야 한다.
-      await db.execute("UPDATE voice_profiles SET speech_style_status = 'pending' WHERE id = 'vp1'");
-      const staleRetry = await db.execute({
-        sql: `UPDATE voice_profiles SET speech_style = 'old' WHERE ${SPEECH_STYLE_RESULT_TARGET_SQL}`,
-        args: speechStyleResultTargetArgs('vp1', { sourceObjectKey: 'uploads/old.wav' }),
-      });
-      expect(staleRetry.rowsAffected).toBe(0);
-      const staleClone = await db.execute({
-        sql: `UPDATE voice_profiles SET speech_style = 'old' WHERE ${SPEECH_STYLE_RESULT_TARGET_SQL}`,
-        args: speechStyleResultTargetArgs('vp1', { providerVoiceId: 'eleven-old' }),
-      });
-      expect(staleClone.rowsAffected).toBe(0);
-      // 지금 녹음으로 시작한 재시도는 그대로 쓴다(LRU 복구로 보이스만 바뀌어도 녹음이 같으면 같은 목소리다).
-      const currentRetry = await db.execute({
-        sql: `UPDATE voice_profiles SET speech_style = 'new' WHERE ${SPEECH_STYLE_RESULT_TARGET_SQL}`,
-        args: speechStyleResultTargetArgs('vp1', { sourceObjectKey: 'uploads/new.wav' }),
-      });
-      expect(currentRetry.rowsAffected).toBe(1);
-    } finally {
-      db.close();
-      for (const suffix of ['', '-shm', '-wal']) rmSync(`${path}${suffix}`, { force: true });
     }
   });
 
