@@ -1087,6 +1087,11 @@ internal fun MainViewModel.submitConsents(agreedOptional: Set<String>) {
             consentGatePendingUserId = null
             consentGateRefreshInFlight = null
             needsConsent = false
+            // 동의 전에 거절된 요청이 남긴 '필수 동의가 필요해요' 안내는 이제 낡았다 — 방금 동의한 사람에게 홈에서
+            // 오류처럼 한 번 더 보였다(2026-12-14 실기기). 다른 안내는 건드리지 않는다.
+            if (message == getApplication<android.app.Application>().getString(R.string.r3misc_consent_required)) {
+                message = null
+            }
             // 방금 받은 유형은 더 받을 게 없다. 비우지 않으면 showConsentScreen 이 계속 true 라
             // 화면이 닫히지 않는다.
             consentCollect = emptyList()
