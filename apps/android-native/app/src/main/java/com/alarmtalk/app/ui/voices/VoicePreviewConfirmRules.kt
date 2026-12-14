@@ -89,7 +89,7 @@ internal fun tuningReleaseAction(
  *  - [working] 이면 뒤로가기(상단바·시스템)·다시 만들기·저장하기를 잠근다.
  *  - 막대와 두 듣기 버튼([toneEnabled])은 받기·청취 확인으로는 잠그지 않는다 — 받는 동안 누른 버튼이 받은 뒤에 트는
  *    버튼이고([TuningListenAction]), 막대 값은 받은 뒤 구울 때 읽는다. 등록 확정·초안 삭제 중에만 잠근다.
- *  - 저장하기는 여기에 더해 서버가 청취를 확인했고, 지금 막대 값을 끝까지 들었을 때만 열린다([tuningHeardToEnd]).
+ *  - 저장하기는 여기에 더해 새 높이를 굽는 동안만 잠근다 — **듣지 않아도 저장할 수 있다**(2026-12-14 오너).
  */
 internal data class ConfirmStepLocks(val working: Boolean, val toneEnabled: Boolean)
 
@@ -106,7 +106,8 @@ internal fun confirmStepLocks(
 internal fun VoiceTuning.heardKey(): Float = normalized().pitchSemitones
 
 /**
- * 저장 잠금 — **지금 막대 값을 끝까지 들었는가**(스펙 §4-3). `원본 듣기` 를 끝까지 들었으면 0 을 들은 것이다.
+ * **지금 막대 값을 끝까지 들었는가**(스펙 §4-3). `원본 듣기` 를 끝까지 들었으면 0 을 들은 것이다. 저장은 이걸 보지
+ * 않는다(2026-12-14 — 듣지 않아도 저장한다). 첫 청취 뒤 현재 톤을 이어 틀지([replaysCurrentToneAfterFirstListen])에만 쓴다.
  *
  * ⚠ 들은 값은 **모아 둔다**(마지막 하나만 두지 않는다). 현재 톤을 끝까지 듣고 비교하려고 `원본 듣기` 를 누르면, 마지막
  * 값만 보는 잠금은 저장을 다시 닫는다 — 번갈아 들으라고 둔 버튼이 덫이 된다. 막대 값이 들은 값 중 하나면 저장이 열린다.

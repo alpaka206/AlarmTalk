@@ -2762,11 +2762,9 @@ internal fun VoiceProfileManagementPanel(
                                 Button(
                                     onClick = {
                                         confirmNewVoice?.let {
-                                            // **끝까지 들은** 높이만 등록 확정 요청에 싣는다(교체 등록도 같다) — 서버가 이
-                                            // 목소리로 만드는 알람 소리에 굽는다(스펙 §4-3). 저장은 지금 막대 값을 끝까지
-                                            // 들었을 때만 열리지만, 누르는 순간 값이 바뀌었으면 듣지 않은 값이니 보내지 않는다.
+                                            // **지금 막대 값**을 등록 확정 요청에 싣는다(교체 등록도 같다) — 서버가 이 목소리로
+                                            // 만드는 알람 소리에 굽는다(스펙 §4-3). 들었는지는 묻지 않는다(2026-12-14 오너).
                                             val pitch = previewTuning.heardKey()
-                                            if (pitch !in heardTunings) return@let
                                             // 이용권이 없으면 확정을 보내지 않고 이용권 안내를 띄운다 — 초안은 그대로 두므로
                                             // 결제하고 돌아오면 이 화면에서 이어 저장한다(1시간 안).
                                             if (!canCreateVoice) {
@@ -2783,12 +2781,9 @@ internal fun VoiceProfileManagementPanel(
                                             )
                                         }
                                     },
-                                    // ⚠ **지금 높이를 끝까지 들어야** 저장이 열린다 — 굽거나 트는 중에 저장하면 듣지 않은
-                                    // 값이 알람에 실린다(Codex #870). `원본 듣기` 를 끝까지 들었으면 0 을 들은 것이다.
-                                    // 서버 일이 도는 동안은 잠근다(`confirmStepLocks`).
-                                    enabled = !confirmLocks.working &&
-                                        confirmPreviewCompleted && !tuningRendering &&
-                                        tuningHeardToEnd(previewTuning, heardTunings),
+                                    // **듣지 않아도 저장할 수 있다**(2026-12-14 오너 — "재생 안 해도 저장할 수 있게").
+                                    // 서버 일이 도는 동안과 새 높이를 굽는 동안만 잠근다(`confirmStepLocks`).
+                                    enabled = !confirmLocks.working && !tuningRendering,
                                     // 잠긴 색은 앞 단계의 `다음`·`등록` 과 같은 한 벌이다(`wakerButtonColors` — M3 기본은 딥네이비
                                     // 위에서 글자가 지워진 것처럼 보인다).
                                     colors = wakerButtonColors(),

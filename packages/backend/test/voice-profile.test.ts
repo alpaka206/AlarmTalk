@@ -510,18 +510,6 @@ describe('POST /clone — 음성 클론 (voice-profile)', () => {
     expect(mockCreateInstantClone).not.toHaveBeenCalled();
   });
 
-  it('draft 미리듣기 완료 전에는 정식 음성으로 승격할 수 없다', async () => {
-    mockDB.pushResult([{ id: V1, is_draft: 1, previewed_at: null }]);
-
-    const res = await req(buildApp(), jsonReq('PATCH', `/vp/${V1}`, { is_draft: false }));
-
-    expect(res.status).toBe(409);
-    expect((await res.json()).error_code).toBe('VOICE_PREVIEW_REQUIRED');
-    expect(mockDB.calls.some((call) => call.sql.includes('voice_profile_change_ledger'))).toBe(
-      false,
-    );
-  });
-
   it('옛 앱의 관계·호칭·결 저장(PATCH /:id/relationship)은 받고 버린다 — 쓰지 않는다', async () => {
     mockDB.pushResult([{ id: V1 }]);
     const res = await req(

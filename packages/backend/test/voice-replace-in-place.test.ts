@@ -360,20 +360,13 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
     }
   });
 
-  it('다른 기기가 미리듣기를 리셋했으면 409 — 안 들어본 목소리로 확정되지 않는다', async () => {
+  it('미리듣기를 듣지 않은 초안으로도 교체된다 — 듣기는 저장 조건이 아니다(2026-12-14)', async () => {
     const { db, path } = await replacementDb();
     try {
-      // 라우트 앞단 확인과 이 트랜잭션 사이에 다른 기기가 미리듣기 문구를 고치면 서버가
-      // previewed_at 을 지운다. 그 창에서 확정되면 **한 번도 들어보지 않은 목소리**로
-      // 초안과 월 원장을 소비하게 된다.
       await db.execute("UPDATE voice_profiles SET previewed_at = NULL WHERE id = 'vp2'");
 
       const result = await replaceWithGates(db);
-      expect(result.ok).toBe(false);
-      if (result.ok) throw new Error('should have been rejected');
-      expect(result.errorCode).toBe('VOICE_PREVIEW_REQUIRED');
-      expect(result.status).toBe(409);
-      await expectUntouched(db);
+      expect(result.ok).toBe(true);
     } finally {
       db.close();
       for (const suffix of ['', '-shm', '-wal']) rmSync(`${path}${suffix}`, { force: true });

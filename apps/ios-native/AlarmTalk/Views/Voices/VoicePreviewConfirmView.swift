@@ -99,7 +99,7 @@ struct VoicePreviewConfirmView: View {
     /// 지금 막대 값(톤) — 손을 떼면 그 높이로 구워 다시 들려주고, 저장하면 등록 확정 요청에 실린다(서버가 그 목소리로
     /// 만드는 모든 알람 소리에 굽는다).
     @State private var tuning: VoiceTuning = .neutral
-    /// 이 클립으로 **끝까지 들은** 높이들 — 저장은 지금 막대 값이 이 안에 있을 때만 열린다(`VoiceTonePreview.canSave`).
+    /// 이 클립으로 **끝까지 들은** 높이들. 저장은 이걸 보지 않는다(2026-12-14 — 듣지 않아도 저장한다).
     @State private var hearing = VoiceTonePreview.Hearing()
     /// 첫 재생(청취 확인 전)이 소리 나는 동안 막대를 놓았다 — 그 재생이 끝난 직후 새 높이로 다시 튼다.
     @State private var replayAfterPlayback = false
@@ -604,7 +604,7 @@ struct VoicePreviewConfirmView: View {
         previewClip = clip
         hearing = VoiceTonePreview.Hearing()
         replayAfterPlayback = false
-        // 새 재생 토큰이 왔으면 서버의 청취 기록이 비어 있다 — 다시 끝까지 들어야 저장이 열린다.
+        // 새 재생 토큰이 왔으면 서버의 청취 기록이 비어 있다 — 첫 재생이 끝나면 다시 확인을 보낸다.
         if clip.playbackToken != nil { listened = false }
     }
 
@@ -670,16 +670,9 @@ struct VoicePreviewConfirmView: View {
     /// 높이 40·간격 12(2026-11-15 오너: "다시 만들기, 저장하기 버튼도 디자인 바꿔도 돼"). 예전에는 빨간 글자 상자와 채움 상자(높이 52)
     /// 였다. 안드로이드 Preview 단계 하단과 같다.
     private var actions: some View {
-        // ⚠ **끝까지 듣기 전에는 저장할 수 없다.** 서버도 재생 토큰 없이는 승격을 거부하므로, 여기서 열어 두면 눌러도 실패하는
-        // 버튼이 된다. ⚠ **지금 톤(막대 값)을 끝까지 들어야** 저장이 열린다 — 바꾼 높이를 굽거나 트는 중에 저장하면 듣지 않은
-        // 값이 등록되어 그 목소리의 모든 알람에 구워진다(Codex #870). 판정은 `VoiceTonePreview.canSave`.
-        // 교체는 따로 묻지 않는다 — 이미 등록된 목소리가 있으면 저장이 곧 교체다(`replaceNotice`).
-        let saveDisabled = working || !VoiceTonePreview.canSave(
-            listenConfirmed: listened,
-            rendering: renderingTuning,
-            hearing: hearing,
-            slider: tuning
-        )
+        // **듣지 않아도 저장할 수 있다**(2026-12-14 오너). 서버 일이 도는 동안과 새 높이를 굽는 동안만 잠근다 — 판정은
+        // `VoiceTonePreview.canSave`. 교체는 따로 묻지 않는다 — 이미 등록된 목소리가 있으면 저장이 곧 교체다(`replaceNotice`).
+        let saveDisabled = working || !VoiceTonePreview.canSave(rendering: renderingTuning)
         return HStack(spacing: 12) {
             Button {
                 Task { await discard(then: onDiscarded) }
@@ -770,14 +763,9 @@ struct VoicePreviewConfirmView: View {
     private func promote() async {
         // 저장 버튼과 같은 잠금 — 누른 뒤 이 작업이 시작되기 전에 다른 서버 일이 시작됐을 수 있다.
         guard !working, let token = auth.session?.token else { return }
-        // **끝까지 들은** 지금 톤만 싣는다 — 저장 버튼이 이미 막지만, 누른 뒤 요청이 나가기 전에 값이 바뀌었을 수 있다.
+        // 지금 막대 값을 싣는다 — 들었는지는 묻지 않는다. 굽는 중이면 저장 버튼과 같이 막는다.
         let pitch = tuning.normalized()
-        guard VoiceTonePreview.canSave(
-            listenConfirmed: listened,
-            rendering: renderingTuning,
-            hearing: hearing,
-            slider: pitch
-        ) else { return }
+        guard VoiceTonePreview.canSave(rendering: renderingTuning) else { return }
         // 이미 등록된 목소리가 있으면 이 저장은 **언제나 교체**다 — 체크하지 않는다(2026-10-08 사용자).
         let replacing = registeredVoice != nil
         promoting = true

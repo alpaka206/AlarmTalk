@@ -606,11 +606,8 @@ export async function replaceVoiceInPlace(
     });
     const draft = draftRes.rows[0];
     if (!draft) return { status: 'not_found' as const };
-    // ⚠ **'끝까지 들어본 뒤 저장' 도 이 스냅샷에서 다시 본다.** 라우트 앞단의 확인과 이
-    // 트랜잭션 사이에 다른 기기가 미리듣기 문구를 고치면 서버가 `previewed_at` 을 지우는데,
-    // 여기서 안 보면 **한 번도 들어보지 않은 목소리**로 초안과 월 원장을 소비한다.
-    // 승격 경로의 `AND previewed_at IS NOT NULL` 과 같은 가드다.
-    if (!draft.previewed_at) return { status: 'preview_required' as const };
+    // 미리듣기를 들었는지(`previewed_at`)는 보지 않는다 — 듣지 않고도 저장할 수 있다(2026-12-14 오너).
+    // 승격 경로도 같다.
 
     // 교체 대상 = 이 사용자의 **현역** 목소리. 한도가 1이라 하나뿐이지만, 늘어나도
     // 가장 오래된 것을 고르지 않도록 명시적으로 하나만 있을 때만 진행한다.
@@ -801,13 +798,6 @@ export async function replaceVoiceInPlace(
           ok: false,
           error: 'Exactly one registered voice is required to replace.',
           errorCode: 'VOICE_REPLACE_TARGET_AMBIGUOUS',
-          status: 409,
-        };
-      case 'preview_required':
-        return {
-          ok: false,
-          error: 'Listen to the preview before keeping this voice.',
-          errorCode: 'VOICE_PREVIEW_REQUIRED',
           status: 409,
         };
       case 'paid_required':
@@ -1016,15 +1006,8 @@ voiceProfile.patch('/:id', async (c) => {
       409,
     );
   }
-  if (promotesDraftToOfficial && !existing.rows[0]!.previewed_at) {
-    return c.json(
-      {
-        error: 'Listen to the preview before keeping this voice.',
-        error_code: 'VOICE_PREVIEW_REQUIRED',
-      },
-      409,
-    );
-  }
+  // 미리듣기를 들었는지는 묻지 않는다(2026-12-14 오너 — "재생 안 해도 저장할 수 있게"). `VOICE_PREVIEW_REQUIRED` 는
+  // 더 내보내지 않는다(코드는 옛 앱이 아는 이름이라 목록에 남긴다).
 
   // promote(draft=false) 시: 다른 non-draft 음성이 1개 이상이면 한도 초과.
   // 생성 쿼터와 동일하게 failed 잔여물은 슬롯을 점유하지 않으므로 제외한다.
@@ -1147,7 +1130,7 @@ voiceProfile.patch('/:id', async (c) => {
         }
         const promoted = await updateProfile(
           tx,
-          'AND COALESCE(is_draft, 0) = 1 AND previewed_at IS NOT NULL',
+          'AND COALESCE(is_draft, 0) = 1',
         );
         if ((promoted.rowsAffected ?? 0) === 0) {
           await markMonthlyOfficialVoiceChange(tx, ledgerId, 'failed');

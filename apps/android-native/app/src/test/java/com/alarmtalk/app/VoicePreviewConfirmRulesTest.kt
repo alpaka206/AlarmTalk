@@ -341,12 +341,12 @@ class VoicePreviewConfirmRulesTest {
         assertFalse(locks(profileBusy = true).toneEnabled)
     }
 
-    // ── 저장 잠금(들은 높이) ──────────────────────────────────────────────
+    // ── 들은 높이(저장은 이걸 보지 않는다 — 2026-12-14) ──────────────────────────────────────────────
 
     private fun tuning(semitones: Float) = VoiceTuning(pitchSemitones = semitones, source = VoiceTuning.SOURCE_MANUAL)
 
     @Test
-    fun `저장은 지금 막대 값을 끝까지 들었을 때만 열린다`() {
+    fun `지금 막대 값을 끝까지 들었는지 가린다`() {
         assertFalse(tuningHeardToEnd(tuning(-1.5f), emptySet()))
         assertTrue(tuningHeardToEnd(tuning(-1.5f), setOf(tuning(-1.5f).heardKey())))
         // 막대를 옮기면 아직 듣지 않은 값이다.

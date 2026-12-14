@@ -216,10 +216,10 @@ enum VoiceTonePreview {
         return !listenConfirmed && audible ? .afterCurrentPlayback : .replayNow
     }
 
-    /// 저장(등록 확정)을 열어도 되는가 — 서버가 청취를 확인했고, 새 높이를 굽는 중이 아니고, **지금 막대 값**을 이
-    /// 클립으로 끝까지 들었을 때만. 등록 뒤에는 높이를 바꿀 수 없고 그 값이 이 목소리의 모든 알람 소리에 구워진다.
-    static func canSave(listenConfirmed: Bool, rendering: Bool, hearing: Hearing, slider: VoiceTuning) -> Bool {
-        listenConfirmed && !rendering && hearing.hasHeard(slider)
+    /// 저장(등록 확정)을 열어도 되는가 — 새 높이를 굽는 중이 아니면 된다. **듣지 않아도 저장할 수 있다**(2026-12-14 오너 —
+    /// "재생 안 해도 저장할 수 있게"). 싣는 높이는 지금 막대 값이다.
+    static func canSave(rendering: Bool) -> Bool {
+        !rendering
     }
 
     /// 한 클립으로 **끝까지 들은 높이들**. 클립이 바뀌면(문구를 고쳐 새로 받으면) 새로 센다.
