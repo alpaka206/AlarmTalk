@@ -269,6 +269,8 @@ final class VoiceStudioViewModel: ObservableObject {
         previewPlayer.stop()
         tuningPreviewPlayer.stop()
         pendingDraftSourceMeasurement = nil
+        // 초안도 계정 것이다 — 남겨 두면 다음 계정의 안내 카드(`VoicePreviewEntryGate`)가 앞 사람의 초안을 보고 숨는다.
+        pendingDraft = nil
         recorder.clearLatest()
         profiles = bundledSystemVoiceProfiles()
         stockClips = []

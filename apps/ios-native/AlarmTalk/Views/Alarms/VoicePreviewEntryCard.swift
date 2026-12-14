@@ -45,7 +45,8 @@ struct VoicePreviewEntryCard: View {
                     storeTier: subscriptions.currentTier,
                     user: auth.session?.user
                 )) == .notEntitled,
-            voicesLoaded: !voiceStudio.profiles.isEmpty,
+            // 목록은 번들 기본 목소리로 시작한다 — 비어 있지 않다고 받은 것이 아니다. 이번 실행에 서버가 확정해 준 목록만 센다.
+            voicesLoaded: voiceStudio.accessibleVoicesAreAuthoritative,
             hasOwnVoice: voiceStudio.profiles.contains { $0.isSystem != true },
             hasDraft: voiceStudio.pendingDraft != nil,
             hasAnyAlarm: hasAnyAlarm,
