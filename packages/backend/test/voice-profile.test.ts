@@ -459,7 +459,9 @@ describe('PATCH /:id — 이름 변경 (voice-profile)', () => {
   });
 
   it('draft promote is blocked when monthly voice-change ledger is already reserved', async () => {
-    mockDB.pushResult([{ id: V1, is_draft: 1, previewed_at: '2026-07-14 00:00:00' }]);
+    mockDB.pushResult([
+      { id: V1, is_draft: 1, previewed_at: '2026-07-14 00:00:00', status: 'ready', elevenlabs_voice_id: 'elv-draft' },
+    ]);
     mockDB.pushResult([{ active_count: 0, monthly_count: 0 }]);
     mockDB.pushResult([{ plan: 'plus' }]);
     mockDB.pushResult([consentRow('voice_biometric'), consentRow('overseas_transfer')]);
@@ -499,6 +501,20 @@ describe('PATCH /:id — 이름 변경 (voice-profile)', () => {
 /*  POST /vp/clone — 음성 클론                                         */
 /* ------------------------------------------------------------------ */
 describe('POST /clone — 음성 클론 (voice-profile)', () => {
+  it('아직 만들어지지 않은 draft 는 정식 음성으로 승격할 수 없다', async () => {
+    mockDB.pushResult([
+      { id: V1, is_draft: 1, previewed_at: null, status: 'processing', elevenlabs_voice_id: null },
+    ]);
+
+    const res = await req(buildApp(), jsonReq('PATCH', `/vp/${V1}`, { is_draft: false }));
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error_code).toBe('VOICE_NOT_READY');
+    expect(mockDB.calls.some((call) => call.sql.includes('voice_profile_change_ledger'))).toBe(
+      false,
+    );
+  });
+
   it('정식 음성 직접 생성은 미리듣기 우회이므로 거부한다', async () => {
     const res = await req(
       buildApp(),
@@ -1276,7 +1292,9 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
   // (`audio-retention.ts`) 참조만 끊으면 R2 에 영영 남는다.
   it('직접 입력(custom) 음원만 지우고 프리셋은 남긴다 — 알람은 주인 기기가 내린다', async () => {
     // ① 존재/초안 확인(previewed_at 이 있어야 승격이 통과한다)
-    mockDB.pushResult([{ id: V2, is_draft: 1, previewed_at: '2026-08-12T00:00:00Z' }]);
+    mockDB.pushResult([
+      { id: V2, is_draft: 1, previewed_at: '2026-08-12T00:00:00Z', status: 'ready', elevenlabs_voice_id: 'elv-draft' },
+    ]);
     // ② 현역 개수(한도 검사) — 1이면 교체 갈래로 간다
     mockDB.pushResult([{ active_count: 1 }]);
     // ③ replaceVoiceInPlace: draft 조회 → 교체 대상 조회 → 트랜잭션 → 최종 조회
@@ -1285,7 +1303,7 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
       user_id: 'user-pk-1',
       name: '새 목소리',
       elevenlabs_voice_id: 'elv-new',
-      // 교체 트랜잭션도 '끝까지 들어본 뒤 저장' 을 같은 스냅샷에서 다시 본다.
+      status: 'ready',
       previewed_at: '2026-08-12T00:00:00Z',
     }]);
     mockDB.pushResult([{ id: V1, elevenlabs_voice_id: 'elv-old' }]);
@@ -1402,14 +1420,16 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
   });
 
   it('프리셋 재렌더 큐 쓰기가 실패하면 프로필 교체도 롤백한다', async () => {
-    mockDB.pushResult([{ id: V2, is_draft: 1, previewed_at: '2026-08-12T00:00:00Z' }]);
+    mockDB.pushResult([
+      { id: V2, is_draft: 1, previewed_at: '2026-08-12T00:00:00Z', status: 'ready', elevenlabs_voice_id: 'elv-draft' },
+    ]);
     mockDB.pushResult([{ active_count: 1 }]);
     mockDB.pushResult([{
       id: V2,
       user_id: 'user-pk-1',
       name: '새 목소리',
       elevenlabs_voice_id: 'elv-new',
-      // 교체 트랜잭션도 '끝까지 들어본 뒤 저장' 을 같은 스냅샷에서 다시 본다.
+      status: 'ready',
       previewed_at: '2026-08-12T00:00:00Z',
     }]);
     mockDB.pushResult([{ id: V1, elevenlabs_voice_id: 'elv-old' }]);
@@ -1439,14 +1459,16 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
   // 보류되거나 동의가 철회돼도 통과했고 **월 1회 등록 한도도 교체로는 소모되지 않았다** —
   // 앱은 `등록 1/1` 이라 버튼을 막아 두는데 서버만 무제한이었다.
   const pushReplaceLookups = () => {
-    mockDB.pushResult([{ id: V2, is_draft: 1, previewed_at: '2026-08-12T00:00:00Z' }]);
+    mockDB.pushResult([
+      { id: V2, is_draft: 1, previewed_at: '2026-08-12T00:00:00Z', status: 'ready', elevenlabs_voice_id: 'elv-draft' },
+    ]);
     mockDB.pushResult([{ active_count: 1 }]);
     mockDB.pushResult([{
       id: V2,
       user_id: 'user-pk-1',
       name: '새 목소리',
       elevenlabs_voice_id: 'elv-new',
-      // 교체 트랜잭션도 '끝까지 들어본 뒤 저장' 을 같은 스냅샷에서 다시 본다.
+      status: 'ready',
       previewed_at: '2026-08-12T00:00:00Z',
     }]);
     mockDB.pushResult([{ id: V1, elevenlabs_voice_id: 'elv-old' }]);

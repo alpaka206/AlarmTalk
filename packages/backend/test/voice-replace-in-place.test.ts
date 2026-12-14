@@ -360,6 +360,27 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
     }
   });
 
+  it('아직 만들어지지 않은 초안으로는 교체되지 않는다 — 409, 아무것도 쓰지 않는다', async () => {
+    const { db, path } = await replacementDb();
+    try {
+      // 청취 기록을 보지 않게 되면서(2026-12-14) 이 확인이 그 자리를 맡는다 — 만드는 중인 초안이 기존 목소리를
+      // 빈 공급자 ID 로 덮으면 안 된다.
+      await db.execute(
+        "UPDATE voice_profiles SET status = 'processing', elevenlabs_voice_id = NULL, previewed_at = NULL WHERE id = 'vp2'",
+      );
+
+      const result = await replaceWithGates(db);
+      expect(result.ok).toBe(false);
+      if (result.ok) throw new Error('should have been rejected');
+      expect(result.errorCode).toBe('VOICE_NOT_READY');
+      expect(result.status).toBe(409);
+      await expectUntouched(db);
+    } finally {
+      db.close();
+      for (const suffix of ['', '-shm', '-wal']) rmSync(`${path}${suffix}`, { force: true });
+    }
+  });
+
   it('미리듣기를 듣지 않은 초안으로도 교체된다 — 듣기는 저장 조건이 아니다(2026-12-14)', async () => {
     const { db, path } = await replacementDb();
     try {

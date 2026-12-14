@@ -910,10 +910,10 @@ internal fun VoiceProfileManagementPanel(
         }
     }
 
-    // 이 클립을 **처음 끝까지 들었다** — 어느 버튼으로 들었든 서버에 청취를 알린다(스펙 §4-1·§4-3). 확인되면 저장 잠금의
-    // 첫 조건이 풀리고, 그 재생 도중 막대에서 손을 뗐는데(미뤘다) 그 값을 아직 끝까지 듣지 못했으면 곧바로 현재 톤으로
-    // 다시 튼다([replayCurrentTone] — `replaysCurrentToneAfterFirstListen`). 확인 요청이 늦게 돌아왔는데 그 사이 문구를
-    // 고쳤으면(세대가 올랐으면) 옛 클립의 확인이다 — 새 클립의 저장을 열지 않는다(Codex #870).
+    // 이 클립을 **처음 끝까지 들었다** — 어느 버튼으로 들었든 서버에 청취를 알린다(스펙 §4-1·§4-3). 저장은 이 확인을
+    // 기다리지 않는다(2026-12-14 — 듣지 않아도 저장한다). 확인되면, 그 재생 도중 막대에서 손을 뗐는데(미뤘다) 그 값을 아직 끝까지 듣지 못했으면 곧바로 현재 톤으로
+    // 다시 튼다([replayCurrentTone] — `replaysCurrentToneAfterFirstListen`). 확인 요청이 늦게 돌아왔는데 그 사이 클립이
+    // 바뀌었으면(세대가 올랐으면) 옛 클립의 확인이다 — 새 클립의 청취로 세지 않는다(Codex #870).
     fun confirmFirstListen(
         voiceId: String,
         generation: Int,
