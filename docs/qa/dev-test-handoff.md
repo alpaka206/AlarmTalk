@@ -48,6 +48,18 @@
 
 ## 다음 할 일 (순서대로)
 
+00. [ ] **v1.4 출시** (2026-12-14 준비 — 버전 1.4.0, Android 40·iOS 16, 법무 문서 9. 서버(9·8 수락)가 앱보다 먼저 나간다):
+       - develop 에 있는 것: Gemini(Vertex) 전부 삭제·등록 목소리는 기본 문구(#1020), 결제 전 미리듣기·1시간 삭제(#1020),
+         무료 계정 배너 광고(#1020 — 서버 스위치 `lib/banner-ads.ts`), 이벤트 페이지·Perso 삭제(#1022), 마이그레이션 #157~#161.
+       - **오너 몫**: AdMob 배너 광고 단위 4개(두 앱 × 운영·dev)를 만들고 운영 ID 를 `~/.gradle/gradle.properties` 의
+         `alarmTalkProdAdmobBannerAdUnitId`, iOS `Local.xcconfig` 의 `ADMOB_BANNER_AD_UNIT_ID[config=Release]` 에 넣는다 — **없으면 1.4 에 배너가
+         안 뜬다**(이 맥의 Chrome 은 AdMob 계정이 아니다). 그 뒤 Android 서명 AAB 빌드(오너 셸).
+       - 실기기 확인(아직 안 했다): 결제 전 미리듣기 → 이용권 화면, 1시간 삭제, 배너(무료만), 설정의 회원 탈퇴.
+       - 스토어: Play 등록정보 (E1) 은 main 배포 날, (E2) 는 40 게재 뒤(`docs/product/play-store-listing.md`). App Store 는 1.4.0 레코드에 (E).
+         배너에 맞춰 Play 데이터 보안·App Privacy 를 다시 본다(`docs/legal/store-disclosures.ko.md`). 출시 노트는 `release-notes.md` 1.4.0.
+       - 정할 것(오너): 배너 광고(수집 범위 확대)로 9판 재동의를 받을지 — 지금은 받지 않는다(최소 버전 그대로).
+       - ElevenLabs 키를 2026-12-14 에 새 키(같은 워크스페이스의 다른 멤버)로 바꿨다 — 기본 목소리 4종은 보이스 라이브러리에서 같은
+         ID 로 다시 담았고, 옛 키로 만든 클론은 새 키에서 보이지 않는다(운영 0개, dev 1개는 다시 등록).
 0. [ ] **v1.3 마무리 — 오너 몫 둘** (2026-11-30 게재·Play 100%·(D) 게시·하한 39/15·8판 재동의(#1016, 21:05 main)까지 끝냈다):
        - **App Privacy**(이름 삭제·구입 내역에 분석 목적) — ASC '앱이 수집하는 개인정보' 화면이 항목 이름을 그리지 못해 못 했다.
        - **Play '판매자 상태 선언'**(Play Console 알림, 2027-02-01 기한).
