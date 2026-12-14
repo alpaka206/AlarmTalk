@@ -518,7 +518,7 @@ internal fun MainViewModel.promoteVoiceDraft(
     profileId: String,
     replaceExisting: Boolean = false,
     /**
-     * 등록 미리듣기에서 **끝까지 들은** 목소리 높이(반음). 등록 확정 요청에 한 번 싣고(교체 등록도 같다), 서버가 그
+     * 등록 미리듣기에서 **고른** 목소리 높이(반음 — 지금 막대 값, 듣지 않아도 된다). 등록 확정 요청에 한 번 싣고(교체 등록도 같다), 서버가 그
      * 목소리로 만드는 알람 소리에 굽는다 — 기기에는 남기지 않는다(스펙 voice-and-message §4-3). 0 이면 보내지 않는다.
      */
     pitchSemitones: Float = 0f,

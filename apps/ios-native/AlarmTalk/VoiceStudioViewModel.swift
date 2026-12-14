@@ -502,11 +502,11 @@ final class VoiceStudioViewModel: ObservableObject {
     /// 받은 클립을 **처음 끝까지 들었다**고 서버에 알린다 — 원본이든 현재 톤이든 들은 버튼은 따지지 않는다. nil 이면
     /// 기록됐다(또는 이미 기록돼 있었다), 아니면 보여 줄 문구다.
     ///
-    /// ⚠ **재생이 끝난 뒤에만 부른다.** 시작하자마자 부르면 사용자가 안 듣고 넘어가도 저장이 열려, 이 스텝을 둔
+    /// ⚠ **재생이 끝난 뒤에만 부른다.** 시작하자마자 부르면 듣지 않은 재생이 청취로 적혀, 이 스텝을 둔
     /// 이유(결과를 듣고 결정하게 하기)가 사라진다. 안드로이드도 재생 완료 콜백 안에서 부른다.
     func confirmDraftPreviewListened(draft: VoiceProfile, clip: DraftPreviewClip, session: AuthSession?) async -> String? {
         guard let playbackToken = clip.playbackToken else {
-            // 토큰 없이 왔으면 서버가 이미 기록해 둔 경우뿐이다 — 아니면 저장이 열리지 않으니 다시 받게 한다.
+            // 토큰 없이 왔으면 서버가 이미 기록해 둔 경우뿐이다 — 아니면 청취를 적을 수 없으니 다시 받게 한다.
             return clip.alreadyConfirmed ? nil : String(localized: "미리듣기 확인에 실패했어요. 다시 들어 주세요.")
         }
         // 기록이 안 됐다 — 이유가 무엇이든(토큰 없음·네트워크) 다시 들어 달라고 말한다(안드로이드 `voices_preview_confirm_failed`).

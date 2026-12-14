@@ -11,15 +11,13 @@ import SwiftUI
 ///
 /// 화면은 위에서부터 제목 · 안내 한 문장 · 문구 카드 · 톤 카드 · (교체면) 교체 한 줄이다(스펙 voice-and-message §4-1,
 /// 2026-10-08 사용자). 규칙:
-/// 1. **끝까지 들어야 저장이 열린다.** 서버가 준 재생 토큰을 `preview-played` 로
-///    돌려줘야 승격이 허용된다 — 안 듣고 저장하는 걸 막는 장치다. 처음 끝까지 들은 재생이면 톤 카드의
-///    `원본 듣기`·`현재 톤 듣기` 어느 쪽이든 그때 보낸다.
-/// 2. **문구를 고치면 다시 잠긴다.** 서버가 `previewed_at` 을 리셋하므로 새 문구로
-///    다시 들어야 한다(고친 문구는 안 들어본 문구다).
+/// 1. **듣지 않아도 저장할 수 있다**(2026-12-14 오너). 처음 끝까지 들은 재생이면 톤 카드의 `원본 듣기`·`현재 톤 듣기`
+///    어느 쪽이든 그때 서버가 준 재생 토큰을 `preview-played` 로 돌려준다 — 청취 기록일 뿐 저장 조건이 아니다.
+/// 2. 문구 고치기는 2026-12-06 에 뺐다 — 서버가 정한 인사 한 문장을 그대로 들려준다.
 /// 3. **'다시 만들기' 는 초안을 지운다.** 정식 프로필이 아니라 draft 라 지워도 이번 달
 ///    등록 횟수가 차감되지 않는다 — 그래서 마음에 들 때까지 다시 만들 수 있다.
-/// 4. **톤(목소리 높이)은 지금 값을 끝까지 들어야 저장이 열린다.** 미리듣기는 이 기기가 메모리에서 굽고, 저장(등록
-///    확정)하면 들은 높이가 요청에 한 번 실려 서버가 그 목소리의 알람 소리에 굽는다(스펙 §4-3).
+/// 4. **톤(목소리 높이)은 지금 막대 값이 저장된다 — 듣지 않아도 된다**(2026-12-14). 미리듣기는 이 기기가 메모리에서 굽고, 저장(등록
+///    확정)하면 그 높이가 요청에 한 번 실려 서버가 그 목소리의 알람 소리에 굽는다(스펙 §4-3).
 /// 5. **교체는 묻지 않는다.** 이미 등록된 목소리가 있으면 이 화면의 저장은 곧 교체다 — 체크 없이 한 줄로 알리고
 ///    `replace_existing` 을 보낸다.
 struct VoicePreviewConfirmView: View {
@@ -99,7 +97,7 @@ struct VoicePreviewConfirmView: View {
     /// 지금 막대 값(톤) — 손을 떼면 그 높이로 구워 다시 들려주고, 저장하면 등록 확정 요청에 실린다(서버가 그 목소리로
     /// 만드는 모든 알람 소리에 굽는다).
     @State private var tuning: VoiceTuning = .neutral
-    /// 이 클립으로 **끝까지 들은** 높이들 — 저장은 지금 막대 값이 이 안에 있을 때만 열린다(`VoiceTonePreview.canSave`).
+    /// 이 클립으로 **끝까지 들은** 높이들. 저장은 이걸 보지 않는다(2026-12-14 — 듣지 않아도 저장한다).
     @State private var hearing = VoiceTonePreview.Hearing()
     /// 첫 재생(청취 확인 전)이 소리 나는 동안 막대를 놓았다 — 그 재생이 끝난 직후 새 높이로 다시 튼다.
     @State private var replayAfterPlayback = false
@@ -459,7 +457,7 @@ struct VoicePreviewConfirmView: View {
     }
 
     /// 막대에서 손을 뗐다 — 현재 톤을 다시 굽고 처음부터 한 번 튼다. 서버 청취 확인 전의 재생이 소리 나는 중이면
-    /// 끊지 않는다 — 끝까지 들어야 저장이 열리는 화면이다. 그때 바꾼 값은 그 재생이 끝난 직후 다시 들려준다
+    /// 끊지 않는다 — 첫 재생은 끝까지 들려준다. 그때 바꾼 값은 그 재생이 끝난 직후 다시 들려준다
     /// (`playbackEnded`). 판정은 `VoiceTonePreview.sliderReleased`.
     private func sliderReleased() {
         guard !viewGone, !toneCardLocked else { return }
@@ -539,7 +537,7 @@ struct VoicePreviewConfirmView: View {
         case .stopped:
             return
         case .failed:
-            // 원본도 못 틀었다 — 조용히 넘기면 버튼만 돌아오고 저장이 잠긴 채 남는다(Codex #870).
+            // 원본도 못 틀었다 — 조용히 넘기면 버튼만 돌아오고 왜 소리가 안 났는지 알 수 없다(Codex #870).
             replayAfterPlayback = false
             errorMessage = String(localized: "미리듣기를 재생하지 못했어요.")
             return
@@ -552,7 +550,7 @@ struct VoicePreviewConfirmView: View {
             confirming = false
             guard clipStamp == clipGeneration else { return }
             if let failure {
-                // 기록되지 않았으니 저장은 잠긴 채다. 받은 클립을 버려 다음 누름이 새로 받게 한다(새 재생 토큰 —
+                // 청취가 기록되지 않았다. 받은 클립을 버려 다음 누름이 새로 받게 한다(새 재생 토큰 —
                 // 예전 재생 버튼이 서버 경로로 다시 가던 것과 같다).
                 errorMessage = failure
                 discardClip()
@@ -561,8 +559,8 @@ struct VoicePreviewConfirmView: View {
             listened = true
         }
         hearing.record(applied)
-        // 첫 재생 도중(끊지 않는다) 막대를 놓았으면 이제 새 높이로 들려준다 — 안 그러면 들어 보지 않은 값을
-        // 저장하게 된다(Codex #870). 확인을 기다리는 사이 화면을 떠났으면 다시 틀지 않는다.
+        // 첫 재생 도중(끊지 않는다) 막대를 놓았으면 이제 새 높이로 들려준다 — 바꾼 값을 한 번은
+        // 들려주려는 것이다(Codex #870, 저장 조건은 아니다). 확인을 기다리는 사이 화면을 떠났으면 다시 틀지 않는다.
         if replayAfterPlayback {
             replayAfterPlayback = false
             if !viewGone, !tuning.soundsSame(as: applied) { startPreview(.current) }
@@ -604,7 +602,7 @@ struct VoicePreviewConfirmView: View {
         previewClip = clip
         hearing = VoiceTonePreview.Hearing()
         replayAfterPlayback = false
-        // 새 재생 토큰이 왔으면 서버의 청취 기록이 비어 있다 — 다시 끝까지 들어야 저장이 열린다.
+        // 새 재생 토큰이 왔으면 서버의 청취 기록이 비어 있다 — 첫 재생이 끝나면 다시 확인을 보낸다.
         if clip.playbackToken != nil { listened = false }
     }
 
@@ -670,16 +668,9 @@ struct VoicePreviewConfirmView: View {
     /// 높이 40·간격 12(2026-11-15 오너: "다시 만들기, 저장하기 버튼도 디자인 바꿔도 돼"). 예전에는 빨간 글자 상자와 채움 상자(높이 52)
     /// 였다. 안드로이드 Preview 단계 하단과 같다.
     private var actions: some View {
-        // ⚠ **끝까지 듣기 전에는 저장할 수 없다.** 서버도 재생 토큰 없이는 승격을 거부하므로, 여기서 열어 두면 눌러도 실패하는
-        // 버튼이 된다. ⚠ **지금 톤(막대 값)을 끝까지 들어야** 저장이 열린다 — 바꾼 높이를 굽거나 트는 중에 저장하면 듣지 않은
-        // 값이 등록되어 그 목소리의 모든 알람에 구워진다(Codex #870). 판정은 `VoiceTonePreview.canSave`.
-        // 교체는 따로 묻지 않는다 — 이미 등록된 목소리가 있으면 저장이 곧 교체다(`replaceNotice`).
-        let saveDisabled = working || !VoiceTonePreview.canSave(
-            listenConfirmed: listened,
-            rendering: renderingTuning,
-            hearing: hearing,
-            slider: tuning
-        )
+        // **듣지 않아도 저장할 수 있다**(2026-12-14 오너). 서버 일이 도는 동안과 새 높이를 굽는 동안만 잠근다 — 판정은
+        // `VoiceTonePreview.canSave`. 교체는 따로 묻지 않는다 — 이미 등록된 목소리가 있으면 저장이 곧 교체다(`replaceNotice`).
+        let saveDisabled = working || !VoiceTonePreview.canSave(rendering: renderingTuning)
         return HStack(spacing: 12) {
             Button {
                 Task { await discard(then: onDiscarded) }
@@ -770,14 +761,9 @@ struct VoicePreviewConfirmView: View {
     private func promote() async {
         // 저장 버튼과 같은 잠금 — 누른 뒤 이 작업이 시작되기 전에 다른 서버 일이 시작됐을 수 있다.
         guard !working, let token = auth.session?.token else { return }
-        // **끝까지 들은** 지금 톤만 싣는다 — 저장 버튼이 이미 막지만, 누른 뒤 요청이 나가기 전에 값이 바뀌었을 수 있다.
+        // 지금 막대 값을 싣는다 — 들었는지는 묻지 않는다. 굽는 중이면 저장 버튼과 같이 막는다.
         let pitch = tuning.normalized()
-        guard VoiceTonePreview.canSave(
-            listenConfirmed: listened,
-            rendering: renderingTuning,
-            hearing: hearing,
-            slider: pitch
-        ) else { return }
+        guard VoiceTonePreview.canSave(rendering: renderingTuning) else { return }
         // 이미 등록된 목소리가 있으면 이 저장은 **언제나 교체**다 — 체크하지 않는다(2026-10-08 사용자).
         let replacing = registeredVoice != nil
         promoting = true
@@ -788,7 +774,7 @@ struct VoicePreviewConfirmView: View {
                 id: draft.id,
                 token: token,
                 replaceExisting: replacing,
-                // **끝까지 들은** 높이를 한 번 싣는다(저장은 지금 값을 들었을 때만 열린다). 교체 등록도 같다 — 서버는
+                // 지금 막대 값을 한 번 싣는다(듣지 않아도 저장한다 — 2026-12-14). 교체 등록도 같다 — 서버는
                 // 옛 목소리의 높이를 물려주지 않고 이 값으로 덮어쓴다(스펙 §4-3). 0 이면 키가 나가지 않는다.
                 pitchSemitones: pitch.pitchSt
             )

@@ -70,7 +70,7 @@ OAuth client ID와 Sentry DSN은 일반적으로 앱에 포함될 수 있는 공
 #### Vertex / Gemini — 쓰지 않는다 (2026-12-06)
 
 - Gemini(Vertex)를 부르는 코드는 없다. 등록 목소리의 대사는 기본 목소리 대사 그대로이고(`lib/stock-clips.ts` `cloneFixedLine`), 말투 분석·문구 생성·번역을 모두 지웠다(`docs/spec/voice-and-message.md` §4-2).
-- 워커에 남은 `GOOGLE_VERTEX_CREDENTIALS_JSON`·`GOOGLE_VERTEX_LOCATION`(과 더 옛 `GOOGLE_VERTEX_MODEL`·`GOOGLE_VERTEX_DYNAMIC_TEXT_ENABLED`)은 코드가 읽지 않는다. 치우려면 `npx wrangler secret delete <이름> --env dev`(운영은 `--env production`). `scripts/worker-secret-keys.ts` 에서 뺐으므로 `secrets:sync` 는 더 올리지 않는다. Google Cloud 쪽 서비스 계정 키도 폐기한다.
+- 워커 비밀값(`GOOGLE_VERTEX_CREDENTIALS_JSON`·`GOOGLE_VERTEX_LOCATION`)과 로컬 `.dev.vars.*` 의 줄은 2026-12-14 에 지웠다(dev·운영 워커에 Vertex·Gemini 이름의 비밀값이 없다). 남은 것은 Google Cloud 쪽 서비스 계정 키 폐기 하나다(다른 팀 프로젝트라 그 프로젝트 관리자가 한다).
 
 #### 기상청 단기예보 키(KMA_SERVICE_KEY)
 

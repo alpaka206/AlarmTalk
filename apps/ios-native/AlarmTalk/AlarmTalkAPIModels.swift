@@ -318,7 +318,7 @@ struct VoiceDraftPromoteRequest: Encodable {
     /// 저장이 곧 교체다(2026-10-08 사용자). 막는 대신 **그 목소리 자리에 이 목소리를 앉힌다**(서버가 프로필 행을
     /// 재사용한다). nil 이면 키가 아예 안 나가서 서버는 지금까지처럼 한도로 막는다.
     var replaceExisting: Bool?
-    /// 등록 미리듣기에서 **끝까지 들은 목소리 높이**(반음, −10…+6·0.5 눈금). 서버가 적어 두고 그 목소리로 만드는
+    /// 등록 미리듣기에서 **고른 목소리 높이**(막대 값 — 듣지 않아도 된다)(반음, −10…+6·0.5 눈금). 서버가 적어 두고 그 목소리로 만드는
     /// 모든 알람 소리에 굽는다(스펙 voice-and-message §4-3). nil 이면 키가 아예 안 나가서(원래 소리) 높이 이전과
     /// 같은 바디다. 등록 확정 때만 받는다 — 다른 요청에 실으면 409 `VOICE_PITCH_LOCKED`.
     var pitchSemitones: Double? = nil
@@ -389,7 +389,7 @@ struct TtsGenerateRequest: Encodable {
     /// 목소리가 나를 부를 호칭.
     var listenerTitle: String?
     /// 등록 확인 스텝의 미리듣기 합성인가. 서버가 이때만 `preview_playback_token` 을
-    /// 함께 내려주고, 그 토큰을 `preview-played` 로 돌려줘야 초안 승격이 허용된다.
+    /// 함께 내려주고, 그 토큰을 `preview-played` 로 돌려주면 서버가 청취를 적는다(승격 조건은 아니다 — 2026-12-14).
     var draftPreview: Bool?
     /// 직접 입력 '음성 만들기' 한 번의 id(`request_id`) — 같은 입력의 재시도는 같은 값(`VoiceStudioViewModel.manualRequestID`).
     /// 서버가 같은 요청을 두 번 합성·차감하지 않는다(`docs/spec/voice-and-message.md` §8). 옛 서버는 무시한다.
@@ -418,7 +418,7 @@ struct TtsGenerateResponse: Decodable, Equatable {
     /// Android `TtsApi.kt:37`.
     var randomContext: String?
     /// 초안 미리듣기 합성일 때만 온다. 재생을 **끝까지** 마친 뒤 `preview-played` 로
-    /// 돌려주면 서버가 청취를 기록하고 승격이 열린다.
+    /// 돌려주면 서버가 청취를 기록한다(승격은 이 기록을 기다리지 않는다).
     var previewPlaybackToken: String?
     /// 서버가 이미 청취를 기록해 둔 경우(재합성 등) `true`.
     var previewPlaybackConfirmed: Bool?

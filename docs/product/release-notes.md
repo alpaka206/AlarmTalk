@@ -24,6 +24,36 @@ node -e "const m=require('fs').readFileSync('docs/product/release-notes.md','utf
 
 ---
 
+## 1.4.1 (versionCode 41 / iOS 빌드 17)
+
+목소리 미리듣기를 듣지 않아도 저장할 수 있다(2026-12-14 오너), 재동의 직후 홈에 남던 '필수 동의' 안내를 걷는다(안드로이드).
+법무 문서는 9 그대로. 문안은 GPT 초안(2026-12-14)이고 오너 확인 전이다. 두 스토어 문안이 같다.
+
+### Play (Android 41) · App Store (iOS 빌드 17)
+
+### ko-KR
+
+```text
+• 목소리 미리듣기를 끝까지 듣지 않아도 바로 저장할 수 있어요.
+• 약관에 다시 동의한 뒤 안내 문구가 남지 않도록 고쳤어요.
+```
+
+### en-US
+
+```text
+• You can now save your voice without listening to the full preview.
+• We fixed a message that stayed on screen after you agreed to the terms again.
+```
+
+### ja-JP
+
+```text
+• 声の試聴を最後まで聞かなくても、すぐに保存できます。
+• 利用規約に再同意した後も案内が残る問題を直しました。
+```
+
+---
+
 ## 1.4.0 (versionCode 40 / iOS 빌드 16)
 
 결제 전 목소리 미리 들어 보기(저장하지 않으면 1시간 뒤 삭제), 목소리 등록 화면에서 관계·호칭 칸 삭제(등록한 목소리는 기본 문구를

@@ -21,7 +21,8 @@ import org.junit.Test
  *  - 막대에서 손을 떼면 현재 톤을 다시 틀되, 첫 청취 확인 전 재생이 **소리 나는 중**이면 끊지 않는다. 굽는 중이면 새 값으로
  *    다시 굽고, 받은 클립이 없으면 아무것도 하지 않는다(받은 뒤 그때의 값으로 굽는다).
  *  - 잠금표: 서버 일이 돌면 뒤로가기·다시 만들기·저장·고치기를 잠그고, 막대·두 버튼은 받기·청취 확인으로는 잠그지 않는다.
- *  - 저장 잠금은 **지금 막대 값을 끝까지 들었을 때만** 열리고(원본은 0), 원본과 번갈아 들어도 다시 잠기지 않는다.
+ *  - 들은 높이는 **실제로 걸린 값**으로 모아 적는다(원본은 0) — 원본과 번갈아 들어도 지워지지 않는다. 저장은 이걸 보지
+ *    않는다(2026-12-14 — 듣지 않아도 저장한다).
  *  - 이미 등록된 목소리가 있으면 저장은 **언제나 교체**다 — `replace_existing: true` 가 나간다(체크 없음).
  *  - 등록 흐름의 거절을 어디에 말하는가(2026-10-11, §4-1 「월 등록 한도」 ③): 월 한도는 흐름을 끝내고, 말소리 없음은
  *    처음 단계(음원 준비)로 돌려보내고, 그 밖은 등록 창 안에, 창이 닫힌 뒤에 온 것은 스낵바로. '창이 있다' 는 **그려져
@@ -341,12 +342,12 @@ class VoicePreviewConfirmRulesTest {
         assertFalse(locks(profileBusy = true).toneEnabled)
     }
 
-    // ── 저장 잠금(들은 높이) ──────────────────────────────────────────────
+    // ── 들은 높이(저장은 이걸 보지 않는다 — 2026-12-14) ──────────────────────────────────────────────
 
     private fun tuning(semitones: Float) = VoiceTuning(pitchSemitones = semitones, source = VoiceTuning.SOURCE_MANUAL)
 
     @Test
-    fun `저장은 지금 막대 값을 끝까지 들었을 때만 열린다`() {
+    fun `지금 막대 값을 끝까지 들었는지 가린다`() {
         assertFalse(tuningHeardToEnd(tuning(-1.5f), emptySet()))
         assertTrue(tuningHeardToEnd(tuning(-1.5f), setOf(tuning(-1.5f).heardKey())))
         // 막대를 옮기면 아직 듣지 않은 값이다.
@@ -394,7 +395,7 @@ class VoicePreviewConfirmRulesTest {
         val heardOriginal = setOf(VoiceTuning.NEUTRAL.heardKey())
         // 원본을 들으려고 누른 사람에게 곧바로 다른 소리를 잇지 않는다.
         assertFalse(replaysCurrentToneAfterFirstListen(false, tuning(-1.5f), heardOriginal))
-        // 현재 톤을 굽지 못해 원본으로 대신 틀었어도 저절로 다시 굽지 않는다 — 0 을 들은 것이라 저장은 잠긴 채다.
+        // 현재 톤을 굽지 못해 원본으로 대신 틀었어도 저절로 다시 굽지 않는다 — 0 을 들은 것으로 적힌다.
         assertFalse(replaysCurrentToneAfterFirstListen(false, tuning(-1.5f), heardOriginal))
         assertFalse(tuningHeardToEnd(tuning(-1.5f), heardOriginal))
     }

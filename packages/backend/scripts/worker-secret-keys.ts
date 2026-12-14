@@ -13,9 +13,6 @@ export const WORKER_SECRET_KEYS = [
   'TURSO_DATABASE_URL',
   'TURSO_AUTH_TOKEN',
   'GOOGLE_CLIENT_ID',
-  // `GOOGLE_VERTEX_*` 는 없앴다(2026-12-06) — Gemini(Vertex)를 쓰는 코드가 없다. 워커에 남은 옛 값은 코드가 읽지 않으니
-  // `wrangler secret delete GOOGLE_VERTEX_CREDENTIALS_JSON --env <dev|production>` 로 치운다(`GOOGLE_VERTEX_LOCATION`·
-  // `GOOGLE_VERTEX_MODEL` 도 같다. `.dev.vars.*` 의 줄은 여기 없는 키라 올라가지 않는다).
   'RESEND_API_KEY',
   'AUTH_EMAIL_FROM',
   'AUTH_EMAIL_REPLY_TO',
