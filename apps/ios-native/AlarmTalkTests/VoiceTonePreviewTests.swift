@@ -61,7 +61,7 @@ final class VoiceTonePreviewTests: XCTestCase {
         )
     }
 
-    /// 두 버튼을 번갈아 들어도 저장이 잠기지 않는다 — 막대 값은 이미 끝까지 들었다(2026-10-08 사용자: 번갈아 듣기).
+    /// 두 버튼을 번갈아 들어도 들은 기록이 지워지지 않는다 — 막대 값은 이미 끝까지 들었다(2026-10-08 사용자: 번갈아 듣기).
     func test_hearing_keepsEveryPitchHeardToTheEnd() {
         var hearing = VoiceTonePreview.Hearing()
         XCTAssertFalse(hearing.hasHeard(tone(-3)))

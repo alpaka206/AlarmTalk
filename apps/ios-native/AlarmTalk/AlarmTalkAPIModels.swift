@@ -389,7 +389,7 @@ struct TtsGenerateRequest: Encodable {
     /// 목소리가 나를 부를 호칭.
     var listenerTitle: String?
     /// 등록 확인 스텝의 미리듣기 합성인가. 서버가 이때만 `preview_playback_token` 을
-    /// 함께 내려주고, 그 토큰을 `preview-played` 로 돌려줘야 초안 승격이 허용된다.
+    /// 함께 내려주고, 그 토큰을 `preview-played` 로 돌려주면 서버가 청취를 적는다(승격 조건은 아니다 — 2026-12-14).
     var draftPreview: Bool?
     /// 직접 입력 '음성 만들기' 한 번의 id(`request_id`) — 같은 입력의 재시도는 같은 값(`VoiceStudioViewModel.manualRequestID`).
     /// 서버가 같은 요청을 두 번 합성·차감하지 않는다(`docs/spec/voice-and-message.md` §8). 옛 서버는 무시한다.
@@ -418,7 +418,7 @@ struct TtsGenerateResponse: Decodable, Equatable {
     /// Android `TtsApi.kt:37`.
     var randomContext: String?
     /// 초안 미리듣기 합성일 때만 온다. 재생을 **끝까지** 마친 뒤 `preview-played` 로
-    /// 돌려주면 서버가 청취를 기록하고 승격이 열린다.
+    /// 돌려주면 서버가 청취를 기록한다(승격은 이 기록을 기다리지 않는다).
     var previewPlaybackToken: String?
     /// 서버가 이미 청취를 기록해 둔 경우(재합성 등) `true`.
     var previewPlaybackConfirmed: Bool?

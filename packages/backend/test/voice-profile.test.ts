@@ -1291,7 +1291,7 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
   // 주인 계정 푸시). 서버는 옛 목소리의 **직접 입력 음원**을 그 자리에서 지운다 — 직접 입력 음성은 보존 기한이 없어
   // (`audio-retention.ts`) 참조만 끊으면 R2 에 영영 남는다.
   it('직접 입력(custom) 음원만 지우고 프리셋은 남긴다 — 알람은 주인 기기가 내린다', async () => {
-    // ① 존재/초안 확인(previewed_at 이 있어야 승격이 통과한다)
+    // ① 존재/초안 확인(다 만들어진 초안이어야 승격이 통과한다 — 청취 기록은 보지 않는다)
     mockDB.pushResult([
       { id: V2, is_draft: 1, previewed_at: '2026-08-12T00:00:00Z', status: 'ready', elevenlabs_voice_id: 'elv-draft' },
     ]);

@@ -550,7 +550,7 @@ struct VoicePreviewConfirmView: View {
             confirming = false
             guard clipStamp == clipGeneration else { return }
             if let failure {
-                // 기록되지 않았으니 저장은 잠긴 채다. 받은 클립을 버려 다음 누름이 새로 받게 한다(새 재생 토큰 —
+                // 청취가 기록되지 않았다. 받은 클립을 버려 다음 누름이 새로 받게 한다(새 재생 토큰 —
                 // 예전 재생 버튼이 서버 경로로 다시 가던 것과 같다).
                 errorMessage = failure
                 discardClip()

@@ -394,7 +394,7 @@ class VoicePreviewConfirmRulesTest {
         val heardOriginal = setOf(VoiceTuning.NEUTRAL.heardKey())
         // 원본을 들으려고 누른 사람에게 곧바로 다른 소리를 잇지 않는다.
         assertFalse(replaysCurrentToneAfterFirstListen(false, tuning(-1.5f), heardOriginal))
-        // 현재 톤을 굽지 못해 원본으로 대신 틀었어도 저절로 다시 굽지 않는다 — 0 을 들은 것이라 저장은 잠긴 채다.
+        // 현재 톤을 굽지 못해 원본으로 대신 틀었어도 저절로 다시 굽지 않는다 — 0 을 들은 것으로 적힌다.
         assertFalse(replaysCurrentToneAfterFirstListen(false, tuning(-1.5f), heardOriginal))
         assertFalse(tuningHeardToEnd(tuning(-1.5f), heardOriginal))
     }
