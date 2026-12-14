@@ -53,7 +53,6 @@ xcodebuild -project AlarmTalkNative.xcodeproj -scheme AlarmTalk -configuration D
 이 아니라 **`.named(_)` 에 확장자를 안 붙인 우리 버그**였다. 회귀 방지 테스트는
 `AlarmSoundResolverTests.test_resolve_bundledName_carriesFileExtension` —
 확장자를 떼도 코드만 봐서는 정상으로 읽히니 이 테스트를 지우지 말 것.
-자세한 것은 [`분석/03-플랫폼제약.md`](분석/03-플랫폼제약.md) 의 '커스텀 오디오' 절.
 
 **절차**: 1번과 같되, 번들이 아니라 런타임에 `Library/Sounds/` 로 쓴 파일을 지정한다.
 

@@ -1,7 +1,7 @@
 package com.alarmtalk.app
 
 /**
- * delivery 태그의 **모양**. 백엔드 `vertex-translate.ts` 의 `TAG_BODY_PATTERN` 과 같은 문자셋이다 —
+ * delivery 태그의 **모양**. 백엔드 `alarm-text.ts` 의 `TAG_BODY_PATTERN` 과 같은 문자셋이다 —
  * **한쪽만 고치지 말 것.**
  *
  * ⚠ **쉼표를 빼지 말 것.** `[low, controlled]`·`[measured, deliberate]` 처럼 두 마디로 된 지시가
@@ -17,7 +17,7 @@ private val WHITESPACE_RE = Regex("""\s+""")
  * 태그가 섞여 저장된 행이 남아 있어(19ffac80 제보: dev 268행 중 10행
  * `김규원, [brightly] 아침이 밝았어…`) 표시 직전에 한 번 더 벗긴다.
  *
- * 2026-09-30 부터 서버는 태그를 **붙이지 않는다**(eleven_v4_turbo 전환 — 백엔드 `vertex-translate.ts`
+ * 2026-09-30 부터 서버는 태그를 **붙이지 않는다**(eleven_v4_turbo 전환 — 백엔드 `alarm-text.ts`
  * 「태그」 머리말). 그래도 이 함수는 지우지 않는다 — 기기·서버에 태그가 섞인 옛 행(옛 사전렌더 클립·옛
  * 직접 입력 문구)이 남아 있다.
  *

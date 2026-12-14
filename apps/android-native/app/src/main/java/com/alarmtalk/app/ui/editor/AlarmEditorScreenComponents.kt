@@ -12,11 +12,6 @@ import androidx.compose.ui.text.font.FontWeight
 import com.alarmtalk.app.network.VoiceProfile
 
 
-internal fun resolveListenerTitle(
-    profileId: String,
-    voiceProfiles: List<VoiceProfile>,
-): String? =
-    voiceProfiles.firstOrNull { it.id == profileId }?.listenerTitle?.takeIf { it.isNotBlank() }
 
 // 편집기 섹션 헤더 단일 출처. 예전 titleMedium/Bold 는 카드 안 행 제목(titleMedium/SemiBold)과
 // 크기가 같아 섹션 경계가 안 읽혔다 — 그룹 리스트 헤더 관례대로 한 단계 조용하게

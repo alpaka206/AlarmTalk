@@ -251,7 +251,6 @@ enum UIPreviewSeed {
     /// 목소리 탭을 채우는 표본 프로필(내 목소리 1 + 기본 목소리 4).
     static func makeVoiceProfiles() -> [VoiceProfile] {
         var own = VoiceProfile(id: "preview-voice", name: "엄마 목소리", status: "ready")
-        own.relationshipLabel = "엄마"
         return [own] + bundledSystemVoiceProfiles()
     }
 

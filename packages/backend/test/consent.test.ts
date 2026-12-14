@@ -192,10 +192,11 @@ describe('lib/consent — config', () => {
     // 6(2026-10-16)은 탈퇴 철회 방법·결제 기록 문구 정정, 7(2026-10-20)은 커플·가족 이용권 내용을 걷어낸 축소 개정 —
     // 둘 다 수집 범위가 그대로이거나 줄기만 해 5 로 동의한 사람은 다시 묻지 않는다.
     // 8(2026-10-26)은 확대 개정이지만 재동의는 8판 앱 게재·옛 앱 차단 뒤에 정한다 — 아직 어느 최소 버전도 올리지 않는다.
-    expect(CURRENT_POLICY_VERSION).toBe('8');
-    // 서버 먼저 — 스토어의 두 앱은 7 을 싣고 있어 7 도 받는다.
+    // 9(2026-12-07)는 Vertex 삭제·미리듣기 1시간 삭제의 축소 개정 — 어느 최소 버전도 올리지 않는다.
+    expect(CURRENT_POLICY_VERSION).toBe('9');
+    // 서버 먼저 — 스토어의 두 앱(1.3)은 8 을 싣고 있어 8 도 받는다. 9판 앱(1.4)을 minSupported 로 강제한 뒤 지운다.
     // 7 은 8판 앱(안드로이드 39·iOS 15)을 minSupported 로 강제하며 지웠다(2026-11-30).
-    expect([...ACCEPTED_POLICY_VERSIONS]).toEqual(['8']);
+    expect([...ACCEPTED_POLICY_VERSIONS]).toEqual(['9', '8']);
     // 8판 재동의(2026-10-27 오너 결정, 2026-11-30 냄) — terms·privacy·overseas_transfer 만 8. 나머지는 내용이 그대로다.
     expect(SHIPPED_MIN_VERSION).toEqual({
       terms: 8,
@@ -532,17 +533,18 @@ describe('POST /user/consents — 저장되는 정책 버전', () => {
     ]);
   });
 
-  it('받는 문서 버전은 8 하나다 — 7·6·5·4·9·999 는 409, 받은 값은 보낸 그대로 기록한다', async () => {
+  it('받는 문서 버전은 9 와 8 이다 — 7·6·5·4·10·999 는 409, 받은 값은 보낸 그대로 기록한다', async () => {
     // 7 은 2026-11-30 에 지웠다 — 8 을 실은 두 앱(안드로이드 39·iOS 15)을 minSupported 로 강제한 회차다.
     expect((await postConsents([{ type: 'terms', agreed: true }], '8')).status).toBe(200);
-    for (const v of ['7', '6', '5', '4', '9', '999']) {
+    expect((await postConsents([{ type: 'terms', agreed: true }], '9')).status).toBe(200);
+    for (const v of ['7', '6', '5', '4', '10', '999']) {
       const res = await postConsents([{ type: 'terms', agreed: true }], v);
       expect(res.status, v).toBe(409);
       expect(((await res.json()) as { error_code: string }).error_code).toBe(
         'POLICY_VERSION_MISMATCH',
       );
     }
-    expect(mockConsentInserts.map((r) => r.version)).toEqual(['8']);
+    expect(mockConsentInserts.map((r) => r.version)).toEqual(['8', '9']);
   });
 
   it('version 필드는 호환을 위해 받기만 하고 무시한다 — 400 으로 깨지 않는다', async () => {

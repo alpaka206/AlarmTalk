@@ -82,114 +82,6 @@ internal fun VoiceFieldLabel(text: String) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun RelationshipDropdownField(
-    selection: RelationshipSelection,
-    onSelectionChange: (RelationshipSelection) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val presetLabel = selection.preset?.let { stringResource(it.labelRes) }.orEmpty()
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // 라벨은 칸 **위에** 둔다 — 등록 세부 정보의 다른 칸과 같은 모양이다(`VoiceFieldLabel`).
-        VoiceFieldLabel(stringResource(R.string.voicesr_relationship_label_required))
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = !expanded },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            OutlinedTextField(
-                value = presetLabel,
-                onValueChange = {},
-                readOnly = true,
-                // 관계는 선택 입력 — 비워도 등록할 수 있다.
-                placeholder = { Text(stringResource(R.string.voicesr_relationship_placeholder)) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                shape = WakerInputShape,
-                colors = wakerOutlinedTextFieldColors(),
-                // `readOnly` 드롭다운 트리거라 입력칸이 아니다 — `textInputTapTarget` 을
-                // 붙이지 않는다(누르면 편집이 끝나는 게 맞다).
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-            )
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                val relationshipOptions = listOf(RelationshipPreset.Custom) +
-                    RelationshipPreset.entries.filterNot { it == RelationshipPreset.Custom }
-                relationshipOptions.forEach { preset ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(preset.labelRes)) },
-                        onClick = {
-                            expanded = false
-                            onSelectionChange(
-                                if (preset == RelationshipPreset.Custom) {
-                                    selection.copy(preset = preset)
-                                } else {
-                                    RelationshipSelection(preset = preset, customLabel = "")
-                                },
-                            )
-                        },
-                    )
-                }
-            }
-        }
-        if (selection.preset == RelationshipPreset.Custom) {
-            OutlinedTextField(
-                value = selection.customLabel,
-                onValueChange = {
-                    onSelectionChange(
-                        selection.copy(
-                            customLabel = sanitizeDisplayName(it, maxLength = DisplayNameMaxLength),
-                        ),
-                    )
-                },
-                // 직접 입력 칸은 위 드롭다운('직접 입력')이 무엇인지 말하므로 라벨 없이 예시만 둔다(iOS 와 같다).
-                placeholder = { Text(stringResource(R.string.voicesr_relationship_custom_placeholder)) },
-                singleLine = true,
-                shape = WakerInputShape,
-                colors = wakerOutlinedTextFieldColors(),
-                modifier = Modifier.textInputTapTarget().then(Modifier.fillMaxWidth()),
-            )
-        }
-    }
-}
-
-// label 은 백엔드에 저장되는 정규(canonical) 값이라 로케일과 무관하게 고정한다.
-// labelRes 는 드롭다운 표시용 번역 리소스.
-internal enum class RelationshipPreset(val label: String, @StringRes val labelRes: Int) {
-    Mom("엄마", R.string.voices2_relationship_mom),
-    Dad("아빠", R.string.voices2_relationship_dad),
-    Grandma("할머니", R.string.voices2_relationship_grandma),
-    Grandpa("할아버지", R.string.voices2_relationship_grandpa),
-    Son("아들", R.string.voices2_relationship_son),
-    Daughter("딸", R.string.voices2_relationship_daughter),
-    Granddaughter("손녀", R.string.voices2_relationship_granddaughter),
-    Grandson("손주", R.string.voices2_relationship_grandson),
-    Sibling("형제·자매", R.string.voices2_relationship_sibling),
-    Boyfriend("남자친구", R.string.voices2_relationship_boyfriend),
-    Girlfriend("여자친구", R.string.voices2_relationship_girlfriend),
-    Husband("남편", R.string.voices2_relationship_husband),
-    Wife("아내", R.string.voices2_relationship_wife),
-    Friend("친구", R.string.voices2_relationship_friend),
-    Celebrity("연예인", R.string.voices2_relationship_celebrity),
-    Custom("직접 입력", R.string.voices2_relationship_custom),
-}
-
-internal data class RelationshipSelection(
-    val preset: RelationshipPreset? = null,
-    val customLabel: String = "",
-) {
-    val resolved: String
-        get() = when (preset) {
-            null -> ""
-            RelationshipPreset.Custom -> customLabel.trim()
-            else -> preset.label
-        }
-}
-
 /** 유료 클론 목소리의 알람 음성 준비 상태(서버 사전렌더 + 로컬 다운로드) 표시용. */
 internal sealed interface CloneVoiceReadiness {
     /**
@@ -203,20 +95,16 @@ internal sealed interface CloneVoiceReadiness {
 }
 
 /**
- * **실패를 보이지 않고 다시 건다**(2026-11-09 오너: "생성에 실패했어요·말투 분석에 실패했어요를 하지 말고 실패했으면 그냥
- * 생성되고 재시도해야지"). 사전렌더가 `failed`(서버 cron 이 5번 시도하고 멈춤)거나 말투 분석이 `failed` 면 목소리 탭이 재시도
- * 라우트를 **스스로** 부른다 — 한 목소리에 **앱 프로세스당 한 번**. 사전렌더 재시도는 cron 이 다시 5번을 시도하게 하고, 말투
- * 분석은 실패해도 클립은 기본 말투로 만들어지므로 막는 것이 없다. 다음 실행이 또 한 번 다시 건다. iOS 짝 `VoiceAutoRetry`.
+ * **실패를 보이지 않고 다시 건다**(2026-11-09 오너: "생성에 실패했어요를 하지 말고 실패했으면 그냥 생성되고 재시도해야지").
+ * 사전렌더가 `failed`(서버 cron 이 5번 시도하고 멈춤)면 목소리 탭이 재시도 라우트를 **스스로** 부른다 — 한 목소리에
+ * **앱 프로세스당 한 번**. cron 이 다시 5번을 시도하고, 다음 실행이 또 한 번 다시 건다. iOS 짝 `VoiceAutoRetry`.
+ * (말투 분석 재시도는 2026-12-06 에 분석과 함께 없앴다.)
  */
 internal object VoiceAutoRetry {
     private val prerender = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-    private val speechStyle = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     /** 이번 프로세스에서 이 목소리의 사전렌더를 처음 다시 거는가(그렇다면 표시를 남긴다). */
     fun claimPrerender(voiceId: String): Boolean = prerender.add(voiceId)
-
-    /** 이번 프로세스에서 이 목소리의 말투 분석을 처음 다시 거는가. */
-    fun claimSpeechStyle(voiceId: String): Boolean = speechStyle.add(voiceId)
 }
 
 /**
@@ -476,9 +364,7 @@ internal fun VoiceProfileRow(
  * 이 앱의 다른 선택 UI(테마·목소리)가 전부 이 시트라서 톤이 맞고, 손가락이 닿는
  * 화면 아래쪽에서 열려 한 손 조작이 쉽다.
  *
- * '정보 수정'이 아니라 '이름 수정'이다: 알람 클립은 등록 시점에 통째로 렌더되므로 나중에
- * 관계·호칭을 바꿔도 이미 만들어진 클립이 부르는 말은 바뀌지 않는다(서버도 등록 완료 후엔
- * 페르소나 변경을 거부한다). 이름은 클립에 들어가지 않고 목록·선택 시트 표시용이라 언제든
+ * 고칠 것은 이름 하나다. 이름은 클립에 들어가지 않고 목록·선택 시트 표시용이라 언제든
  * 고칠 수 있어야 한다 — 목소리는 계정당 1개, 교체는 월 1회라 등록 때 낸 오타를 못 고치면
  * 한 달을 그대로 산다.
  */

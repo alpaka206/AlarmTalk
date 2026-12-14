@@ -2961,7 +2961,7 @@ export const migrations: Migration[] = [
     atomic: true,
     statements: [
       // 등록할 때 사용자가 고른 목소리의 결('lively'|'calm', NULL/'' = 자동). 알람 문구 생성이 이 결에
-      // 맞춰 문장 에너지와 딜리버리 태그를 고른다(lib/vertex-translate.ts `withVoiceEnergy`).
+      // 맞춰 문장 에너지와 딜리버리 태그를 고른다(그때의 `withVoiceEnergy` — 2026-12-06 에 Gemini 와 함께 지웠다).
       // 관계·호칭처럼 초안 단계에서만 바뀐다(routes/voice-profile.ts PATCH /:id/relationship).
       `ALTER TABLE voice_profiles ADD COLUMN voice_energy TEXT`,
     ],
@@ -3868,6 +3868,55 @@ export const migrations: Migration[] = [
     id: 156,
     name: 'refresh-stock-clips-greeting-2026-11-30-221df1b70006a2fe',
     statements: [`SELECT 1`],
+  },
+  {
+    // **말투 분석을 없앴다**(2026-12-06 오너 — Gemini 를 통째로 뺐다. 등록 목소리의 대사는 기본 목소리 대사 그대로다).
+    // 분석이 돌다 멈춘 `pending` 과 재시도를 기다리던 `failed` 를 '대상 아님'(NULL)으로 접는다 — 옛 앱(1.3)은 `failed` 인
+    // 목소리에 '다시 시도' 줄을 그리는데, 다시 해 줄 분석이 없다. 끝난 분석(`done`)과 그 결과(`speech_style`)는 건드리지
+    // 않는다(쓰는 코드는 없다 — 칸은 다음 정리 때 지운다). 코드가 이 결과에 기대지 않는다 — 사전렌더는 이제 이 상태를 보지
+    // 않고, 옛 앱의 재시도 라우트는 남은 `failed` 를 스스로 접는다(배포→마이그레이션 창 문제가 없다).
+    id: 157,
+    name: 'retire-speech-style-analysis-status',
+    statements: [
+      `UPDATE voice_profiles SET speech_style_status = NULL WHERE speech_style_status IN ('pending', 'failed')`,
+    ],
+  },  {
+    // 랜딩 이벤트 페이지를 지웠다(2026-12-07 오너 — "아예 완전히"). 좋아요 카운터(#… `event_likes`)와 Perso 슬롯 커서
+    // (`event_slot_cursor`)는 그 라우트(`routes/event.ts`)만 읽고 썼다. 둘 다 사용자와 묶이지 않는 공개 카운터·작업 상태라
+    // 계정·알람 행과 무관하다. 같은 배포에서 라우트를 뺐으니 이 표를 부르는 코드가 없다(배포→마이그레이션 창에도 안전하다).
+    id: 158,
+    name: 'drop-landing-event-tables',
+    statements: [`DROP TABLE IF EXISTS event_likes`, `DROP TABLE IF EXISTS event_slot_cursor`],
+  },
+  {
+    // 말투 분석 결과(JSON)를 담던 칸이다(#66). 2026-12-06 에 말투 분석·문구 생성(Gemini)을 통째로 지워 읽는 코드가 없고,
+    // 같은 배포에서 초안 → 등록 승격의 복사도 뺐다(`routes/voice-profile.ts`). 녹음을 받아쓴 글에서 뽑은 값이라 남겨 둘
+    // 이유도 없다. 계정·목소리 행은 그대로다. 옛 앱이 읽는 `speech_style_status` 는 남긴다.
+    id: 159,
+    name: 'drop-voice-speech-style',
+    statements: [`ALTER TABLE voice_profiles DROP COLUMN speech_style`],
+  },
+  {
+    // 프로모 코드 이력을 지운다(2026-12-07 오너 — "지워"). 코드는 2026-10-12(#890)에 없앴고 표만 이력으로 남겨 두었다(#154 때
+    // 보존 여부 확인 전이라 남김). 읽고 쓰는 코드가 없다 — 탈퇴 파기의 `DELETE FROM promo_code_redemptions` 도 같은 배포에서
+    // 뺐다. 자식(사용 내역)을 먼저 지운다. 계정·구독·결제 기록(`store_transactions`·`retained_billing_records`)은 그대로다.
+    id: 160,
+    name: 'drop-promo-code-tables',
+    statements: [`DROP TABLE IF EXISTS promo_code_redemptions`, `DROP TABLE IF EXISTS promo_codes`],
+  },
+  {
+    // 목소리의 관계·호칭·결·말투 분석 상태 칸을 지운다(2026-12-07 오너 — "싹 지워"). 넷 다 Gemini 가 문구를 쓰던 시절의
+    // 재료였고, 2026-12-06 부터 등록 목소리는 기본 목소리 대사를 그대로 읽는다. 같은 배포에서 읽고 쓰는 코드를 뺐다 —
+    // 옛 앱(1.3)이 보내는 값은 받고 버리고, 응답에서 빠진 칸은 그 앱의 모델이 전부 선택 칸이라 없어도 읽힌다.
+    // `voice_energy` 는 1.2.10 만 보내던 값이다(최소 지원 39·15 아래). 목소리 행 자체는 그대로다.
+    id: 161,
+    name: 'drop-voice-persona-columns',
+    statements: [
+      `ALTER TABLE voice_profiles DROP COLUMN relationship_label`,
+      `ALTER TABLE voice_profiles DROP COLUMN listener_title`,
+      `ALTER TABLE voice_profiles DROP COLUMN voice_energy`,
+      `ALTER TABLE voice_profiles DROP COLUMN speech_style_status`,
+    ],
   },
 ];
 // Errors that mean the statement was already applied — safe to ignore so

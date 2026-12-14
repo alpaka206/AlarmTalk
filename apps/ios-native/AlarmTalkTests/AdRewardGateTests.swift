@@ -102,6 +102,35 @@ final class AdRewardGateTests: XCTestCase {
         XCTAssertNotNil(AdMobConfig.resolve(appID: testApp, rewardedAdUnitID: testUnit, isDebugBuild: true))
     }
 
+    /// 배너 단위도 같은 규칙이다 — 비었거나 Release 의 시험용 ID 면 배너만 없다(보상형은 그대로).
+    func test_bannerUnitFollowsTheSameRule() {
+        let realApp = "ca-app-pub-1111111111111111~2222222222"
+        let realUnit = "ca-app-pub-1111111111111111/3333333333"
+        let realBanner = "ca-app-pub-1111111111111111/4444444444"
+        let testBanner = "ca-app-pub-3940256099942544/2435281174"
+        func banner(_ value: String?, debug: Bool = false) -> String? {
+            AdMobConfig.resolve(appID: realApp, rewardedAdUnitID: realUnit, bannerAdUnitID: value, isDebugBuild: debug)?.bannerAdUnitID
+        }
+        XCTAssertEqual(banner(realBanner), realBanner)
+        XCTAssertNil(banner(nil))
+        XCTAssertNil(banner("$(ADMOB_BANNER_AD_UNIT_ID)"))
+        XCTAssertNil(banner(testBanner))
+        XCTAssertEqual(banner(testBanner, debug: true), testBanner)
+    }
+
+    /// 목록 끝 배너는 **무료가 확인된** 계정에만 뜬다(스펙 ad-rewards §2-1) — 안드로이드 `BannerAdGateTest` 와 같은 표.
+    func test_bannerShowsOnlyForConfirmedFreeAccounts() {
+        func shows(server: Bool = true, configured: Bool = true, loaded: Bool = true, access: PaidVoiceAccess = .notEntitled) -> Bool {
+            BannerAdGate.shows(serverEnabled: server, configured: configured, subscriptionLoaded: loaded, access: access)
+        }
+        XCTAssertTrue(shows())
+        XCTAssertFalse(shows(access: .entitled))
+        XCTAssertFalse(shows(access: .unknown))
+        XCTAssertFalse(shows(loaded: false))
+        XCTAssertFalse(shows(server: false))
+        XCTAssertFalse(shows(configured: false))
+    }
+
     func test_oldServerAdRewardDecodesToNoOffer() throws {
         let json = #"{"plan_key":"free","limit":3,"used":3,"remaining":0,"ad_reward":{"credits":1,"remaining_grants":9,"monthly_limit":10,"user_id":"pk"}}"#
         let decoder = JSONDecoder()

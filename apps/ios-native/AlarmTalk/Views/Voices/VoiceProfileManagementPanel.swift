@@ -43,7 +43,6 @@ struct VoiceProfileManagementPanel: View {
     @State private var deleteTarget: VoiceProfile?
 
     /// 슬롯 가득 시 노출하는 플랜 안내 시트.
-    @State private var planGateOpen: Bool = false
 
     /// 내 목소리 행의 ⋮ 가 여는 관리 시트 대상.
     @State private var actionSheetTarget: VoiceProfile?
@@ -126,6 +125,8 @@ struct VoiceProfileManagementPanel: View {
                 // 기본 제공 목소리는 맨 아래 — 내 목소리가 먼저다.
                 systemVoicesSection
             }
+            // 목록 끝의 배너 — 무료가 확인된 계정에만(`BannerAdGate`, 스펙 ad-rewards §2-1).
+            ListEndBannerAd()
         }
         // ⚠ **다른 화면이 남긴 문장을 이 탭에 띄우지 않는다**(2026-10-29 두 앱 비교). `statusMessage` 는 편집기도 쓴다 —
         //   직접 입력 알람을 저장하고 이 탭에 오면 "새 음성을 생성하고 로컬에 저장했어요." 가 맨 위에 남아 있었다. 안드로이드는
@@ -179,11 +180,6 @@ struct VoiceProfileManagementPanel: View {
         .task(id: ownVoices.map(\.id).joined(separator: ",")) {
             await pollPrerenderStatuses()
         }
-        // 말투 분석이 실패한 목소리는 **말없이 다시 건다**(2026-11-09 오너, `VoiceAutoRetry`) — 한 목소리에 이번 실행 한 번.
-        // 실패해도 클립은 기본 말투로 만들어지므로 막는 것이 없고, 실패 안내도 띄우지 않는다.
-        .task(id: ownVoices.filter { $0.speechStyleStatus == "failed" }.map(\.id).joined(separator: ",")) {
-            await retryFailedSpeechStylesQuietly()
-        }
         .task(id: "\(auth.session?.user.id ?? "-")|\(ownVoices.map(\.id).joined(separator: ","))") {
             downloadProgress = [:]
             while !Task.isCancelled, !ownVoices.isEmpty {
@@ -196,10 +192,7 @@ struct VoiceProfileManagementPanel: View {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
-        // ⚠ **이름만 고친다.** 관계·호칭을 함께 보내면 서버가 409
-        // `VOICE_PERSONA_LOCKED` 로 거절해(`voice-profile.ts:733-741`) **이름 변경조차
-        // 실패했다.** 등록이 끝난 뒤엔 알람 클립이 이미 그 페르소나로 전부 렌더돼 있어
-        // 바꿀 수 있는 값이 아니다. 관계·호칭 입력은 등록 플로우에만 둔다.
+        // 이름만 고친다.
         .alert(String(localized: "이름 수정"), isPresented: renameAlertBinding) {
             // 상한(`InputSanitizer.voiceNameMaxLength`)에서 입력을 막는다 — 알럿 본문이 그 상한을 말한다(시스템 알럿이라 칸 아래에
             // 경고를 띄울 수 없다). 예전에는 저장할 때 말없이 잘랐다(2026-10-29 두 앱 비교).
@@ -297,18 +290,6 @@ struct VoiceProfileManagementPanel: View {
         // (2026-10-14, App Store 지침 3.1.1 두 번째 반려 — 선물 코드 폐지). 2026-08-11 에 두 앱을 맞추려고
         // 넣었지만 코드를 쳐서 유료 기능을 여는 길 자체가 반려 사유였다 — 두 앱 모두에서 뺐다. 할인·무료
         // 이용은 스토어 오퍼 코드로 준다.
-        // 제목은 안드로이드(`voices_create_paid_title`)에 맞춘다.
-        .alert(String(localized: "내 목소리 만들기는 유료 기능이에요"), isPresented: $planGateOpen) {
-            Button(String(localized: "닫기"), role: .cancel) {}
-            Button(PaidGateCopy.viewPlans) { onRequestBilling?() }
-                // ⚠ **이 줄이 강조를 만든다 — 빼지 말 것.** 시스템 알럿은 버튼 색을 직접
-                // 주지 못하고, '기본 액션' 으로 지정된 하나만 채운 캡슐로 그린다. 없으면
-                // 버튼이 **똑같은 회색**이라 주행동이 사라진다(2026-08-18 실기기 확인).
-                // 편집기 쪽 짝은 `Views/Editor/VoicePlanGateAlert.swift` — 한쪽만 고치지 말 것.
-                .keyboardShortcut(.defaultAction)
-        } message: {
-            Text(PaidGateCopy.message)
-        }
     }
 
     // MARK: - Slot status card
@@ -415,11 +396,8 @@ struct VoiceProfileManagementPanel: View {
             // ⚠ **무료는 '생성 가능 0/0회'다**(2026-11-15 오너 "생성 못하는 상태면 0/0회로 표시"). 만들 몫이 없다는
             // 사실 그대로다 — '0/1회'는 이용권만 있으면 이미 다 쓴 것처럼 읽혀 거짓말이 되므로 쓰지 않는다. 버튼은
             // 끄지 않고 눌렀을 때 이용권 안내로 보낸다. 안드로이드 `VoiceProfileManagementPanel` 의 `quotaLabel` 과 같다.
-            if !paidVoiceEntitledNow {
-                Text(String(localized: "생성 가능 \(0)/\(0)회"))
-                    .font(theme.typography.bodySmall)
-                    .foregroundStyle(theme.palette.onSurfaceVariant)
-            } else if let quota = monthlyQuota, quota.registrationLimit > 0 {
+            // (2026-12-06) 무료에는 횟수를 그리지 않는다 — 무료도 등록 창을 열어 미리듣기까지 할 수 있다(이용권은 저장이 묻는다).
+            if paidVoiceEntitledNow, let quota = monthlyQuota, quota.registrationLimit > 0 {
                 Text(String(localized: "생성 가능 \(max(quota.registrationRemaining, 0))/\(quota.registrationLimit)회"))
                     .font(theme.typography.bodySmall)
                     .foregroundStyle(theme.palette.onSurfaceVariant)
@@ -431,9 +409,8 @@ struct VoiceProfileManagementPanel: View {
                 // 사라고 말하고 있었다.
                 // 안드로이드 `ui/voices/VoiceProfileManagementPanel.kt` 의 when 과 **같은 세 갈래**다:
                 //   canOpenCreateForm → 폼 / !canCreateVoice → 이용권 안내 / else → 한도 안내
-                if !paidVoiceEntitledNow {
-                    planGateOpen = true
-                } else if monthlyExhausted {
+                // (2026-12-06) 무료도 등록 창을 연다 — 결제 전 무료 미리듣기. 이용권은 확정 화면의 저장이 묻는다.
+                if paidVoiceEntitledNow && monthlyExhausted {
                     // ⚠ **이용권 안내를 띄우지 말 것.** 이미 유료인 사람에게 "이용권을
                     // 사세요" 라고 말하게 된다 — 한도를 다 쓴 것과 이용권이 없는 것은 다르다.
                     monthlyLimitNoticeOpen = true
@@ -489,7 +466,6 @@ struct VoiceProfileManagementPanel: View {
 
     /// 진행 알약 글자 — 지우는 중이면 '삭제 중', 만드는 중이면 '생성 중', 아니면 nil(보통 행). ⚠ **실패는 보통 행이다** —
     /// '만들지 못했어요' 를 따로 그리지 않는다(안드로이드 `VoiceProfileRow` 도 `processing`·`deleting` 만 가른다).
-    /// 관계(`relationshipLabel`)는 목록에 보이지 않는다(`LocalizedDisplay.swift` 주석).
     private func progressText(for profile: VoiceProfile) -> String? {
         if deletingProfileID == profile.id { return String(localized: "삭제 중") }
         if normalizedStatus(profile.status) == "processing" { return String(localized: "만드는 중") }
@@ -602,17 +578,6 @@ struct VoiceProfileManagementPanel: View {
             guard anyPending || askFailed else { return }
             try? await Task.sleep(nanoseconds: 5_000_000_000)
         }
-    }
-
-    /// 말투 분석이 실패한 목소리를 **말없이** 다시 건다(`VoiceAutoRetry` — 한 목소리에 이번 실행 한 번). 실패해도 아무것도 띄우지
-    /// 않는다 — 클립은 기본 말투로 만들어지고, 다음 실행이 또 건다. 성공하면 목록을 새로 읽어 상태를 맞춘다.
-    private func retryFailedSpeechStylesQuietly() async {
-        guard let token = auth.session?.token else { return }
-        var retried = false
-        for profile in ownVoices where profile.speechStyleStatus == "failed" && VoiceAutoRetry.claimSpeechStyle(profile.id) {
-            if (try? await AlarmTalkAPI.shared.retryVoiceSpeechStyle(id: profile.id, token: token)) == true { retried = true }
-        }
-        if retried { await voice.refresh(session: auth.session, force: true) }
     }
 
     /// `.alert` 는 `item:` 형태가 없어 Bool 바인딩으로 감싼다.

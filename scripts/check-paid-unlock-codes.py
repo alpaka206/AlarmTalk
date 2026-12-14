@@ -62,13 +62,13 @@ App Store 가 심사 지침 3.1.1("인앱 결제가 아닌 수단으로 기능�
 (e) **유료 게이트의 모양** — 게이트에 코드 입력이 돌아오지 않게, 아래 자리에 `TextField`·`IosAlertField`·
     `CodeRegisterRow`·`CodeRedeemField`·`registerCode`·`redeem`(대소문자 무시)이 없어야 한다. 주석은 지우고 보고,
     문자열은 그대로 본다(`"code.redeem.submit"` 도 걸린다).
-    - iOS `VoicePlanGateAlert.swift`(편집기 게이트) 전체와, `VoiceProfileManagementPanel.swift` 의 `planGateOpen`
-      알럿(목소리 탭 게이트 — `.alert(…, isPresented: $planGateOpen)` 과 뒤따르는 `{ … } message: { … }`). 같은 파일의
+    - iOS `VoicePlanGateAlert.swift`(편집기 게이트) 전체와, `VoicePreviewConfirmView.swift` 의 `saveGateOpen`
+      알럿(목소리 저장 게이트, 2026-12-06 에 목소리 탭 입구에서 옮겼다 — `.alert(…, isPresented: $saveGateOpen)` 과 뒤따르는 `{ … } message: { … }`). 같은 파일의
       다른 알럿(이름 바꾸기 등)은 게이트가 아니라 보지 않는다.
     - Android `PlanGateDialog.kt` 전체. 두 호출 자리(편집기·목소리 탭)는 제목·본문·확인 문구만 넘기므로, 액션을 더하려면
       이 파일을 고쳐야 한다. 호출 자리 옆에 따로 창을 띄우는 우회는 이 검사가 못 본다 — 리뷰가 본다(`AGENTS.md`).
     - 파일은 **이름으로** 찾는다(`GATE_SOURCES` — `apps/ios-native/AlarmTalk/**`·`apps/android-native/**`). 옮겨도
-      따라가고, 없거나 `planGateOpen` 알럿이 없으면 실패한다 — 이름을 바꾸거나 없앴으면 `GATE_SOURCES` 도 고친다.
+      따라가고, 없거나 `saveGateOpen` 알럿이 없으면 실패한다 — 이름을 바꾸거나 없앴으면 `GATE_SOURCES` 도 고친다.
     - 괄호 짝은 문자열을 건너뛰며 센다. 문자열 보간 안에 또 따옴표가 있는 Swift 문자열(`"\\(a ? "x" : "y")"`)은
       경계를 잘못 읽을 수 있다 — 지금 그 블록에는 없다.
 
@@ -227,7 +227,7 @@ class GateSource:
 
 GATE_SOURCES: Tuple[GateSource, ...] = (
     GateSource("apps/ios-native/AlarmTalk", "VoicePlanGateAlert.swift", "swift", "", "iOS 편집기 유료 게이트"),
-    GateSource("apps/ios-native/AlarmTalk", "VoiceProfileManagementPanel.swift", "swift", "planGateOpen", "iOS 목소리 탭 유료 게이트"),
+    GateSource("apps/ios-native/AlarmTalk", "VoicePreviewConfirmView.swift", "swift", "saveGateOpen", "iOS 목소리 저장 유료 게이트"),
     GateSource("apps/android-native", "PlanGateDialog.kt", "kotlin", "", "Android 유료 게이트(편집기·목소리 탭 공용)"),
 )
 
@@ -766,7 +766,7 @@ CLEAN_IOS_EDITOR_GATE = (
     "}\n"
 )
 
-IOS_VOICES_PANEL_PATH = "apps/ios-native/AlarmTalk/Views/Voices/VoiceProfileManagementPanel.swift"
+IOS_VOICES_PANEL_PATH = "apps/ios-native/AlarmTalk/Views/Voices/VoicePreviewConfirmView.swift"
 CLEAN_IOS_VOICES_PANEL = (
     "struct VoiceProfileManagementPanel: View {\n"
     "    var body: some View {\n"
@@ -777,7 +777,7 @@ CLEAN_IOS_VOICES_PANEL = (
     "            Button(\"저장\") {}\n"
     "        }\n"
     "        // ⚠ 코드 갈래(`RedeemCodeSheet`)를 되살리지 말 것\n"
-    "        .alert(String(localized: \"'\\(name)' 목소리 만들기는 유료 기능이에요\"), isPresented: $planGateOpen) {\n"
+    "        .alert(String(localized: \"'\\(name)' 목소리 만들기는 유료 기능이에요\"), isPresented: $saveGateOpen) {\n"
     "            Button(String(localized: \"닫기\"), role: .cancel) {}\n"
     "            Button(PaidGateCopy.viewPlans) { onRequestBilling?() }\n"
     "                // 이 줄이 강조를 만든다\n"
@@ -1172,7 +1172,7 @@ class SelfTests(unittest.TestCase):
         self.assertEqual(gate_terms({ANDROID_GATE_PATH: None, moved: CLEAN_ANDROID_GATE}), [])
         self.assertEqual(gate_terms({ANDROID_GATE_PATH: None}), ["게이트 구조"])
         self.assertEqual(gate_terms({IOS_EDITOR_GATE_PATH: None}), ["게이트 구조"])
-        renamed = CLEAN_IOS_VOICES_PANEL.replace("$planGateOpen", "$paywallOpen")
+        renamed = CLEAN_IOS_VOICES_PANEL.replace("$saveGateOpen", "$paywallOpen")
         self.assertEqual(gate_terms({IOS_VOICES_PANEL_PATH: renamed}), ["게이트 구조"])
 
     def test_allowlist_covers_and_stale_entries_fail(self) -> None:

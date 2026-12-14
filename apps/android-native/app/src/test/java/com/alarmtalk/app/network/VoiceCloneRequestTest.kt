@@ -27,35 +27,22 @@ import retrofit2.converter.gson.GsonConverterFactory
  */
 class VoiceCloneRequestTest {
 
-    /**
-     * 목소리의 결(`voiceEnergy`/`voice_energy`)은 **어떤 이름으로도** 보내지 않는다(2026-09-29
-     * '목소리 느낌' 선택 제거). 서버는 필드가 없으면 전사로 추정한 말투를 쓴다 — 빈 값(`""`)을
-     * 보내도 결과는 같지만, 앱이 고르지 않는 값을 싣지 않는다.
-     */
+    /** 관계·호칭·목소리의 결은 **어떤 이름으로도** 보내지 않는다(2026-12-06 에 없앴다). */
     @Test
-    fun 목소리의_결은_보내지_않는다() {
-        val parts = sendClone(
-            draft(relationshipLabel = "남자친구", listenerTitle = "자기", language = "ja"),
-        )
+    fun 관계_호칭_결은_보내지_않는다() {
+        val parts = sendClone(draft(language = "ja"))
 
-        assertFalse("voiceEnergy 파트가 나갔다: ${parts.keys}", "voiceEnergy" in parts)
-        assertFalse("voice_energy 파트가 나갔다: ${parts.keys}", "voice_energy" in parts)
+        for (name in listOf("voiceEnergy", "voice_energy", "relationshipLabel", "listenerTitle")) {
+            assertFalse("$name 파트가 나갔다: ${parts.keys}", name in parts)
+        }
     }
 
     @Test
     fun 채운_필드는_그대로_보낸다() {
-        val parts = sendClone(
-            draft(
-                relationshipLabel = "남자친구",
-                listenerTitle = "자기",
-                language = "ja",
-            ),
-        )
+        val parts = sendClone(draft(language = "ja"))
 
         assertEquals("엄마 목소리", parts["name"])
         assertFalse("isShared 파트가 나갔다: ${parts.keys}", "isShared" in parts)
-        assertEquals("남자친구", parts["relationshipLabel"])
-        assertEquals("자기", parts["listenerTitle"])
         assertEquals("15000", parts["durationMs"])
         assertEquals("true", parts["isDraft"])
         assertEquals("ja", parts["language"])
@@ -63,11 +50,9 @@ class VoiceCloneRequestTest {
     }
 
     @Test
-    fun 비어_있는_관계_호칭은_파트를_보내지_않고_언어는_앱_로케일로_채운다() {
+    fun 언어가_비면_앱_로케일로_채운다() {
         val parts = sendClone(draft(language = null))
 
-        assertFalse("relationshipLabel" in parts)
-        assertFalse("listenerTitle" in parts)
         assertEquals("en", parts["language"])
     }
 
@@ -81,15 +66,9 @@ class VoiceCloneRequestTest {
         cacheKey = null,
     )
 
-    private fun draft(
-        relationshipLabel: String = "",
-        listenerTitle: String = "",
-        language: String? = "ko",
-    ) = VoiceProfileCreationDraft(
+    private fun draft(language: String? = "ko") = VoiceProfileCreationDraft(
         name = "엄마 목소리",
         audio = audio(),
-        relationshipLabel = relationshipLabel,
-        listenerTitle = listenerTitle,
         language = language,
     )
 

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import app from '../src/index';
 import { appVersionPolicy } from '../src/lib/app-version';
 import { WEATHER_ATTRIBUTION } from '../src/lib/weather-attribution';
+import { BANNER_ADS_ENABLED } from '../src/lib/banner-ads';
 
 const SRC = join(import.meta.dirname, '..', 'src');
 
@@ -132,6 +133,8 @@ describe('GET /api/app/version — weather_attribution', () => {
       // 키가 있어야 한다 — `undefined` 면 JSON 에서 빠져 옛 서버와 구별되지 않는다.
       expect(body).toHaveProperty('weather_attribution');
       expect(body.weather_attribution).toBe('kma_jma_nws');
+      // 배너 광고 스위치(`lib/banner-ads.ts`) — 불리언으로 실린다(앱은 정확히 true 일 때만 요청한다).
+      expect(body.banner_ads).toBe(BANNER_ADS_ENABLED);
       // 기존 계약은 그대로다.
       expect(body.platform).toBe(platform);
       expect(body.min_supported_version).toBe(appVersionPolicy(platform).minSupported);

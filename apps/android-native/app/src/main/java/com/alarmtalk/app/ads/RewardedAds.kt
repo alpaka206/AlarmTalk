@@ -62,10 +62,7 @@ internal object RewardedAds {
     suspend fun load(activity: Activity, ssvUserId: String, ssvCustomData: String): AdLoadResult<RewardedAd> {
         if (!configured || ssvUserId.isBlank() || ssvCustomData.isBlank()) return AdLoadResult.Failed
         if (!gatherConsent(activity)) return AdLoadResult.ConsentUnavailable
-        if (!initialized) {
-            initialized = true
-            MobileAds.initialize(activity.applicationContext)
-        }
+        ensureInitialized(activity)
         val result = loadAd(activity)
         if (result is AdLoadResult.Loaded) {
             result.ad.setServerSideVerificationOptions(
@@ -76,6 +73,14 @@ internal object RewardedAds {
             )
         }
         return result
+    }
+
+    /** 광고 SDK 를 한 번만 시작한다 — 보상형과 배너(`BannerAds`)가 함께 쓴다. 동의를 확인한 **뒤에** 부른다. */
+    fun ensureInitialized(activity: Activity) {
+        if (!initialized) {
+            initialized = true
+            MobileAds.initialize(activity.applicationContext)
+        }
     }
 
     /** 동의 정보를 갱신하고, 필요하면 양식을 띄운 뒤 광고를 요청해도 되는지 답한다. */
@@ -113,7 +118,7 @@ internal object RewardedAds {
      * 참일 때만 '광고 개인정보 설정' 행을 그린다. 광고 단위가 없는 빌드는 광고를 요청하지 않으므로 거짓이다.
      */
     suspend fun privacyOptionsRequired(activity: Activity): Boolean =
-        configured &&
+        (configured || BannerAds.configured) &&
             refreshConsentInfo(activity).privacyOptionsRequirementStatus ==
             ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
 

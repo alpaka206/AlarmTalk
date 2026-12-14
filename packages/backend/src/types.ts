@@ -72,8 +72,8 @@ export interface Env {
   APNS_KEY_ID?: string;
   /** APNs 키의 `.p8` **내용**(PEM 전문). 파일 경로가 아니다(Workers 에 파일시스템이 없다). */
   APNS_PRIVATE_KEY?: string;
-  GOOGLE_VERTEX_CREDENTIALS_JSON?: string;
-  GOOGLE_VERTEX_LOCATION?: string;
+  // `GOOGLE_VERTEX_*` 는 없앴다(2026-12-06) — Gemini(Vertex)를 쓰는 코드가 없다. 워커에 남은 값은 읽지 않는다
+  // (치울 거면 `wrangler secret delete GOOGLE_VERTEX_CREDENTIALS_JSON --env <dev|production>`).
   RESEND_API_KEY?: string;
   AUTH_EMAIL_FROM?: string;
   AUTH_EMAIL_REPLY_TO?: string;
@@ -155,11 +155,7 @@ export interface Env {
   BILLING_STUB_ENABLED?: string;
   SENTRY_DSN?: string;
   VOICE_BUCKET?: R2Bucket;
-  /**
-   * Perso API 키(`pk_live_…`) — 랜딩 이벤트 **메시지 클립**(`routes/event.ts`). 없으면 그 라우트만
-   * 503. 프로젝트·문장 슬롯은 비밀이 아니라 코드에 있다(`lib/event-voices.ts`).
-   */
-  PERSO_API_KEY?: string;
+  // `PERSO_API_KEY` 는 없앴다(2026-12-07) — 랜딩 이벤트 페이지와 그 라우트를 지웠다. 워커에 남은 값은 읽지 않는다.
 }
 
 export interface SentryClient {

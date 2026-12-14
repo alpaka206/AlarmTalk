@@ -225,6 +225,7 @@
 		8841D7970A97CC0AF150153C /* AccountPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BA5B44687C7E74BE1298D82 /* AccountPanel.swift */; };
 		888C1E439AB9D037B3B4EF19 /* PurchaseBlockReasonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A4C840404B77BA8FCE5098 /* PurchaseBlockReasonTests.swift */; };
 		89084CF8D39ABECD33772866 /* AlarmTalkTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A537812556462EBCB324CD35 /* AlarmTalkTheme.swift */; };
+		89624C524B20D2AD95237F26 /* BannerAds.swift in Sources */ = {isa = PBXBuildFile; fileRef = D09A8C23BA54BE4701D12167 /* BannerAds.swift */; };
 		899458BC01E2D85B412765FD /* VoiceProfileManagementComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 381C934DB89DBC2881DBE3D9 /* VoiceProfileManagementComponents.swift */; };
 		8A15F66D4F04702BFAAB6A8A /* LocalAlarmRecordCodableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74D34672FE277577EA788912 /* LocalAlarmRecordCodableTests.swift */; };
 		8A730E049045318613356E6D /* VoiceCatalogRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2EDFA6B7FF78DB736258523 /* VoiceCatalogRow.swift */; };
@@ -308,7 +309,6 @@
 		C0B29A74768E8C83C680E74E /* RecipientConditionHydrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAAB337BB0E5A35DE416C328 /* RecipientConditionHydrationTests.swift */; };
 		C1CDA686E18BCAC6D1AE147F /* LeaveAccountDeviceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76D2AD743E97CECC91C501F2 /* LeaveAccountDeviceUITests.swift */; };
 		C2ED9C0B3B7DDC08AFDB5830 /* VoiceTonePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3E20B6AB355663C233E5F4C /* VoiceTonePreviewTests.swift */; };
-		C30F8BAE2A9D81D92D2BC65B /* VoiceRelationshipInputField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F687F1C7FA0B73B24DA338D /* VoiceRelationshipInputField.swift */; };
 		C3D6BD92355A2E98E6D23762 /* AlarmSoundStaging.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D034E124A17E717E9835F2 /* AlarmSoundStaging.swift */; };
 		C41E6CE571C5663A87BF2C94 /* AlarmTalkMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC283DE15D2853C6F4669754 /* AlarmTalkMetadata.swift */; };
 		C50DEC1CB5458F453DC0E919 /* AudioCacheStalenessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9311A4ED6398F9049299873 /* AudioCacheStalenessTests.swift */; };
@@ -530,7 +530,6 @@
 		3E827451124CA49BC2A77EAE /* AsyncSerialGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsyncSerialGate.swift; sourceTree = "<group>"; };
 		3E8BB6661FCBCBE21C888ACE /* HolidayOffToggle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolidayOffToggle.swift; sourceTree = "<group>"; };
 		3EE89C0338FF0981C544A8AD /* pretendard_semibold.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = pretendard_semibold.otf; sourceTree = "<group>"; };
-		3F687F1C7FA0B73B24DA338D /* VoiceRelationshipInputField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRelationshipInputField.swift; sourceTree = "<group>"; };
 		3FCA7503F6CC47A566E564C5 /* AsyncTimeout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsyncTimeout.swift; sourceTree = "<group>"; };
 		4028869EEA0A313C4D673E6B /* SubscriptionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionManager.swift; sourceTree = "<group>"; };
 		4061A001D00A305855EE9206 /* AlarmSoundPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmSoundPlanTests.swift; sourceTree = "<group>"; };
@@ -754,6 +753,7 @@
 		CD06C2DEED5350166B0868F1 /* voice_greeting_siwoo_ko.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = voice_greeting_siwoo_ko.mp3; sourceTree = "<group>"; };
 		CDCF80B5CA97C17310DA02B5 /* AlarmSoundUriParsingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmSoundUriParsingTests.swift; sourceTree = "<group>"; };
 		D03ECCB0C7064914B464A555 /* AlarmAppContextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmAppContextTests.swift; sourceTree = "<group>"; };
+		D09A8C23BA54BE4701D12167 /* BannerAds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BannerAds.swift; sourceTree = "<group>"; };
 		D0A2D4893E2A513F69B59F66 /* SocialNotificationTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialNotificationTracker.swift; sourceTree = "<group>"; };
 		D0C75DB9B643CF3B45BF58E0 /* WeatherVariantRolloverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherVariantRolloverTests.swift; sourceTree = "<group>"; };
 		D168CB442A2ED0C8153B0785 /* ForegroundModalState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForegroundModalState.swift; sourceTree = "<group>"; };
@@ -1040,6 +1040,7 @@
 			isa = PBXGroup;
 			children = (
 				BDEB4870AAB02927DB41C3B8 /* AdRewardGate.swift */,
+				D09A8C23BA54BE4701D12167 /* BannerAds.swift */,
 				803BF03BCABF3D67AF06AE59 /* RewardedAdFlow.swift */,
 				DCDB2F60A5D85B9D0B5FC0F5 /* RewardedAds.swift */,
 			);
@@ -1067,7 +1068,6 @@
 				EC6B972EFA8543A20D363BEE /* SectionCard.swift */,
 				1D97B19A1D9E8E81B2EBCFA6 /* SelectionSheet.swift */,
 				08C420EC89C426D8BAE3E0D0 /* SheetContentHeight.swift */,
-				3F687F1C7FA0B73B24DA338D /* VoiceRelationshipInputField.swift */,
 			);
 			path = Common;
 			sourceTree = "<group>";
@@ -1757,6 +1757,7 @@
 				E4643AB9099A2D58D5F23E3B /* BackgroundClipDownloader.swift in Sources */,
 				E508250C9F4AD74643AFEC41 /* BackgroundDependencies.swift in Sources */,
 				3AA7E7808270BF5559FDC4F6 /* BackgroundSyncTask.swift in Sources */,
+				89624C524B20D2AD95237F26 /* BannerAds.swift in Sources */,
 				BB1CAC0563FC0292925DC027 /* BillingPanel.swift in Sources */,
 				496C23BF2BF03B282CBF1E97 /* BillingPanelComponents.swift in Sources */,
 				14D7153F328C6DFE552BBAF9 /* BlockingScreen.swift in Sources */,
@@ -1874,7 +1875,6 @@
 				899458BC01E2D85B412765FD /* VoiceProfileManagementComponents.swift in Sources */,
 				E49463B02FB2F50F117AF44C /* VoiceProfileManagementPanel.swift in Sources */,
 				E9B7002071739EC7C12B0CFE /* VoiceRecorder.swift in Sources */,
-				C30F8BAE2A9D81D92D2BC65B /* VoiceRelationshipInputField.swift in Sources */,
 				ECDD380CA640C04DBF23CE9D /* VoiceReplacementMarkerStore.swift in Sources */,
 				AB6952C6C2E757ECEF15B909 /* VoiceSegmentPreviewPlayer.swift in Sources */,
 				6CFB12D255AB21B12F5175DF /* VoiceSelectionSheet.swift in Sources */,
@@ -2103,6 +2103,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ADMOB_APP_ID = "ca-app-pub-3940256099942544~1458002511";
+				ADMOB_BANNER_AD_UNIT_ID = "$(ADMOB_BANNER_AD_UNIT_ID)";
 				ADMOB_REWARDED_AD_UNIT_ID = "$(ADMOB_REWARDED_AD_UNIT_ID)";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -2135,7 +2136,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -2151,7 +2152,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				KAKAO_NATIVE_APP_KEY = 5ff9bb2b1270702347556630be69905a;
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.4.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = NO;
@@ -2257,6 +2258,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ADMOB_APP_ID = "ca-app-pub-3940256099942544~1458002511";
+				ADMOB_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/2435281174";
 				ADMOB_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/1712485313";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -2289,7 +2291,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -2310,7 +2312,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				KAKAO_NATIVE_APP_KEY = 5ff9bb2b1270702347556630be69905a;
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.4.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

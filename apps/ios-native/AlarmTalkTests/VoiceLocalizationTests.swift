@@ -4,14 +4,6 @@ import Testing
 
 @MainActor
 struct VoiceLocalizationTests {
-    @Test("관계 프리셋은 기기 언어로 보여 준다", arguments: ["en", "ja", "ko"])
-    func relationshipPresetFollowsLanguage(language: String) throws {
-        let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
-        let bundle = try #require(Bundle(path: path))
-        #expect(VoiceRelationshipPreset.mom.localizedDisplayLabel(bundle: bundle)
-                == (language == "en" ? "Mom" : language == "ja" ? "お母さん" : "엄마"))
-    }
-
     @Test("편집기 목소리 선택의 내 목소리 보조 줄은 안드로이드와 같은 말이다", arguments: ["en", "ja", "ko"])
     func ownVoiceOptionDetailMatchesAndroid(language: String) throws {
         let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
@@ -21,10 +13,9 @@ struct VoiceLocalizationTests {
                 == ["en": "My voice", "ja": "自分の声", "ko": "내 목소리"][language])
     }
 
-    @Test("알람 행의 목소리 이름은 관계 라벨이 아니라 이름이다")
+    @Test("알람 행의 목소리 이름은 그 목소리의 이름이다")
     func alarmRowUsesVoiceName() {
-        var own = VoiceProfile(id: "own", name: "우리 엄마 목소리", status: "ready")
-        own.relationshipLabel = "엄마"
+        let own = VoiceProfile(id: "own", name: "우리 엄마 목소리", status: "ready")
         #expect(alarmRowVoiceName(voiceProfileID: "own", profiles: [own]) == "우리 엄마 목소리")
         #expect(alarmRowVoiceName(voiceProfileID: "missing", profiles: [own]) == nil)
     }
@@ -113,8 +104,6 @@ struct VoiceLocalizationTests {
                 == (language == "en" ? "Default voices" : "基本の声"))
         #expect(bundle.localizedString(forKey: "voice.register.submit", value: nil, table: nil)
                 == (language == "en" ? "Register" : "登録"))
-        #expect(VoiceRelationshipPreset.grandson.localizedDisplayLabel(bundle: bundle)
-                == (language == "en" ? "Grandchild" : "孫"))
         let quota = bundle.localizedString(forKey: "생성 가능 %lld/%lld회", value: nil, table: nil)
         #expect(String(format: quota, 1, 2).contains("1/2"))
     }

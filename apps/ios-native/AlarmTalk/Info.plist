@@ -48,6 +48,8 @@
   </array>
   <key>ALARMTALK_ADMOB_REWARDED_AD_UNIT_ID</key>
   <string>$(ADMOB_REWARDED_AD_UNIT_ID)</string>
+  <key>ALARMTALK_ADMOB_BANNER_AD_UNIT_ID</key>
+  <string>$(ADMOB_BANNER_AD_UNIT_ID)</string>
   <key>GADDelayAppMeasurementInit</key>
   <true/>
   <!-- 카카오 로그인(KakaoSignIn.swift). 앱 키는 project.yml 의 KAKAO_NATIVE_APP_KEY. 카카오톡이 로그인 뒤 kakao<앱 키>://oauth 로

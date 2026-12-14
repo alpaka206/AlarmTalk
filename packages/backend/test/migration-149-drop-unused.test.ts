@@ -50,7 +50,8 @@ describe('#149·#150 — 안 쓰는 칸·표·색인을 지운다', () => {
     // 지금도 읽고 쓰는 칸.
     expect(await columnsOf(db, 'manual_tts_usage')).toEqual(expect.arrayContaining(['pool_key', 'usage_month', 'used_count']));
     expect(await columnsOf(db, 'voice_uploads')).toEqual(expect.arrayContaining(['object_key', 'size_bytes', 'voice_profile_id']));
-    expect(await columnsOf(db, 'event_likes')).toEqual(expect.arrayContaining(['event_id', 'subject_id', 'count']));
+    // `event_likes` 는 #158 이 표째 지웠다(랜딩 이벤트 페이지 삭제).
+    expect(await tableExists(db, 'event_likes')).toBe(false);
     db.close();
   });
 

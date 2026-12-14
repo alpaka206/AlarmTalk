@@ -37,6 +37,8 @@ internal fun SettingsScreen(
     onOpenConsentHistory: () -> Unit,
     onOpenOssLicenses: () -> Unit,
     onLogout: () -> Unit,
+    /** 회원 탈퇴 — 확인 모달은 앱 레벨에서 뜬다(`MainViewModel.requestDeleteAccount`). */
+    onDeleteAccount: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -138,6 +140,17 @@ internal fun SettingsScreen(
                         label = stringResource(R.string.hs_settings_logout),
                         value = null,
                         onClick = { showLogoutConfirm = true },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    // 회원 탈퇴는 로그아웃과 한 카드에 둔다(2026-12-06 오너 — 더보기 탭 바깥에 두지 않는다). 이 행도 문이다 —
+                    // 빨갛게 칠하지 않는다. 확인 모달의 [탈퇴하기] 만 빨강이다.
+                    SettingsRow(
+                        label = stringResource(R.string.hs_settings_delete_account),
+                        value = null,
+                        onClick = onDeleteAccount,
                     )
                 }
             }

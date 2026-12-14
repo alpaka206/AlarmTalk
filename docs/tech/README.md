@@ -37,7 +37,7 @@ AlarmTalk의 시스템 구조와 API 개요.
    │ Turso libSQL │  │ Cloudflare R2│  │ 외부 API         │
    │ 도메인 테이블 │  │ voice + tts  │  │ ElevenLabs       │
    └──────────────┘  └──────────────┘  │ Google JWKS      │
-                                       │ Vertex / Resend  │
+                                       │ Resend           │
                                        │ FCM / Sentry     │
                                        └──────────────────┘
 ```
@@ -111,7 +111,6 @@ WorkManager.enqueueOneTimeWork(RemoteAlarmSyncWorker)
 | Turso libSQL | 주 DB | libSQL HTTP 클라이언트 |
 | Cloudflare R2 | 오브젝트 스토어(voice / TTS) | Workers 바인딩 `VOICE_BUCKET` |
 | ElevenLabs | 보이스 클론 + TTS | HTTPS REST |
-| Google Vertex (Gemini) | 동적 문구 생성·번역 | HTTPS REST, 서비스 계정 |
 | Firebase FCM (HTTP v1) | 계정 상태 신호 푸시(플랜 변경·결제 보류·목소리 접근 회수·탈퇴 신청 등) | HTTPS REST, 서비스 계정 OAuth |
 | Resend | 이메일 인증 코드 발송 | HTTPS REST |
 | Google JWKS | ID 토큰 검증 | HTTPS |

@@ -194,8 +194,11 @@ android {
         // 39 = 1.3.0 다시 올림(2026-11-30). 38 도 사전 출시 로봇에서 R8 문제가 나왔다 — 사용 기록 칸(`UsageEventProps`) 중
         //   `@SerializedName` 이 없던 칸이 `a`·`b` 로 나가 서버가 배치째 400 을 내고 기록 큐가 멈췄다(Sentry ALARMTALK-ANDROID-1X).
         //   38 은 승인됐지만 게시하지 않았다. ⚠ 강제 업데이트 하한은 이제 **39** 다.
-        versionCode = 39
-        versionName = "1.3.0"
+        // 40 = 1.4.0. 결제 전 목소리 미리듣기(저장하지 않으면 1시간 뒤 삭제), 등록 화면에서 관계·호칭 칸 삭제(등록 목소리는
+        // 기본 문구를 읽는다), 무료 계정의 알람·목소리 목록 끝 배너 광고, 회원 탈퇴를 설정으로 옮김, 법무 문서 9 를 싣는다 —
+        // 서버(정책 9·8 수락)가 이 빌드보다 먼저 나가야 한다. 강제 업데이트 하한은 아니다.
+        versionCode = 40
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "com.alarmtalk.app.AlarmTalkTestRunner"
 
@@ -249,6 +252,11 @@ android {
     val alarmTalkDevAdmobRewardedAdUnitId =
         admobProperty("alarmTalkDevAdmobRewardedAdUnitId", "ca-app-pub-3940256099942544/5224354917")
     val alarmTalkProdAdmobRewardedAdUnitId = admobProperty("alarmTalkProdAdmobRewardedAdUnitId", "")
+    // 무료 계정의 목록 끝 배너(`docs/spec/ad-rewards.md` §2-1). 보상형과 같은 규칙이다 — dev 기본값은 Google 의 시험용
+    // 적응형 배너 단위, 운영은 `~/.gradle/gradle.properties` 의 `alarmTalkProdAdmobBannerAdUnitId` 가 없으면 배너를 그리지 않는다.
+    val alarmTalkDevAdmobBannerAdUnitId =
+        admobProperty("alarmTalkDevAdmobBannerAdUnitId", "ca-app-pub-3940256099942544/9214589741")
+    val alarmTalkProdAdmobBannerAdUnitId = admobProperty("alarmTalkProdAdmobBannerAdUnitId", "")
 
     signingConfigs {
         if (releaseKeystoreProps != null) {
@@ -295,6 +303,11 @@ android {
                 "ADMOB_REWARDED_AD_UNIT_ID",
                 alarmTalkDevAdmobRewardedAdUnitId.asBuildConfigString(),
             )
+            buildConfigField(
+                "String",
+                "ADMOB_BANNER_AD_UNIT_ID",
+                alarmTalkDevAdmobBannerAdUnitId.asBuildConfigString(),
+            )
             manifestPlaceholders["admobAppId"] = alarmTalkDevAdmobAppId
             // 카카오 로그인 — dev 앱(`com.alarmtalk.app.dev`) 전용 네이티브 앱 키. 같은 카카오 앱(1500680)의 두 번째
             // 키라 서버의 앱 ID 대조는 그대로 통과한다. 네이티브 앱 키는 앱에 실리는 공개 식별자다(키 해시로 지킨다).
@@ -323,6 +336,11 @@ android {
                 "String",
                 "ADMOB_REWARDED_AD_UNIT_ID",
                 alarmTalkProdAdmobRewardedAdUnitId.asBuildConfigString(),
+            )
+            buildConfigField(
+                "String",
+                "ADMOB_BANNER_AD_UNIT_ID",
+                alarmTalkProdAdmobBannerAdUnitId.asBuildConfigString(),
             )
             manifestPlaceholders["admobAppId"] = alarmTalkProdAdmobAppId
             buildConfigField("String", "KAKAO_NATIVE_APP_KEY", KAKAO_PROD_NATIVE_APP_KEY.asBuildConfigString())

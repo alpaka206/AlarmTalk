@@ -113,6 +113,9 @@ enum APIErrorMessages {
             return String(localized: "지원하지 않는 오디오 형식이에요. 다른 파일로 다시 시도해 주세요.")
         case "VOICE_SLOT_EXHAUSTED", "VOICE_CAPACITY_EXHAUSTED":
             return String(localized: "지금은 목소리 생성 요청이 많아요. 잠시 후 다시 시도해 주세요.")
+        // 무료 계정의 결제 전 미리듣기 안전 한도(24시간 3번) — 안드로이드 `api_error_voice_free_preview_limit` 와 짝이다.
+        case "VOICE_FREE_PREVIEW_LIMIT_REACHED":
+            return String(localized: "녹음으로 만드는 미리 듣기 목소리는 하루 3번까지예요. 내일 다시 시도하거나 플러스 이용권으로 지금 바로 목소리를 저장해 보세요.")
         case "VOICE_LIMIT_REACHED":
             return String(localized: "등록할 수 있는 목소리를 다 채웠어요. 쓰지 않는 목소리를 지워 주세요.")
         case "VOICE_NOT_READY":
@@ -125,8 +128,6 @@ enum APIErrorMessages {
             return String(localized: "목소리는 한 달에 1번만 바꿀 수 있어요. 다음 달에 다시 시도해 주세요.")
         case "VOICE_PREVIEW_REQUIRED":
             return String(localized: "문구가 바뀌었어요. 새 문구를 끝까지 들어본 뒤 저장해 주세요.")
-        // `INVALID_VOICE_ENERGY` 는 두지 않는다 — 이 앱은 목소리의 결을 보내지 않아(2026-09-29
-        // '목소리 느낌' 선택 제거) 그 코드를 받을 길이 없다. 서버는 1.2.10 앱 때문에 아직 낸다.
         // 목소리 높이는 등록 확정 요청에만 싣는다(스펙 voice-and-message §4-3). 앱이 범위·눈금을 먼저 맞추므로
         // 범위 밖(400)은 서버의 범위가 앱과 갈렸을 때뿐이고, 409 는 등록이 끝난 목소리에 다른 높이를 실었을 때다.
         // 문구는 화면의 이름(`톤 조절`)을 따라 '톤' 이라 부른다(2026-10-08 — 그전 이름 '목소리 높이'). 코드는 그대로다.

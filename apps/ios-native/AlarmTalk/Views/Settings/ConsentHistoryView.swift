@@ -118,7 +118,7 @@ struct ConsentHistoryView: View {
     }
 
     private var overseasNotice: some View {
-        Text(String(localized: "국외 이전 동의는 서비스 이용에 반드시 필요해요. 철회하려면 더보기에서 회원 탈퇴를 진행해 주세요."))
+        Text(String(localized: "국외 이전 동의는 서비스 이용에 반드시 필요해요. 철회하려면 설정에서 회원 탈퇴를 진행해 주세요."))
             .font(theme.typography.bodySmall)
             .foregroundStyle(theme.palette.onSurfaceVariant)
             .padding(.horizontal, 4)

@@ -29,7 +29,10 @@ final class SocialFeatureViewModel: ObservableObject {
     /// ⚠ 왜 필요한가 — `refreshAll` 은 갈래마다 따로 실패를 삼킨다. 그래서 새 응답과
     /// **옛 값**이 한 스냅샷에 섞일 수 있고, 그 상태로 강등을 돌리면 **지금 유료인 사용자의
     /// 목소리 알람이 톤으로 바뀐다**(2026-08-18 Codex #697 P1). 파괴적 판단은 이 값이 true 일 때만.
-    private(set) var entitlementSnapshotComplete = false
+    ///
+    /// `@Published` 다 — 배너 광고 판정(`BannerAdGate.shows`)이 '이번 실행에 서버 답을 받았는가' 로 읽는다. `subscription` 은
+    /// 디스크에서 되살린 지난 답일 수 있어 그 신호가 못 된다.
+    @Published private(set) var entitlementSnapshotComplete = false
 
     /// 해지 한 번의 결과 — 이용권 화면이 위쪽 토스트·알럿으로 그린다(안드로이드 `cancelSubscription` 의 `message`·
     /// `billingPlayManageUrl`). 예전에는 결과를 `statusMessage`(2026-11-23 삭제)에만 적었는데 그 값을 그리는 화면이 없어, 해지가 됐는지

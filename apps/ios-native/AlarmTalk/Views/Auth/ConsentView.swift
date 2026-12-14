@@ -219,7 +219,7 @@ struct ConsentView: View {
                 checked: checked.contains(type),
                 onToggle: toggle,
                 label: isOptional ? String(localized: "[선택] 음성 AI 처리를 위한 국외 이전 동의") : String(localized: "[필수] 음성 AI 처리를 위한 국외 이전 동의"),
-                detail: String(localized: "음성 AI, 번역, 동적 문구 처리를 위해 음성·알람 문구·운세 입력값이 ElevenLabs, Google Vertex 등 국외 처리자에게 전송될 수 있습니다.")
+                detail: String(localized: "음성 AI 처리를 위해 음성과 알람 문구가 ElevenLabs 등 국외 처리자에게 전송될 수 있습니다.")
             )
         case "marketing":
             ConsentRow(

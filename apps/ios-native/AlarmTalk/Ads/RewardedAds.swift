@@ -73,6 +73,23 @@ final class RewardedAds: NSObject {
         }
     }
 
+    /// 광고 SDK 를 한 번만 시작한다 — 보상형과 배너(`BannerAds.swift`)가 함께 쓴다. 동의를 확인한 **뒤에** 부른다.
+    func ensureStarted() async {
+        if !started {
+            started = true
+            _ = await MobileAds.shared.start()
+        }
+    }
+
+    /// 양식을 띄우지 않고 광고를 요청해도 되는지 — 배너용. 동의 정보만 갱신하고, 요청할 수 있으면 SDK 를 시작한다.
+    func prepareForQuietAdRequest() async -> Bool {
+        guard configured else { return false }
+        await refreshConsentInfo()
+        guard ConsentInformation.shared.canRequestAds else { return false }
+        await ensureStarted()
+        return true
+    }
+
     // MARK: 불러오기·표시
 
     /// 동의를 거쳐 광고를 불러오고 SSV 옵션을 싣는다. 서버의 시작 승인은 이 **뒤**, [show] **앞**에 받는다.
@@ -80,10 +97,7 @@ final class RewardedAds: NSObject {
         guard let config = AdMobConfig.current, !ssvUserID.isEmpty, !ssvCustomData.isEmpty else { return .failed }
         guard let presenter = Self.topViewController() else { return .failed }
         guard await gatherConsent(from: presenter) else { return .consentUnavailable }
-        if !started {
-            started = true
-            _ = await MobileAds.shared.start()
-        }
+        await ensureStarted()
         do {
             let ad = try await RewardedAd.load(with: config.rewardedAdUnitID, request: Request())
             let options = ServerSideVerificationOptions()

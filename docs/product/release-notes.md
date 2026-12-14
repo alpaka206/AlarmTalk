@@ -24,9 +24,46 @@ node -e "const m=require('fs').readFileSync('docs/product/release-notes.md','utf
 
 ---
 
+## 1.4.0 (versionCode 40 / iOS 빌드 16)
+
+결제 전 목소리 미리 들어 보기(저장하지 않으면 1시간 뒤 삭제), 목소리 등록 화면에서 관계·호칭 칸 삭제(등록한 목소리는 기본 문구를
+읽는다 — 말투 분석 대기가 없어졌다), 무료 계정의 알람·목소리 목록 끝 배너 광고, 회원 탈퇴를 설정 화면(로그아웃 아래)으로 옮김.
+법무 문서 9 를 싣는다. 문안은 GPT 초안(2026-12-14)이고 오너 확인 전이다. 두 스토어 문안이 같다(Play 최대 367자 — en-US).
+
+### Play (Android 40) · App Store (iOS 빌드 16)
+
+### ko-KR
+
+```text
+• 결제 전에 녹음하거나 음성 파일을 올려 그 목소리로 만든 인사 한 문장을 들어 볼 수 있어요. 저장해서 알람에 쓰려면 플러스가 필요해요.
+• 목소리 등록에 필요한 입력 칸이 줄고 준비 시간이 짧아졌어요.
+• 무료 계정은 알람 목록과 목소리 목록 맨 아래에 배너 광고가 보여요. 알람이 울리는 화면에는 광고가 없어요.
+• 회원 탈퇴 메뉴를 설정 화면의 로그아웃 아래로 옮겼어요.
+```
+
+### en-US
+
+```text
+• You can record or upload audio to preview one greeting in that voice before paying. Saving it for alarms requires Plus.
+• Voice registration now has fewer fields and a shorter preparation time.
+• Free accounts see banner ads at the bottom of the alarm and voice lists. There are no ads on the ringing screen.
+• Account deletion has moved to Settings, below Log out.
+```
+
+### ja-JP
+
+```text
+• 支払い前に録音するか音声ファイルをアップロードして、その声で作ったあいさつを1文試聴できます。保存してアラームに使うにはプラスが必要です。
+• 声の登録に必要な入力項目が減り、準備時間が短くなりました。
+• 無料アカウントでは、アラーム一覧と声の一覧の一番下にバナー広告が表示されます。アラームが鳴る画面には広告はありません。
+• 退会メニューを設定画面のログアウトの下に移しました。
+```
+
+---
+
 ## 1.3.0 (versionCode 37 / iOS 빌드 15)
 
-v1.3 출시(`docs/qa/v1-3-handoff.md`). 무료 체험·직접 입력 무료 3회·카카오 로그인·응원 다양하게/고정·기상 인사와, 2026-11-30 오너
+v1.3 출시. 무료 체험·직접 입력 무료 3회·카카오 로그인·응원 다양하게/고정·기상 인사와, 2026-11-30 오너
 검수 문장(사주 일진 운세 20 · 새 날씨·약 · 응원 14 · 기상 인사 · 첫 인사)과 클립 끝 무음이 실린다(`docs/spec/voice-and-message.md`
 §5-1). 새 문장은 새 묶음이라 **공개(`--release`)해야** 앱에 나온다 — dev 는 2026-11-30 공개했고 운영은 main 배포 뒤 공개한다.
 문안은 GPT 초안(2026-11-30)이고 오너 확인 전이다. 끝 무음은 새로 구운 문구에만 있다(직접 입력·옛 클립 제외 — `clipTailSilenceMs`) — 문안도 '새로 바뀐 문구' 로 좁혔다. 길이는 위 명령으로 쟀다(Play 최대 441자 — en-US).

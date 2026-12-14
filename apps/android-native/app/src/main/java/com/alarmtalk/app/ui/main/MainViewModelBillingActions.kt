@@ -391,6 +391,7 @@ internal fun MainViewModel.startPlayPurchase(activity: android.app.Activity, pro
     val ticket = accessTicket()
     val session = sessionOrMessage(R.string.msg_gb_login_required_purchase_plan) ?: return
     if (billingBusy || ticket == null || ticket.userId != session.user.id) return
+    purchaseStartedThisRun = true
     viewModelScope.launch {
         billingBusy = true
         // ⚠ **Play 를 열기 전에 서버에 묻는다**(코덱스 #730 4차). 다른 스토어가 아직 갱신을

@@ -23,7 +23,6 @@ struct MenuView: View {
     let onOpenBilling: () -> Void
 
     @State private var themeDialogOpen = false
-    @State private var deleteConfirming = false
 
     var body: some View {
         // 카드 사이 16 — 안드로이드 `MenuTabPanel` 의 `spacedBy(16.dp)`.
@@ -57,30 +56,7 @@ struct MenuView: View {
             }
             .settingsCard(title: nil)
 
-            VStack(alignment: .leading, spacing: 0) {
-                // ⚠ **행을 빨갛게 칠하지 말 것**(2026-08-17 지시). 탈퇴도 이 행에서는 아무 일도 일어나지 않는다 — 확인 알럿의
-                // [탈퇴] 가 빨강이고, 거기서만 되돌릴 수 없는 일이 벌어진다(안드로이드 `MenuTabPanel` 의 탈퇴 행도 같다).
-                // 신청이 도는 동안(`auth.isBusy`)에는 행을 잠그고 꺾쇠 자리에 진행 표시를 그린다 — 안드로이드는 확인 창을 연 채
-                // 버튼을 잠그는데(`DeleteAccountConfirmDialog` 의 `busy`), 시스템 알럿은 누르는 순간 닫혀 그 자리가 없다.
-                SettingsValueButton(
-                    label: "회원 탈퇴",
-                    verticalPadding: 8,
-                    showsProgress: auth.isBusy,
-                    action: { deleteConfirming = true }
-                )
-                .disabled(auth.isBusy)
-                // 탈퇴 신청 실패 — 알럿은 이미 닫혔으니 그 행 아래에 빨간 글자로 남긴다(다시 신청하면 지운다).
-                // 행 이름과 같은 시작선이다(행 안쪽 12).
-                if let message = auth.actionErrorMessage(for: .accountDeletion) {
-                    Text(message)
-                        .font(theme.typography.bodySmall)
-                        .foregroundStyle(theme.palette.error)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 10)
-                }
-            }
-            .settingsCard(title: nil)
+            // 회원 탈퇴는 설정 화면의 계정 카드(로그아웃 아래)로 옮겼다(2026-12-06 오너 — 더보기 바깥에 두지 않는다. `AccountPanel`).
 
             // 버전 줄 — 안드로이드 `MenuTabPanel` 과 같은 bodySmall(12)·위 4.
             Text(String(localized: "앱 버전 \(Self.appVersion)"))
@@ -98,15 +74,6 @@ struct MenuView: View {
                 }
             )
             // 높이는 `SelectionSheet` 가 내용에 맞춰 잡는다(위 주석 참조).
-        }
-        // 30일 유예 탈퇴. 즉시 삭제가 아니라는 것을 문구가 분명히 말해야 한다.
-        .alert(String(localized: "정말 탈퇴할까요?"), isPresented: $deleteConfirming) {
-            Button(String(localized: "탈퇴"), role: .destructive) {
-                Task { await auth.requestAccountDeletion() }
-            }
-            Button(String(localized: "취소"), role: .cancel) {}
-        } message: {
-            Text(String(localized: "30일 뒤에 계정과 모든 데이터가 영구 삭제돼요. 그 전에 다시 로그인하면 탈퇴를 취소할 수 있어요."))
         }
     }
 

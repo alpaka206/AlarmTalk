@@ -363,20 +363,9 @@ internal fun MainViewModel.createVoiceProfiles(items: List<VoiceProfileCreationD
     // 아래 두 거절도 등록 창에서 누른 `등록` 의 답이다 — 창이 열려 있으면 그 안에 쓴다
     // ([showVoiceRegistrationFailure]). 화면이 같은 조건을 먼저 막지만, 두 판정이 어긋난 순간에
     // 스낵바로만 말하면 사용자는 아무 반응 없는 버튼만 본다.
-    if (!isPaidVoiceEntitledOptimistic()) {
-        showVoiceRegistrationFailure(
-            errorCode = null,
-            text = getApplication<android.app.Application>().getString(R.string.plan_gate_paid_message),
-        )
-        return false
-    }
-    val drafts = items.map {
-        it.copy(
-            name = it.name.trim(),
-            relationshipLabel = it.relationshipLabel.trim(),
-            listenerTitle = it.listenerTitle.trim(),
-        )
-    }
+    // 이용권은 여기서 묻지 않는다(2026-12-06 — 결제 전 무료 미리듣기). 초안은 무료도 만들고, 이용권은 확정(`promoteVoiceDraft`)
+    // 이 묻는다. 무료 계정의 하루 안전 한도는 서버가 429 `VOICE_FREE_PREVIEW_LIMIT_REACHED` 로 답한다.
+    val drafts = items.map { it.copy(name = it.name.trim()) }
     if (drafts.isEmpty() || drafts.any { it.name.isBlank() }) {
         showVoiceRegistrationFailure(
             errorCode = null,
@@ -570,8 +559,6 @@ internal fun MainViewModel.promoteVoiceDraft(
             val official = profile.copy(
                 name = resolvedName,
                 isDraft = false,
-                relationshipLabel = profile.relationshipLabel ?: draft?.relationshipLabel,
-                listenerTitle = profile.listenerTitle ?: draft?.listenerTitle,
             )
             pendingVoiceDraft = null
             // ⚠ **교체한 기기에서 곧바로 내린다 — 목록에 올리기 전에.** 교체는 옛 프로필 행을
@@ -675,19 +662,6 @@ internal suspend fun MainViewModel.confirmVoicePreviewPlayed(profileId: String, 
 }
 
 /**
- * 등록 미리듣기 문구 직접 수정. 서버가 previewed_at 을 리셋하므로 호출 후에는
- * 수정본을 끝까지 다시 들어야 승격(keep)할 수 있다. 정규화된 최종 문구를 돌려준다.
- */
-internal suspend fun MainViewModel.updateVoicePreviewText(profileId: String, text: String): String {
-    val session = authSession ?: error("Authentication required")
-    return api.updateVoicePreviewText(
-        authorization = AlarmTalkApiClient.bearer(session.token),
-        id = profileId,
-        request = com.alarmtalk.app.network.VoicePreviewTextUpdateRequest(previewText = text),
-    ).previewText
-}
-
-/**
  * 등록 초안을 지운다(`draft_only`).
  *
  * @param surfaceFailure 실패를 사용자에게 말하는가. 사용자가 누른 삭제(확정 화면의 `다시 만들기`·나가기 경고)는 말한다
@@ -755,11 +729,7 @@ internal fun MainViewModel.renameVoiceProfile(
         }.onSuccess { profile ->
             voiceProfiles = voiceProfiles.map {
                 if (it.id == profile.id) {
-                    it.copy(
-                        name = profile.name,
-                        relationshipLabel = profile.relationshipLabel ?: it.relationshipLabel,
-                        listenerTitle = profile.listenerTitle ?: it.listenerTitle,
-                    )
+                    it.copy(name = profile.name)
                 } else {
                     it
                 }
@@ -823,7 +793,10 @@ internal suspend fun MainViewModel.generateTtsAudio(request: TtsGenerateRequest)
     // 무료가 앱에서 먼저 막는 것은 **등록(클론) 목소리**뿐이다. 기본 목소리 직접 입력은 무료도 월 3회 만든다
     // (`docs/spec/voice-and-message.md` §8, 2026-10-26) — 예전에는 프리셋만 통과시켜 무료의 기본 목소리 직접 입력이 서버에 닿기도
     // 전에 "유료 이용권" 문구로 막혔다. 횟수·광고 보상은 서버의 429 하나가 정한다.
-    if (!isPaidVoiceEntitledOptimistic() && !request.isFreeSystemPresetRequest() && !request.isFreeSystemManualRequest()) {
+    // 초안의 확인용 미리듣기(`draftPreview`)는 무료도 보낸다(2026-12-06) — 문구는 서버가 정한 인사 한 문장뿐이다.
+    if (!isPaidVoiceEntitledOptimistic() && !request.draftPreview &&
+        !request.isFreeSystemPresetRequest() && !request.isFreeSystemManualRequest()
+    ) {
         throw UserFacingException(getApplication<android.app.Application>().getString(R.string.plan_gate_paid_message))
     }
     val session = authSession ?: throw UserFacingException(getApplication<android.app.Application>().getString(R.string.msg_voice_tts_generate_login_required))
@@ -1175,30 +1148,6 @@ internal suspend fun MainViewModel.retryVoicePrerender(profileId: String): Boole
         throw error
     } catch (error: Exception) {
         AlarmTalkLog.reportError("Failed to retry voice prerender id=$profileId", error)
-        false
-    }
-}
-
-/**
- * 말투 분석 재시도. 성공하면 프로필의 speech_style_status 를 갱신한다.
- *
- * ⚠ **말없이 다시 건다**(2026-11-09 오너) — 목소리 탭이 실패를 보면 스스로 부른다(`VoiceAutoRetry`). 실패해도 클립은 기본
- *   말투로 만들어지므로 화면에 아무것도 띄우지 않고, 남의 안내(`voiceTabError`)도 지우지 않는다.
- */
-internal suspend fun MainViewModel.retryVoiceSpeechStyleAnalysis(profileId: String): Boolean {
-    val session = authSession ?: return false
-    return try {
-        val response = api.retryVoiceSpeechStyle(AlarmTalkApiClient.bearer(session.token), profileId)
-        if (response.success) {
-            voiceProfiles = voiceProfiles.map {
-                if (it.id == profileId) it.copy(speechStyleStatus = response.status ?: "done") else it
-            }
-        }
-        response.success
-    } catch (error: kotlin.coroutines.cancellation.CancellationException) {
-        throw error
-    } catch (error: Exception) {
-        AlarmTalkLog.reportError("Failed to retry voice speech style analysis id=$profileId", error)
         false
     }
 }

@@ -8,12 +8,12 @@
 
 | 스토어 | 게재 중 | 대기 | 등록정보 |
 | --- | --- | --- | --- |
-| Google Play | **`39 (1.3.0)` — `PUBLISHED`, 100%(completed)** — 2026-11-30 승인 → 19:0x 게시 개요에서 '게시'(광고 선언·데이터 보안과 함께) → 곧바로 API 로 100%(`.claude/release-tools/play-complete-130-39.mjs`, 추가 심사 없음). 게시 전 Sentry 에 39 오류 0. 37 은 사전 출시 로봇에서 카카오 SDK R8 크래시(ALARMTALK-ANDROID-1W)로, 38 은 승인됐지만 사용 기록 칸 R8 이름 축소(ALARMTALK-ANDROID-1X, #1012)로 게시하지 않고 39 로 바꿨다 | 없음 | **(C)** — (D) 는 39 게재 뒤(이제 올릴 차례) |
+| Google Play | **`39 (1.3.0)` — `PUBLISHED`, 100%(completed)** — 2026-11-30 승인 → 19:0x 게시 개요에서 '게시'(광고 선언·데이터 보안과 함께) → 곧바로 API 로 100%(`.claude/release-tools/play-complete-130-39.mjs`, 추가 심사 없음). 게시 전 Sentry 에 39 오류 0. 37 은 사전 출시 로봇에서 카카오 SDK R8 크래시(ALARMTALK-ANDROID-1W)로, 38 은 승인됐지만 사용 기록 칸 R8 이름 축소(ALARMTALK-ANDROID-1X, #1012)로 게시하지 않고 39 로 바꿨다 | 없음 | **(D)** — 2026-11-30 게시(`.claude/release-tools/play-listing-d.mjs`, 승인 20분) |
 | App Store | **1.3.0(빌드 15)** — `READY_FOR_SALE`(2026-11-30 승인, `AFTER_APPROVAL` + 단계적 출시 7일 — 자동 업데이트만 나눠 주고 손으로는 누구나 받는다) · 플러스 구독 `APPROVED` | 없음. ⚠ App Privacy(이름 삭제·구입 내역 분석)는 아직 — ASC 화면이 항목 이름을 그리지 못해(2026-11-30) 오너가 한다 | 1.3.0 레코드 |
 
 - 2026-11-30 v1.3: main 릴리스(#983 → f0b398a5e, 운영 마이그레이션 156), 운영 스톡 다섯 묶음 공개(cheer_v2·wake_v1·fortune_v2·weather_v2·
   medication_v2), ASC 서버 알림 V2 운영 URL 등록·테스트 알림 SUCCESS. **강제 업데이트 하한은 Android 39·iOS 15** — 두 스토어 게재를
-  확인한 뒤에만 올린다(`docs/qa/v1-3-handoff.md` §4-1). 남은 오너 일: 카카오 연결 해제 웹훅을 운영 주소로(콘솔 계정), Play '게시'.
+  확인한 뒤에만 올린다. 남은 오너 일: 카카오 연결 해제 웹훅을 운영 주소로(콘솔 계정), Play '게시'.
 
 - 2026-10-26: 두 스토어 1.2.16 게재 확인 뒤 강제 업데이트(`app-version.ts` Android 36·iOS 14)를 올렸다. 옛 앱 호환
   응답 정리는 그다음 서버 릴리스다(`docs/spec/plan-gates.md` 「강제 업데이트」 4).
@@ -48,17 +48,25 @@
 
 ## 다음 할 일 (순서대로)
 
-0. [ ] **v1.3 게재까지** — 2026-11-30 main 릴리스·운영 스톡 공개·두 스토어 제출을 마쳤다(위 표). 남은 순서는
-       [`v1-3-handoff.md`](v1-3-handoff.md) §4-1 이다:
-       - ① Play 39 승인 뒤 **Play Console 게시 개요에서 '게시'**(관리형 게시 — 광고 선언·데이터 보안 2개와 함께 나간다. API 로 못 누른다).
-       - ② App Store 승인(AFTER_APPROVAL·단계적 7일)과 함께 **App Privacy**(이름 삭제·구입 내역 분석).
-       - ③ (2026-11-30 서버 PR — 하한 39/15·재동의 8·문서 7 제거) **Play 39 를 100% 로 올려 끝낸 뒤**(단계적 출시 20% 에서 시작한다 — 나머지 사용자는 39 를 받을 수 없다) 두 스토어
-         게재를 확인하고 **하한 Android 39·iOS 15** 와 **8판 재동의**(§4-1 「모든 사용자 8판 재동의」). 20% 인 채로 올리면 39 를
-         못 받는 80% 가 앱에 못 들어간다. (App Store 단계적 출시는 자동 업데이트만 나눠 주고 손으로는 누구나 받는다.)
-       - ④ Play 등록정보 (D)(39 게재 뒤).
-1. [ ] **탈퇴 오류 수정 배포 뒤 관찰** — [Sentry 확인 기록](sentry-followup-2026-10-18.md). 운영 재발 여부는 별도 관찰한다.
+00. [ ] **v1.4 출시** (2026-12-14 준비 — 버전 1.4.0, Android 40·iOS 16, 법무 문서 9. 서버(9·8 수락)가 앱보다 먼저 나간다):
+       - develop 에 있는 것: Gemini(Vertex) 전부 삭제·등록 목소리는 기본 문구(#1020), 결제 전 미리듣기·1시간 삭제(#1020),
+         무료 계정 배너 광고(#1020 — 서버 스위치 `lib/banner-ads.ts`), 이벤트 페이지·Perso 삭제(#1022), 마이그레이션 #157~#161.
+       - **오너 몫**: AdMob 배너 광고 단위 4개(두 앱 × 운영·dev)를 만들고 운영 ID 를 `~/.gradle/gradle.properties` 의
+         `alarmTalkProdAdmobBannerAdUnitId`, iOS `Local.xcconfig` 의 `ADMOB_BANNER_AD_UNIT_ID[config=Release]` 에 넣는다 — **없으면 1.4 에 배너가
+         안 뜬다**(이 맥의 Chrome 은 AdMob 계정이 아니다). 그 뒤 Android 서명 AAB 빌드(오너 셸).
+       - 실기기 확인(아직 안 했다): 결제 전 미리듣기 → 이용권 화면, 1시간 삭제, 배너(무료만), 설정의 회원 탈퇴.
+       - 스토어: Play 등록정보 (E1) 은 main 배포 날, (E2) 는 40 게재 뒤(`docs/product/play-store-listing.md`). App Store 는 1.4.0 레코드에 (E).
+         배너에 맞춰 Play 데이터 보안·App Privacy 를 다시 본다(`docs/legal/store-disclosures.ko.md`). 출시 노트는 `release-notes.md` 1.4.0.
+       - 정할 것(오너): 배너 광고(수집 범위 확대)로 9판 재동의를 받을지 — 지금은 받지 않는다(최소 버전 그대로).
+       - ElevenLabs 키를 2026-12-14 에 새 키(같은 워크스페이스의 다른 멤버)로 바꿨다 — 기본 목소리 4종은 보이스 라이브러리에서 같은
+         ID 로 다시 담았고, 옛 키로 만든 클론은 새 키에서 보이지 않는다(운영 0개, dev 1개는 다시 등록).
+0. [ ] **v1.3 마무리 — 오너 몫 둘** (2026-11-30 게재·Play 100%·(D) 게시·하한 39/15·8판 재동의(#1016, 21:05 main)까지 끝냈다):
+       - **App Privacy**(이름 삭제·구입 내역에 분석 목적) — ASC '앱이 수집하는 개인정보' 화면이 항목 이름을 그리지 못해 못 했다.
+       - **Play '판매자 상태 선언'**(Play Console 알림, 2027-02-01 기한).
+       그 뒤 1.3 강제 업데이트 후 정리(옛 앱 호환 응답 `LEGACY_EMPTY_NAME` 칸 빼기, cheer_v1 은퇴 등).
+1. [ ] **탈퇴 오류 수정 배포 뒤 관찰** — 운영 재발 여부는 별도 관찰한다.
 
-(1.2.15 심사·커플·가족 이용권 폐지 출시·10/31 개인 플랜 종료는 끝났다 — 이력은 git 과 [`v1-3-handoff.md`](v1-3-handoff.md).)
+(1.2.15 심사·커플·가족 이용권 폐지 출시·10/31 개인 플랜 종료는 끝났다 — 이력은 git 에 있다.)
 
 ## CI
 
@@ -70,10 +78,9 @@
 
 ## 정리할 것 (아무 때나, 급하지 않다)
 
-- [ ] 랜딩 이벤트 `love` 의 배포 창 재시도 걷어내기 — prod 가 `love` 를 받는다(2026-10-16 `POST /api/event/1/clips` 에
-      없는 목소리로 `kind: "love"` → 404). 목록은 `apps/landing/components/event/event-api.ts` 의 `DEPLOY_WINDOW_RETRY_DELAYS_MS` 주석.
-- [ ] 랜딩 이벤트 옛 종류 `comfort`·`chuseok` 호환 제거 — 백엔드 `lib/event-voices.ts` 의 `LEGACY_EVENT_MESSAGE_KINDS`·
-      `EVENT_MESSAGES.comfort`·`.chuseok`, 회귀 `event-clips.test.ts` 의 두 케이스, `apps/landing/public/event/voice1.chuseok.jpg`.
+- [x] 랜딩 이벤트 페이지 삭제(2026-12-07 오너 — "아예 완전히") — 페이지·메뉴·사이트맵·문구, 서버 `/api/event/*`·Perso 연동,
+      표 `event_likes`·`event_slot_cursor`(마이그레이션 #158)를 지웠다. 옛 주소(`/event/…`·`/cheer/`)는 홈으로 보낸다(`vercel.json`).
+      남은 일: 두 워커의 `PERSO_API_KEY` 비밀 삭제(그 환경에 배포된 뒤).
 - [x] 백엔드의 닿지 않는 라이브 생성 코드 삭제(2026-11-23) — `tts.ts` 의 `randomRequested` 갈래·동적 문장 블록, `vertex-translate.ts` 의
       동적 생성기, `GOOGLE_VERTEX_DYNAMIC_TEXT_ENABLED` 를 지웠다. 400 `RANDOM_TTS_RETIRED` 와 그 코드는 옛 앱 계약이라 남겼고,
       관계·호칭·지문 판정 테스트는 `prerenderRejectionReason` 으로 옮겼다. 등록 미리듣기 헬퍼(`presetTextWithListenerTitle` 등)는 그대로다.

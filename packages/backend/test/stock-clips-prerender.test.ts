@@ -10,6 +10,9 @@ import {
   markPrerenderFailed,
   CLONE_PRERENDER_CATEGORIES,
   CLONE_CLIP_SEEDS,
+  CLONE_CONTENT_SUPPLEMENTS,
+  cloneFixedLine,
+  STOCK_CLIP_PRESETS,
   type PrerenderVoice,
 } from '../src/lib/stock-clips';
 
@@ -150,13 +153,11 @@ describe('findMissingStockTargets (클론 톤 적응 스코프)', () => {
     categories: CLONE_PRERENDER_CATEGORIES,
     languageOverride: 'ko',
     isClone: true,
-    relationshipLabel: '할머니',
-    listenerTitle: '규원아',
     claimToken: 'claim-current',
     ...over,
   });
 
-  it('클론은 CLONE_CLIP_SEEDS 전량을 앱 언어 1개로, toneAdapt·관계/호칭·소유자를 실어 생성', async () => {
+  it('클론은 기본 세트 전량을 등록 언어 1개로, 기본 목소리 대사 그대로·소유자를 실어 생성', async () => {
     const db = await setupDb();
     await insertVoice(db, { id: 'clone-ready' });
 
@@ -168,24 +169,39 @@ describe('findMissingStockTargets (클론 톤 적응 스코프)', () => {
     );
     // languageOverride='ko' → 앱 언어 1개만(비용 곱연산 회피).
     expect(new Set(targets.map((t) => t.language))).toEqual(new Set(['ko']));
-    // 클론은 전부 톤 적응 + 관계/호칭 전달 + 실소유자.
+    // 클론은 전부 클론 표식 + 실소유자.
     expect(targets.every((t) => t.toneAdapt === true)).toBe(true);
-    expect(
-      targets.every((t) => t.relationshipLabel === '할머니' && t.listenerTitle === '규원아'),
-    ).toBe(true);
     expect(targets.every((t) => t.ownerUserId === 'owner-1')).toBe(true);
     expect(targets.every((t) => t.voiceProfileId === 'clone-ready')).toBe(true);
     expect(targets.every((t) => t.claimToken === 'claim-current')).toBe(true);
-    // baseText 는 최종 문구가 아니라 **생성 seed(지시문)** 이다 — 그 성질만 고정한다.
-    // ⚠ 낱말이나 어미에 묶지 말 것. 예전에는 `'알리'` 를 찾았는데, 시드를 다듬으며
-    //   '알린 뒤' 가 되자 실패했다 — '알린' 은 '알리'+'ㄴ' 이 아니라 별개 음절이라
-    //   부분문자열이 아니다. 고정할 것은 "완성 문구가 아니라 **지시문**" 이라는 계약이다.
-    const weatherSeed = targets.find((t) => t.category === 'weather')?.baseText ?? '';
-    expect(weatherSeed.length).toBeGreaterThan(20);
-    // 지시문은 '~한다/~준다/~권한다' 로 끝난다(완성 대사는 그렇게 끝나지 않는다).
-    expect(weatherSeed).toMatch(/(한다|준다|챙긴다)\.?$/);
-    // 완성 대사와 달리 delivery 태그가 없다 — 태그는 생성 결과에 붙는다.
-    expect(weatherSeed).not.toMatch(/\[[a-z]/i);
+    // baseText 는 **낭독할 글자 그대로**다 — 기본 목소리 대사(2026-12-06, Gemini 를 뺐다). 지시문(시드)이 아니다.
+    for (const target of targets) {
+      expect(target.baseText).toBe(cloneFixedLine(target.category, target.variantIndex, 'ko'));
+    }
+    const greeting = targets.find((t) => t.category === 'greeting')!;
+    expect(greeting.baseText).toBe(STOCK_CLIP_PRESETS.find((p) => p.category === 'wake')!.texts.ko[0]);
+    const weather = targets.filter((t) => t.category === 'weather').sort((a, b) => a.variantIndex - b.variantIndex);
+    expect(weather.map((t) => t.baseText)).toEqual(STOCK_CLIP_PRESETS.find((p) => p.category === 'weather_v2')!.texts.ko);
+    // 약은 새 약 2개 + 옛 약 첫 줄(자리 3개를 지킨다 — 옛 앱의 완전성 판정).
+    const medication = targets.filter((t) => t.category === 'medication').sort((a, b) => a.variantIndex - b.variantIndex);
+    expect(medication.map((t) => t.baseText)).toEqual([
+      ...STOCK_CLIP_PRESETS.find((p) => p.category === 'medication_v2')!.texts.ko,
+      STOCK_CLIP_PRESETS.find((p) => p.category === 'medication')!.texts.ko[0],
+    ]);
+    // 지시문은 '~한다/~권한다' 로 끝난다 — 낭독 글자에 섞이면 안 된다.
+    expect(targets.every((t) => !/(한다|준다|챙긴다)\.?$/.test(t.baseText))).toBe(true);
+  });
+
+  it('모든 자리·모든 등록 언어에 대사가 있다(없는 언어는 한국어)', () => {
+    for (const language of ['ko', 'en', 'ja']) {
+      for (const group of [...CLONE_CLIP_SEEDS, ...CLONE_CONTENT_SUPPLEMENTS]) {
+        group.seeds.forEach((_, index) => {
+          expect(cloneFixedLine(group.category, index, language).length).toBeGreaterThan(5);
+        });
+      }
+    }
+    expect(cloneFixedLine('greeting', 0, 'fr')).toBe(cloneFixedLine('greeting', 0, 'ko'));
+    expect(() => cloneFixedLine('greeting', 1, 'ko')).toThrow();
   });
 
   // ⚠ **먼저 쓸 것부터 만든다**(2026-08-20). 사전렌더는 5분 주기 배치라 풀셋이 채워지기까지
@@ -311,7 +327,7 @@ describe('findMissingStockTargets (클론 톤 적응 스코프)', () => {
     expect(targets).toHaveLength(CLONE_TOTAL_SEEDS);
   });
 
-  it('listReadyCloneVoices 로 만든 클론 보이스는 isClone·관계/호칭이 실려 톤 적응 대상이 된다', async () => {
+  it('listReadyCloneVoices 로 만든 클론 보이스는 isClone 이 실려 클론 대상이 된다', async () => {
     const db = await setupDb();
     await db.execute({
       sql: `INSERT INTO voice_profiles (id, user_id, name, elevenlabs_voice_id, status, is_system, is_draft, relationship_label, listener_title)
@@ -322,43 +338,12 @@ describe('findMissingStockTargets (클론 톤 적응 스코프)', () => {
       { voiceProfileId: 'clone-ready', ownerUserId: 'owner-1', language: 'ko', claimToken: 'c1' },
     ]);
     expect(voices[0]!.isClone).toBe(true);
-    expect(voices[0]!.relationshipLabel).toBe('아빠');
-    expect(voices[0]!.listenerTitle).toBe('아들');
     const targets = await findMissingStockTargets(db, voices);
-    expect(targets.every((t) => t.toneAdapt && t.relationshipLabel === '아빠')).toBe(true);
+    expect(targets.every((t) => t.toneAdapt)).toBe(true);
+    // 관계·호칭은 대사에 들어가지 않는다 — 받아 적어 둘 뿐이다.
+    expect(targets.every((t) => !t.baseText.includes('아들'))).toBe(true);
   });
 
-  it('확정된 preview_text 는 styleReference 로 실려 모든 톤 적응 대상에 전달된다', async () => {
-    const db = await setupDb();
-    await db.execute({
-      sql: `INSERT INTO voice_profiles (id, user_id, name, elevenlabs_voice_id, status, is_system, is_draft, relationship_label, listener_title, preview_text)
-            VALUES ('clone-style', 'owner-1', 'clone-style', 'el_y', 'ready', 0, 0, '엄마', '딸', '딸, 좋은 아침이야. 오늘도 잘 보내자.')`,
-      args: [],
-    });
-    const voices = await listReadyCloneVoices(db, [
-      { voiceProfileId: 'clone-style', ownerUserId: 'owner-1', language: 'ko', claimToken: 'c2' },
-    ]);
-    expect(voices[0]!.styleReference).toBe('딸, 좋은 아침이야. 오늘도 잘 보내자.');
-    const targets = await findMissingStockTargets(db, voices);
-    expect(targets.length).toBeGreaterThan(0);
-    expect(targets.every((t) => t.styleReference === '딸, 좋은 아침이야. 오늘도 잘 보내자.')).toBe(true);
-  });
-
-  it('등록 때 고른 목소리의 결(voice_energy)이 말투 분석보다 앞서 모든 톤 적응 대상에 실린다', async () => {
-    const db = await setupDb();
-    await db.execute({
-      sql: `INSERT INTO voice_profiles (id, user_id, name, elevenlabs_voice_id, status, is_system, is_draft, relationship_label, listener_title, speech_style, voice_energy)
-            VALUES ('clone-calm', 'owner-1', 'clone-calm', 'el_z', 'ready', 0, 0, '남자친구', '자기', ?, 'calm')`,
-      args: [JSON.stringify({ dialect: '', strength: '', register: 'banmal', markers: [], persona: '', childlike: false, energy: 'lively' })],
-    });
-    const voices = await listReadyCloneVoices(db, [
-      { voiceProfileId: 'clone-calm', ownerUserId: 'owner-1', language: 'ko', claimToken: 'c3' },
-    ]);
-    expect(voices[0]!.speechStyle?.energy).toBe('calm');
-    expect(voices[0]!.speechStyle?.register).toBe('banmal');
-    const targets = await findMissingStockTargets(db, voices);
-    expect(targets.every((t) => t.speechStyle?.energy === 'calm')).toBe(true);
-  });
   // 목소리 높이(#128) — 클론의 등록 높이가 모든 클립에 구워져야 한다(스펙 voice-and-message §4-3).
   it('등록 때 고른 목소리 높이가 그 모델과 함께 모든 대상에 실린다', async () => {
     const db = await setupDb();

@@ -96,15 +96,14 @@ describe('paid voice access gates', () => {
     expect((await res.json()).error_code).not.toBe('BASIC_VOICE_PRESET_ONLY');
   });
 
-  // 열린 것은 **직접 입력뿐**이다 — 동적 문구(날씨·운세)는 여전히 막는다.
-  // 그쪽은 매번 새로 만들어야 해서 월 한도로 셀 수 없다.
-  it('still blocks translation on a basic (system) voice even for a paid user', async () => {
+  // 번역은 2026-12-06 에 없앴다 — 옛 앱의 `translate: true` 는 받고 버린다. 친 글 그대로 읽는 직접 입력과 같은 길이라
+  // 기본 목소리에서도 막지 않는다(예전에는 번역이라 403 `BASIC_VOICE_PRESET_ONLY` 였다).
+  it('treats a legacy translate request as plain manual text on a basic (system) voice', async () => {
     mockDB.pushResult([{ plan: 'plus' }]);
     mockDB.pushResult([]);
     mockDB.pushResult([{ id: ID.alarm, user_id: 'system-user', status: 'ready', is_system: 1 }]);
 
     const res = await buildApp().request(
-      // 번역은 매번 새로 만들어야 해서 한도로 셀 수 없다 — 기본 목소리에는 여전히 막힌다.
       jsonReq('POST', '/tts/generate', {
         voice_profile_id: ID.alarm,
         text: 'hello',
@@ -112,8 +111,7 @@ describe('paid voice access gates', () => {
       }),
     );
 
-    expect(res.status).toBe(403);
-    expect((await res.json()).error_code).toBe('BASIC_VOICE_PRESET_ONLY');
+    expect((await res.json()).error_code).not.toBe('BASIC_VOICE_PRESET_ONLY');
   });
 
   // F2 대비군: 유료 사용자가 '자기 커스텀 클론'(is_system=0)을 고르면 직접 입력은 F2 프리셋
@@ -131,15 +129,77 @@ describe('paid voice access gates', () => {
     expect((await res.json()).error_code).not.toBe('BASIC_VOICE_PRESET_ONLY');
   });
 
-  it('blocks voice cloning for a resolved free-plan user', async () => {
+  // ⚠ **2026-12-06 뒤집음** — 초안(결제 전 미리듣기)은 무료에도 연다(오너: "무료 미리듣기 하고 미결제 시 삭제"). 유료가
+  //   지키는 것은 확정(승격)·알람에 쓰기다. 무료는 플랜 게이트 대신 24시간 안전 한도를 지나 동의 검사로 간다.
+  it('lets a free-plan user start a draft clone — 플랜이 아니라 다음 게이트(동의)에서 멈춘다', async () => {
     mockDB.setConsentMissing(true);
     mockDB.pushResult([{ plan: 'free' }]);
+    mockDB.pushResult([{ recent_drafts: 0 }]); // 24시간 안에 만든 초안 수
+
+    const res = await buildApp().request(cloneRequest());
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error_code).toBe('CONSENT_REQUIRED');
+  });
+
+  it('무료 계정이 24시간에 초안을 3번 만들었으면 429 VOICE_FREE_PREVIEW_LIMIT_REACHED — 동의·업로드를 보지 않는다', async () => {
+    mockDB.setConsentMissing(true);
+    mockDB.pushResult([{ plan: 'free' }]);
+    mockDB.pushResult([{ recent_drafts: 3 }]);
+
+    const res = await buildApp().request(cloneRequest());
+
+    expect(res.status).toBe(429);
+    expect((await res.json()).error_code).toBe('VOICE_FREE_PREVIEW_LIMIT_REACHED');
+    expect(mockDB.calls.some((call) => /FROM user_consents/i.test(call.sql))).toBe(false);
+  });
+
+  it('유료 계정에는 그 안전 한도를 묻지 않는다', async () => {
+    mockDB.setConsentMissing(true);
+    mockDB.pushResult([{ plan: 'plus' }]);
+
+    await buildApp().request(cloneRequest());
+
+    expect(mockDB.calls.some((call) => call.sql.includes('recent_drafts'))).toBe(false);
+  });
+
+  it('계정 행이 없으면 초안도 만들지 못한다(fail-closed)', async () => {
+    mockDB.pushResult([]);
 
     const res = await buildApp().request(cloneRequest());
 
     expect(res.status).toBe(403);
     expect((await res.json()).error_code).toBe('VOICE_FEATURE_REQUIRES_PAID_PLAN');
-    expect(mockDB.calls.some((call) => /FROM user_consents/i.test(call.sql))).toBe(false);
+  });
+
+  // 무료의 초안 미리듣기: 문구는 서버가 정한 인사 한 문장뿐이다. 초안이 아닌 내 목소리·미리듣기가 아닌 요청은 그대로 막힌다.
+  it('lets a free-plan user hear the confirmation preview of their own draft', async () => {
+    mockDB.pushResult([{ plan: 'free' }]);
+    mockDB.pushResult([{ id: ID.alarm, user_id: 'user-pk-1', status: 'ready', is_system: 0, is_draft: 1, elevenlabs_voice_id: 'el-draft' }]);
+
+    const res = await buildApp().request(
+      jsonReq('POST', '/tts/generate', { voice_profile_id: ID.alarm, language: 'ko', draft_preview: true }),
+    );
+
+    const code = (await res.json()).error_code;
+    expect(code).not.toBe('VOICE_FEATURE_REQUIRES_PAID_PLAN');
+    expect(code).not.toBe('FREE_PLAN_PRESET_ONLY');
+  });
+
+  it('무료는 초안을 미리듣기 말고는 쓸 수 없고, 확정된 내 목소리의 미리듣기도 열리지 않는다', async () => {
+    mockDB.pushResult([{ plan: 'free' }]);
+    mockDB.pushResult([{ id: ID.alarm, user_id: 'user-pk-1', status: 'ready', is_system: 0, is_draft: 1, elevenlabs_voice_id: 'el-draft' }]);
+    const plain = await buildApp().request(
+      jsonReq('POST', '/tts/generate', { voice_profile_id: ID.alarm, text: 'hello' }),
+    );
+    expect((await plain.json()).error_code).toBe('VOICE_DRAFT_NOT_USABLE');
+
+    mockDB.pushResult([{ plan: 'free' }]);
+    mockDB.pushResult([{ id: ID.alarm, user_id: 'user-pk-1', status: 'ready', is_system: 0, is_draft: 0, elevenlabs_voice_id: 'el-1' }]);
+    const official = await buildApp().request(
+      jsonReq('POST', '/tts/generate', { voice_profile_id: ID.alarm, language: 'ko', draft_preview: true }),
+    );
+    expect((await official.json()).error_code).toBe('VOICE_PREVIEW_DRAFT_REQUIRED');
   });
 
   // GET /tts/messages/:id/audio 의 무료 잠금: 다운그레이드로 유료 데이터를 지우지 않고 보존만 하므로,

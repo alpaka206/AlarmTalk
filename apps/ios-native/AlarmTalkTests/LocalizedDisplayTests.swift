@@ -53,24 +53,6 @@ final class LocalizedDisplayTests: XCTestCase {
         XCTAssertEqual(bundledSystemVoiceProfiles()[1].name, "미나")
     }
 
-    func testRelationshipPresetsAreTranslated() throws {
-        for language in ["en", "ja"] {
-            let bundle = try bundle(language)
-            for preset in VoiceRelationshipPreset.allCases {
-                XCTAssertNotEqual(preset.localizedDisplayLabel(bundle: bundle), preset.label)
-            }
-        }
-        XCTAssertEqual(VoiceRelationshipPreset.custom.localizedDisplayLabel(bundle: try bundle("en")), "Custom")
-    }
-
-    /// 관계는 저장 문자열로 보낸다 — 직접 입력은 친 그대로(앞뒤 공백만 걷는다), 고른 것은 그 한국어 라벨이다.
-    func testCustomRelationshipMatchingPresetKeepsUserInput() {
-        let custom = VoiceRelationshipSelection(preset: .custom, customLabel: " 엄마 ")
-        XCTAssertEqual(custom.resolved, "엄마")
-        XCTAssertEqual(VoiceRelationshipSelection(preset: .mom).resolved, VoiceRelationshipPreset.mom.label)
-        XCTAssertEqual(VoiceRelationshipSelection().resolved, "")
-    }
-
     func testLegalLinksFollowAppLanguageWithKoreanFallback() {
         for (language, path) in [("ko", "ko"), ("en-US", "en"), ("ja", "ja"), ("fr", "ko")] {
             XCTAssertEqual(LegalLinks.url(for: "terms", language: language).absoluteString, "https://alarm-talk.com/\(path)/terms")

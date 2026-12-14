@@ -54,6 +54,11 @@ struct AlarmsListView: View {
                                 .accessibilityHint(String(localized: "탭하면 닫혀요"))
                         }
                         localAlarmSection
+                        // 목록 **끝**의 배너 — 무료가 확인된 계정에만 그려진다(`BannerAdGate`, 스펙 ad-rewards §2-1). 고르는 중에는
+                        // 그리지 않는다(안드로이드 `AlarmListScreen` 과 같다).
+                        if !selectionMode {
+                            ListEndBannerAd()
+                        }
                     }
                     .padding(.horizontal, 20)
                     // 오른쪽 아래 ＋FAB 가 마지막 알람 행을 가리지 않게 아래를 더 비운다 — 안드로이드 알람 탭의 목록 아래 여백

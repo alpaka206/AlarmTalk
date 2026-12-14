@@ -106,36 +106,28 @@ final class VoiceTonePreviewTests: XCTestCase {
 
     // MARK: - 잠금표
 
-    /// 확정 화면의 잠금표(안드로이드 `confirmStepLocks` 와 같은 표). 서버 일 다섯 — 받기·청취 확인·문구 저장·등록 확정·초안
-    /// 삭제 — 중 하나라도 돌면 `working`(뒤로·다시 만들기·저장하기·공유·문구 고치기를 잠근다)이다. 톤 카드는 입력칸이 열린
-    /// 동안·문구 저장·등록 확정/초안 삭제 중에만 잠근다 — 받는 동안·청취 확인 중에도 두 버튼은 누를 수 있다(받는 중의 진행
-    /// 표시도 '트는 중' 이다).
+    /// 확정 화면의 잠금표(안드로이드 `confirmStepLocks` 와 같은 표). 서버 일 넷 — 받기·청취 확인·등록 확정·초안 삭제 — 중
+    /// 하나라도 돌면 `working`(뒤로·다시 만들기·저장하기를 잠근다)이다. 톤 카드는 등록 확정·초안 삭제 중에만 잠근다 — 받는
+    /// 동안·청취 확인 중에도 두 버튼은 누를 수 있다(받는 중의 진행 표시도 '트는 중' 이다).
     func test_locks_matchTheConfirmStepTable() {
         func locks(
             fetching: Bool = false,
             confirming: Bool = false,
             saving: Bool = false,
-            busy: Bool = false,
-            editing: Bool = false
+            busy: Bool = false
         ) -> VoicePreviewConfirmView.Locks {
             VoicePreviewConfirmView.locks(
                 fetching: fetching,
                 confirming: confirming,
                 saving: saving,
-                busy: busy,
-                editing: editing
+                busy: busy
             )
         }
         XCTAssertEqual(locks(), .init(working: false, toneEnabled: true))
         XCTAssertEqual(locks(fetching: true), .init(working: true, toneEnabled: true), "받는 동안에도 두 버튼은 살아 있다")
         XCTAssertEqual(locks(confirming: true), .init(working: true, toneEnabled: true))
-        XCTAssertEqual(locks(saving: true), .init(working: true, toneEnabled: false), "문구 저장·등록 확정 중")
+        XCTAssertEqual(locks(saving: true), .init(working: true, toneEnabled: false), "등록 확정 중")
         XCTAssertEqual(locks(busy: true), .init(working: true, toneEnabled: false), "등록 확정·초안 삭제 중")
-        XCTAssertEqual(
-            locks(editing: true),
-            .init(working: false, toneEnabled: false),
-            "입력칸이 열린 동안은 옛 문구의 소리를 굽지도 틀지도 않는다"
-        )
     }
 
     // MARK: - 막대

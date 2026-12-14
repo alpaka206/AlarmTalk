@@ -4,9 +4,9 @@
 운영 모델과 요청 경로는 그대로 두며, 이 폴더의 코드는 백엔드 라우트·크론에서 부르지 않는다.
 패키지 진입점(`src/index.ts`)에서도 내보내지 않는다.
 
-- 운영 Gemini 경로를 실호출해 재는 도구는 따로 있다: `packages/backend/scripts/eval-gemini-prompts.ts`
-  (`npm run eval:gemini`, Vertex 자격 증명 필요). 이 도구는 **네트워크 없이** 같은 눈금으로 여러 제공자의 출력을
-  견주는 쪽이다. 그 스크립트의 결과를 fixture 로 옮겨 여기서 볼 수 있다.
+- ⚠ 운영에는 이제 문구를 만드는 모델이 없다(2026-12-06 — Gemini 를 뺐다. 등록 목소리의 대사는 기본 목소리 대사 그대로다).
+  운영 Gemini 경로를 실호출해 재던 `eval-gemini-prompts.ts`(`npm run eval:gemini`)도 함께 지웠다. 이 도구는 **네트워크
+  없이** 같은 눈금으로 여러 제공자의 출력을 견주는 쪽이라 남겨 둔다.
 
 ## 실행
 
@@ -55,8 +55,7 @@ npm run eval -- --provider current --set en --fixture path/to/outputs.json --lab
 판정의 한계(넓히기 전에 알아 둘 것):
 
 - **한국어 어체는 문장 끝 낱말만 본다.** 쉼표로 이은 절, 관계·청자 호칭, 명사로 끝난 마디('빨래')는 가르지 못한다.
-  운영 문지기(`vertex-translate.ts` 의 `koreanRegisterViolation`)가 훨씬 정교하다 — 어긋나는 판정을 찾으면 그쪽과
-  견주어 본다. 일본어 어체는 보지 않는다.
+  일본어 어체는 보지 않는다.
 - **금지 약속은 낱말 목록이다.** 목록에 없는 표현은 못 잡고, 목록의 낱말이 정당한 문맥에 쓰이면 잘못 잡는다.
 - 언어 판정은 운영과 같은 순서다 — 한글이 한 글자라도 있으면 ko. 영어 줄 속 한글 호칭은 문항의
   `allowedForeignTerms` 로 뺀다.

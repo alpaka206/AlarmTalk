@@ -36,8 +36,13 @@ async function setupDb() {
       ON pending_external_deletions(kind, ref);
     CREATE TABLE messages (
       id TEXT PRIMARY KEY,
-      audio_url TEXT
+      audio_url TEXT,
+      voice_profile_id TEXT
     );
+    CREATE TABLE users (id TEXT PRIMARY KEY, google_id TEXT, plan TEXT);
+    CREATE TABLE voice_uploads (id TEXT PRIMARY KEY, voice_profile_id TEXT, object_key TEXT);
+    CREATE TABLE generated_audio_assets (id TEXT PRIMARY KEY, voice_profile_id TEXT, audio_object_key TEXT);
+    CREATE TABLE voice_prerender_queue (voice_profile_id TEXT PRIMARY KEY);
   `);
   return db;
 }
@@ -50,13 +55,15 @@ async function insertProfile(
     voiceId?: string | null;
     ageModifier: string; // 예: '-2 hours', '-10 minutes'
     deletedAt?: string | null;
+    userId?: string;
   },
 ) {
   await db.execute({
     sql: `INSERT INTO voice_profiles (id, user_id, name, elevenlabs_voice_id, is_draft, deleted_at, created_at)
-          VALUES (?, 'user-1', ?, ?, ?, ?, datetime('now', ?))`,
+          VALUES (?, ?, ?, ?, ?, ?, datetime('now', ?))`,
     args: [
       params.id,
+      params.userId ?? 'user-1',
       params.id,
       params.voiceId ?? null,
       params.isDraft ? 1 : 0,
@@ -97,6 +104,66 @@ describe('cleanupStaleDraftVoices', () => {
       `SELECT kind, ref FROM pending_external_deletions ORDER BY ref`,
     );
     expect(queued.rows.map((r) => `${r.kind}:${r.ref}`)).toEqual(['elevenlabs_voice:elv-stale']);
+  });
+
+  // 결제 전 무료 미리듣기(2026-12-06 오너 — "1시간 내로 저장 안 하면 삭제"): 초안과 함께 **녹음 원본·미리듣기 음성**도
+  // 같은 회차에 지운다. 예전에는 보이스만 회수하고 원본은 7일·음성은 30일 스윕에 맡겼다.
+  it('1시간 지난 초안은 녹음 원본·미리듣기 음성·프리렌더 큐까지 같이 지우고, 다른 목소리의 것은 건드리지 않는다', async () => {
+    const db = await setupDb();
+    await insertProfile(db, { id: 'stale', isDraft: true, voiceId: 'elv-stale', ageModifier: '-61 minutes' });
+    await insertProfile(db, { id: 'fresh', isDraft: true, voiceId: 'elv-fresh', ageModifier: '-59 minutes' });
+    await insertProfile(db, { id: 'official', isDraft: false, voiceId: 'elv-official', ageModifier: '-30 days' });
+    await db.executeMultiple(`
+      INSERT INTO voice_uploads VALUES ('u1', 'stale', 'voice-uploads/stale.m4a');
+      INSERT INTO voice_uploads VALUES ('u2', 'fresh', 'voice-uploads/fresh.m4a');
+      INSERT INTO voice_uploads VALUES ('u3', 'official', 'voice-uploads/official.m4a');
+      INSERT INTO generated_audio_assets VALUES ('g1', 'stale', 'tts/stale-preview.mp3');
+      INSERT INTO generated_audio_assets VALUES ('g2', 'official', 'tts/official.mp3');
+      INSERT INTO voice_prerender_queue VALUES ('stale');
+      INSERT INTO voice_prerender_queue VALUES ('official');
+      INSERT INTO messages (id, audio_url, voice_profile_id) VALUES ('pm1', 'tts/stale-preview.mp3', 'stale');
+      INSERT INTO messages (id, audio_url, voice_profile_id) VALUES ('pm2', 'tts/official.mp3', 'official');
+    `);
+
+    await cleanupStaleDraftVoices(db, new Date());
+
+    const queued = await db.execute(`SELECT kind, ref FROM pending_external_deletions ORDER BY ref`);
+    expect(queued.rows.map((r) => `${r.kind}:${r.ref}`)).toEqual([
+      'elevenlabs_voice:elv-stale',
+      'r2_object:tts/stale-preview.mp3',
+      'r2_object:voice-uploads/stale.m4a',
+    ]);
+    const uploads = await db.execute(`SELECT id FROM voice_uploads ORDER BY id`);
+    expect(uploads.rows.map((r) => String(r.id))).toEqual(['u2', 'u3']);
+    const assets = await db.execute(`SELECT id FROM generated_audio_assets ORDER BY id`);
+    expect(assets.rows.map((r) => String(r.id))).toEqual(['g2']);
+    const queue = await db.execute(`SELECT voice_profile_id FROM voice_prerender_queue`);
+    expect(queue.rows.map((r) => String(r.voice_profile_id))).toEqual(['official']);
+    // 미리듣기 문구 행도 지운다 — 남으면 드레인이 '참조 있음' 으로 읽어 R2 파일을 안 지운다(Codex CLI 리뷰 P2).
+    const messages = await db.execute(`SELECT id FROM messages ORDER BY id`);
+    expect(messages.rows.map((r) => String(r.id))).toEqual(['pm2']);
+  });
+
+  // 지우는 순간의 플랜을 본다 — 막 결제하고 확정을 아직 누르지 않은 사람의 초안을 지우지 않는다.
+  it('주인이 지금 유료면 1시간이 지나도 두고, 24시간이 지나면 유료여도 지운다 — 무료·계정 없음은 1시간이다', async () => {
+    const db = await setupDb();
+    await db.executeMultiple(`
+      INSERT INTO users VALUES ('user-1', NULL, 'plus');
+      INSERT INTO users VALUES ('pk-google', 'google-sub-1', 'plus');
+      INSERT INTO users VALUES ('free-1', NULL, 'free');
+    `);
+    await insertProfile(db, { id: 'paid-2h', isDraft: true, voiceId: 'elv-paid', ageModifier: '-2 hours' });
+    await insertProfile(db, { id: 'paid-25h', isDraft: true, voiceId: 'elv-paid-old', ageModifier: '-25 hours' });
+    await insertProfile(db, { id: 'paid-google', isDraft: true, voiceId: 'elv-g', ageModifier: '-2 hours', userId: 'google-sub-1' });
+    await insertProfile(db, { id: 'free-2h', isDraft: true, voiceId: 'elv-free', ageModifier: '-2 hours', userId: 'free-1' });
+    await insertProfile(db, { id: 'orphan-2h', isDraft: true, voiceId: 'elv-orphan', ageModifier: '-2 hours', userId: 'gone' });
+
+    await cleanupStaleDraftVoices(db, new Date());
+
+    const remaining = await db.execute(`SELECT id FROM voice_profiles WHERE deleted_at IS NULL ORDER BY id`);
+    expect(remaining.rows.map((r) => String(r.id))).toEqual(['paid-2h', 'paid-google']);
+    const queued = await db.execute(`SELECT ref FROM pending_external_deletions ORDER BY ref`);
+    expect(queued.rows.map((r) => String(r.ref))).toEqual(['elv-free', 'elv-orphan', 'elv-paid-old']);
   });
 
   it('멱등 — 두 번 실행해도 큐가 중복 적재되지 않는다', async () => {

@@ -31,19 +31,12 @@ export const ERROR_CODES = [
   'AUDIO_FILE_TOO_LARGE',
   'INVALID_AUDIO_MIME_TYPE',
   'INVALID_DURATION',
-  'INVALID_LISTENER_TITLE',
   'INVALID_PREVIEW_TOKEN',
-  'INVALID_RELATIONSHIP_LABEL',
-  /** 목소리의 결(voice_energy)이 '' · 'lively' · 'calm' 이 아니다. */
-  'INVALID_VOICE_ENERGY',
   /** 목소리 높이(`pitch_semitones`)가 −10…+6 반음·0.5 눈금이 아니다(`VoicePitchSemitonesSchema`). */
   'INVALID_VOICE_PITCH',
   'INVALID_VOICE_TRANSITION',
   'JSON_BODY_REQUIRED',
   'NAME_TOO_LONG',
-  'SOURCE_AUDIO_MISSING',
-  'SPEECH_STYLE_ANALYSIS_FAILED',
-  'SPEECH_STYLE_RETRY_CONFLICT',
   'VOICE_CAPACITY_EXHAUSTED',
   'VOICE_CLONE_AUDIO_TOO_LONG',
   'VOICE_CLONE_AUDIO_TOO_SHORT',
@@ -54,16 +47,16 @@ export const ERROR_CODES = [
   'VOICE_CLONE_NO_SPEECH',
   'VOICE_CLONING_FAILED',
   'VOICE_DRAFT_REQUIRED',
+  /** 무료 계정의 결제 전 미리듣기(초안)를 24시간에 너무 많이 만들었다 — 보이지 않는 안전장치(`POST /voice/clone`). */
+  'VOICE_FREE_PREVIEW_LIMIT_REACHED',
   'VOICE_LIMIT_REACHED',
   'VOICE_MONTHLY_CHANGE_LIMIT_REACHED',
   'VOICE_NOT_READY',
-  'VOICE_PERSONA_LOCKED',
   /** 목소리 높이는 등록 확정(초안 → 정식) 때만 정한다 — 그 뒤에는 바꿀 수 없다. */
   'VOICE_PITCH_LOCKED',
   'VOICE_PREVIEW_CONFIRMATION_CONFLICT',
   'VOICE_PREVIEW_REQUIRED',
   'VOICE_PREVIEW_TEXT_INVALID',
-  'VOICE_PROMOTION_FIELDS_NOT_ALLOWED',
   'VOICE_REPLACE_TARGET_AMBIGUOUS',
   'VOICE_SLOT_EXHAUSTED',
   'VOICE_TRANSITION_CONFLICT',
@@ -102,9 +95,7 @@ export const ERROR_CODES = [
   'MESSAGE_AUDIO_NOT_FOUND',
   'NO_VOICE_ID',
   'RANDOM_TTS_RETIRED',
-  'TEXT_PREPARATION_FAILED',
   'TEXT_TOO_LONG',
-  'TRANSLATION_NOT_CONFIGURED',
   /**
    * dev 의 월 합성 예산(`TTS_DEV_MONTHLY_CHAR_BUDGET`)을 다 썼다 — **운영에서는 나지 않는다**(`lib/tts-budget.ts`).
    * dev 앱에는 503 폴백 문구로 보인다.
@@ -288,12 +279,7 @@ export const ERROR_CODES = [
   // INVALID_FORMAT·INVALID_INVITE_PLAN·OWNS_ACTIVE_GROUP·SELF_ISSUED)는 2026-10-20 커플·가족 이용권과 함께 지웠다.
   // 마지막 CODE_NOT_FOUND(옛 앱의 코드 등록 호환)는 2026-10-26 그 라우트와 함께 지웠다 — 강제 업데이트(안드로이드 36·iOS 14)가
   // 그 화면이 있는 앱을 막았다.
-  // 랜딩 이벤트 (event.ts) — 앱이 아니라 랜딩 페이지가 받는다(문구는 apps/landing 의 messages).
-  'INVALID_BODY',
-  'INVALID_ID',
-  'PERSO_FAILED',
-  'PERSO_NOT_CONFIGURED',
-  'VOICE_NOT_AVAILABLE',
+  // 랜딩 이벤트(event.ts)의 코드 다섯은 2026-12-07 그 페이지·라우트와 함께 지웠다 — 받는 쪽이 랜딩뿐이었다.
   // 공통·미들웨어 (index.ts, middleware/)
   // ⚠ 라우트 도메인에 속하지 않는 것들. 앱은 이 코드로 "다시 시도" 를 안내한다.
   'DB_INIT_FAILED',
@@ -336,7 +322,6 @@ export const ALERTING_ERROR_CODES: readonly ErrorCode[] = [
   'TTS_GENERATION_FAILED',
   // dev 합성 예산 소진 — dev 테스트가 막혔고, 예산을 올릴지 정하는 것은 운영자다(운영에서는 나지 않는다).
   'TTS_BUDGET_EXHAUSTED',
-  'PERSO_FAILED',
   // 결제 확정이 거절된 갈래. 2026-09-19 사고에서 우리는 증상(VOICE_FEATURE_REQUIRES_PAID_PLAN)만
   // 보고 원인은 한 줄도 못 봤다 — 거절이 구조화 로그에만 남아 있었다. 사용자는 이미 돈을 냈는데
   // 서버가 무료로 보는 상태이고, 고칠 수 있는 것은 우리뿐이다. (`SUBSCRIPTION_EXPIRED` 는 정상

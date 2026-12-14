@@ -147,7 +147,7 @@
   읽지 않는다(팩 파일은 캐시 청소가 지운다). 팩 목소리 알람(내부 시험 기기만)은 목소리를 잃은 알람과 같은 길로 미나가 된다.
 - **법무 8판**(아직 main 전이라 제자리): 처리방침의 음성팩 사용 기록·회사 지급 기간 항목, 약관 제4조·제10조·제13조·제15조의
   음성팩·회사 지급 문장을 뺐다(`docs/legal/README.md` 「버전 8」).
-- ⚠ **main 릴리스 직전 운영 DB 확인**: 보관 행 없이 목소리를 든 원시 무료 계정이 0 인지(`docs/qa/v1-3-handoff.md` §2 의 1).
+- ⚠ **main 릴리스 직전 운영 DB 확인**: 보관 행 없이 목소리를 든 원시 무료 계정이 0 인지.
   종료 전환을 다시 돌릴 크론이 이제 없다. Sentry 에는 종료 작업 경보가 없었다(2026-11-23 확인).
 - 운영 워커의 `PERSONAL_PROMO_STARTS_AT`(prod·dev)·`PERSONAL_PROMO_ENDS_AT`(dev)은 코드가 읽지 않는다 — 치울 거면
   `wrangler secret delete … --env <dev|production>`.
@@ -156,4 +156,11 @@
 
 - 운영·dev DB 읽기 전용 확인: `users` 의 고유 색인은 `id`·`google_id` 자동 색인 둘과 `idx_users_email_unique`·`idx_users_google_id`·`idx_users_apple_id`. `idx_users_google_id` 는 `google_id` 자동 색인과 같은 제약이라 #155 로 지웠다.
 - 같은 날 확인: 보관 행 없이 목소리를 든 원시 무료 계정 0, `paid_voice_retention` 0, `pending_external_deletions` 0, `promo_code_redemptions` 17·`promo_codes` 3(남김).
+
+## 5차 — 2026-12-07 (#159·#160·#161)
+
+- 오너 결정으로 남겨 두던 것을 지웠다: 표 `promo_codes`·`promo_code_redemptions`(#160), `voice_profiles` 의
+  `relationship_label`·`listener_title`·`voice_energy`·`speech_style_status`(#161), `speech_style`(#159).
+- 위 1~4차 표의 "남김"·"오너 결정 필요" 가운데 이 다섯 항목은 이 절이 최신이다. 옛 앱(1.3)이 보내는 관계·호칭은 서버가
+  받고 버린다(`docs/spec/voice-and-message.md` §4-2).
 

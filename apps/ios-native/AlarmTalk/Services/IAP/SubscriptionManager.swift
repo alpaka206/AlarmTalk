@@ -51,6 +51,10 @@ final class SubscriptionManager: ObservableObject {
     private var entitlementOwner: UUID?
     @Published private(set) var hasLoadedEntitlements: Bool = false
     @Published private(set) var isPurchasing: Bool = false
+    /// 이번 실행에서 결제(또는 복원)를 시작한 적이 있는가 — 배너 광고가 읽는다(`BannerAdGate`). 결제하고 서버 확인이 끝나기
+    /// 전에는 등급이 아직 무료라, 그 틈에 목록으로 돌아오면 방금 결제한 사람에게 광고를 요청한다(Codex CLI 리뷰 6차).
+    /// 취소했어도 이번 실행에는 배너를 내지 않는다. 다음 실행에서 다시 판정한다.
+    @Published private(set) var purchaseStartedThisRun: Bool = false
 
     /// 결제를 시작조차 하지 못하는 상태. 지금은 한 갈래뿐이다 — 스토어에 실을 계정 표식을
     /// 만들 수 없는 계정(구 구글 계정은 `users.id` 가 UUID 가 아니다). 표식 없이 결제하면
@@ -254,6 +258,7 @@ final class SubscriptionManager: ObservableObject {
             return .failure(reason: String(localized: "결제가 진행 중이에요."))
         }
         isPurchasing = true
+        purchaseStartedThisRun = true
         defer { isPurchasing = false }
         do {
             // ⚠ **이 결제가 누구 것인지 스토어에 새긴다**(2026-08-18 Codex #697 P1).
@@ -393,6 +398,7 @@ final class SubscriptionManager: ObservableObject {
             return .failure(reason: String(localized: "로그인 후 사용할 수 있어요"))
         }
         isPurchasing = true
+        purchaseStartedThisRun = true
         defer { isPurchasing = false }
         do {
             try await AppStore.sync()

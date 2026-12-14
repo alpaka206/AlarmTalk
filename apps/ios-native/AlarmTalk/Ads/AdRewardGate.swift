@@ -75,6 +75,8 @@ enum AdRewardGate {
 struct AdMobConfig: Equatable {
     let appID: String
     let rewardedAdUnitID: String
+    /// 무료 계정의 목록 끝 배너 단위(`BannerAds.swift`). 없으면 배너만 그리지 않는다 — 보상형은 그대로다.
+    var bannerAdUnitID: String? = nil
 
     /// Google 이 공개한 시험용 게시자 — 이 접두의 ID 는 시험 광고다.
     static let googleTestPublisher = "ca-app-pub-3940256099942544"
@@ -82,7 +84,12 @@ struct AdMobConfig: Equatable {
     /// 광고를 켤 수 있는 설정인가. **비어 있으면 nil** — 광고 제안 자체를 숨기고 SDK 도 시작하지 않는다.
     /// 치환되지 않은 빌드 변수(`$(…)`)도 빈 값이다. Release 에서는 시험용 ID 도 nil 이다 — 시험 광고를 실광고처럼
     /// 보이지 않는다(시험용 단위는 DEBUG 에서만).
-    static func resolve(appID: String?, rewardedAdUnitID: String?, isDebugBuild: Bool) -> AdMobConfig? {
+    static func resolve(
+        appID: String?,
+        rewardedAdUnitID: String?,
+        bannerAdUnitID: String? = nil,
+        isDebugBuild: Bool
+    ) -> AdMobConfig? {
         func clean(_ value: String?) -> String? {
             guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !trimmed.isEmpty, !trimmed.hasPrefix("$(") else { return nil }
@@ -90,7 +97,10 @@ struct AdMobConfig: Equatable {
         }
         guard let app = clean(appID), let unit = clean(rewardedAdUnitID) else { return nil }
         if !isDebugBuild, app.hasPrefix(googleTestPublisher) || unit.hasPrefix(googleTestPublisher) { return nil }
-        return AdMobConfig(appID: app, rewardedAdUnitID: unit)
+        // 배너 단위도 같은 규칙이다 — 비었거나 Release 의 시험용 ID 면 없는 것으로 본다.
+        var banner = clean(bannerAdUnitID)
+        if !isDebugBuild, banner?.hasPrefix(googleTestPublisher) == true { banner = nil }
+        return AdMobConfig(appID: app, rewardedAdUnitID: unit, bannerAdUnitID: banner)
     }
 
     /// 이 빌드의 설정.
@@ -103,6 +113,7 @@ struct AdMobConfig: Equatable {
         return resolve(
             appID: Bundle.main.object(forInfoDictionaryKey: "GADApplicationIdentifier") as? String,
             rewardedAdUnitID: Bundle.main.object(forInfoDictionaryKey: "ALARMTALK_ADMOB_REWARDED_AD_UNIT_ID") as? String,
+            bannerAdUnitID: Bundle.main.object(forInfoDictionaryKey: "ALARMTALK_ADMOB_BANNER_AD_UNIT_ID") as? String,
             isDebugBuild: isDebug
         )
     }()

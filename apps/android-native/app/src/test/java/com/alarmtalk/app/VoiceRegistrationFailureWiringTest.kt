@@ -449,8 +449,8 @@ class VoiceRegistrationFailureWiringTest {
     @Test
     fun theConfirmStepLocksAreUnchanged() {
         // 확정 화면의 잠금표는 iOS `VoicePreviewConfirmView` 와 짝이다 — 이 수정으로 건드리지 않는다.
-        assertTrue(rules.contains("working = fetching || confirming || savingText || profileBusy"))
-        assertTrue(rules.contains("toneEnabled = !editing && !savingText && !profileBusy"))
+        assertTrue(rules.contains("working = fetching || confirming || profileBusy"))
+        assertTrue(rules.contains("toneEnabled = !profileBusy"))
         // 화면이 그 표에 넘기는 값도 그대로다 — 등록 거절을 그리느라 잠금 조건을 늘리지 않았다.
         val callStart = panel.indexOf("val confirmLocks = confirmStepLocks(")
         assertTrue("확정 화면이 잠금표를 부르는 자리를 못 찾았다.", callStart >= 0)
@@ -458,9 +458,7 @@ class VoiceRegistrationFailureWiringTest {
         for (argument in listOf(
             "fetching = confirmPreviewBusy",
             "confirming = confirmingGeneration != null",
-            "savingText = confirmPreviewSaving",
             "profileBusy = voiceProfileBusy",
-            "editing = confirmPreviewEditing",
         )) {
             assertTrue(argument, call.contains(argument))
         }

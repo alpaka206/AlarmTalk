@@ -135,7 +135,7 @@ pmset -g assertions | grep PreventUserIdleSystemSleep   # 1 이어야 함
 그때는 `.gitignore` 의 빗금 없는 `ios/` 패턴이 `docs/ios/` 를 통째로 삼켜서, 클론한
 사람에게는 `CLAUDE.md` 가 가리키는 문서가 **아예 없었다.** 지금은 패턴이 `/ios/` 로
 고쳐져 있고(그 위에 이 사고를 설명하는 주석이 있다), `git ls-files docs/ios` 가 이
-디렉터리의 문서를 전부 보여 준다. `git check-ignore docs/ios/PROGRESS.md` 도 비어 있다.
+디렉터리의 문서를 전부 보여 준다. `git check-ignore docs/ios/ENVIRONMENT.md` 도 비어 있다.
 
 `scripts/check-docs-links.py` 가 백틱으로 적은 docs 경로의 **존재와 추적 여부를 함께** 검사한다 —
 같은 사고가 다시 나면 그 검사가 잡는다.

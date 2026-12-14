@@ -70,14 +70,6 @@ export function SiteFooter() {
                     {t("linkFaq")}
                   </Link>
                 </li>
-                <li>
-                  <Link
-                    href="/event"
-                    className="whitespace-nowrap text-text-muted hover:text-text"
-                  >
-                    {t("linkEvent")}
-                  </Link>
-                </li>
               </ul>
             </div>
             <div>

@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import type { ErrorCode } from '@alarmtalk/shared';
+import { PAID_USER_PLANS } from '@alarmtalk/shared';
 import type { AppEnv, Env } from '../types';
 import { ElevenLabsClient } from '../lib/elevenlabs';
 import { getDB } from '../lib/db';
@@ -29,7 +30,6 @@ import {
   requestCloneContentSupplement,
   CLONE_SUPPLEMENT_THEMES,
   retiredIsNullClause,
-  SPEECH_STYLE_ANALYSIS_WAIT_SQL,
 } from '../lib/stock-clips';
 import {
   enqueueExternalDeletion,
@@ -43,15 +43,9 @@ import {
   evictLruClonesIfOverCapTx,
   hasCloneSlotCapacity,
 } from '../lib/voice-slots';
-import {
-  analyzeSpeechStyleWithVertex,
-  MIN_SPEECH_TRANSCRIPT_CHARS,
-  SPEECH_STYLE_ANALYSIS_BUDGET_MS,
-  speechCharCount,
-} from '../lib/vertex-translate';
+import { MIN_SPEECH_TRANSCRIPT_CHARS, speechCharCount } from '../lib/alarm-text';
 import { getSharedInMemoryVoiceStorage } from '@alarmtalk/voice';
 import {
-  VoiceEnergySchema,
   VoicePitchSemitonesSchema,
   VOICE_PITCH_MAX_SEMITONES,
   VOICE_PITCH_MIN_SEMITONES,
@@ -91,6 +85,9 @@ function schedulePostCommitFanout(c: Context<AppEnv>, task: Promise<void>): Prom
 // (유한·계정 공유 슬롯) 무제한 생성 시 전역 슬롯이 고갈된다. 재시도 여유를 두되
 // 사용자당 개수를 제한해 전역 DoS 를 막는다.
 const MAX_DRAFT_VOICE_PROFILES = 1;
+// 무료 계정이 24시간에 만들 수 있는 초안(결제 전 미리듣기) 수 — 화면에 보이지 않는 안전장치다(`POST /voice/clone`).
+const FREE_PREVIEW_DRAFTS_PER_WINDOW = 3;
+const FREE_PREVIEW_WINDOW_HOURS = 24;
 // 정식 등록(= 사용자가 체감하는 '이번 달 만들 수 있는 목소리') 한도. 월 1개.
 // 위 초안 시도 3회는 이 1개를 만들기까지의 재시도 여유다(마음에 안 들면 지우고 다시).
 const MAX_OFFICIAL_VOICE_CHANGES_PER_MONTH = 1;
@@ -101,8 +98,6 @@ const MAX_OFFICIAL_VOICE_CHANGES_PER_MONTH = 1;
 const MIN_CLONE_DURATION_MS = 12_000;
 const MAX_CLONE_DURATION_MS = 120_000;
 const CLONE_DURATION_TOLERANCE_MS = 5_000;
-const MAX_RELATIONSHIP_LABEL_LENGTH = 30;
-const MAX_LISTENER_TITLE_LENGTH = 30;
 const OFFICIAL_VOICE_CHANGE_TYPE = 'official_voice';
 
 // 승격과 제자리 교체가 **같은 몸통**을 돌려줘야 클라가 한 갈래만 처리하면 된다.
@@ -291,16 +286,6 @@ async function activeOfficialVoiceProfileCount(
   return Number(count.rows[0]?.count ?? 0);
 }
 
-function normalizeRelationshipLabel(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  if (value === null) return '';
-  return String(value).trim();
-}
-
-function validateLabelLength(label: string | undefined, max: number): boolean {
-  return label === undefined || label.length <= max;
-}
-
 /**
  * 소유권 검증용 user_id 후보 목록. 일부 라우트는 `user_id` 컬럼에 google sub
  * (= userId)을 저장하고, 다른 라우트는 users.id (= userIdPK)를 저장하기 때문에
@@ -328,209 +313,7 @@ const CLONE_PRERENDER_TOTAL = CLONE_CLIP_SEEDS.reduce((sum, group) => sum + grou
  * 다시 물어 같은 개수를 받고 '진행 없음' 으로 판단해 화면을 닫는다.
  */
 const PRERENDER_CLAIM_LEASE_SQL = '-2 minutes';
-/** 말투 분석을 기다리는 동안 전진 호출에 돌려주는 재시도 대기 — 분석은 보통 수 초면 끝난다. */
-const SPEECH_STYLE_ANALYSIS_RETRY_MS = 5_000;
 const PRERENDER_CLAIM_LEASE_MS = 2 * 60 * 1000;
-
-/** speech_style_status 기록. NULL=대상 아님, pending=진행중, done=완료, failed=실패(재시도 가능). */
-async function setSpeechStyleStatus(
-  db: DbExecutor,
-  profileId: string,
-  status: 'pending' | 'done' | 'failed',
-): Promise<void> {
-  await db.execute({
-    sql: `UPDATE voice_profiles SET speech_style_status = ?, updated_at = datetime('now')
-          WHERE id = ? AND deleted_at IS NULL`,
-    args: [status, profileId],
-  });
-}
-
-/**
- * 말투 분석 결과(성공·실패)를 쓸 행 — 인자는 `speechStyleResultTargetArgs`.
- *
- * 1. **이 프로필** — 단 분석을 시작할 때 본 것과 **같은 녹음**을 아직 뜻할 때만(Codex #802). 제자리 교체는
- *    id 를 그대로 두고 provider 보이스·원본을 갈아 끼우므로, id 만 보면 옛 녹음의 분석이 새 목소리의 말투를
- *    덮고 클립까지 다시 굽게 된다. 무엇으로 묶는지는 경로마다 다르다:
- *    - 등록(초안): 방금 만든 **provider 보이스**. 원본 저장이 best-effort 라 녹음 키가 없을 수 있다.
- *    - 재시도: 읽은 **원본 녹음 키**(`voice_uploads.object_key`). provider 보이스로 묶으면 안 된다 —
- *      LRU 회수 뒤 복구는 같은 녹음으로 보이스만 다시 만들어, 결과가 버려지고 상태가 'pending' 에 갇힌다.
- * 2. 초안이 분석 도중 교체로 **소비됐으면**, 같은 provider 보이스를 넘겨받은 현역 프로필 — 분석을 기다리는
- *    (pending) 행만. 교체는 한 트랜잭션이라 초안과 현역이 동시에 살아 있지 않다.
- */
-function speechStyleResultTargetSql(handoffStatus: 'pending' | 'done'): string {
-  return `deleted_at IS NULL AND (
-      (id = ?
-        AND (? IS NULL OR elevenlabs_voice_id = ?)
-        AND (? IS NULL OR EXISTS (
-          SELECT 1 FROM voice_uploads su
-          WHERE su.voice_profile_id = voice_profiles.id AND su.object_key = ?)))
-      OR (? IS NOT NULL AND elevenlabs_voice_id = ? AND COALESCE(is_draft, 0) = 0
-        AND speech_style_status = '${handoffStatus}'))`;
-}
-
-export const SPEECH_STYLE_RESULT_TARGET_SQL = speechStyleResultTargetSql('pending');
-/** 결과를 **쓴 뒤** 같은 행을 가리킬 때 — 넘겨받은 현역 행의 상태는 이제 'done' 이다. */
-const SPEECH_STYLE_RESULT_WRITTEN_SQL = speechStyleResultTargetSql('done');
-
-export function speechStyleResultTargetArgs(
-  profileId: string,
-  bind: { providerVoiceId?: string | null; sourceObjectKey?: string | null },
-): (string | null)[] {
-  const provider = bind.providerVoiceId ?? null;
-  const source = bind.sourceObjectKey ?? null;
-  return [profileId, provider, provider, source, source, provider, provider];
-}
-
-/**
- * 등록 녹음 전사(ElevenLabs Scribe) → Vertex 말투 분석 → speech_style 저장.
- * 결과와 무관하게 speech_style_status 를 반드시 기록한다('done' | 'failed') — 실패를 조용히
- * 삼키면 클라가 알 길이 없다. 클론 등록의 waitUntil 경로와 재시도 엔드포인트(동기)가 공유한다.
- * 시작 시·저장 직전에 민감 동의(음성/국외이전)를 재확인한다 — 진행 중 철회되면 외부 전사/
- * 저장을 중단한다(stock-clips generateStockClip 의 assertCloneAuthorization 패턴).
- *
- * ⚠ **'failed' 는 다시 하면 될 수 있는 것만이다**(2026-10-11, 스펙 §4-2). 녹음이 말투를 보여 주지 않은 것
- * (`analyzeSpeechStyleWithVertex` 의 `standard` — 전사가 짧다·확신이 낮다·찾은 것이 없다)은 실패가 아니라 **표준 말투**다 —
- * `speech_style` 을 NULL 로, 상태를 'done' 으로 적고 info 한 줄만 남긴다(오류를 보고하지 않는다). 같은 녹음이라 다시 눌러도
- * 같은 답인데 재시도 버튼을 띄우고 매번 Sentry 에 올렸다 — 2026-10-10 prod 세 건(ALARMTALK-BACKEND-F)이 그랬다. 표준 말투는
- * 사전렌더를 다시 굽지 않는다 — 말투 없이 구운 클립이 이미 그 답이다.
- */
-async function runSpeechStyleAnalysis(
-  env: Env,
-  profileId: string,
-  audioData: ArrayBuffer,
-  options: {
-    mimeType?: string | null;
-    fileName?: string | null;
-    language: string;
-    ownerPk: string;
-    /**
-     * 이 녹음으로 만든 provider 보이스 — 분석 결과가 **목소리를 따라가게** 한다(Codex #802).
-     * 초안이 분석 도중 교체(`replaceVoiceInPlace`)로 소비되면 초안 행은 지워지고 말투·상태(pending)는
-     * 현역 프로필로 옮겨 간다. 초안 id 로만 쓰면 0행이라 현역이 영영 'pending' 에 남고, 사전렌더는
-     * 분석 대기 상한(10분)만큼 멈췄다가 말투 없이 굽는다. 같은 provider 보이스를 문 현역 행을 함께 고친다.
-     */
-    providerVoiceId?: string | null;
-    /** 재시도가 읽은 원본 녹음 키 — 결과를 그 녹음을 아직 문 프로필에만 쓴다(`SPEECH_STYLE_RESULT_TARGET_SQL`). */
-    sourceObjectKey?: string | null;
-    /**
-     * 등록이 말소리 확인(`checkCloneSpeech`)에서 이미 받은 이 녹음의 전사. 있으면 다시 전사하지 않는다 — 등록 한 번에
-     * Scribe 는 한 번이다. 없으면(재시도·등록의 전사가 실패해 그대로 통과시킨 경우) 여기서 전사한다.
-     */
-    transcript?: string | null;
-  },
-): Promise<{ ok: true; written: boolean } | { ok: false; error: unknown }> {
-  const db = getDB(env);
-  // 등록 경로는 `waitUntil`(응답 뒤 30초에 잘린다) — 전사까지 포함해 여기서부터 센다. 말투 분석의 재시도는 이 마감
-  // 안에서만 한다(`SPEECH_STYLE_ANALYSIS_BUDGET_MS`).
-  const deadlineAt = Date.now() + SPEECH_STYLE_ANALYSIS_BUDGET_MS;
-  const targetClause = SPEECH_STYLE_RESULT_TARGET_SQL;
-  const providerVoiceId = options.providerVoiceId ?? null;
-  const targetArgs = speechStyleResultTargetArgs(profileId, {
-    providerVoiceId,
-    sourceObjectKey: options.sourceObjectKey ?? null,
-  });
-  try {
-    // 동의 철회 경쟁(H): 시작 시 재확인 — 철회됐으면 원본을 외부 전사(ElevenLabs)로 보내지 않는다.
-    // 전사를 이미 받았어도 확인한다 — 다음 단계가 그 전사를 Vertex(국외)로 보낸다.
-    const missingAtStart = await missingConsentType(db, options.ownerPk, SENSITIVE_REQUIRED_CONSENTS);
-    if (missingAtStart) {
-      throw new Error(`Speech style analysis aborted: consent withdrawn (${missingAtStart}).`);
-    }
-    let transcript = options.transcript ?? null;
-    if (transcript === null) {
-      if (!env.ELEVENLABS_API_KEY) {
-        throw new Error('ELEVENLABS_API_KEY is not configured for speech style analysis.');
-      }
-      const client = new ElevenLabsClient(env.ELEVENLABS_API_KEY);
-      transcript = await client.speechToText(audioData, {
-        mimeType: options.mimeType,
-        fileName: options.fileName,
-        deadlineAt,
-      });
-    }
-    // 상류 시간 초과·5xx 는 함수 안에서 마감까지 다시 묻는다. 그래도 알아내지 못하면(전송·설정·인증·깨진 답) 실패로
-    // 남긴다 — 재시도로 복구할 여지가 있다. 녹음이 말투를 보여 주지 않은 것은 실패가 아니다(위 머리말).
-    const analysis = await analyzeSpeechStyleWithVertex(env, transcript, options.language, { deadlineAt });
-    if (analysis.kind === 'failed') {
-      throw new Error(`Speech style analysis failed (${analysis.reason}).`);
-    }
-    // 저장 직전 재확인 — 전사·분석 왕복 중 철회됐으면 파생 결과(speech_style)를 저장하지 않는다. 표준 말투도 같다 —
-    // 철회 경쟁은 다시 하면 될 수 있는 실패다('done' 으로 덮지 않는다).
-    const missingBeforeSave = await missingConsentType(db, options.ownerPk, SENSITIVE_REQUIRED_CONSENTS);
-    if (missingBeforeSave) {
-      throw new Error(`Speech style analysis discarded: consent withdrawn (${missingBeforeSave}).`);
-    }
-    if (analysis.kind === 'standard') {
-      // 표준 말투 — 말투를 비우고(재시도로 들어온 행에 옛 값이 있어도) 'done'. 사전렌더 큐는 건드리지 않는다.
-      const cleared = await db.execute({
-        sql: `UPDATE voice_profiles
-              SET speech_style = NULL, speech_style_status = 'done', updated_at = datetime('now')
-              WHERE ${targetClause}`,
-        args: targetArgs,
-      });
-      // 전사 원문은 남기지 않는다 — 길이만(등록의 말소리 확인과 같은 셈 — 소리 표시를 뺀 글자 수).
-      logStructured('info', {
-        at: 'voice.speech_style.standard',
-        reason: analysis.reason,
-        transcript_chars: speechCharCount(transcript),
-      });
-      return { ok: true, written: (cleared.rowsAffected ?? 0) > 0 };
-    }
-    const style = analysis.style;
-    const written = await db.batch(
-      [
-        {
-          sql: `UPDATE voice_profiles
-                SET speech_style = ?, speech_style_status = 'done', updated_at = datetime('now')
-                WHERE ${targetClause}`,
-          args: [JSON.stringify(style), ...targetArgs],
-        },
-        // ⚠ **이미 구운 클립은 다시 굽는다**(Codex #802). 정식 등록된 목소리라면 사전렌더가 이 분석 없이
-        // 돌았을 수 있다 — 분석이 대기 상한을 넘겼거나, 실패했다가 재시도(`/:id/speech-style/retry`)로
-        // 살아난 경우다. 교체 회차와 같은 `refresh_existing` 이고, `requested_at` 을 지금으로 올려
-        // '이 요청 뒤에 만든 클립만 최신' 으로 센다(`findMissingStockTargets` — 같은 provider 보이스라
-        // 보이스 대조만으로는 옛 클립이 '이미 있다' 로 세어진다). 진행 중이던 claim 은 풀어 새 회차가
-        // 처음부터 다시 돈다(옛 결과 새 결이 섞이지 않게). 큐 행이 없으면(아직 초안) 아무 일도 없다.
-        // 말투 저장과 한 batch 라 둘 중 하나만 남지 않는다.
-        // 대상은 **방금 이 말투를 받은 행**이다(같은 대상 조건 + 방금 쓴 값) — 위 UPDATE 가 묶음 조건에
-        // 걸려 0행이면 여기서도 아무것도 다시 굽지 않는다. `requested_at` 은 밀리초까지 남긴다 — 같은 초에
-        // 게시된 옛 클립을 새 것으로 세지 않도록(`findMissingStockTargets` 가 엄격한 `>` 로 비교한다).
-        // ⚠ **보충 표시(`supplement`)는 내린다**(스펙 voice-and-message §5-4). 보충 회차가 대기 중일 때 이 재렌더가
-        // 들어오면 회차의 성격이 바뀐다 — 남겨 두면 진행 조회가 전체 재렌더를 done 으로 답하고, 5번 실패해도 failed 가
-        // 아니라 done 으로 접힌다. 요청된 묶음(`content_sets`)은 그대로 두어 보충분도 같이 다시 굽는다.
-        // `supplement` 는 #143 의 새 컬럼이다 — 배포 창에는 말투 저장과 함께 실패한다(fail-closed, 재시도 가능).
-        {
-          sql: `UPDATE voice_prerender_queue
-                SET status = 'pending', attempts = 0, refresh_existing = 1, supplement = 0,
-                    requested_at = strftime('%Y-%m-%d %H:%M:%f', 'now'),
-                    claimed_at = NULL, claim_token = NULL, updated_at = datetime('now')
-                WHERE voice_profile_id IN (
-                  SELECT id FROM voice_profiles
-                  WHERE COALESCE(is_draft, 0) = 0
-                    AND speech_style_status = 'done' AND speech_style = ?
-                    AND ${SPEECH_STYLE_RESULT_WRITTEN_SQL}
-                )`,
-          args: [JSON.stringify(style), ...targetArgs],
-        },
-      ],
-      'write',
-    );
-    // 0행 = 분석하는 사이 이 녹음을 뜻하던 행이 사라졌다(제자리 교체 등) — 낡은 회차다. 호출자가 가른다.
-    return { ok: true, written: (written[0]?.rowsAffected ?? 0) > 0 };
-  } catch (error) {
-    try {
-      // 실패도 목소리를 따라간다 — 현역이 'pending' 에 남으면 재시도 버튼(`failed` 만 받는다)도 못 쓴다.
-      await db.execute({
-        sql: `UPDATE voice_profiles SET speech_style_status = ?, updated_at = datetime('now')
-              WHERE ${targetClause}`,
-        args: ['failed', ...targetArgs],
-      });
-    } catch {
-      // 상태 기록까지 실패해도 분석 실패 자체는 아래 error 로 호출자가 로깅한다.
-    }
-    return { ok: false, error };
-  }
-}
 
 voiceProfile.get('/', async (c) => {
   const ids = ownerIds(c);
@@ -558,12 +341,12 @@ voiceProfile.get('/', async (c) => {
     }),
     db.execute({
       // ⚠ **`SELECT *` 를 되돌리지 말 것.** 이 결과는 아래에서 스프레드(`...row`)로
-      // 그대로 응답에 실린다. voice_profiles 에는 말투 분석 결과 JSON(`speech_style`),
+      // 그대로 응답에 실린다. voice_profiles 에는
       // 미리듣기 클레임 토큰(`preview_claim_token`), 프로바이더 보이스 id
       // (`elevenlabs_voice_id`) 처럼 **클라가 쓰지도 않고 나가서도 안 되는** 컬럼이 있다.
       // 같은 파일이 users 조회에는 이미 컬럼을 나열하고 있었다 — 여기만 빠져 있었다.
       // 목록은 두 앱의 모델(`VoiceProfileApi.kt` / `AlarmTalkAPIModels.swift`)이 읽는 것.
-      sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, relationship_label, listener_title, speech_style_status, previewed_at, ${markerSelect} FROM voice_profiles WHERE (user_id IN (${ph}) OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause} ORDER BY COALESCE(is_system, 0) ASC, created_at DESC LIMIT ? OFFSET ?`,
+      sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, previewed_at, ${markerSelect} FROM voice_profiles WHERE (user_id IN (${ph}) OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause} ORDER BY COALESCE(is_system, 0) ASC, created_at DESC LIMIT ? OFFSET ?`,
       args: [...baseArgs, limit, offset],
     }),
   ]);
@@ -574,8 +357,6 @@ voiceProfile.get('/', async (c) => {
       ...row,
       is_draft: Boolean(Number(row.is_draft ?? 0)),
       is_system: Boolean(Number(row.is_system ?? 0)),
-      // 말투 분석 상태(NULL=대상 아님) — 클라가 실패 표시·재시도 버튼을 띄우는 근거.
-      speech_style_status: (row.speech_style_status as string | null) ?? null,
     })),
     total,
     limit,
@@ -589,7 +370,7 @@ voiceProfile.get('/draft', async (c) => {
   const ph = ids.map(() => '?').join(',');
   const result = await db.execute({
     // 위 목록과 같은 이유로 컬럼을 나열한다 — 아래에서 `...row` 로 그대로 나간다.
-    sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, relationship_label, listener_title, speech_style_status, previewed_at FROM voice_profiles
+    sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, previewed_at FROM voice_profiles
           WHERE user_id IN (${ph}) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 1
             AND status != 'failed'
           ORDER BY created_at DESC LIMIT 1`,
@@ -602,7 +383,6 @@ voiceProfile.get('/draft', async (c) => {
           ...row,
           is_draft: true,
           is_system: false,
-          speech_style_status: (row.speech_style_status as string | null) ?? null,
         }
       : null,
   });
@@ -721,6 +501,11 @@ voiceProfile.patch('/:id/preview-text', async (c) => {
     );
   }
 
+  // ⚠ **유료 계정의 초안만 고친다**(2026-12-06, Codex CLI 리뷰 P1). 초안과 그 미리듣기는 무료에도 열려 있는데
+  //   (결제 전 무료 미리듣기), 여기가 열려 있으면 무료 계정이 문구를 바꿔 가며 **아무 문장이나 자기 등록 목소리로** 횟수
+  //   차감 없이 합성한다 — 미리듣기는 저장된 `preview_text` 를 그대로 읽는다. 새 앱은 이 라우트를 부르지 않는다(연필을 뺐다).
+  //   남은 것은 옛 앱(1.3)의 유료 사용자다. 조건을 UPDATE 안에 둬 한 문장으로 판정한다 — 무료는 404 다.
+  const paidPlans = [...PAID_USER_PLANS];
   const ph = ids.map(() => '?').join(',');
   const updated = await db.execute({
     sql: `UPDATE voice_profiles
@@ -728,8 +513,13 @@ voiceProfile.patch('/:id/preview-text', async (c) => {
               preview_claimed_at = NULL, preview_claim_token = NULL,
               updated_at = datetime('now')
           WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
-            AND COALESCE(is_draft, 0) = 1 AND status = 'ready'`,
-    args: [previewText, id, ...ids],
+            AND COALESCE(is_draft, 0) = 1 AND status = 'ready'
+            AND EXISTS (
+              SELECT 1 FROM users u
+               WHERE (u.id = voice_profiles.user_id OR u.google_id = voice_profiles.user_id)
+                 AND lower(trim(COALESCE(u.plan, ''))) IN (${paidPlans.map(() => '?').join(',')})
+            )`,
+    args: [previewText, id, ...ids, ...paidPlans],
   });
   if ((updated.rowsAffected ?? 0) === 0) {
     return c.json(
@@ -806,8 +596,7 @@ export async function replaceVoiceInPlace(
     // 다른 요청에 소비되거나 플랜·동의가 바뀔 수 있다. 단일 writer 안에서 읽고 써야
     // 게이트 판정과 쓰기가 같은 스냅샷이 된다.
     const draftRes = await tx.execute({
-      sql: `SELECT id, user_id, name, elevenlabs_voice_id, relationship_label, listener_title,
-                   voice_energy, preview_text, preview_language, speech_style, speech_style_status,
+      sql: `SELECT id, user_id, name, elevenlabs_voice_id, preview_text, preview_language,
                    previewed_at
             FROM voice_profiles
             WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
@@ -861,25 +650,16 @@ export async function replaceVoiceInPlace(
     if (!ledgerId) return { status: 'monthly_limit' as const };
 
     await tx.execute({
-      // ⚠ `speech_style` 과 `speech_style_status` 는 **한 쌍이다.** 하나만 옮기면 분석에
-      // 실패한 새 목소리가 '분석 완료'로 보이고(재시도 버튼이 사라진다), 재시도 라우트는
-      // `status = 'failed'` 를 요구해 0행이라 되돌릴 길도 없다.
-      //
       // ⚠ `custom_audio_invalidated_at` 은 이 교체가 **직접 입력 음원을 무효로 만들었다**는
       // 표식이다. 푸시를 놓친 기기가 다음 목록 조회에서 스스로 알아채는 유일한 근거다
       // (프로필 id 는 그대로라 접근권 대조로는 영원히 안 걸린다). #106 배포 창에는 컬럼이
       // 없어 이 트랜잭션이 통째로 롤백된다 — 재시도하면 되고, 그게 옳다.
       //
-      // ⚠ `voice_energy`(목소리의 결)도 관계·호칭과 같은 **페르소나**다. 안 옮기면 초안에서 고른
-      // 결이 초안과 함께 지워지고, 교체된 프로필은 옛 결(또는 없음)로 아래 재렌더 큐를 돈다
-      // (Codex #802). #122 배포 창에는 위 SELECT 가 던져 롤백된다 — 같은 이유로 그게 옳다.
-      //
       // ⚠ `pitch_semitones`·`pitch_model_id`(목소리 높이, #128)는 **언제나 덮어쓴다** — 교체는 새 목소리라 옛 목소리의
       // 높이가 남으면 안 된다(0 이면 비운다). #128 배포 창에는 컬럼이 없어 이 트랜잭션이 롤백된다 — 위와 같은 이유로 옳다.
       sql: `UPDATE voice_profiles
-            SET name = ?, elevenlabs_voice_id = ?, relationship_label = ?, listener_title = ?,
-                preview_text = ?, preview_language = ?, speech_style = ?, speech_style_status = ?,
-                voice_energy = ?, status = 'ready',
+            SET name = ?, elevenlabs_voice_id = ?,
+                preview_text = ?, preview_language = ?, status = 'ready',
                 pitch_semitones = ?, pitch_model_id = ?,
                 custom_audio_invalidated_at = datetime('now'),
                 updated_at = datetime('now')
@@ -887,13 +667,8 @@ export async function replaceVoiceInPlace(
       args: [
         draft.name ?? null,
         draft.elevenlabs_voice_id ?? null,
-        draft.relationship_label ?? null,
-        draft.listener_title ?? null,
         draft.preview_text ?? null,
         draft.preview_language ?? null,
-        draft.speech_style ?? null,
-        draft.speech_style_status ?? null,
-        draft.voice_energy ?? null,
         pitchSemitones !== 0 ? pitchSemitones : null,
         pitchSemitones !== 0 ? TTS_MODEL_ID : null,
         targetId,
@@ -905,12 +680,11 @@ export async function replaceVoiceInPlace(
     // ⚠ **옛 원본은 새 원본의 유무와 무관하게 폐기한다**(Codex #703 P1). 예전에는 새 원본이
     // 있을 때만 지웠는데, 등록의 `voice_uploads` 저장은 **best-effort** 라(동의 철회·R2 실패)
     // 실패할 수 있다 — 그러면 이 프로필은 **새 목소리를 뜻하게 됐는데 옛 사람의 녹음을 문 채**
-    // 남는다. 그 상태에서 말투 재시도(`/:id/speech-style/retry`)와 evict 복구
+    // 남는다. 그 상태에서 evict 복구
     // (`recloneEvictedVoiceProfile`)는 그 옛 녹음을 '이 프로필의 원본' 으로 읽는다 —
     // `docs/spec/voice-and-message.md` 의 원본 삭제 계약도 조건 없이 지우라고 적혀 있다.
     //
-    // 원본이 없는 상태는 **설계된 폴백**이다: 재시도는 409 `SOURCE_AUDIO_MISSING`,
-    // evict 복구는 `NO_VOICE_ID` 로 재등록을 유도한다. 잃는 것은 그 갈래의 복구 가능성이고,
+    // 원본이 없는 상태는 **설계된 폴백**이다: evict 복구는 `NO_VOICE_ID` 로 재등록을 유도한다. 잃는 것은 그 갈래의 복구 가능성이고,
     // 얻는 것은 프로필이 조용히 **다른 사람 목소리**가 되지 않는 것이다.
     //
     // 순서는 **삭제 → 승계** 다. 뒤집으면 방금 승계한 새 행을 스스로 지운다. 승계 UPDATE 는
@@ -1062,7 +836,7 @@ export async function replaceVoiceInPlace(
   }
 
   const refreshed = await db.execute({
-    sql: `SELECT id, name, status, relationship_label, listener_title, created_at,
+    sql: `SELECT id, name, status, created_at,
                  custom_audio_invalidated_at
           FROM voice_profiles WHERE id = ? LIMIT 1`,
     args: [replacementState.targetId],
@@ -1078,8 +852,6 @@ export async function replaceVoiceInPlace(
           id: String(refreshedRow.id),
           name: String(refreshedRow.name ?? ''),
           status: refreshedRow.status,
-          relationship_label: refreshedRow.relationship_label ?? null,
-          listener_title: refreshedRow.listener_title ?? null,
           created_at: refreshedRow.created_at,
           custom_audio_invalidated_at: refreshedRow.custom_audio_invalidated_at ?? null,
         }
@@ -1143,13 +915,13 @@ voiceProfile.patch('/:id', async (c) => {
   const draftValue = body.is_draft ?? body.isDraft;
   const isDraftUpdate = typeof draftValue === 'boolean' ? draftValue : undefined;
   const hasDraft = isDraftUpdate !== undefined;
-  const hasRelationship =
-    body.relationship_label !== undefined || body.relationshipLabel !== undefined;
-  const relationshipLabel = normalizeRelationshipLabel(
-    body.relationship_label ?? body.relationshipLabel,
-  );
-  const hasListenerTitle = body.listener_title !== undefined || body.listenerTitle !== undefined;
-  const listenerTitle = normalizeRelationshipLabel(body.listener_title ?? body.listenerTitle);
+  // 관계·호칭은 2026-12-06 에 없앴다(칸은 마이그레이션 #161 이 지운다). 옛 앱(1.3)이 보내면 받고 버린다 —
+  // 그것만 보낸 요청은 아래에서 아무것도 쓰지 않고 200 이다.
+  const hasLegacyPersona =
+    body.relationship_label !== undefined ||
+    body.relationshipLabel !== undefined ||
+    body.listener_title !== undefined ||
+    body.listenerTitle !== undefined;
   /**
    * 등록 확정 화면의 **체크 하나**. "이전에 저장해둔 목소리는 삭제됩니다 / 직접 입력으로
    * 해둔 알람들도 기본 알람으로 설정됩니다" 에 동의했다는 뜻이다.
@@ -1183,7 +955,8 @@ voiceProfile.patch('/:id', async (c) => {
     }
     pitchSemitones = parsedPitch.data;
   }
-  if (!hasName && !hasDraft && !hasRelationship && !hasListenerTitle && !hasPitch) {
+  const legacyPersonaOnly = !hasName && !hasDraft && !hasPitch && hasLegacyPersona;
+  if (!hasName && !hasDraft && !hasPitch && !hasLegacyPersona) {
     return c.json(
       { error: `name must be 1-${VOICE_NAME_MAX_LENGTH} characters`, error_code: 'INVALID_NAME_LENGTH' },
       400,
@@ -1192,24 +965,6 @@ voiceProfile.patch('/:id', async (c) => {
   if (hasName && (name.length === 0 || name.length > VOICE_NAME_MAX_LENGTH)) {
     return c.json(
       { error: `name must be 1-${VOICE_NAME_MAX_LENGTH} characters`, error_code: 'INVALID_NAME_LENGTH' },
-      400,
-    );
-  }
-  if (!validateLabelLength(relationshipLabel, MAX_RELATIONSHIP_LABEL_LENGTH)) {
-    return c.json(
-      {
-        error: `relationship_label must be ${MAX_RELATIONSHIP_LABEL_LENGTH} characters or less`,
-        error_code: 'INVALID_RELATIONSHIP_LABEL',
-      },
-      400,
-    );
-  }
-  if (!validateLabelLength(listenerTitle, MAX_LISTENER_TITLE_LENGTH)) {
-    return c.json(
-      {
-        error: `listener_title must be ${MAX_LISTENER_TITLE_LENGTH} characters or less`,
-        error_code: 'INVALID_LISTENER_TITLE',
-      },
       400,
     );
   }
@@ -1223,6 +978,13 @@ voiceProfile.patch('/:id', async (c) => {
   });
   if (existing.rows.length === 0) {
     return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+  }
+  if (legacyPersonaOnly) {
+    const current = await db.execute({
+      sql: 'SELECT name FROM voice_profiles WHERE id = ? LIMIT 1',
+      args: [id],
+    });
+    return c.json({ profile: { id, name: String(current.rows[0]?.name ?? '') } });
   }
   const promotesDraftToOfficial =
     hasDraft && isDraftUpdate === false && Number(existing.rows[0]!.is_draft ?? 0) === 1;
@@ -1248,16 +1010,6 @@ voiceProfile.patch('/:id', async (c) => {
       return jsonError(c, 409, 'VOICE_PITCH_LOCKED', 'Voice pitch can only be set when a draft is registered.');
     }
   }
-  if (promotesDraftToOfficial && (hasRelationship || hasListenerTitle)) {
-    return c.json(
-      {
-        error: 'Preview persona fields cannot change during registration.',
-        error_code: 'VOICE_PROMOTION_FIELDS_NOT_ALLOWED',
-      },
-      409,
-    );
-  }
-
   if (hasDraft && isDraftUpdate === true && Number(existing.rows[0]!.is_draft ?? 0) === 0) {
     return c.json(
       { error: 'An official voice cannot become a draft.', error_code: 'INVALID_VOICE_TRANSITION' },
@@ -1269,15 +1021,6 @@ voiceProfile.patch('/:id', async (c) => {
       {
         error: 'Listen to the preview before keeping this voice.',
         error_code: 'VOICE_PREVIEW_REQUIRED',
-      },
-      409,
-    );
-  }
-  if (Number(existing.rows[0]!.is_draft ?? 0) === 0 && (hasRelationship || hasListenerTitle)) {
-    return c.json(
-      {
-        error: 'Relationship and title are fixed after registration.',
-        error_code: 'VOICE_PERSONA_LOCKED',
       },
       409,
     );
@@ -1359,25 +1102,6 @@ voiceProfile.patch('/:id', async (c) => {
     updates.push('is_draft = ?');
     args.push(isDraftUpdate ? 1 : 0);
   }
-  if (hasRelationship) {
-    updates.push('relationship_label = ?');
-    args.push(relationshipLabel ?? '');
-    updates.push('previewed_at = NULL');
-    updates.push('preview_claimed_at = NULL');
-    updates.push('preview_claim_token = NULL');
-    // 관계가 바뀌면 톤 적응 미리듣기 문구도 무효 — 리셋해 다음 미리듣기가 새 관계로 재생성되게 한다.
-    updates.push('preview_text = NULL');
-  }
-  if (hasListenerTitle) {
-    updates.push('listener_title = ?');
-    args.push(listenerTitle ?? '');
-    if (!hasRelationship) {
-      updates.push('previewed_at = NULL');
-      updates.push('preview_claimed_at = NULL');
-      updates.push('preview_claim_token = NULL');
-      updates.push('preview_text = NULL');
-    }
-  }
   if (promotesDraftToOfficial && pitchSemitones !== 0) {
     // 높이와 **그 높이를 고른 모델**을 함께 적는다 — 높이는 그 모델이 낸 높이를 바로잡는 상대값이라 모델이 바뀌면
     // 굽지 않는다(`appliedPitchSemitones`). 0 이면 아무것도 적지 않는다 — 초안 행은 처음부터 비어 있고, 0 일 때
@@ -1445,10 +1169,7 @@ voiceProfile.patch('/:id', async (c) => {
       })
     : {
         status: 'ok' as const,
-        ...(await updateProfile(
-          db,
-          hasRelationship || hasListenerTitle ? 'AND COALESCE(is_draft, 0) = 1' : '',
-        )),
+        ...(await updateProfile(db)),
       };
   if (updateRes.status === 'voice_limit') {
     return c.json(
@@ -1469,7 +1190,7 @@ voiceProfile.patch('/:id', async (c) => {
     return c.json({ ...VOICE_CONSENT_REQUIRED, consent: updateRes.consent }, 403);
   }
   if ((updateRes.rowsAffected ?? 0) === 0) {
-    if (promotesDraftToOfficial || hasRelationship || hasListenerTitle) {
+    if (promotesDraftToOfficial) {
       return c.json(
         {
           error: 'Voice state changed. Refresh and try again.',
@@ -1495,14 +1216,13 @@ voiceProfile.patch('/:id', async (c) => {
       id,
       name: hasName ? name : String(currentName.rows[0]?.name ?? ''),
       ...(hasDraft ? { is_draft: Boolean(isDraftUpdate) } : {}),
-      ...(hasRelationship ? { relationship_label: relationshipLabel ?? '' } : {}),
-      ...(hasListenerTitle ? { listener_title: listenerTitle ?? '' } : {}),
     },
     // 저장한 높이를 돌려준다 — 앱이 보낸 값이 서버에 실렸는지 확인할 수 있게(높이를 모르는 옛 서버는 이 칸이 없다).
     ...(promotesDraftToOfficial || pitchRetryOfRegistration ? { pitch_semitones: pitchSemitones } : {}),
   });
 });
 
+// 옛 앱(1.3)의 관계·호칭 저장 — 2026-12-06 에 없앴다. 내 목소리인지만 보고, 받은 값은 버린다(쓰지 않는다).
 voiceProfile.patch('/:id/relationship', async (c) => {
   const userId = c.get('userId');
   const db = getDB(c.env);
@@ -1515,111 +1235,14 @@ voiceProfile.patch('/:id/relationship', async (c) => {
       400,
     );
   }
-
-  let body: {
-    relationship_label?: unknown;
-    relationshipLabel?: unknown;
-    listener_title?: unknown;
-    listenerTitle?: unknown;
-    voice_energy?: unknown;
-    voiceEnergy?: unknown;
-  };
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'JSON body required', error_code: 'JSON_BODY_REQUIRED' }, 400);
-  }
-
-  // 목소리의 결(경쾌/차분) — 관계·호칭과 같은 '페르소나' 라 초안에서만 받는다. 보내지 않으면 그대로 둔다
-  // (구버전 앱은 이 필드를 모른다). 모르는 값은 거절한다 — 조용히 '자동' 으로 바꾸면 고른 결이 사라진다.
-  // ⚠ 1.2.10 다음 앱은 결을 보내지 않는다('목소리 느낌' 선택 제거, 2026-09-29). 이 처리는 아직 선택지를
-  //   보여 주는 1.2.10 앱 때문에 남긴 것이다 — 두 스토어의 `minSupported`(`lib/app-version.ts`)가 선택지를
-  //   뺀 릴리스를 넘긴 뒤에 지운다(`docs/spec/voice-and-message.md` 4-2).
-  const rawEnergy = body.voice_energy ?? body.voiceEnergy;
-  const hasVoiceEnergy = rawEnergy !== undefined && rawEnergy !== null;
-  const energyParsed = hasVoiceEnergy ? VoiceEnergySchema.safeParse(rawEnergy) : null;
-  if (energyParsed && !energyParsed.success) {
-    return jsonError(c, 400, 'INVALID_VOICE_ENERGY', "voice_energy must be '', 'lively' or 'calm'");
-  }
-  const voiceEnergy = energyParsed?.success ? energyParsed.data : null;
-
-  const relationshipLabel = normalizeRelationshipLabel(
-    body.relationship_label ?? body.relationshipLabel,
-  );
-  if (
-    relationshipLabel === undefined ||
-    !validateLabelLength(relationshipLabel, MAX_RELATIONSHIP_LABEL_LENGTH)
-  ) {
-    return c.json(
-      {
-        error: `relationship_label must be ${MAX_RELATIONSHIP_LABEL_LENGTH} characters or less`,
-        error_code: 'INVALID_RELATIONSHIP_LABEL',
-      },
-      400,
-    );
-  }
-  const listenerTitleRaw = normalizeRelationshipLabel(body.listener_title ?? body.listenerTitle);
-  const listenerTitle = listenerTitleRaw ?? '';
-  if (!validateLabelLength(listenerTitle, MAX_LISTENER_TITLE_LENGTH)) {
-    return c.json(
-      {
-        error: `listener_title must be ${MAX_LISTENER_TITLE_LENGTH} characters or less`,
-        error_code: 'INVALID_LISTENER_TITLE',
-      },
-      400,
-    );
-  }
-
-  // 내 초안만 고친다. 남의 목소리(공유 보기)에 호칭을 붙이던 갈래는 목소리 공유와 함께 지웠다.
   const owned = await db.execute({
-    sql: `SELECT id, COALESCE(is_draft, 0) AS is_draft
-          FROM voice_profiles WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL`,
+    sql: `SELECT id FROM voice_profiles WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL`,
     args: [id, userPk, userId],
   });
   if (owned.rows.length === 0) {
     return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
   }
-  if (Number(owned.rows[0]!.is_draft ?? 0) !== 1) {
-    return c.json(
-      {
-        error: 'Relationship and title are fixed after registration.',
-        error_code: 'VOICE_PERSONA_LOCKED',
-      },
-      409,
-    );
-  }
-  // 결을 보냈을 때만 그 컬럼을 쓴다 — 안 보낸 구버전 앱 요청은 새 컬럼(#122)을 건드리지 않는다.
-  // 결이 바뀌면 관계·호칭처럼 미리듣기를 비워 새 결로 다시 만든다.
-  const updated = await db.execute({
-    sql: `UPDATE voice_profiles
-          SET relationship_label = ?, listener_title = ?,${hasVoiceEnergy ? ' voice_energy = ?,' : ''} previewed_at = NULL,
-              preview_claimed_at = NULL, preview_claim_token = NULL,
-              preview_text = NULL,
-              updated_at = datetime('now')
-          WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
-            AND COALESCE(is_draft, 0) = 1`,
-    args: hasVoiceEnergy
-      ? [relationshipLabel, listenerTitle, voiceEnergy || null, id, userPk, userId]
-      : [relationshipLabel, listenerTitle, id, userPk, userId],
-  });
-  if ((updated.rowsAffected ?? 0) === 0) {
-    return c.json(
-      {
-        error: 'Voice state changed. Refresh and try again.',
-        error_code: 'VOICE_TRANSITION_CONFLICT',
-      },
-      409,
-    );
-  }
-
-  return c.json({
-    profile: {
-      id,
-      relationship_label: relationshipLabel,
-      listener_title: listenerTitle,
-      ...(hasVoiceEnergy ? { voice_energy: voiceEnergy ?? '' } : {}),
-    },
-  });
+  return c.json({ profile: { id } });
 });
 
 voiceProfile.post('/clone', async (c) => {
@@ -1655,14 +1278,34 @@ voiceProfile.post('/clone', async (c) => {
       sql: `SELECT plan FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
       args: [userPk, userId],
     });
-    if (userPlan.rows.length === 0 || !hasPersonalVoiceAccess(userPlan.rows[0]!.plan)) {
-      return c.json(
-        {
-          error: 'Voice features require a paid plan.',
-          error_code: 'VOICE_FEATURE_REQUIRES_PAID_PLAN',
-        },
-        403,
-      );
+    // 계정 행을 못 찾으면 막는다(fail-closed).
+    if (userPlan.rows.length === 0) {
+      return c.json({ ...VOICE_PAID_PLAN_REQUIRED }, 403);
+    }
+    // ⚠ **초안(미리듣기)은 무료에도 연다**(2026-12-06 오너 — "무료 미리듣기 하고 미결제 시 삭제"). 결제 전에 자기 녹음으로
+    //   만든 목소리를 한 문장 들어 볼 수 있어야 한다 — 예전에는 듣기 전에 결제(체험 시작)부터 해야 했다.
+    //   유료가 지키는 것은 **확정(승격)·사전렌더·알람에 쓰기**다(승격 PATCH·`/tts/generate`·오디오 라우트가 그대로 막는다).
+    //   초안은 만든 지 1시간 뒤 cron 이 지운다(`cleanupStaleDraftVoices` — 목소리·원본 녹음·미리듣기 음성).
+    //   화면에는 횟수 제한이 없다. 아래는 **보이지 않는 안전장치**다 — 초안도 만드는 즉시 ElevenLabs 보이스 한 칸(dev·운영
+    //   공용 키)을 쓰므로, 무료 계정 하나가 끝없이 만들고 버리지 못하게 24시간에 몇 번으로 묶는다. 삭제된 초안도 센다.
+    //   엄밀한 한도가 아니다(동시에 온 요청은 함께 지날 수 있다) — 남용의 크기를 묶는 것이 목적이다.
+    if (!hasPersonalVoiceAccess(userPlan.rows[0]!.plan)) {
+      const ids = ownerIds(c);
+      const recent = await db.execute({
+        sql: `SELECT COUNT(*) AS recent_drafts FROM voice_profiles
+              WHERE user_id IN (${ids.map(() => '?').join(',')})
+                AND status != 'failed'
+                AND datetime(created_at) > datetime('now', ?)`,
+        args: [...ids, `-${FREE_PREVIEW_WINDOW_HOURS} hours`],
+      });
+      if (Number(recent.rows[0]?.recent_drafts ?? 0) >= FREE_PREVIEW_DRAFTS_PER_WINDOW) {
+        return jsonError(
+          c,
+          429,
+          'VOICE_FREE_PREVIEW_LIMIT_REACHED',
+          'Too many voice previews today. Try again tomorrow or start a plan.',
+        );
+      }
     }
 
     const missingSensitiveConsent = await missingConsentType(
@@ -1695,26 +1338,7 @@ voiceProfile.post('/clone', async (c) => {
     const previewLanguage = ['en', 'ja'].includes(requestedPreviewLanguage)
       ? requestedPreviewLanguage
       : 'ko';
-    const relationshipLabel =
-      normalizeRelationshipLabel(
-        formData.get('relationshipLabel') ?? formData.get('relationship_label') ?? undefined,
-      ) ?? '';
-    const listenerTitle =
-      normalizeRelationshipLabel(
-        formData.get('listenerTitle') ?? formData.get('listener_title') ?? undefined,
-      ) ?? '';
-    // 목소리의 결 — 관계·호칭과 같이 초안을 만들 때 받는다(PATCH /:id/relationship 과 같은 규칙).
-    // 보내지 않은 구버전 앱 요청은 새 컬럼(#122)을 건드리지 않는다.
-    // ⚠ 1.2.10 다음 앱도 보내지 않는다('목소리 느낌' 선택 제거, 2026-09-29) — 그러면 전사 추정 말투를 쓴다.
-    //   이 처리는 선택지를 보여 주는 1.2.10 앱 때문에 남긴 것이다. 두 스토어의 `minSupported`
-    //   (`lib/app-version.ts`)가 선택지를 뺀 릴리스를 넘긴 뒤에 지운다(`docs/spec/voice-and-message.md` 4-2).
-    const rawVoiceEnergy = formData.get('voiceEnergy') ?? formData.get('voice_energy');
-    const hasVoiceEnergy = rawVoiceEnergy !== null && rawVoiceEnergy !== undefined;
-    const voiceEnergyParsed = hasVoiceEnergy ? VoiceEnergySchema.safeParse(String(rawVoiceEnergy)) : null;
-    if (voiceEnergyParsed && !voiceEnergyParsed.success) {
-      return jsonError(c, 400, 'INVALID_VOICE_ENERGY', "voice_energy must be '', 'lively' or 'calm'");
-    }
-    const voiceEnergy = voiceEnergyParsed?.success ? voiceEnergyParsed.data : '';
+    // 옛 앱은 관계·호칭·결도 싣는다 — 2026-12-06 에 없앴으므로 읽지 않는다.
 
     // 한도 검사: non-draft 는 MAX_VOICE_PROFILES, draft 는 MAX_DRAFT_VOICE_PROFILES.
     // draft 도 즉시 실제 ElevenLabs 보이스를 생성하므로 반드시 상한을 둬야 무제한
@@ -1798,24 +1422,6 @@ voiceProfile.post('/clone', async (c) => {
         400,
       );
     }
-    if (!validateLabelLength(relationshipLabel, MAX_RELATIONSHIP_LABEL_LENGTH)) {
-      return c.json(
-        {
-          error: `relationship_label must be ${MAX_RELATIONSHIP_LABEL_LENGTH} characters or less`,
-          error_code: 'INVALID_RELATIONSHIP_LABEL',
-        },
-        400,
-      );
-    }
-    if (!validateLabelLength(listenerTitle, MAX_LISTENER_TITLE_LENGTH)) {
-      return c.json(
-        {
-          error: `listener_title must be ${MAX_LISTENER_TITLE_LENGTH} characters or less`,
-          error_code: 'INVALID_LISTENER_TITLE',
-        },
-        400,
-      );
-    }
 
     const audioBuffer = await audioFile.arrayBuffer();
 
@@ -1847,8 +1453,6 @@ voiceProfile.post('/clone', async (c) => {
     if (speechCheck.status === 'no_speech') {
       return jsonError(c, 400, 'VOICE_CLONE_NO_SPEECH', 'voice clone audio contains too little speech');
     }
-    // 말투 분석에 넘긴다 — 등록 한 번에 Scribe 는 한 번이다(전사가 실패했으면 null — 분석이 다시 전사한다).
-    const enrollmentTranscript = speechCheck.status === 'speech' ? speechCheck.transcript : null;
     const profileId = crypto.randomUUID();
 
     const insertResult = await withWriteTransaction(db, async (tx) => {
@@ -1909,19 +1513,14 @@ voiceProfile.post('/clone', async (c) => {
       }
       await tx.execute({
         sql: `INSERT INTO voice_profiles
-              (id, user_id, name, status, is_draft, relationship_label, listener_title, preview_language${
-                hasVoiceEnergy ? ', voice_energy' : ''
-              })
-              VALUES (?, ?, ?, 'processing', ?, ?, ?, ?${hasVoiceEnergy ? ', ?' : ''})`,
+              (id, user_id, name, status, is_draft, preview_language)
+              VALUES (?, ?, ?, 'processing', ?, ?)`,
         args: [
           profileId,
           userId,
           name,
           isDraft ? 1 : 0,
-          relationshipLabel,
-          listenerTitle,
           previewLanguage,
-          ...(hasVoiceEnergy ? [voiceEnergy || null] : []),
         ],
       });
       return { status: 'ok' as const, ledgerId: null };
@@ -2020,9 +1619,8 @@ voiceProfile.post('/clone', async (c) => {
     }
 
     // 등록 원본을 R2+voice_uploads 에 프로필 연결(voice_profile_id)로 남긴다 —
-    // 말투 분석 재시도(/:id/speech-style/retry)의 전사 소스. 실패해도 등록은 막지
-    // 않는다(best-effort, 재시도가 SOURCE_AUDIO_MISSING 409 로 대신 안내).
-    // 확정 목소리의 원본은 재생성·말투 분석 재시도용으로 프로필 수명 동안 보관한다.
+    // evict 복구(`recloneEvictedVoiceProfile`)의 소스. 실패해도 등록은 막지 않는다(best-effort).
+    // 확정 목소리의 원본은 재생성용으로 프로필 수명 동안 보관한다.
     // 계정 삭제(account-deletion)·유료 음성 정리(paid-voice-cleanup)는 사용자 단위로 지우고,
     // 승격되지 않은 draft·미연결 원본만 7일 TTL sweep이 거둔다.
     // R2 저장은 성공했는데 아래 INSERT 가 실패하면 추적행 없는 고아 객체가 남는다
@@ -2079,49 +1677,8 @@ voiceProfile.post('/clone', async (c) => {
       }
     }
 
-    // 화자 말투(사투리·존댓말·특징 어미) 분석 — 응답을 지연시키지 않도록 waitUntil 로
-    // 비동기 실행(실패해도 등록은 성공). 전사는 ElevenLabs Scribe(이미 음성을
-    // 처리하는 고지된 수탁사), Vertex 에는 음성이 아니라 전사 텍스트만 전송한다.
-    // 결과 상태는 speech_style_status 에 반드시 기록한다(pending→done|failed) — 과거처럼
-    // 조용히 삼키면 클라가 알 수 없으므로, failed 는 /:id/speech-style/retry 로 복구한다.
-    // 녹음이 말투를 보여 주지 않은 것은 실패가 아니다 — 표준 말투로 done 이다(`runSpeechStyleAnalysis`).
-    // 첫 자동 미리듣기와 레이스할 수 있다 — 그 경우 첫 미리듣기만 기본 톤이고,
-    // 문구 수정·재생성과 매일 사전렌더부터는 분석 결과가 반영된다.
-    await setSpeechStyleStatus(db, profileId, 'pending');
-    let analysisScheduled = false;
-    if (c.env.ELEVENLABS_API_KEY) {
-      const analysisEnv = c.env;
-      const analysisAudio = audioBuffer;
-      const analysisMime = audioMimeType;
-      const analysisFileName = audioFile.name || undefined;
-      try {
-        // 테스트/로컬 등 ExecutionContext 없는 환경에선 getter 가 throw — 아래 공통 failed 처리.
-        const executionCtx = c.executionCtx;
-        executionCtx.waitUntil(
-          runSpeechStyleAnalysis(analysisEnv, profileId, analysisAudio, {
-            mimeType: analysisMime,
-            fileName: analysisFileName,
-            language: previewLanguage,
-            ownerPk: userPk,
-            providerVoiceId: voiceId,
-            transcript: enrollmentTranscript,
-          }).then((analysis) => {
-            if (!analysis.ok) logRouteError(c, analysis.error);
-          }),
-        );
-        analysisScheduled = true;
-      } catch {
-        // fallthrough — 아래에서 failed 기록.
-      }
-    }
-    if (!analysisScheduled) {
-      // 키 미설정/ExecutionContext 부재로 분석을 시작조차 못 함 — failed 로 남겨 재시도를 유도한다.
-      await setSpeechStyleStatus(db, profileId, 'failed');
-      logRouteError(
-        c,
-        new Error('speech style analysis was not scheduled (missing API key or execution context)'),
-      );
-    }
+    // 말투 분석은 하지 않는다(2026-12-06 — Gemini 를 뺐다). 등록 목소리의 대사는 기본 목소리 대사 그대로라
+    // (`cloneFixedLine`) 녹음의 말투를 알 필요가 없다.
 
     return c.json(
       {
@@ -2132,9 +1689,6 @@ voiceProfile.post('/clone', async (c) => {
           provider,
           status: 'ready',
           is_draft: isDraft,
-          relationship_label: relationshipLabel,
-          listener_title: listenerTitle,
-          ...(hasVoiceEnergy ? { voice_energy: voiceEnergy } : {}),
         },
       },
       201,
@@ -2343,9 +1897,9 @@ function validateCloneDuration(value: unknown): {
   return null;
 }
 
+// 옛 앱(1.3)의 '말투 분석 다시 시도' — 분석은 2026-12-06 에 없앴고 상태 칸도 지웠다(#161). 내 목소리면 '끝났다' 고만 답한다.
 voiceProfile.post('/:id/speech-style/retry', async (c) => {
   const ids = ownerIds(c);
-  const userPk = (c.get('userIdPK') as string | undefined) || (c.get('userId') as string);
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -2358,7 +1912,7 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
 
   const ph = ids.map(() => '?').join(',');
   const profileRes = await db.execute({
-    sql: `SELECT id, preview_language FROM voice_profiles
+    sql: `SELECT id FROM voice_profiles
           WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
             AND COALESCE(is_system, 0) = 0`,
     args: [id, ...ids],
@@ -2366,113 +1920,6 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
   if (profileRes.rows.length === 0) {
     return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
   }
-
-  // 동의 철회 경쟁(H): 재시도 시작 시 민감 동의(음성/국외이전)를 재확인한다 —
-  // 등록 후 철회한 사용자의 원본을 다시 외부 전사(ElevenLabs)로 보내지 않는다.
-  const missingRetryConsent = await missingConsentType(db, userPk, SENSITIVE_REQUIRED_CONSENTS);
-  if (missingRetryConsent) {
-    return c.json(
-      {
-        error:
-          missingRetryConsent === 'voice_biometric'
-            ? 'Voice biometric consent is required to analyze the voice.'
-            : 'Overseas transfer consent is required for speech style analysis.',
-        error_code: 'CONSENT_REQUIRED',
-        consent: missingRetryConsent,
-      },
-      403,
-    );
-  }
-  // 등록 때와 동일한 언어 화이트리스트(ko/en/ja)로 분석 언어 확정.
-  const requestedLanguage = String(profileRes.rows[0]!.preview_language ?? 'ko').toLowerCase();
-  const language = ['en', 'ja'].includes(requestedLanguage) ? requestedLanguage : 'ko';
-
-  // 전사 소스: clone 등록이 이 프로필에 연결해 남긴 원본 업로드만 쓴다.
-  // '사용자 최신 1건' 폴백은 두지 않는다 — 이 목소리와 무관한 업로드(다른 초안의 녹음 등)를
-  // 말투 분석에 쓰는 사고를 막는다(연결본이 없으면 아래 409).
-  const uploadRes = await db.execute({
-    sql: `SELECT object_key, mime_type, original_name FROM voice_uploads
-          WHERE user_id IN (${ph}) AND voice_profile_id = ?
-          ORDER BY created_at DESC
-          LIMIT 1`,
-    args: [...ids, id],
-  });
-  const upload = uploadRes.rows[0];
-  const storage = c.env.VOICE_BUCKET
-    ? new R2VoiceStorage(c.env.VOICE_BUCKET)
-    : getSharedInMemoryVoiceStorage();
-  const stored = upload ? await storage.get(String(upload.object_key)) : null;
-  if (!stored) {
-    return c.json(
-      {
-        error: 'Source recording is no longer available. Re-register the voice to analyze it.',
-        error_code: 'SOURCE_AUDIO_MISSING',
-      },
-      409,
-    );
-  }
-
-  // 원자적 상태 점유(H): failed 일 때만 pending 으로 클레임한다 — 동시 재시도가 겹치면
-  // 한 요청만 실행되고 나머지는 409 로 떨어져 중복 전사/분석(외부 호출 비용)을 차단한다.
-  // 이미 pending(진행 중)이거나 done/NULL(재시도 대상 아님)이어도 같은 409.
-  // ⚠ **읽은 녹음에 묶는다**(Codex #802). 원본을 읽은 뒤 이 클레임 전에 제자리 교체가 끼면 id 는 같은데
-  // 새 목소리(새 녹음)다 — id 만 보면 새 목소리를 'pending' 으로 잡아 놓고, 결과 기록(녹음에 묶임)은 0행이라
-  // 영영 'pending' 에 갇힌다(재시도는 'failed' 만 받으니 다시 못 누른다).
-  const claimed = await db.execute({
-    sql: `UPDATE voice_profiles
-          SET speech_style_status = 'pending', updated_at = datetime('now')
-          WHERE id = ? AND speech_style_status = 'failed' AND deleted_at IS NULL
-            AND EXISTS (
-              SELECT 1 FROM voice_uploads su
-              WHERE su.voice_profile_id = voice_profiles.id AND su.object_key = ?
-            )`,
-    args: [id, String(upload!.object_key)],
-  });
-  if ((claimed.rowsAffected ?? 0) === 0) {
-    return c.json(
-      {
-        error: 'Speech style analysis is already running or not in a retryable state.',
-        error_code: 'SPEECH_STYLE_RETRY_CONFLICT',
-      },
-      409,
-    );
-  }
-  // Uint8Array 뷰 → 정확한 구간만 ArrayBuffer 로 복사(오프셋 있는 버퍼 안전).
-  const audioBuffer = stored.bytes.buffer.slice(
-    stored.bytes.byteOffset,
-    stored.bytes.byteOffset + stored.bytes.byteLength,
-  ) as ArrayBuffer;
-  const result = await runSpeechStyleAnalysis(c.env, id, audioBuffer, {
-    mimeType: (upload!.mime_type as string | null) ?? stored.meta.mimeType,
-    fileName: (upload!.original_name as string | null) ?? stored.meta.originalName ?? null,
-    language,
-    ownerPk: userPk,
-    // 이 녹음을 아직 뜻하는 프로필에만 쓴다 — 분석 도중 제자리 교체되면 옛 녹음의 말투가 새 목소리를 덮는다.
-    sourceObjectKey: String(upload!.object_key),
-  });
-  if (!result.ok) {
-    logRouteError(c, result.error);
-    return c.json(
-      {
-        error: 'Speech style analysis failed. Try again later.',
-        error_code: 'SPEECH_STYLE_ANALYSIS_FAILED',
-        status: 'failed',
-      },
-      502,
-    );
-  }
-  if (!result.written) {
-    // 분석하는 사이 목소리가 바뀌었다(제자리 교체) — 옛 녹음의 결과는 버렸다. '완료' 라고 답하면 새
-    // 목소리가 분석된 줄 안다. 새 목소리의 상태는 교체가 옮겨 온 그대로다.
-    return jsonError(
-      c,
-      409,
-      'SPEECH_STYLE_RETRY_CONFLICT',
-      'The voice changed while it was being analyzed. Refresh and try again.',
-    );
-  }
-  // 녹음이 말투를 보여 주지 않은 것(표준 말투 — `speech_style` NULL)도 여기다. 실패가 아니다 — 같은 녹음이라 다시
-  // 눌러도 같은 답이므로 502 로 재시도를 권하지 않는다(`runSpeechStyleAnalysis`).
   return c.json({ success: true, status: 'done' });
 });
 
@@ -2707,16 +2154,12 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
 
   const ph = ids.map(() => '?').join(',');
   const profileRes = await db.execute({
-    // `style_analysis_pending` — 말투 분석이 아직 도는 중인가(`SPEECH_STYLE_ANALYSIS_WAIT_SQL` 주석).
-    sql: `SELECT id, preview_language,
-                 CASE WHEN speech_style_status = 'pending'
-                       AND datetime(updated_at) > datetime('now', ?) THEN 1 ELSE 0 END
-                   AS style_analysis_pending
+    sql: `SELECT id, preview_language
           FROM voice_profiles
           WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
             AND COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0
             AND status = 'ready'`,
-    args: [SPEECH_STYLE_ANALYSIS_WAIT_SQL, id, ...ids],
+    args: [id, ...ids],
   });
   if (profileRes.rows.length === 0) {
     return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
@@ -2778,21 +2221,6 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
     args: [id],
   });
   await enqueuePrerender(db, id, userPk, String(profileRes.rows[0]!.preview_language ?? 'ko'));
-
-  // ⚠ **말투 분석이 끝나기 전에는 굽지 않는다**(Codex #802). 결을 '자동' 으로 둔 목소리는 결이
-  // 그 분석에서만 오는데, 지금 구우면 21개가 빈 말투로 게시되고 뒤늦은 분석은 그걸 되돌리지 못한다
-  // (`SPEECH_STYLE_ANALYSIS_WAIT_SQL` 주석). 큐는 위에서 이미 살려 뒀으니 cron 도 분석 뒤에 이어받는다.
-  // 답은 `claim_stuck` 모양으로 준다 — 두 앱이 그걸 '무진전' 으로 세지 않고 말한 만큼 기다렸다가
-  // 다시 민다. 분석은 보통 수 초라 짧게 부른다.
-  if (Number(profileRes.rows[0]!.style_analysis_pending ?? 0) === 1) {
-    return c.json({
-      done: false,
-      generated: await countGenerated(),
-      total: CLONE_PRERENDER_TOTAL,
-      claim_stuck: true,
-      retry_after_ms: SPEECH_STYLE_ANALYSIS_RETRY_MS,
-    });
-  }
 
   // 클레임 규칙 (Codex #609 P1 — 동시 advance 가 서로의 claim 을 덮어써 유료 합성이 중복되는
   // 것 방지):
@@ -2868,7 +2296,7 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
     return c.json({ done: true, generated: await countGenerated(), total: CLONE_PRERENDER_TOTAL });
   }
 
-  // 호출당 2클립: 클립 1개 ≈ Vertex+합성+R2+DB 여러 서브리퀘스트라, 인증/조회분을 감안해
+  // 호출당 2클립: 클립 1개 ≈ 합성+R2+DB 여러 서브리퀘스트라, 인증/조회분을 감안해
   // 한도(무료 플랜 50) 안에 **꼬리 처리 몫까지 남기고** 들어가는 수로 잡는다.
   // 남은 몫은 클라 재호출/cron.
   //

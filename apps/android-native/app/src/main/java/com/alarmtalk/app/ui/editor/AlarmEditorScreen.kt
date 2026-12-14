@@ -840,10 +840,6 @@ internal fun AlarmEditorScreen(
             voiceProfiles.any { it.id == profileId && it.isSystem == true }
         if (editor.hasSelectedStockClipAudio(profileId, text)) return null
         return editor.voiceListenerTitleOverride.trimmedOrNull()
-            ?: resolveListenerTitle(
-                profileId = profileId,
-                voiceProfiles = voiceProfiles,
-            ).trimmedOrNull()
             // ⚠ 기본(시스템) 목소리는 호칭이 없다 — 서버는 직접 입력 문구에 호칭을 붙이지 않는다(적은 그대로 말한다). 예전에는 여기서
             //   계정 닉네임을 넣었는데 소리가 아니라 **폰 안 재사용 키**에만 들어갔다. 닉네임을 지운 뒤에도 그 키로 저장된 음성을 다시
             //   찾도록 처음 본 닉네임을 얼려 키에만 쓴다(`LegacyNicknameKeyStore`). iOS 는 처음부터 넣지 않았다.
