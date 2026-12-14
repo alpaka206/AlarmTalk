@@ -155,6 +155,12 @@ internal fun PermissionGateDialog(
     // iOS 에는 없다 — 앱이 스스로 꺼지는 버튼·권한을 앱 사용 조건으로 거는 것은 App Store 심사에 걸린다.
     val blocksApp = target != PermissionTarget.RecordAudio
     val context = LocalContext.current
+    // 첫 경험 단계 — 진입 게이트를 봤다 / '닫기' 로 앱을 껐다. 여기서 떠나는 사람을 세려는 것이다(마이크 요청은 세지 않는다).
+    if (blocksApp) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            com.alarmtalk.app.data.FirstRunSignals.record(context, "permission_gate_shown")
+        }
+    }
     IosAlertDialog(
         title = title,
         message = null,
@@ -163,7 +169,10 @@ internal fun PermissionGateDialog(
             listOf(
                 IosAlertAction(
                     label = stringResource(R.string.common_permission_gate_close_app),
-                    onClick = { context.findHostActivity()?.finishAndRemoveTask() },
+                    onClick = {
+                        com.alarmtalk.app.data.FirstRunSignals.record(context, "permission_gate_closed")
+                        context.findHostActivity()?.finishAndRemoveTask()
+                    },
                 ),
                 allow,
             )

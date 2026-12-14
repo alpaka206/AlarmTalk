@@ -99,6 +99,11 @@ internal fun AlarmTalkApp(
     val authBusy = viewModel.authBusy
     val voiceProfiles = viewModel.voiceProfiles
     val pendingVoiceDraft = viewModel.pendingVoiceDraft
+    // 알람 목록의 '내 목소리 녹음' 안내 카드를 이 계정이 닫았는가 — 계정이 바뀌면 다시 읽는다.
+    val voicePreviewCardStore = remember { com.alarmtalk.app.data.DefaultVoicePreferenceStore(context) }
+    var voicePreviewCardDismissed by remember(viewModel.authSession?.user?.id) {
+        mutableStateOf(voicePreviewCardStore.isPreviewCardDismissed(viewModel.authSession?.user?.id))
+    }
     val voiceProfileBusy = viewModel.voiceProfileBusy
     val billingBusy = viewModel.billingBusy
     val subscriptionResponse = viewModel.subscriptionResponse
@@ -802,6 +807,10 @@ internal fun AlarmTalkApp(
     // 알람 생성 진입 일원화 — 하단바 ➕와 히어로 카드, 목소리 탭의 '이 목소리로 새 알람 만들기' 가 모두 이 경로를 탄다.
     // 관문은 그 새 알람이 처음 고를 목소리를 본다 — 목소리 탭에서 넘긴 목소리가 있으면 그것이다.
     fun requestCreateAlarm(preferredVoiceId: String? = null) {
+        // 첫 경험 단계 — 알람이 하나도 없는 계정이 '새 알람' 을 눌렀다(관문에 막혀도 누른 것은 누른 것이다).
+        if (viewModel.alarmsLoaded && alarms.isEmpty()) {
+            com.alarmtalk.app.data.FirstRunSignals.record(context, "first_alarm_started", authSession?.user?.id)
+        }
         whenAlarmVoiceReady(preferredVoiceId ?: initialVoiceForNewAlarm()) { openCreateAlarm(preferredVoiceId) }
     }
 
@@ -1264,6 +1273,9 @@ internal fun AlarmTalkApp(
           // 워커가 알아서 하므로 사용자에게 실패로 보이면 안 된다.
           // 단 '성공'만으로 닫지 않는다: 워커는 받을 게 없거나 세션이 없으면 한 개도 받지
           // 않고 성공을 내므로, 실제로 파일이 생겼는지 다시 확인한다.
+          LaunchedEffect(Unit) {
+              com.alarmtalk.app.data.FirstRunSignals.record(context, "voice_setup_shown", authSession?.user?.id)
+          }
           LaunchedEffect(prefetchInfo?.state) {
               if (prefetchInfo?.state == androidx.work.WorkInfo.State.SUCCEEDED) {
                   viewModel.completeVoiceSetupIfDownloaded()
@@ -1425,6 +1437,22 @@ internal fun AlarmTalkApp(
                           voiceTabError = viewModel.voiceTabError,
                           billingBusy = billingBusy,
                           subscriptionResponse = subscriptionResponse,
+                          showVoicePreviewCard = com.alarmtalk.app.VoicePreviewEntryGate.shows(
+                              // 무료 확인은 배너와 같은 신호다 — 이번 실행의 서버·스토어 답만 센다(아래 `showBannerAd` 주석).
+                              confirmedFree = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun &&
+                                  viewModel.storeEntitlementChecked && !viewModel.purchaseStartedThisRun &&
+                                  viewModel.paidVoiceAccess() == com.alarmtalk.app.PaidVoiceAccess.NotEntitled,
+                              // 목록은 번들 기본 목소리로 시작한다 — 비어 있지 않다고 받은 것이 아니다. 이번 실행의 서버 답만 센다.
+                              voicesLoaded = viewModel.voiceProfilesLoadedFresh,
+                              hasOwnVoice = voiceProfiles.any { it.isSystem != true },
+                              // 알람 유무는 목록이 본다(Room 첫 방출 뒤) — 여기서는 열어 둔다.
+                              hasAnyAlarm = true,
+                              dismissed = voicePreviewCardDismissed,
+                          ),
+                          onDismissVoicePreviewCard = {
+                              voicePreviewCardStore.markPreviewCardDismissed(authSession?.user?.id)
+                              voicePreviewCardDismissed = true
+                          },
                           showBannerAd = com.alarmtalk.app.ads.BannerAdGate.shows(
                               serverEnabled = viewModel.bannerAdsEnabled,
                               configured = com.alarmtalk.app.ads.BannerAds.configured,

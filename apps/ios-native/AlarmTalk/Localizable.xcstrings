@@ -1,6 +1,57 @@
 {
   "sourceLanguage" : "ko",
   "strings" : {
+    "내 목소리를 녹음해 봐요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try your voice"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分の声を録音してみましょう"
+          }
+        }
+      }
+    },
+    "한 문장은 결제 없이 듣지만 알람 저장은 플러스가 필요해요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record your voice to hear one sentence at no charge. Saving it as an alarm requires Plus."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一文は支払いなしで聴けますが、アラームの保存にはプラスが必要です。"
+          }
+        }
+      }
+    },
+    "안내 닫기" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss tip"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "案内を閉じる"
+          }
+        }
+      }
+    },
     "등록하기" : {
       "extractionState" : "manual",
       "localizations" : {

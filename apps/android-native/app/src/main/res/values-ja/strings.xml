@@ -289,6 +289,9 @@
     <string name="settings_logout_confirm_title">ログアウトしますか？</string>
     <string name="settings_marketing_load_failed">読み込めませんでした · タップで再試行</string>
     <string name="hs_empty_card_helper">聞きたい声が起こしてくれます。</string>
+    <string name="voice_preview_card_title">自分の声を録音してみましょう</string>
+    <string name="voice_preview_card_body">一文は支払いなしで聴けますが、アラームの保存にはプラスが必要です。</string>
+    <string name="voice_preview_card_close">案内を閉じる</string>
     <string name="hs_status_inactive">すべてのアラームがオフです。</string>
     <string name="hs_status_no_alarm">まだアラームがありません。</string>
     <string name="hs_status_ring_in">%1$s後に鳴ります。</string>

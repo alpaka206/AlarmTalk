@@ -621,6 +621,26 @@
 - 목소리 탭 머리의 `생성 가능 n/m회` 는 플러스에만 그린다(무료의 `0/0회` 는 뺐다 — 이제 무료도 만들어 볼 수 있다).
 - ⚠ 옛 앱(1.3)은 입구에서 이용권 안내를 띄우므로 이 길을 타지 못한다 — 새 앱부터다.
 
+#### 미리듣기로 가는 입구 — 알람 목록의 안내 카드 (2026-12-14)
+
+운영 기록(2026-12-14): 최근 90일 가입자 161명 중 이용권 화면을 본 사람이 3명, 목소리 등록을 해 본 사람이 2명이었다. 결제 전
+미리듣기는 목소리 탭에 들어가 `추가` 를 눌러야만 만난다 — 대부분은 그 길에 들어서지 않는다. 그래서 알람을 쓰는 자리에서 한 번
+알려 준다.
+
+- **자리**: 알람 목록의 알람 행 뒤, 배너 광고 앞. 고르는 중(선택 모드)에는 그리지 않는다.
+- **문구**: 제목 `내 목소리를 녹음해 봐요`, 본문 `한 문장은 결제 없이 듣지만 알람 저장은 플러스가 필요해요.` — 결제 조건을
+  녹음 **전에** 말한다(저장하는 순간에야 알면 허탕으로 읽힌다). '무료 체험' 이라고 쓰지 않는다 — 스토어 무료 체험과 헷갈린다.
+- **누르면 목소리 탭으로 간다.** 오른쪽 ✕ 로 닫으면 그 계정에 다시 그리지 않는다(기기에 기억 — 로그아웃해도 남는다).
+- **그리는 조건**(`VoicePreviewEntryGate.shows`, 양 앱 같은 표 — 전부 참):
+  - 무료가 **확인된** 계정이다. 배너 광고와 같은 신호다(이번 실행의 서버·스토어 답 — `docs/spec/ad-rewards.md` §2-1).
+    응답 전의 기본값을 무료로 읽지 않는다.
+  - 알람이 하나라도 있다. 첫 알람 전에는 빈 상태 카드 하나만 말한다 — 할 일이 둘이면 둘 다 안 한다.
+  - 내 목소리가 없다. 목소리 목록을 **이번 실행에 서버에서 받은 뒤**다(번들 기본 목소리로 시작하는 목록이 비어 있지 않다고
+    받은 것이 아니다). 저장 전 초안은 보지 않는다 — 초안이 있는 사람이 누르면 목소리 탭에서 이어 간다.
+  - 닫은 적이 없다.
+- 목록에 놓인 것·누른 것·닫은 것은 `onboarding_step` 으로 적는다(`voice_preview_card_offered`·`_opened`·`_dismissed` —
+  `docs/spec/usage-events.md` §7.1).
+
 ### 월 등록 한도 — 다 썼으면 **초안부터 만들지 않는다** (2026-10-11)
 
 정식 등록은 한 달(KST)에 **1번**이다(`MAX_OFFICIAL_VOICE_CHANGES_PER_MONTH`). 세는 것은 등록 원장
@@ -2962,6 +2982,7 @@ R2 파일·ElevenLabs 클론은 DB 트랜잭션 안에서 지울 수 없으므�
 | 재바인딩 뒤 서버 반영 | `nextLocalSyncState` (`data/AlarmEntity.kt`) | `nextLocalSyncState(for:)` (`LocalAlarmStore.swift`) | — |
 | 알람마다 필요한 목소리만 본다(설정 관문) | `StockClipPrefetchWorker.defaultVoiceProgress(context, userId, voiceId)` → `AlarmTalkApp.whenAlarmVoiceReady`(`requestCreateAlarm` 은 `initialVoiceForNewAlarm`, `onEditAlarm` 은 그 알람의 목소리) ← `DefaultVoiceGate`(IO·탭당 1회·도는 중 탭은 버림·화면/계정이 바뀌면 결과 버림, 회귀 `DefaultVoiceGateTest`) | `StockClipPrefetcher.voiceGate`(탭당 1회) → `MainTabsView.openEditorIfVoiceReady` · 받기 화면 판정(`RootView`)은 기본 목소리 전부 · 회귀 `StockClipProgressScanTests` | `GET /tts/stock-clips` |
 | 편집기에서 다 받지 못한 기본 목소리는 못 고른다 | `systemVoiceStillDownloading`(`ClipPreparationGate.kt`) ← `AlarmEditorScreen` 의 `onNeedsClipPreparation`·`openClipPreparation`(`onPrioritizeVoice`) ← `EditorRoute` 의 `systemVoiceDownload`(`defaultVoiceProgressByVoice`, 2초 폴링) · 회귀 `StockClipPrefetchPriorityTest` | `StockClipPrefetcher.isStillDownloading` ← `AlarmEditorSheet` 목소리 선택 · 회귀 `StockClipPriorityTests` | — |
+| 미리듣기로 가는 입구(알람 목록 안내 카드) | `VoicePreviewEntryGate`·`VoicePreviewEntryCard`(`ui/home/HomeCards.kt`) → `AlarmListScreen`, 닫음 기억 `DefaultVoicePreferenceStore.markPreviewCardDismissed` | `VoicePreviewEntryGate`·`VoicePreviewEntryCard`(`Views/Alarms/VoicePreviewEntryCard.swift`) → `AlarmsListView`, 같은 저장소 | — |
 | 앱을 닫아도 받는다(백그라운드로 넘기기·앞으로 오면 거두기·계정을 떠나면 버리기) | `StockClipPrefetchWorker`(WorkManager — 처음부터 앱 밖에서 돈다) | `StockClipPrefetcher.handOffToBackground`(대상 `targetClips`·순서 `prioritized`) → `BackgroundClipDownloader`(`enqueue`·`cancelAll`·`accountChanged`·델리게이트·`handleDownloaded`) ← `AlarmTalkApp` 의 `scenePhase`(`.background` 넘기기·`.active` 거두기)·계정 키 `.task` · 재실행 `PushAppDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:)`·`reconcileAfterBackgroundClips` · 요청·해석 `AlarmTalkAPI.ttsMessageAudioRequest`·`interpret` · 격리 lint `scripts/check-bgtask-handler-isolation.py` · 회귀 `BackgroundClipDownloaderTests`·`StockClipBackgroundHandOffTests` | `GET /tts/messages/:id/audio` |
 | 받는 순서(저장된 다음 알람 → 고른 목소리 → 나머지) | `StockClipPrefetchPriority.order`·`request` ← `StockClipPrefetchWorker` 배치마다 다시 줄 세움 · 회귀 `StockClipPrefetchPriorityTest` | `StockClipPrefetcher.prioritized`·`request(voiceID:)` · 회귀 `StockClipPriorityTests` | — |
 | 교체 화면 퍼센트 | `StockReplacementScreen(progress)` ← 워커 진행 또는 `defaultVoiceProgress` | `StockReplacementView` 의 `defaultVoiceProgress` 폴링 | — |

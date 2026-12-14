@@ -298,6 +298,9 @@
     <string name="settings_logout_confirm_title">로그아웃할까요?</string>
     <string name="settings_marketing_load_failed">불러오지 못했어요 · 다시 시도</string>
     <string name="hs_empty_card_helper">듣고 싶은 목소리가 깨워줘요.</string>
+    <string name="voice_preview_card_title">내 목소리를 녹음해 봐요</string>
+    <string name="voice_preview_card_body">한 문장은 결제 없이 듣지만 알람 저장은 플러스가 필요해요.</string>
+    <string name="voice_preview_card_close">안내 닫기</string>
     <string name="hs_status_inactive">모든 알람이 꺼져 있어요.</string>
     <string name="hs_status_no_alarm">아직 알람이 없어요.</string>
     <string name="hs_status_ring_in">%1$s 후에 울려요.</string>

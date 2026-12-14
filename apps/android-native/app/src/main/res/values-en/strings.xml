@@ -289,6 +289,9 @@
     <string name="settings_logout_confirm_title">Log out?</string>
     <string name="settings_marketing_load_failed">Couldn\'t load · Tap to retry</string>
     <string name="hs_empty_card_helper">Wake up to a voice you love.</string>
+    <string name="voice_preview_card_title">Try your voice</string>
+    <string name="voice_preview_card_body">Record your voice to hear one sentence at no charge. Saving it as an alarm requires Plus.</string>
+    <string name="voice_preview_card_close">Dismiss tip</string>
     <string name="hs_status_inactive">All alarms are off.</string>
     <string name="hs_status_no_alarm">No alarms yet.</string>
     <string name="hs_status_ring_in">Rings in %1$s.</string>
