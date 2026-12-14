@@ -266,7 +266,7 @@ v1.3 지시서 10장. 1판(위 §1~§6)은 그대로 두고 **종류와 칸을 �
 | `voice_setup_completed` / `voice_setup_skipped` | 받기가 끝나 닫혔다 / '나중에 받기'·'백그라운드에서 계속' 으로 닫았다 | 양 앱 |
 | `home_empty_shown` | 알람이 하나도 없는 알람 목록을 봤다 | 양 앱 |
 | `first_alarm_started` | 알람이 하나도 없는 계정이 '새 알람' 을 눌렀다(권한·목소리 관문에 막혀도 적는다) | 양 앱 |
-| `voice_preview_card_shown` / `_opened` / `_dismissed` | 알람 목록의 '내 목소리 녹음' 안내 카드(voice-and-message §4-1)를 봤다 / 눌렀다 / 닫았다 | 양 앱 |
+| `voice_preview_card_offered` / `_opened` / `_dismissed` | 알람 목록의 '내 목소리 녹음' 안내 카드(voice-and-message §4-1)가 목록에 놓였다 / 눌렀다 / 닫았다. ⚠ `offered` 는 '화면에 보였다' 가 아니다 — 목록 끝이라 스크롤해야 보일 수 있다 | 양 앱 |
 
 ⚠ **기존 `alarm_created` 를 저장 시도로 재해석하지 않는다.** `alarm_created` 는 '로컬 행이 생겼다' 이고, 저장 시도·막힘·
 준비 완료는 새 종류가 따로 말한다. 이름이 겹치는 종류는 없다(1판·2판 목록은 shared 에서 서로 겹치지 않음을 테스트가 고정).

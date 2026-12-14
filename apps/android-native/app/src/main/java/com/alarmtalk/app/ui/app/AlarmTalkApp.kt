@@ -1445,7 +1445,6 @@ internal fun AlarmTalkApp(
                               // 목록은 번들 기본 목소리로 시작한다 — 비어 있지 않다고 받은 것이 아니다. 이번 실행의 서버 답만 센다.
                               voicesLoaded = viewModel.voiceProfilesLoadedFresh,
                               hasOwnVoice = voiceProfiles.any { it.isSystem != true },
-                              hasDraft = pendingVoiceDraft != null,
                               // 알람 유무는 목록이 본다(Room 첫 방출 뒤) — 여기서는 열어 둔다.
                               hasAnyAlarm = true,
                               dismissed = voicePreviewCardDismissed,

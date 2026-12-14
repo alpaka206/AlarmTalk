@@ -10,10 +10,9 @@ class VoicePreviewEntryGateTest {
         confirmedFree: Boolean = true,
         voicesLoaded: Boolean = true,
         hasOwnVoice: Boolean = false,
-        hasDraft: Boolean = false,
         hasAnyAlarm: Boolean = true,
         dismissed: Boolean = false,
-    ) = VoicePreviewEntryGate.shows(confirmedFree, voicesLoaded, hasOwnVoice, hasDraft, hasAnyAlarm, dismissed)
+    ) = VoicePreviewEntryGate.shows(confirmedFree, voicesLoaded, hasOwnVoice, hasAnyAlarm, dismissed)
 
     @Test
     fun showsForConfirmedFreeAccountWithAlarmAndNoVoice() {
@@ -36,7 +35,6 @@ class VoicePreviewEntryGateTest {
     fun hiddenWhenVoiceListUnknownOrVoiceExists() {
         assertFalse(shows(voicesLoaded = false))
         assertFalse(shows(hasOwnVoice = true))
-        assertFalse(shows(hasDraft = true))
     }
 
     @Test

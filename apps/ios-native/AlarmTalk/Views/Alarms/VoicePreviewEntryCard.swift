@@ -5,18 +5,18 @@ import SwiftUI
 ///
 /// - **무료가 확인된 계정만.** 응답 전의 기본값을 '무료' 로 읽지 않는다(배너와 같은 신호 — `BannerAdGate`).
 /// - **알람이 하나라도 있을 때만.** 첫 알람 전에는 빈 상태 카드 하나만 말한다.
-/// - 내 목소리나 초안이 있으면, 목소리 목록을 아직 못 받았으면(모른다) 그리지 않는다.
+/// - 내 목소리가 있으면, 목소리 목록을 아직 못 받았으면(모른다) 그리지 않는다. 저장 전 초안은 보지 않는다 — 초안이 있는
+///   사람이 누르면 목소리 탭에서 이어 간다.
 /// - 한 번 닫으면 그 계정에 다시 그리지 않는다.
 enum VoicePreviewEntryGate {
     static func shows(
         confirmedFree: Bool,
         voicesLoaded: Bool,
         hasOwnVoice: Bool,
-        hasDraft: Bool,
         hasAnyAlarm: Bool,
         dismissed: Bool
     ) -> Bool {
-        confirmedFree && voicesLoaded && !hasOwnVoice && !hasDraft && hasAnyAlarm && !dismissed
+        confirmedFree && voicesLoaded && !hasOwnVoice && hasAnyAlarm && !dismissed
     }
 }
 
@@ -48,7 +48,6 @@ struct VoicePreviewEntryCard: View {
             // 목록은 번들 기본 목소리로 시작한다 — 비어 있지 않다고 받은 것이 아니다. 이번 실행에 서버가 확정해 준 목록만 센다.
             voicesLoaded: voiceStudio.accessibleVoicesAreAuthoritative,
             hasOwnVoice: voiceStudio.profiles.contains { $0.isSystem != true },
-            hasDraft: voiceStudio.pendingDraft != nil,
             hasAnyAlarm: hasAnyAlarm,
             dismissed: dismissed || DefaultVoicePreferenceStore().isPreviewCardDismissed(userID: userID)
         )
@@ -108,7 +107,8 @@ struct VoicePreviewEntryCard: View {
                 RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
                     .stroke(theme.palette.cardBorder, lineWidth: 1)
             )
-            .onAppear { FirstRunSignals.record("voice_preview_card_shown", userID: userID) }
+            // ⚠ '화면에 보였다' 가 아니다 — 목록 끝이라 스크롤해야 보일 수 있다. 그릴 조건이 맞아 목록에 놓였다는 뜻이다.
+            .onAppear { FirstRunSignals.record("voice_preview_card_offered", userID: userID) }
         }
     }
 }

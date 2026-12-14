@@ -151,8 +151,12 @@ internal fun AlarmListScreen(
     val listState = rememberLazyListState()
     val firstRunAccountId = authSession?.user?.id
     val previewCardVisible = showVoicePreviewCard && alarmsLoaded && hasAnyAlarm && selectedTab == NativeTab.Alarms
-    // 첫 경험 단계(`onboarding_step`) — 빈 알람 목록을 봤다. 한 실행에 한 번만 적힌다.
-    LaunchedEffect(selectedTab, alarmsLoaded, hasAnyAlarm) {
+    // 첫 경험 단계(`onboarding_step`) — 빈 알람 목록을 봤다 / 안내 카드가 목록에 놓였다. 한 실행에 한 번씩만 적힌다.
+    // ⚠ 카드 쪽은 '화면에 보였다' 가 아니다 — 목록 끝이라 스크롤해야 보일 수 있다. 그릴 조건이 맞았다는 뜻으로만 읽는다.
+    LaunchedEffect(selectedTab, alarmsLoaded, hasAnyAlarm, previewCardVisible) {
+        if (previewCardVisible) {
+            com.alarmtalk.app.data.FirstRunSignals.record(context, "voice_preview_card_offered", firstRunAccountId)
+        }
         if (selectedTab == NativeTab.Alarms && alarmsLoaded && !hasAnyAlarm) {
             com.alarmtalk.app.data.FirstRunSignals.record(context, "home_empty_shown", firstRunAccountId)
         }
@@ -374,10 +378,6 @@ internal fun AlarmListScreen(
                 // '내 목소리 녹음' 안내 — 알람 행 뒤, 배너 앞. 고르는 중에는 그리지 않는다(배너와 같은 이유).
                 if (previewCardVisible && !selectionMode) {
                     item(key = "voice_preview_entry") {
-                        // 카드가 **실제로 놓였을 때** 적는다 — 목록이 길어 화면 밖이면(아직 만들지 않았으면) 본 것이 아니다.
-                        LaunchedEffect(Unit) {
-                            com.alarmtalk.app.data.FirstRunSignals.record(context, "voice_preview_card_shown", firstRunAccountId)
-                        }
                         VoicePreviewEntryCard(
                             onOpen = {
                                 com.alarmtalk.app.data.FirstRunSignals.record(context, "voice_preview_card_opened", firstRunAccountId)

@@ -101,7 +101,8 @@ internal fun EmptyAlarmHeroCard(
  *
  * - **무료가 확인된 계정만.** 응답 전의 기본값을 '무료' 로 읽지 않는다(배너와 같은 신호 — `BannerAdGate`).
  * - **알람이 하나라도 있을 때만.** 첫 알람 전에는 빈 상태 카드 하나만 말한다 — 할 일이 둘이면 둘 다 안 한다.
- * - 내 목소리나 초안이 있으면 그리지 않는다. 목소리 목록을 아직 못 받았으면(모른다) 그리지 않는다.
+ * - 내 목소리가 있으면 그리지 않는다. 목소리 목록을 아직 못 받았으면(모른다) 그리지 않는다. 저장 전 초안은 보지 않는다 —
+ *   초안이 있는 사람이 누르면 목소리 탭이 그 초안의 확정 화면을 다시 연다.
  * - 한 번 닫으면 그 계정에 다시 그리지 않는다.
  */
 internal object VoicePreviewEntryGate {
@@ -109,10 +110,9 @@ internal object VoicePreviewEntryGate {
         confirmedFree: Boolean,
         voicesLoaded: Boolean,
         hasOwnVoice: Boolean,
-        hasDraft: Boolean,
         hasAnyAlarm: Boolean,
         dismissed: Boolean,
-    ): Boolean = confirmedFree && voicesLoaded && !hasOwnVoice && !hasDraft && hasAnyAlarm && !dismissed
+    ): Boolean = confirmedFree && voicesLoaded && !hasOwnVoice && hasAnyAlarm && !dismissed
 }
 
 @Composable

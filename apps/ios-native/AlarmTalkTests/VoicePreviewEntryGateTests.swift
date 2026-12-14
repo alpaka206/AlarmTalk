@@ -7,7 +7,6 @@ final class VoicePreviewEntryGateTests: XCTestCase {
         confirmedFree: Bool = true,
         voicesLoaded: Bool = true,
         hasOwnVoice: Bool = false,
-        hasDraft: Bool = false,
         hasAnyAlarm: Bool = true,
         dismissed: Bool = false
     ) -> Bool {
@@ -15,7 +14,6 @@ final class VoicePreviewEntryGateTests: XCTestCase {
             confirmedFree: confirmedFree,
             voicesLoaded: voicesLoaded,
             hasOwnVoice: hasOwnVoice,
-            hasDraft: hasDraft,
             hasAnyAlarm: hasAnyAlarm,
             dismissed: dismissed
         )
@@ -37,7 +35,6 @@ final class VoicePreviewEntryGateTests: XCTestCase {
     func test_hiddenWhenVoiceListUnknownOrVoiceExists() {
         XCTAssertFalse(shows(voicesLoaded: false))
         XCTAssertFalse(shows(hasOwnVoice: true))
-        XCTAssertFalse(shows(hasDraft: true))
     }
 
     func test_staysHiddenOnceDismissed() {
