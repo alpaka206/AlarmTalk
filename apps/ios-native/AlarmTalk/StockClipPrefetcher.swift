@@ -420,6 +420,24 @@ final class StockClipPrefetcher: ObservableObject {
         return (defaultVoicesReady(progress), progress)
     }
 
+    /// 받기 화면이 **기다릴 목소리** — 첫 알람의 편집기가 처음 고를 기본 목소리 하나다(2026-12-14).
+    ///
+    /// 예전에는 기본 목소리 넷(268클립·45MB)을 다 받아야 화면이 닫혀 1분 반~4분을 기다렸다. 알람 설정 관문은 이미 그 알람이
+    /// 쓸 목소리만 보므로([voiceGate]), 받기 화면도 같은 하나만 기다리고 나머지는 프리페처가 뒤에서 계속 받는다
+    /// (`docs/spec/voice-and-message.md` 「세는 법과 받기 화면」). `gateVoiceID` 는 관문이 볼 목소리 — 기본 목소리가 아니면
+    /// (내 목소리) 첫 기본 목소리로 간다. 목록이 비었으면 nil(= 예전처럼 전부를 본다). 안드로이드 `voiceSetupTargetVoiceId` 짝.
+    static func setupVoiceID(gateVoiceID: String?, systemVoiceIDs: [String]) -> String? {
+        if let gateVoiceID, systemVoiceIDs.contains(gateVoiceID) { return gateVoiceID }
+        return systemVoiceIDs.first
+    }
+
+    /// 그 목소리를 다 받아 받기 화면을 닫아도 되는가. 모르거나(nil) 받을 것이 없으면(전체 0) 닫지 않는다 — 그때는 회차가
+    /// 끝나는 것(`.finished`)이 닫는다. 안드로이드 `voiceSetupTargetReady` 짝.
+    static func setupVoiceReady(_ progress: (done: Int, total: Int)?) -> Bool {
+        guard let progress, progress.total > 0 else { return false }
+        return progress.done >= progress.total
+    }
+
     /// 편집기에서 고르려는 기본 목소리를 **폰에 아직 다 받지 못했는가**. 모르면(매니페스트 없음) false — 모르는 것으로
     /// 막지 않는다. 안드로이드 `systemVoiceStillDownloading` 짝.
     static func isStillDownloading(

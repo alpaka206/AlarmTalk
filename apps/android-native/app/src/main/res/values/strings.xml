@@ -208,6 +208,14 @@
     <string name="editor_holiday_off_subtitle">대체 공휴일 및 임시 공휴일 포함</string>
     <string name="editor_holiday_off_title">공휴일에는 끄기</string>
     <string name="editor_manual_input_placeholder">알람에서 읽어 줄 문구</string>
+    <string name="editor_manual_input_example_format">예: %1$s</string>
+    <string-array name="editor_manual_input_examples">
+        <item>일어나, 오늘도 힘내</item>
+        <item>면접 잘 보고 와, 응원할게</item>
+        <item>생일 축하해, 사랑해</item>
+        <item>약 먹을 시간이야, 챙겨 먹어</item>
+        <item>잘 잤어? 좋은 아침이야</item>
+    </string-array>
     <string name="editor_no_voice_profile">아직 사용할 목소리가 없어요.</string>
     <string name="editor_off">꺼짐</string>
     <string name="editor_plan_gate_login_title">로그인이 필요해요</string>

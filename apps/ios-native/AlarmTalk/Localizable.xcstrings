@@ -1,6 +1,102 @@
 {
   "sourceLanguage" : "ko",
   "strings" : {
+    "예: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "e.g. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例: %@"
+          }
+        }
+      }
+    },
+    "일어나, 오늘도 힘내" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good morning! You've got this."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "おはよう、今日も頑張ろうね"
+          }
+        }
+      }
+    },
+    "면접 잘 보고 와, 응원할게" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good luck on your exam today!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験、いつも通りで大丈夫"
+          }
+        }
+      }
+    },
+    "생일 축하해, 사랑해" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Happy birthday, sleepyhead!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お誕生日おめでとう、大好き"
+          }
+        }
+      }
+    },
+    "약 먹을 시간이야, 챙겨 먹어" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time to take your medicine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お薬の時間だよ、忘れずにね"
+          }
+        }
+      }
+    },
+    "잘 잤어? 좋은 아침이야" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good morning, my love."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "おはよう、よく眠れた？"
+          }
+        }
+      }
+    },
     "내 목소리를 녹음해 봐요" : {
       "extractionState" : "manual",
       "localizations" : {

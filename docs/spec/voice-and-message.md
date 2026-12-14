@@ -2111,10 +2111,20 @@ AlarmKit 예약을 다시 만들 수 있다.
   (목록을 들고 있지 않는다).
 - **매니페스트를 한 번도 못 받았으면(모른다) 막는다.** 받은 매니페스트는 디스크에 남긴다 — 받아 둔 기기는 오프라인
   콜드스타트에서도 열린다.
-- **받기 화면(온보딩)은 기본 목소리 전부를 기준으로 끝난다**(이건 좁히지 않았다 — 처음 한 번 넷 모두를 받아 두는 화면이다).
-  '한 개라도 받았으면 끝' 으로 닫지 않는다 — 캐시를 다시 셌을 때 빠진 것이 0개일 때만 끝이다. 일부만 실패하면 그 회차 안에서
-  곧바로 다시 받고, 그래도 남으면 실패 상태('다시 시도' / '나중에 받기')로 멈춘다. iOS 는 받기 화면이 **앱 전역 프리페처**를
-  같이 본다.
+- **받기 화면(온보딩)은 첫 알람에 쓸 기본 목소리 하나를 기준으로 끝난다**(2026-12-14 오너 "줄여서 해봐". 그전에는 넷 전부였다).
+  넷(268클립 · 언어마다 45MB)을 다 기다리면 첫 실행이 1분 반~4분 멈췄다(2026-12-14 운영 기록 — 성공한 회차 평균 139초, 받기를
+  끝낸 사람도 대부분 알람을 만들지 않고 떠났다). 알람 설정 관문이 이미 그 알람이 쓸 목소리만 보므로(위 「알람마다 필요한
+  목소리만 본다」), 받기 화면도 **같은 하나**만 기다린다.
+  - 기다릴 목소리 = 새 알람의 편집기가 처음 고를 목소리가 기본 목소리면 그것, 아니면(내 목소리·모름) 첫 기본 목소리. 기본 목소리
+    목록이 비었으면 예전처럼 회차 전체가 끝날 때 닫는다.
+  - 화면이 뜨면 그 목소리를 **먼저 받게 적는다**(아래 「받는 순서」의 '고른 목소리' 칸). 퍼센트도 그 목소리 기준이다 — 전체
+    기준이면 25% 쯤에서 화면이 닫힌다.
+  - **나머지 목소리는 뒤에서 계속 받는다**(워커·프리페처는 그대로 돈다). 진행은 목소리 탭 헤더의 「받는 중 N%」, 아직 덜 받은
+    목소리는 편집기에서 고를 때 준비 페이지가 막는다(기존 규칙).
+  - '한 개라도 받았으면 끝' 으로 닫지 않는다 — 그 목소리의 빠진 것이 0개일 때만 끝이다(받을 것이 0개인 '모른다' 로도 닫지 않는다).
+    세는 일은 1초에 한 번, 캐시 디렉터리 한 번이다(클립마다 세지 않는다 — 안드로이드는 IO 에서).
+  - 실패 상태('다시 시도' / '나중에 받기')는 그대로다 — 회차가 실패로 끝나면 띄운다. iOS 는 받기 화면이 **앱 전역 프리페처**를
+    같이 본다. iOS 가 다음 실행에 이 화면을 다시 띄울지도 같은 목소리로 본다(넷을 보면 방금 닫힌 화면이 도로 뜬다).
 - **'백그라운드에서 계속' 으로 닫은 뒤의 진행은 목소리 탭 '기본 목소리' 헤더 옆**에 보인다
   (「받는 중 N%」). 섹션을 접어도 보이게 목록 아래가 아니라 헤더에 둔다.
 - **목소리 교체 차단 화면에도 같은 퍼센트를 보여 준다**(2026-09-17 지시). 분모는 기본 목소리 전부다. 분모가 0이면 줄을
@@ -2676,6 +2686,12 @@ KST 달을 `usage_month` 로 함께 싣는다(사용 기록 전용 — `usage-ev
   (2026-10-29). 만드는 중에 편집기를 나가면 응답을 못 받지만 서버는 끝내고 센다 — 다시 들어와 같은 문구로 저장할 때 새 id 면 서버의
   결과를 다시 받기로 한 번 더 센다. 같은 id 면 끝난 표식이라 세지 않고 준다. 계정이 바뀌면 잊는다. 409 `TTS_REQUEST_IN_PROGRESS` 는 "아직 음성을
   만들고 있어요. 잠시 뒤 다시 저장해 주세요." 로 말한다(두 앱의 공용 표).
+- **직접 입력 칸은 빈 동안 예문 하나를 흐리게 보인다**(2026-12-14 — "예: 면접 잘 보고 와, 응원할게"). 무엇을 쳐야 할지
+  떠올리게 하는 자리표시 글자다. 예문은 다섯 개(평일 응원·면접·생일·약·아침 인사, 언어마다 따로 쓴 문장)이고 창을 열 때 하나를
+  고른다 — 떠 있는 동안은 바꾸지 않는다. ⚠ **칸에 채워 넣지 않는다** — 채우면 그대로 저장돼 한 번을 쓴다. iOS 는 시스템
+  알럿이라 칸 밑에 누르는 예문 칩을 둘 수 없어 두 앱 모두 자리표시 글자로 맞췄다. 안드로이드 `manualInputPlaceholder`·
+  `editor_manual_input_examples`(`AlarmRandomPromptSettings.kt`, 회귀 `ManualInputPlaceholderTest`), iOS
+  `MessageSettingsPane.manualInputExamples`·`manualInputPlaceholder`(회귀 `VoiceSetupTargetTests`).
 
 ### 저장할 때의 순서
 
@@ -2980,14 +2996,14 @@ R2 파일·ElevenLabs 클론은 DB 트랜잭션 안에서 지울 수 없으므�
 | 소리만 바꾸는 회차 = 제자리 교체(은퇴 아님) | 매니페스트 `audio_url` 이 바뀌면 다시 받는다(`StockClipPrefetchWorker` 의 낡음 판정) | `VoiceStudioViewModel.refreshChangedCachedStockClips` | 시스템: `scripts/publish-stock-clips.ts` 의 교체 갈래 → `replaceStockClipInPlace`(`lib/stock-clip-replace.ts`, 회귀 `stock-clip-replace.test.ts`) · 문구 함수 `systemStockTexts`(`lib/stock-clips.ts`) · 클론: 마이그레이션 #124(회귀 `migrations-v4-turbo-requeue.test.ts`) → `generateStockClip` 의 교체 갈래 · 새 등록 먼저 `claimPendingPrerenderVoices`(`ORDER BY refresh_existing`) |
 | 재바인딩이 편집을 안 덮는다 | `applyClipFields` (`sync/StockClipLanguageRebinder.kt`) | `applyClipFields` (`StockClipLanguageRebinder.swift`) | — |
 | 재바인딩 뒤 서버 반영 | `nextLocalSyncState` (`data/AlarmEntity.kt`) | `nextLocalSyncState(for:)` (`LocalAlarmStore.swift`) | — |
-| 알람마다 필요한 목소리만 본다(설정 관문) | `StockClipPrefetchWorker.defaultVoiceProgress(context, userId, voiceId)` → `AlarmTalkApp.whenAlarmVoiceReady`(`requestCreateAlarm` 은 `initialVoiceForNewAlarm`, `onEditAlarm` 은 그 알람의 목소리) ← `DefaultVoiceGate`(IO·탭당 1회·도는 중 탭은 버림·화면/계정이 바뀌면 결과 버림, 회귀 `DefaultVoiceGateTest`) | `StockClipPrefetcher.voiceGate`(탭당 1회) → `MainTabsView.openEditorIfVoiceReady` · 받기 화면 판정(`RootView`)은 기본 목소리 전부 · 회귀 `StockClipProgressScanTests` | `GET /tts/stock-clips` |
+| 알람마다 필요한 목소리만 본다(설정 관문) | `StockClipPrefetchWorker.defaultVoiceProgress(context, userId, voiceId)` → `AlarmTalkApp.whenAlarmVoiceReady`(`requestCreateAlarm` 은 `initialVoiceForNewAlarm`, `onEditAlarm` 은 그 알람의 목소리) ← `DefaultVoiceGate`(IO·탭당 1회·도는 중 탭은 버림·화면/계정이 바뀌면 결과 버림, 회귀 `DefaultVoiceGateTest`) | `StockClipPrefetcher.voiceGate`(탭당 1회) → `MainTabsView.openEditorIfVoiceReady` · 받기 화면 판정(`RootView`)은 첫 알람에 쓸 목소리 하나 · 회귀 `StockClipProgressScanTests` | `GET /tts/stock-clips` |
 | 편집기에서 다 받지 못한 기본 목소리는 못 고른다 | `systemVoiceStillDownloading`(`ClipPreparationGate.kt`) ← `AlarmEditorScreen` 의 `onNeedsClipPreparation`·`openClipPreparation`(`onPrioritizeVoice`) ← `EditorRoute` 의 `systemVoiceDownload`(`defaultVoiceProgressByVoice`, 2초 폴링) · 회귀 `StockClipPrefetchPriorityTest` | `StockClipPrefetcher.isStillDownloading` ← `AlarmEditorSheet` 목소리 선택 · 회귀 `StockClipPriorityTests` | — |
 | 미리듣기로 가는 입구(알람 목록 안내 카드) | `VoicePreviewEntryGate`·`VoicePreviewEntryCard`(`ui/home/HomeCards.kt`) → `AlarmListScreen`, 닫음 기억 `DefaultVoicePreferenceStore.markPreviewCardDismissed` | `VoicePreviewEntryGate`·`VoicePreviewEntryCard`(`Views/Alarms/VoicePreviewEntryCard.swift`) → `AlarmsListView`, 같은 저장소 | — |
 | 앱을 닫아도 받는다(백그라운드로 넘기기·앞으로 오면 거두기·계정을 떠나면 버리기) | `StockClipPrefetchWorker`(WorkManager — 처음부터 앱 밖에서 돈다) | `StockClipPrefetcher.handOffToBackground`(대상 `targetClips`·순서 `prioritized`) → `BackgroundClipDownloader`(`enqueue`·`cancelAll`·`accountChanged`·델리게이트·`handleDownloaded`) ← `AlarmTalkApp` 의 `scenePhase`(`.background` 넘기기·`.active` 거두기)·계정 키 `.task` · 재실행 `PushAppDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:)`·`reconcileAfterBackgroundClips` · 요청·해석 `AlarmTalkAPI.ttsMessageAudioRequest`·`interpret` · 격리 lint `scripts/check-bgtask-handler-isolation.py` · 회귀 `BackgroundClipDownloaderTests`·`StockClipBackgroundHandOffTests` | `GET /tts/messages/:id/audio` |
 | 받는 순서(저장된 다음 알람 → 고른 목소리 → 나머지) | `StockClipPrefetchPriority.order`·`request` ← `StockClipPrefetchWorker` 배치마다 다시 줄 세움 · 회귀 `StockClipPrefetchPriorityTest` | `StockClipPrefetcher.prioritized`·`request(voiceID:)` · 회귀 `StockClipPriorityTests` | — |
 | 교체 화면 퍼센트 | `StockReplacementScreen(progress)` ← 워커 진행 또는 `defaultVoiceProgress` | `StockReplacementView` 의 `defaultVoiceProgress` 폴링 | — |
 | 받기 진행 = 헤더 옆 | `VoiceProfileManagementPanel` 기본 목소리 `VoiceCatalogSectionHeader(trailing)` ← 워커 진행 | `VoiceProfileManagementPanel.defaultVoiceDownloadBadge` ← `StockClipPrefetcher.state` | — |
-| 받기 화면 완료 = 빠진 것 0 | 워커가 실패 0일 때만 `success` | `StockClipPrefetcher.run` 이 캐시를 다시 세어 판정 | — |
+| 받기 화면 완료 = 첫 알람에 쓸 목소리의 빠진 것 0 | `voiceSetupTargetVoiceId`·`voiceSetupTargetReady`(`ui/main/VoiceSetupProbe.kt`) ← `AlarmTalkApp` 의 받기 화면 블록(먼저 받게 적기 `StockClipPrefetchPriority.request`, 1초 폴링) · 회차 성공도 닫는다(`completeVoiceSetupIfDownloaded`) · 회귀 `VoiceSetupTargetTest` | `StockClipPrefetcher.setupVoiceID`·`setupVoiceReady` ← `RootView.setupVoiceID`(다시 띄울지 판정도 같은 목소리) → `VoiceSetupView(voiceID:)` · 회귀 `VoiceSetupTargetTests` | — |
 | 기본 목소리 즉시 카탈로그 | `data/SystemVoices.kt` + `MainViewModel.voiceProfiles` | `SystemVoices.swift` + `VoiceStudioViewModel.profiles` | 성공한 `GET /voice` 가 전체 목록 권위 |
 | 편집기 목소리 프리셀렉트 | `AlarmEditorScreen` 화면 스코프 | `AlarmEditorSheet.selectDefaultVoiceProfileIfNeeded` | — |
 | 목소리 등록 5단계 | `VoiceProfileManagementPanel.VoiceRegistrationStep` | `VoicesRoute` + `VoiceCloneUploadFlow.RegistrationStep` | 초안 생성·승격·사전렌더 큐 |
