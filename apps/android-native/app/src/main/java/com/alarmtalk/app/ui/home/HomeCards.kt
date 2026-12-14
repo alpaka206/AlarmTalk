@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -85,6 +88,86 @@ internal fun EmptyAlarmHeroCard(
                         modifier = Modifier.size(22.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 알람 목록의 '내 목소리 녹음' 안내 카드를 그릴지(`docs/spec/voice-and-message.md` §4-1 「미리듣기로 가는 입구」).
+ *
+ * 2026-12-14 운영 기록: 최근 90일 가입자 161명 중 이용권 화면을 본 사람이 3명, 목소리 등록을 해 본 사람이 2명이었다 —
+ * 결제 전 미리듣기(1.4)는 목소리 탭에 들어가 '추가' 를 눌러야만 만난다. 그래서 알람을 쓰는 자리에서 한 번 알려 준다.
+ *
+ * - **무료가 확인된 계정만.** 응답 전의 기본값을 '무료' 로 읽지 않는다(배너와 같은 신호 — `BannerAdGate`).
+ * - **알람이 하나라도 있을 때만.** 첫 알람 전에는 빈 상태 카드 하나만 말한다 — 할 일이 둘이면 둘 다 안 한다.
+ * - 내 목소리나 초안이 있으면 그리지 않는다. 목소리 목록을 아직 못 받았으면(모른다) 그리지 않는다.
+ * - 한 번 닫으면 그 계정에 다시 그리지 않는다.
+ */
+internal object VoicePreviewEntryGate {
+    fun shows(
+        confirmedFree: Boolean,
+        voicesLoaded: Boolean,
+        hasOwnVoice: Boolean,
+        hasDraft: Boolean,
+        hasAnyAlarm: Boolean,
+        dismissed: Boolean,
+    ): Boolean = confirmedFree && voicesLoaded && !hasOwnVoice && !hasDraft && hasAnyAlarm && !dismissed
+}
+
+@Composable
+internal fun VoicePreviewEntryCard(
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.wakerPressScale(interactionSource),
+        interactionSource = interactionSource,
+        shape = WakerCardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = wakerCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Mic,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.voice_preview_card_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                // 결제 조건을 녹음 **전에** 말한다 — 저장하는 순간에야 알면 허탕으로 읽힌다.
+                Text(
+                    text = stringResource(R.string.voice_preview_card_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.voice_preview_card_close),
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

@@ -139,6 +139,8 @@ struct RootView: View {
                 NavigationStack {
                     VoiceSetupView(onComplete: completeVoiceSetup, onSkip: skipVoiceSetup)
                 }
+                // 첫 경험 단계 — 목소리 받기 화면을 봤다(한 실행에 한 번만 적힌다).
+                .onAppear { FirstRunSignals.record("voice_setup_shown", userID: auth.session?.user.id) }
             } else {
                 MainTabsView()
             }

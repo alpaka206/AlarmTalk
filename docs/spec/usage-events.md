@@ -254,6 +254,20 @@ v1.3 지시서 10장. 1판(위 §1~§6)은 그대로 두고 **종류와 칸을 �
 | 콘텐츠 | `content_selected` | 응원의 고정/다양하게(`content_mode` = `fixed`/`varied`, voice-and-message §5-4). **저장에 성공한** 응원 알람의 선택이다 — 편집기에서 눌러만 보고 취소한 것은 적지 않는다. 고정한 문구 ID 는 싣지 않는다(담을 정해진 칸이 없다) | 알람 저장 성공 한 곳(「직전 선택 유지」와 같은 시점), 저장을 **시작한** 계정으로 |
 | 결제 | `paywall_viewed` / `store_purchase_verified` / `entitlement_changed` | 결제 화면(`surface`) / 스토어 구매를 서버가 확인했다(`product_id`·`store_offer`·`outcome`) / 앱이 본 플랜이 바뀌었다(`from_plan`→`to_plan`) | 결제 화면·구매 흐름·플랜 갱신 |
 
+**`onboarding_step` 의 `step` 값**(2026-12-14 늘렸다 — 동의 뒤 첫 알람까지 어디서 떠나는지가 기록으로 갈리지 않았다:
+최근 90일 동의자 141명 중 알람을 만든 사람이 40명인데, 그 사이에 적히는 단계가 목소리 받기 화면의 끝 둘뿐이었다).
+**한 실행에 계정·단계마다 한 번만** 적는다(`FirstRunSignals` — 화면이 다시 그려질 때마다 쌓이면 건수가 뜻을 잃는다. 읽을 때는
+건수가 아니라 사람 수로 센다). 서버는 `step` 을 정해진 목록으로 막지 않는다(코드 꼴만 본다).
+
+| `step` | 뜻 | 앱 |
+| --- | --- | --- |
+| `permission_gate_shown` / `permission_gate_closed` | 알람 권한 진입 게이트를 봤다 / '닫기' 로 앱을 껐다(마이크 요청은 세지 않는다) | 안드로이드 |
+| `voice_setup_shown` | 기본 목소리 받기 화면을 봤다 | 양 앱 |
+| `voice_setup_completed` / `voice_setup_skipped` | 받기가 끝나 닫혔다 / '나중에 받기'·'백그라운드에서 계속' 으로 닫았다 | 양 앱 |
+| `home_empty_shown` | 알람이 하나도 없는 알람 목록을 봤다 | 양 앱 |
+| `first_alarm_started` | 알람이 하나도 없는 계정이 '새 알람' 을 눌렀다(권한·목소리 관문에 막혀도 적는다) | 양 앱 |
+| `voice_preview_card_shown` / `_opened` / `_dismissed` | 알람 목록의 '내 목소리 녹음' 안내 카드(voice-and-message §4-1)를 봤다 / 눌렀다 / 닫았다 | 양 앱 |
+
 ⚠ **기존 `alarm_created` 를 저장 시도로 재해석하지 않는다.** `alarm_created` 는 '로컬 행이 생겼다' 이고, 저장 시도·막힘·
 준비 완료는 새 종류가 따로 말한다. 이름이 겹치는 종류는 없다(1판·2판 목록은 shared 에서 서로 겹치지 않음을 테스트가 고정).
 
