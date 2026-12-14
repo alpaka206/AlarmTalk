@@ -161,7 +161,7 @@ final class VoiceTuningPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerD
 ///   멈추고 그것을 처음부터 튼다. 서버에서 받는 동안에도 두 버튼은 살아 있다 — 받는 중의 진행 표시도 '트는 중' 이라
 ///   그 버튼을 누르면 받은 뒤에 틀지 않고, 다른 버튼을 누르면 받은 뒤에 그것을 튼다(안드로이드 `TuningListenAction` 과
 ///   같은 셈).
-/// - 저장은 **지금 막대 값**을 끝까지 들었을 때만 열린다. '들었다' 는 실제로 걸린 높이로 센다 — 원본 듣기는 0 이다.
+/// - 저장은 듣지 않아도 열리고(2026-12-14) **지금 막대 값**을 싣는다. '들었다' 는 실제로 걸린 높이로 센다 — 원본 듣기는 0 이다.
 enum VoiceTonePreview {
     /// 어느 버튼의 소리인가.
     enum Kind: Equatable, Sendable {

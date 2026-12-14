@@ -561,9 +561,8 @@ internal fun VoiceProfileManagementPanel(
     // 업로드 성공 직후 지워지므로(`purgeVoiceCloneSourceRecordings`) 미리듣기 단계에는 없다.
     // 숫자 하나만 메모리에 두고 어디에도 저장하지 않는다.
     var sourceF0Job by remember { mutableStateOf<Deferred<Double?>?>(null) }
-    // 이 클립에서 **끝까지 들은** 높이들(`heardKey`) — 저장은 지금 막대 값이 여기 있을 때만 열린다(듣지 않은 높이를
-    // 저장하지 않게, 첫 미리듣기의 '끝까지 들어야 저장' 과 같은 규칙 — Codex #870). 실제로 걸린 높이로 적는다(원본은 0).
-    // 마지막 하나만 두지 않는 이유는 `tuningHeardToEnd` 주석 — 원본과 번갈아 들어도 저장이 다시 잠기지 않는다.
+    // 이 클립에서 **끝까지 들은** 높이들(`heardKey`). 저장은 이걸 보지 않는다(2026-12-14 — 듣지 않아도 저장한다) —
+    // 첫 청취 뒤 현재 톤을 이어 틀지에만 쓴다. 실제로 걸린 높이로 적는다(원본은 0).
     var heardTunings by remember { mutableStateOf<Set<Float>>(emptySet()) }
     // 시스템 스톡 보이스는 "내 목소리" 수 제한·관리 액션에서 제외한다.
     // 매 리컴포지션마다 재계산하지 않도록 voiceProfiles 가 바뀔 때만 다시 분류한다.
