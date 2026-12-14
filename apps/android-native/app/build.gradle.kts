@@ -194,8 +194,11 @@ android {
         // 39 = 1.3.0 다시 올림(2026-11-30). 38 도 사전 출시 로봇에서 R8 문제가 나왔다 — 사용 기록 칸(`UsageEventProps`) 중
         //   `@SerializedName` 이 없던 칸이 `a`·`b` 로 나가 서버가 배치째 400 을 내고 기록 큐가 멈췄다(Sentry ALARMTALK-ANDROID-1X).
         //   38 은 승인됐지만 게시하지 않았다. ⚠ 강제 업데이트 하한은 이제 **39** 다.
-        versionCode = 39
-        versionName = "1.3.0"
+        // 40 = 1.4.0. 결제 전 목소리 미리듣기(저장하지 않으면 1시간 뒤 삭제), 등록 화면에서 관계·호칭 칸 삭제(등록 목소리는
+        // 기본 문구를 읽는다), 무료 계정의 알람·목소리 목록 끝 배너 광고, 회원 탈퇴를 설정으로 옮김, 법무 문서 9 를 싣는다 —
+        // 서버(정책 9·8 수락)가 이 빌드보다 먼저 나가야 한다. 강제 업데이트 하한은 아니다.
+        versionCode = 40
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "com.alarmtalk.app.AlarmTalkTestRunner"
 
