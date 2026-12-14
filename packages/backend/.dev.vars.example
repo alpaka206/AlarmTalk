@@ -18,14 +18,6 @@ ELEVENLABS_API_KEY=
 # The TTS model is NOT configurable here — it is the TTS_MODEL_ID constant in src/lib/tts-model.ts
 # (eleven_v4_turbo), shared by the worker and the stock-clip scripts so cache keys cannot diverge.
 
-# Vertex Gemini (text tagging, clone prerender lines, speech-style analysis). Service-account JSON.
-# The model is NOT configurable here — it is the VERTEX_MODEL constant in src/lib/vertex-translate.ts
-# (gemini-3.8-flash), changed together with its request settings in code. `us` keeps ML processing in
-# the United States, which the privacy policy states (3.8 Flash runs only in global/us/eu — there is no
-# us-central1).
-GOOGLE_VERTEX_CREDENTIALS_JSON=
-GOOGLE_VERTEX_LOCATION=us
-
 # === Optional: transactional email (Resend) ===
 RESEND_API_KEY=
 AUTH_EMAIL_FROM=AlarmTalk <no-reply@alarm-talk.com>
