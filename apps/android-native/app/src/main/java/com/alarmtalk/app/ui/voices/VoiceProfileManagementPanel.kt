@@ -394,7 +394,7 @@ internal fun VoiceProfileManagementPanel(
     onRenameVoiceProfile: (String, String) -> Unit,
     onDeleteVoiceProfile: (String) -> Unit,
     onConfirmVoicePreviewPlayed: suspend (String, String) -> Unit,
-    /** (초안 id, 교체, 목소리 높이 반음) — 높이는 끝까지 들은 값이고, 0 이면 서버에 보내지 않는다. */
+    /** (초안 id, 교체, 목소리 높이 반음) — 높이는 지금 막대 값이고, 0 이면 서버에 보내지 않는다. */
     onPromoteVoiceDraft: (String, Boolean, Float) -> Unit,
     // 사용자가 누른 초안 삭제(확정 화면의 `다시 만들기`·나가기 경고) — 실패하면 사용자에게 말한다.
     onDeleteVoiceDraft: (String) -> Unit,
@@ -1491,8 +1491,8 @@ internal fun VoiceProfileManagementPanel(
                     confirmPreviewToken = null
                     confirmPreviewAlreadyConfirmed = false
                     tunedReplayDeferred = false
-                    // 이용권 화면에 다녀오기 전에 고른 톤이 있으면 그것으로 연다(`DraftTuningStash`). 들은 기록은 되살리지 않는다 —
-                    // 저장 전에 그 톤을 한 번 다시 듣는다.
+                    // 이용권 화면에 다녀오기 전에 고른 톤이 있으면 그것으로 연다(`DraftTuningStash`). 들은 기록은 되살리지
+                    // 않는다(저장은 듣지 않아도 열린다).
                     previewTuning = DraftTuningStash.peek(draft.id) ?: VoiceTuning.NEUTRAL
                     tuningSuggestion = null
                     tuningSuggestionVoiceId = null

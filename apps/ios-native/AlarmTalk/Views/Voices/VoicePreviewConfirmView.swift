@@ -559,8 +559,8 @@ struct VoicePreviewConfirmView: View {
             listened = true
         }
         hearing.record(applied)
-        // 첫 재생 도중(끊지 않는다) 막대를 놓았으면 이제 새 높이로 들려준다 — 안 그러면 들어 보지 않은 값을
-        // 저장하게 된다(Codex #870). 확인을 기다리는 사이 화면을 떠났으면 다시 틀지 않는다.
+        // 첫 재생 도중(끊지 않는다) 막대를 놓았으면 이제 새 높이로 들려준다 — 바꾼 값을 한 번은
+        // 들려주려는 것이다(Codex #870, 저장 조건은 아니다). 확인을 기다리는 사이 화면을 떠났으면 다시 틀지 않는다.
         if replayAfterPlayback {
             replayAfterPlayback = false
             if !viewGone, !tuning.soundsSame(as: applied) { startPreview(.current) }
