@@ -373,9 +373,13 @@ struct RootView: View {
 
     /// 받기 화면이 기다릴 목소리 — 직전에 쓴 기본 목소리, 없으면 첫 기본 목소리(`StockClipPrefetcher.setupVoiceID`).
     /// 무료의 새 알람이 처음 고르는 목소리와 같다(`AlarmEditorSheet.resolveInitialVoiceID`).
+    ///
+    /// ⚠ **직전 선택은 로그인한 계정 id 로 직접 읽는다 — `voiceStudio.lastUsedVoiceId` 로 읽지 말 것**(Codex #1032). 그 값은
+    /// `voiceStudio.activeUserID` 로 읽는데, 그 id 는 받기 화면을 **지난 뒤**(`MainTabsView` 의 첫 갱신)에야 적힌다 — 콜드 스타트의
+    /// 이 화면에서는 늘 nil 이라 첫 기본 목소리를 기다리고, 닫힌 직후 ＋ 관문은 직전에 쓴 다른 목소리를 봐서 막힌다.
     private var setupVoiceID: String? {
         StockClipPrefetcher.setupVoiceID(
-            gateVoiceID: voiceStudio.lastUsedVoiceId,
+            gateVoiceID: DefaultVoicePreferenceStore().lastUsedVoiceId(userID: auth.session?.user.id),
             systemVoiceIDs: voiceStudio.profiles.filter { isSystemVoiceId($0.id) }.map(\.id)
         )
     }
