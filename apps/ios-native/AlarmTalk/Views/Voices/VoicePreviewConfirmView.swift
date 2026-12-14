@@ -537,7 +537,7 @@ struct VoicePreviewConfirmView: View {
         case .stopped:
             return
         case .failed:
-            // 원본도 못 틀었다 — 조용히 넘기면 버튼만 돌아오고 저장이 잠긴 채 남는다(Codex #870).
+            // 원본도 못 틀었다 — 조용히 넘기면 버튼만 돌아오고 왜 소리가 안 났는지 알 수 없다(Codex #870).
             replayAfterPlayback = false
             errorMessage = String(localized: "미리듣기를 재생하지 못했어요.")
             return

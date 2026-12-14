@@ -522,7 +522,7 @@ internal fun VoiceProfileManagementPanel(
     var confirmPreviewPlaying by remember { mutableStateOf(false) }
     var confirmPreviewCompleted by remember { mutableStateOf(false) }
     // 첫 미리듣기의 세대 — 문구를 고치면 오른다. 확인 요청이 그 사이 늦게 돌아오면 옛 클립의 '들었다' 로 새 클립의
-    // 저장을 열지 않게 버린다(Codex #870).
+    // 청취로 세지 않게 버린다(Codex #870).
     var confirmPreviewGeneration by remember { mutableIntStateOf(0) }
     // 미리듣기 생성 코루틴 — 다이얼로그를 닫으면 취소해 늦은 재생/오디오 유출을 막는다.
     var confirmPreviewJob by remember { mutableStateOf<Job?>(null) }
@@ -1027,8 +1027,8 @@ internal fun VoiceProfileManagementPanel(
     }
 
     // 막대에서 손을 뗐다 — 현재 톤을 다시 굽고 처음부터 한 번 튼다(트는 중이던 원본도, 굽던 소리도 멈춘다 — 첫 미리듣기를
-    // 굽는 중이어도 새 값으로 다시 굽는다). 단 첫 청취 확인 전의 재생이 **소리 나는 중**이면 끊지 않는다 — 끝까지 들어야
-    // 저장이 열리는 화면이다. 그때는 그 재생이 끝난 직후 새 높이로 튼다(`confirmFirstListen`). 받은 클립이 없으면 할 일이
+    // 굽는 중이어도 새 값으로 다시 굽는다). 단 첫 청취 확인 전의 재생이 **소리 나는 중**이면 끊지 않는다 — 첫 재생은
+    // 끝까지 들려준다. 그때는 그 재생이 끝난 직후 새 높이로 튼다(`confirmFirstListen`). 받은 클립이 없으면 할 일이
     // 없다 — 받는 중이면 받은 뒤 그때의 막대 값으로 굽고, 아니면 듣기 버튼이 서버에서 받는다.
     fun replayTunedPreviewIfReady() {
         when (
@@ -1481,7 +1481,7 @@ internal fun VoiceProfileManagementPanel(
             draft != null && (draft.status == null || draft.status == "ready") -> {
                 releaseRegistrationSource()
                 if (confirmNewVoice?.id != draft.id) {
-                    // 초안이 바뀌었다 — 옛 초안의 늦은 청취 확인이 새 초안의 저장을 열지 않게(Codex #870).
+                    // 초안이 바뀌었다 — 옛 초안의 늦은 청취 확인이 새 초안의 청취로 세지지 않게(Codex #870).
                     confirmPreviewGeneration += 1
                     confirmPreviewCompleted = false
                     heardTunings = emptySet()
@@ -1557,7 +1557,7 @@ internal fun VoiceProfileManagementPanel(
     }
 
     // 미리듣기 스텝 진입 시 문구·오디오를 자동 준비(합성+재생) — 문구가 화면에 뜨고 **현재 톤(추천값)** 으로 저절로
-    // 튼다(톤 카드의 `현재 톤 듣기` 가 트는 중으로 보인다). 끝까지 들으면 '저장하기' 가 열린다.
+    // 튼다(톤 카드의 `현재 톤 듣기` 가 트는 중으로 보인다). '저장하기' 는 듣지 않아도 열려 있다(2026-12-14).
     LaunchedEffect(currentStep, confirmNewVoice?.id) {
         val voice = confirmNewVoice
         if (currentStep == VoiceRegistrationStep.Preview && voice != null &&
