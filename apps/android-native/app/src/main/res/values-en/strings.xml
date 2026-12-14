@@ -202,6 +202,14 @@
     <string name="editor_holiday_off_subtitle">Includes substitute and temporary holidays</string>
     <string name="editor_holiday_off_title">Turn off on holidays</string>
     <string name="editor_manual_input_placeholder">Phrase to read out in the alarm</string>
+    <string name="editor_manual_input_example_format">e.g. %1$s</string>
+    <string-array name="editor_manual_input_examples">
+        <item>Good morning! You\'ve got this.</item>
+        <item>Good luck on your exam today!</item>
+        <item>Happy birthday, sleepyhead!</item>
+        <item>Time to take your medicine.</item>
+        <item>Good morning, my love.</item>
+    </string-array>
     <string name="editor_no_voice_profile">You don\'t have any voices to use yet.</string>
     <string name="editor_off">Off</string>
     <string name="editor_plan_gate_login_title">Sign in required</string>

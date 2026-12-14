@@ -202,6 +202,14 @@
     <string name="editor_holiday_off_subtitle">振替休日・臨時祝日を含む</string>
     <string name="editor_holiday_off_title">祝日はオフにする</string>
     <string name="editor_manual_input_placeholder">アラームで読み上げる文言</string>
+    <string name="editor_manual_input_example_format">例: %1$s</string>
+    <string-array name="editor_manual_input_examples">
+        <item>おはよう、今日も頑張ろうね</item>
+        <item>試験、いつも通りで大丈夫</item>
+        <item>お誕生日おめでとう、大好き</item>
+        <item>お薬の時間だよ、忘れずにね</item>
+        <item>おはよう、よく眠れた？</item>
+    </string-array>
     <string name="editor_no_voice_profile">まだ使用できる声がありません。</string>
     <string name="editor_off">オフ</string>
     <string name="editor_plan_gate_login_title">ログインが必要です</string>

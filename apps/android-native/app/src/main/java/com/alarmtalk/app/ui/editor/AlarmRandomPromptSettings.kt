@@ -520,6 +520,16 @@ private fun ManualMessageDialog(
         return
     }
     var draft by remember(initialText) { mutableStateOf(initialText) }
+    // 빈 칸에는 **예문 하나**를 흐리게 보인다(2026-12-14) — 무엇을 쳐야 할지 떠올리게. 창을 열 때 하나를 고르고 떠 있는
+    // 동안은 바꾸지 않는다. 고르는 값일 뿐 칸에 채우지 않는다(채우면 그대로 저장돼 한 번을 쓴다). iOS 도 같은 예문이다.
+    val examples = androidx.compose.ui.res.stringArrayResource(R.array.editor_manual_input_examples)
+    val exampleIndex = remember { kotlin.random.Random.nextInt(Int.MAX_VALUE) }
+    val placeholder = manualInputPlaceholder(
+        examples = examples.toList(),
+        index = exampleIndex,
+        format = { stringResource(R.string.editor_manual_input_example_format, it) },
+        fallback = stringResource(R.string.editor_manual_input_placeholder),
+    )
     // 공용 알럿 + **한 줄 캡슐 칸**이다 — iOS 시스템 알럿 입력칸과 같은 칸(2026-11-22 오너 "빈칸 디자인도 통일". 그전에는 200자를
     // 다 보이게 높이 108 의 여러 줄 상자였다).
     IosAlertDialog(
@@ -549,9 +559,21 @@ private fun ManualMessageDialog(
                 draft = sanitizeUserText(it, allowNewlines = false)
                     .takeWithoutSplittingPairs(ManualMessageMaxLength)
             },
-            placeholder = stringResource(R.string.editor_manual_input_placeholder),
+            placeholder = placeholder,
         )
     }
+}
+
+/** 직접 입력 칸의 자리표시 글자 — 예문이 있으면 [index] 번째(돌려 가며)를 [format] 에 넣고, 없으면 [fallback]. */
+internal inline fun manualInputPlaceholder(
+    examples: List<String>,
+    index: Int,
+    format: (String) -> String,
+    fallback: String,
+): String {
+    val usable = examples.filter { it.isNotBlank() }
+    if (usable.isEmpty()) return fallback
+    return format(usable[Math.floorMod(index, usable.size)])
 }
 
 @Composable

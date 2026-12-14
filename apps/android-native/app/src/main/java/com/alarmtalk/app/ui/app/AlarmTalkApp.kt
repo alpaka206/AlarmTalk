@@ -1281,10 +1281,40 @@ internal fun AlarmTalkApp(
                   viewModel.completeVoiceSetupIfDownloaded()
               }
           }
+          // ⚠ **기다리는 것은 첫 알람에 쓸 목소리 하나다**(2026-12-14 — `voiceSetupTargetVoiceId`). 넷을 다 기다리면
+          // 1분 반~4분이 걸렸다. 그 목소리를 먼저 받게 적고, 다 받으면 화면을 닫는다 — 나머지는 워커가 뒤에서 계속 받는다
+          // (진행은 목소리 탭 헤더의 「받는 중 N%」). 세는 일은 디스크를 읽으므로 IO 에서 1초마다 한 번만 한다.
+          val setupUserId = authSession?.user?.id
+          val setupVoiceId = voiceSetupTargetVoiceId(
+              gateVoiceId = initialVoiceForNewAlarm(),
+              systemVoiceIds = voiceProfiles.filter { it.isSystem == true }.map { it.id },
+          )
+          var setupVoiceProgress by remember(setupUserId, setupVoiceId) { mutableStateOf<Pair<Int, Int>?>(null) }
+          LaunchedEffect(setupUserId, setupVoiceId) {
+              val voiceId = setupVoiceId ?: return@LaunchedEffect
+              com.alarmtalk.app.sync.StockClipPrefetchPriority.request(
+                  context,
+                  setupUserId,
+                  com.alarmtalk.app.sync.PrefetchTarget(voiceId, null),
+              )
+              while (true) {
+                  val progress = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                      com.alarmtalk.app.sync.StockClipPrefetchWorker.defaultVoiceProgress(context, setupUserId, voiceId)
+                  }
+                  setupVoiceProgress = progress
+                  if (voiceSetupTargetReady(progress)) {
+                      viewModel.completeVoiceSetupIfDownloaded()
+                      break
+                  }
+                  kotlinx.coroutines.delay(1_000)
+              }
+          }
+          // 퍼센트도 그 목소리 기준이다 — 전체 기준이면 25% 쯤에서 화면이 닫힌다.
+          val shownProgress = setupVoiceProgress?.takeIf { it.second > 0 }
           VoiceOnboardingScreen(
               contentPadding = padding,
-              done = prefetchDone,
-              total = prefetchTotal,
+              done = shownProgress?.first ?: prefetchDone,
+              total = shownProgress?.second ?: prefetchTotal,
               failed = prefetchInfo?.state == androidx.work.WorkInfo.State.FAILED,
               // 아직 끝나지 않은 워커일 때만 '백그라운드에서 계속 받기' 라고 말한다.
               // 상태를 모르면(null) 계속된다고 단정하지 않는다 — 모르면 약속하지 않는다.
