@@ -53,8 +53,8 @@ beforeEach(async () => {
     args: [USER, 'pitch@example.test', 'plus'],
   });
   await db.execute({
-    sql: `INSERT INTO voice_profiles (id,user_id,name,status,is_draft,previewed_at)
-          VALUES (?,?,?,?,1,datetime('now'))`,
+    sql: `INSERT INTO voice_profiles (id,user_id,name,status,is_draft,previewed_at,elevenlabs_voice_id)
+          VALUES (?,?,?,?,1,datetime('now'),'elv-draft')`,
     args: [VOICE, USER, '엄마 목소리', 'ready'],
   });
   for (const type of ['voice_biometric', 'overseas_transfer']) {

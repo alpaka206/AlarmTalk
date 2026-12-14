@@ -458,7 +458,7 @@ voiceProfile.post('/:id/preview-played', async (c) => {
 
 // 등록 미리듣기 문구 직접 수정(초안 전용) — "말투가 마음에 안 들면 수정" 플로우.
 // 수정한 문구가 이후 미리듣기 합성 문구(캐시 키)이자 사전렌더 톤 스타일 레퍼런스가 된다.
-// previewed_at/claim 을 함께 리셋해 수정본을 끝까지 다시 들어야 승격(keep)할 수 있게 한다.
+// previewed_at/claim 을 함께 리셋한다 — 수정본의 청취 기록은 새로 센다(승격 조건은 아니다 — 2026-12-14).
 // 합성은 태그 없이 그 문구 그대로다(2026-09-30). `voice_profiles.preview_tag` 는 더 읽지도 쓰지도 않는다 —
 // 컬럼은 마이그레이션 125 가 DROP 한다 — 그 뒤에는 칸이 없으니 이 파일에 참조를 되살리지 말 것.
 voiceProfile.patch('/:id/preview-text', async (c) => {
@@ -597,7 +597,7 @@ export async function replaceVoiceInPlace(
     // 게이트 판정과 쓰기가 같은 스냅샷이 된다.
     const draftRes = await tx.execute({
       sql: `SELECT id, user_id, name, elevenlabs_voice_id, preview_text, preview_language,
-                   previewed_at
+                   previewed_at, status
             FROM voice_profiles
             WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
               AND COALESCE(is_draft, 0) = 1
@@ -606,11 +606,13 @@ export async function replaceVoiceInPlace(
     });
     const draft = draftRes.rows[0];
     if (!draft) return { status: 'not_found' as const };
-    // ⚠ **'끝까지 들어본 뒤 저장' 도 이 스냅샷에서 다시 본다.** 라우트 앞단의 확인과 이
-    // 트랜잭션 사이에 다른 기기가 미리듣기 문구를 고치면 서버가 `previewed_at` 을 지우는데,
-    // 여기서 안 보면 **한 번도 들어보지 않은 목소리**로 초안과 월 원장을 소비한다.
-    // 승격 경로의 `AND previewed_at IS NOT NULL` 과 같은 가드다.
-    if (!draft.previewed_at) return { status: 'preview_required' as const };
+    // 미리듣기를 들었는지(`previewed_at`)는 보지 않는다 — 듣지 않고도 저장할 수 있다(2026-12-14 오너).
+    // 승격 경로도 같다. ⚠ 대신 **다 만들어진 초안인지**는 여기서 직접 본다 — 예전에는 청취 기록이 그것을 함께
+    // 보증했다(만들어지지 않은 목소리는 들을 수 없다). 안 보면 만드는 중인 초안이 기존 목소리를 빈 공급자 ID 로
+    // 덮고 월 등록까지 소비한다(Codex CLI #1028).
+    if (draft.status !== 'ready' || !draft.elevenlabs_voice_id) {
+      return { status: 'not_ready' as const };
+    }
 
     // 교체 대상 = 이 사용자의 **현역** 목소리. 한도가 1이라 하나뿐이지만, 늘어나도
     // 가장 오래된 것을 고르지 않도록 명시적으로 하나만 있을 때만 진행한다.
@@ -796,18 +798,18 @@ export async function replaceVoiceInPlace(
           errorCode: 'VOICE_PROFILE_NOT_FOUND',
           status: 404,
         };
+      case 'not_ready':
+        return {
+          ok: false,
+          error: 'Voice draft is not ready yet.',
+          errorCode: 'VOICE_NOT_READY',
+          status: 409,
+        };
       case 'ambiguous':
         return {
           ok: false,
           error: 'Exactly one registered voice is required to replace.',
           errorCode: 'VOICE_REPLACE_TARGET_AMBIGUOUS',
-          status: 409,
-        };
-      case 'preview_required':
-        return {
-          ok: false,
-          error: 'Listen to the preview before keeping this voice.',
-          errorCode: 'VOICE_PREVIEW_REQUIRED',
           status: 409,
         };
       case 'paid_required':
@@ -971,7 +973,7 @@ voiceProfile.patch('/:id', async (c) => {
 
   const ph = ids.map(() => '?').join(',');
   const existing = await db.execute({
-    sql: `SELECT id, COALESCE(is_draft, 0) as is_draft, previewed_at
+    sql: `SELECT id, COALESCE(is_draft, 0) as is_draft, previewed_at, status, elevenlabs_voice_id
           FROM voice_profiles
           WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL`,
     args: [id, ...ids],
@@ -1016,14 +1018,14 @@ voiceProfile.patch('/:id', async (c) => {
       409,
     );
   }
-  if (promotesDraftToOfficial && !existing.rows[0]!.previewed_at) {
-    return c.json(
-      {
-        error: 'Listen to the preview before keeping this voice.',
-        error_code: 'VOICE_PREVIEW_REQUIRED',
-      },
-      409,
-    );
+  // 미리듣기를 들었는지는 묻지 않는다(2026-12-14 오너 — "재생 안 해도 저장할 수 있게"). `VOICE_PREVIEW_REQUIRED` 는
+  // 더 내보내지 않아 목록에서도 뺐다(앱의 문구 표에는 옛 서버용으로 남아 있다).
+  // ⚠ 다 만들어진 초안인지는 직접 본다 — 예전에는 청취 기록이 함께 보증했다(Codex CLI #1028).
+  if (
+    promotesDraftToOfficial &&
+    (existing.rows[0]!.status !== 'ready' || !existing.rows[0]!.elevenlabs_voice_id)
+  ) {
+    return jsonError(c, 409, 'VOICE_NOT_READY', 'Voice draft is not ready yet.');
   }
 
   // promote(draft=false) 시: 다른 non-draft 음성이 1개 이상이면 한도 초과.
@@ -1147,7 +1149,7 @@ voiceProfile.patch('/:id', async (c) => {
         }
         const promoted = await updateProfile(
           tx,
-          'AND COALESCE(is_draft, 0) = 1 AND previewed_at IS NOT NULL',
+          "AND COALESCE(is_draft, 0) = 1 AND status = 'ready' AND elevenlabs_voice_id IS NOT NULL",
         );
         if ((promoted.rowsAffected ?? 0) === 0) {
           await markMonthlyOfficialVoiceChange(tx, ledgerId, 'failed');

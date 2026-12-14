@@ -61,7 +61,7 @@ final class VoiceTonePreviewTests: XCTestCase {
         )
     }
 
-    /// 두 버튼을 번갈아 들어도 저장이 잠기지 않는다 — 막대 값은 이미 끝까지 들었다(2026-10-08 사용자: 번갈아 듣기).
+    /// 두 버튼을 번갈아 들어도 들은 기록이 지워지지 않는다 — 막대 값은 이미 끝까지 들었다(2026-10-08 사용자: 번갈아 듣기).
     func test_hearing_keepsEveryPitchHeardToTheEnd() {
         var hearing = VoiceTonePreview.Hearing()
         XCTAssertFalse(hearing.hasHeard(tone(-3)))
@@ -76,32 +76,10 @@ final class VoiceTonePreviewTests: XCTestCase {
 
     // MARK: - 저장
 
-    /// 저장은 서버가 청취를 확인했고, 새 높이를 굽는 중이 아니고, **지금 막대 값**을 끝까지 들었을 때만 열린다.
-    func test_canSave_requiresConfirmedListenOfTheCurrentSliderValue() {
-        var hearing = VoiceTonePreview.Hearing()
-        hearing.record(tone(-3))
-
-        XCTAssertTrue(VoiceTonePreview.canSave(listenConfirmed: true, rendering: false, hearing: hearing, slider: tone(-3)))
-        XCTAssertFalse(
-            VoiceTonePreview.canSave(listenConfirmed: false, rendering: false, hearing: hearing, slider: tone(-3)),
-            "서버가 청취를 기록하기 전에는 승격이 거절된다"
-        )
-        XCTAssertFalse(
-            VoiceTonePreview.canSave(listenConfirmed: true, rendering: true, hearing: hearing, slider: tone(-3)),
-            "새 높이를 굽는 중이다"
-        )
-        XCTAssertFalse(
-            VoiceTonePreview.canSave(listenConfirmed: true, rendering: false, hearing: hearing, slider: tone(-4)),
-            "듣지 않은 값이다"
-        )
-        // 원본 듣기를 끝까지 들었으면 0 을 들은 것이다.
-        XCTAssertFalse(VoiceTonePreview.canSave(listenConfirmed: true, rendering: false, hearing: hearing, slider: tone(0)))
-        hearing.record(VoiceTonePreview.applied(.original, target: .neutral, baked: false, playedOriginalInstead: false))
-        XCTAssertTrue(VoiceTonePreview.canSave(listenConfirmed: true, rendering: false, hearing: hearing, slider: tone(0)))
-        // 원본마저 못 틀었으면(깨짐) 아무것도 적지 않는다 — 빈 기록으로는 어떤 값도 저장할 수 없다.
-        XCTAssertFalse(
-            VoiceTonePreview.canSave(listenConfirmed: true, rendering: false, hearing: .init(), slider: tone(0))
-        )
+    /// 저장은 듣지 않아도 열린다(2026-12-14 오너) — 새 높이를 굽는 동안만 잠근다.
+    func test_canSave_opensWithoutListening_exceptWhileRendering() {
+        XCTAssertTrue(VoiceTonePreview.canSave(rendering: false))
+        XCTAssertFalse(VoiceTonePreview.canSave(rendering: true), "새 높이를 굽는 중이다")
     }
 
     // MARK: - 잠금표

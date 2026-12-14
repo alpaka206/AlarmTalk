@@ -54,7 +54,7 @@ data class VoiceProfileUpdateRequest(
      */
     @SerializedName("replace_existing") val replaceExisting: Boolean? = null,
     /**
-     * 등록 미리듣기에서 **끝까지 들은** 목소리 높이(반음, −10…+6·0.5 눈금) — 등록 확정(`is_draft: false`, 교체 포함)
+     * 등록 미리듣기에서 **고른**(막대 값 — 듣지 않아도 된다) 목소리 높이(반음, −10…+6·0.5 눈금) — 등록 확정(`is_draft: false`, 교체 포함)
      * 때만 싣는다. 서버가 그 목소리로 만드는 모든 알람 소리에 굽는다(스펙 voice-and-message §4-3).
      * null 이면 키가 아예 안 나가서(0 = 원래 소리) 높이 이전과 같은 요청이다. 등록 확정이 아닌 요청에 실으면
      * 서버가 409 `VOICE_PITCH_LOCKED`, 범위·눈금 밖이면 400 `INVALID_VOICE_PITCH` 로 거절한다.

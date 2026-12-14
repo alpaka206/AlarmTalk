@@ -394,7 +394,7 @@ internal fun VoiceProfileManagementPanel(
     onRenameVoiceProfile: (String, String) -> Unit,
     onDeleteVoiceProfile: (String) -> Unit,
     onConfirmVoicePreviewPlayed: suspend (String, String) -> Unit,
-    /** (초안 id, 교체, 목소리 높이 반음) — 높이는 끝까지 들은 값이고, 0 이면 서버에 보내지 않는다. */
+    /** (초안 id, 교체, 목소리 높이 반음) — 높이는 지금 막대 값이고, 0 이면 서버에 보내지 않는다. */
     onPromoteVoiceDraft: (String, Boolean, Float) -> Unit,
     // 사용자가 누른 초안 삭제(확정 화면의 `다시 만들기`·나가기 경고) — 실패하면 사용자에게 말한다.
     onDeleteVoiceDraft: (String) -> Unit,
@@ -522,7 +522,7 @@ internal fun VoiceProfileManagementPanel(
     var confirmPreviewPlaying by remember { mutableStateOf(false) }
     var confirmPreviewCompleted by remember { mutableStateOf(false) }
     // 첫 미리듣기의 세대 — 문구를 고치면 오른다. 확인 요청이 그 사이 늦게 돌아오면 옛 클립의 '들었다' 로 새 클립의
-    // 저장을 열지 않게 버린다(Codex #870).
+    // 청취로 세지 않게 버린다(Codex #870).
     var confirmPreviewGeneration by remember { mutableIntStateOf(0) }
     // 미리듣기 생성 코루틴 — 다이얼로그를 닫으면 취소해 늦은 재생/오디오 유출을 막는다.
     var confirmPreviewJob by remember { mutableStateOf<Job?>(null) }
@@ -561,9 +561,8 @@ internal fun VoiceProfileManagementPanel(
     // 업로드 성공 직후 지워지므로(`purgeVoiceCloneSourceRecordings`) 미리듣기 단계에는 없다.
     // 숫자 하나만 메모리에 두고 어디에도 저장하지 않는다.
     var sourceF0Job by remember { mutableStateOf<Deferred<Double?>?>(null) }
-    // 이 클립에서 **끝까지 들은** 높이들(`heardKey`) — 저장은 지금 막대 값이 여기 있을 때만 열린다(듣지 않은 높이를
-    // 저장하지 않게, 첫 미리듣기의 '끝까지 들어야 저장' 과 같은 규칙 — Codex #870). 실제로 걸린 높이로 적는다(원본은 0).
-    // 마지막 하나만 두지 않는 이유는 `tuningHeardToEnd` 주석 — 원본과 번갈아 들어도 저장이 다시 잠기지 않는다.
+    // 이 클립에서 **끝까지 들은** 높이들(`heardKey`). 저장은 이걸 보지 않는다(2026-12-14 — 듣지 않아도 저장한다) —
+    // 첫 청취 뒤 현재 톤을 이어 틀지에만 쓴다. 실제로 걸린 높이로 적는다(원본은 0).
     var heardTunings by remember { mutableStateOf<Set<Float>>(emptySet()) }
     // 시스템 스톡 보이스는 "내 목소리" 수 제한·관리 액션에서 제외한다.
     // 매 리컴포지션마다 재계산하지 않도록 voiceProfiles 가 바뀔 때만 다시 분류한다.
@@ -910,10 +909,10 @@ internal fun VoiceProfileManagementPanel(
         }
     }
 
-    // 이 클립을 **처음 끝까지 들었다** — 어느 버튼으로 들었든 서버에 청취를 알린다(스펙 §4-1·§4-3). 확인되면 저장 잠금의
-    // 첫 조건이 풀리고, 그 재생 도중 막대에서 손을 뗐는데(미뤘다) 그 값을 아직 끝까지 듣지 못했으면 곧바로 현재 톤으로
-    // 다시 튼다([replayCurrentTone] — `replaysCurrentToneAfterFirstListen`). 확인 요청이 늦게 돌아왔는데 그 사이 문구를
-    // 고쳤으면(세대가 올랐으면) 옛 클립의 확인이다 — 새 클립의 저장을 열지 않는다(Codex #870).
+    // 이 클립을 **처음 끝까지 들었다** — 어느 버튼으로 들었든 서버에 청취를 알린다(스펙 §4-1·§4-3). 저장은 이 확인을
+    // 기다리지 않는다(2026-12-14 — 듣지 않아도 저장한다). 확인되면, 그 재생 도중 막대에서 손을 뗐는데(미뤘다) 그 값을 아직 끝까지 듣지 못했으면 곧바로 현재 톤으로
+    // 다시 튼다([replayCurrentTone] — `replaysCurrentToneAfterFirstListen`). 확인 요청이 늦게 돌아왔는데 그 사이 클립이
+    // 바뀌었으면(세대가 올랐으면) 옛 클립의 확인이다 — 새 클립의 청취로 세지 않는다(Codex #870).
     fun confirmFirstListen(
         voiceId: String,
         generation: Int,
@@ -1028,8 +1027,8 @@ internal fun VoiceProfileManagementPanel(
     }
 
     // 막대에서 손을 뗐다 — 현재 톤을 다시 굽고 처음부터 한 번 튼다(트는 중이던 원본도, 굽던 소리도 멈춘다 — 첫 미리듣기를
-    // 굽는 중이어도 새 값으로 다시 굽는다). 단 첫 청취 확인 전의 재생이 **소리 나는 중**이면 끊지 않는다 — 끝까지 들어야
-    // 저장이 열리는 화면이다. 그때는 그 재생이 끝난 직후 새 높이로 튼다(`confirmFirstListen`). 받은 클립이 없으면 할 일이
+    // 굽는 중이어도 새 값으로 다시 굽는다). 단 첫 청취 확인 전의 재생이 **소리 나는 중**이면 끊지 않는다 — 첫 재생은
+    // 끝까지 들려준다. 그때는 그 재생이 끝난 직후 새 높이로 튼다(`confirmFirstListen`). 받은 클립이 없으면 할 일이
     // 없다 — 받는 중이면 받은 뒤 그때의 막대 값으로 굽고, 아니면 듣기 버튼이 서버에서 받는다.
     fun replayTunedPreviewIfReady() {
         when (
@@ -1482,7 +1481,7 @@ internal fun VoiceProfileManagementPanel(
             draft != null && (draft.status == null || draft.status == "ready") -> {
                 releaseRegistrationSource()
                 if (confirmNewVoice?.id != draft.id) {
-                    // 초안이 바뀌었다 — 옛 초안의 늦은 청취 확인이 새 초안의 저장을 열지 않게(Codex #870).
+                    // 초안이 바뀌었다 — 옛 초안의 늦은 청취 확인이 새 초안의 청취로 세지지 않게(Codex #870).
                     confirmPreviewGeneration += 1
                     confirmPreviewCompleted = false
                     heardTunings = emptySet()
@@ -1492,8 +1491,8 @@ internal fun VoiceProfileManagementPanel(
                     confirmPreviewToken = null
                     confirmPreviewAlreadyConfirmed = false
                     tunedReplayDeferred = false
-                    // 이용권 화면에 다녀오기 전에 고른 톤이 있으면 그것으로 연다(`DraftTuningStash`). 들은 기록은 되살리지 않는다 —
-                    // 저장 전에 그 톤을 한 번 다시 듣는다.
+                    // 이용권 화면에 다녀오기 전에 고른 톤이 있으면 그것으로 연다(`DraftTuningStash`). 들은 기록은 되살리지
+                    // 않는다(저장은 듣지 않아도 열린다).
                     previewTuning = DraftTuningStash.peek(draft.id) ?: VoiceTuning.NEUTRAL
                     tuningSuggestion = null
                     tuningSuggestionVoiceId = null
@@ -1558,7 +1557,7 @@ internal fun VoiceProfileManagementPanel(
     }
 
     // 미리듣기 스텝 진입 시 문구·오디오를 자동 준비(합성+재생) — 문구가 화면에 뜨고 **현재 톤(추천값)** 으로 저절로
-    // 튼다(톤 카드의 `현재 톤 듣기` 가 트는 중으로 보인다). 끝까지 들으면 '저장하기' 가 열린다.
+    // 튼다(톤 카드의 `현재 톤 듣기` 가 트는 중으로 보인다). '저장하기' 는 듣지 않아도 열려 있다(2026-12-14).
     LaunchedEffect(currentStep, confirmNewVoice?.id) {
         val voice = confirmNewVoice
         if (currentStep == VoiceRegistrationStep.Preview && voice != null &&
@@ -2762,11 +2761,9 @@ internal fun VoiceProfileManagementPanel(
                                 Button(
                                     onClick = {
                                         confirmNewVoice?.let {
-                                            // **끝까지 들은** 높이만 등록 확정 요청에 싣는다(교체 등록도 같다) — 서버가 이
-                                            // 목소리로 만드는 알람 소리에 굽는다(스펙 §4-3). 저장은 지금 막대 값을 끝까지
-                                            // 들었을 때만 열리지만, 누르는 순간 값이 바뀌었으면 듣지 않은 값이니 보내지 않는다.
+                                            // **지금 막대 값**을 등록 확정 요청에 싣는다(교체 등록도 같다) — 서버가 이 목소리로
+                                            // 만드는 알람 소리에 굽는다(스펙 §4-3). 들었는지는 묻지 않는다(2026-12-14 오너).
                                             val pitch = previewTuning.heardKey()
-                                            if (pitch !in heardTunings) return@let
                                             // 이용권이 없으면 확정을 보내지 않고 이용권 안내를 띄운다 — 초안은 그대로 두므로
                                             // 결제하고 돌아오면 이 화면에서 이어 저장한다(1시간 안).
                                             if (!canCreateVoice) {
@@ -2783,12 +2780,9 @@ internal fun VoiceProfileManagementPanel(
                                             )
                                         }
                                     },
-                                    // ⚠ **지금 높이를 끝까지 들어야** 저장이 열린다 — 굽거나 트는 중에 저장하면 듣지 않은
-                                    // 값이 알람에 실린다(Codex #870). `원본 듣기` 를 끝까지 들었으면 0 을 들은 것이다.
-                                    // 서버 일이 도는 동안은 잠근다(`confirmStepLocks`).
-                                    enabled = !confirmLocks.working &&
-                                        confirmPreviewCompleted && !tuningRendering &&
-                                        tuningHeardToEnd(previewTuning, heardTunings),
+                                    // **듣지 않아도 저장할 수 있다**(2026-12-14 오너 — "재생 안 해도 저장할 수 있게").
+                                    // 서버 일이 도는 동안과 새 높이를 굽는 동안만 잠근다(`confirmStepLocks`).
+                                    enabled = !confirmLocks.working && !tuningRendering,
                                     // 잠긴 색은 앞 단계의 `다음`·`등록` 과 같은 한 벌이다(`wakerButtonColors` — M3 기본은 딥네이비
                                     // 위에서 글자가 지워진 것처럼 보인다).
                                     colors = wakerButtonColors(),

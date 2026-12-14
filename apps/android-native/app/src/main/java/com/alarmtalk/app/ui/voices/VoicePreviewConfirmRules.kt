@@ -55,7 +55,7 @@ internal enum class TuningReleaseAction {
     None,
 
     /**
-     * 첫 청취 확인 전의 재생이 **소리 나는 중**이다 — 끊지 않는다. 끝까지 들어야 저장이 열리는 화면이라, 그게 끝난 직후
+     * 첫 청취 확인 전의 재생이 **소리 나는 중**이다 — 끊지 않는다. 첫 재생은 끝까지 들려주고, 그게 끝난 직후
      * 현재 톤으로 다시 튼다([replaysCurrentToneAfterFirstListen]). 아직 굽는 중(소리 전)이면 끊을 소리가 없으니 미루지
      * 않는다 — 새 값으로 다시 굽는다.
      */
@@ -89,7 +89,7 @@ internal fun tuningReleaseAction(
  *  - [working] 이면 뒤로가기(상단바·시스템)·다시 만들기·저장하기를 잠근다.
  *  - 막대와 두 듣기 버튼([toneEnabled])은 받기·청취 확인으로는 잠그지 않는다 — 받는 동안 누른 버튼이 받은 뒤에 트는
  *    버튼이고([TuningListenAction]), 막대 값은 받은 뒤 구울 때 읽는다. 등록 확정·초안 삭제 중에만 잠근다.
- *  - 저장하기는 여기에 더해 서버가 청취를 확인했고, 지금 막대 값을 끝까지 들었을 때만 열린다([tuningHeardToEnd]).
+ *  - 저장하기는 여기에 더해 새 높이를 굽는 동안만 잠근다 — **듣지 않아도 저장할 수 있다**(2026-12-14 오너).
  */
 internal data class ConfirmStepLocks(val working: Boolean, val toneEnabled: Boolean)
 
@@ -106,10 +106,11 @@ internal fun confirmStepLocks(
 internal fun VoiceTuning.heardKey(): Float = normalized().pitchSemitones
 
 /**
- * 저장 잠금 — **지금 막대 값을 끝까지 들었는가**(스펙 §4-3). `원본 듣기` 를 끝까지 들었으면 0 을 들은 것이다.
+ * **지금 막대 값을 끝까지 들었는가**(스펙 §4-3). `원본 듣기` 를 끝까지 들었으면 0 을 들은 것이다. 저장은 이걸 보지
+ * 않는다(2026-12-14 — 듣지 않아도 저장한다). 첫 청취 뒤 현재 톤을 이어 틀지([replaysCurrentToneAfterFirstListen])에만 쓴다.
  *
  * ⚠ 들은 값은 **모아 둔다**(마지막 하나만 두지 않는다). 현재 톤을 끝까지 듣고 비교하려고 `원본 듣기` 를 누르면, 마지막
- * 값만 보는 잠금은 저장을 다시 닫는다 — 번갈아 들으라고 둔 버튼이 덫이 된다. 막대 값이 들은 값 중 하나면 저장이 열린다.
+ * 값만 보면 이미 들은 값을 안 들은 것으로 센다 — 번갈아 들으라고 둔 버튼이 덫이 된다. 막대 값이 들은 값 중 하나면 들은 것이다.
  * 모은 값은 클립이 바뀌면(문구 수정·새 초안) 비운다.
  */
 internal fun tuningHeardToEnd(current: VoiceTuning, heard: Set<Float>): Boolean = current.heardKey() in heard
@@ -119,7 +120,7 @@ internal fun tuningHeardToEnd(current: VoiceTuning, heard: Set<Float>): Boolean 
  * [TuningReleaseAction.Defer]) 지금 막대 값을 아직 끝까지 듣지 못했을 때만. 어느 버튼의 재생이었든 같다.
  *
  * 막대를 건드리지 않았으면 잇지 않는다 — 둘 다 **한 번** 튼다. 원본을 들으려고 누른 사람에게 곧바로 다른 소리를 잇지
- * 않고, 굽기·재생이 안 돼 원본으로 대신 틀었을 때도 저절로 다시 굽지 않는다(그때는 0 을 들은 것이라 저장이 잠긴 채
+ * 않고, 굽기·재생이 안 돼 원본으로 대신 틀었을 때도 저절로 다시 굽지 않는다(그때는 0 을 들은 것으로 적힌 채
  * 남고, `현재 톤 듣기` 를 누르면 다시 굽는다).
  */
 internal fun replaysCurrentToneAfterFirstListen(

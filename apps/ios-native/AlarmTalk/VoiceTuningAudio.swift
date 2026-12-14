@@ -161,7 +161,7 @@ final class VoiceTuningPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerD
 ///   멈추고 그것을 처음부터 튼다. 서버에서 받는 동안에도 두 버튼은 살아 있다 — 받는 중의 진행 표시도 '트는 중' 이라
 ///   그 버튼을 누르면 받은 뒤에 틀지 않고, 다른 버튼을 누르면 받은 뒤에 그것을 튼다(안드로이드 `TuningListenAction` 과
 ///   같은 셈).
-/// - 저장은 **지금 막대 값**을 끝까지 들었을 때만 열린다. '들었다' 는 실제로 걸린 높이로 센다 — 원본 듣기는 0 이다.
+/// - 저장은 듣지 않아도 열리고(2026-12-14) **지금 막대 값**을 싣는다. '들었다' 는 실제로 걸린 높이로 센다 — 원본 듣기는 0 이다.
 enum VoiceTonePreview {
     /// 어느 버튼의 소리인가.
     enum Kind: Equatable, Sendable {
@@ -216,16 +216,16 @@ enum VoiceTonePreview {
         return !listenConfirmed && audible ? .afterCurrentPlayback : .replayNow
     }
 
-    /// 저장(등록 확정)을 열어도 되는가 — 서버가 청취를 확인했고, 새 높이를 굽는 중이 아니고, **지금 막대 값**을 이
-    /// 클립으로 끝까지 들었을 때만. 등록 뒤에는 높이를 바꿀 수 없고 그 값이 이 목소리의 모든 알람 소리에 구워진다.
-    static func canSave(listenConfirmed: Bool, rendering: Bool, hearing: Hearing, slider: VoiceTuning) -> Bool {
-        listenConfirmed && !rendering && hearing.hasHeard(slider)
+    /// 저장(등록 확정)을 열어도 되는가 — 새 높이를 굽는 중이 아니면 된다. **듣지 않아도 저장할 수 있다**(2026-12-14 오너 —
+    /// "재생 안 해도 저장할 수 있게"). 싣는 높이는 지금 막대 값이다.
+    static func canSave(rendering: Bool) -> Bool {
+        !rendering
     }
 
     /// 한 클립으로 **끝까지 들은 높이들**. 클립이 바뀌면(문구를 고쳐 새로 받으면) 새로 센다.
     ///
     /// 하나가 아니라 모아 두는 까닭: 두 버튼은 번갈아 들으라고 둔 것이다(2026-10-08 사용자). 마지막 하나만 기억하면
-    /// `현재 톤 듣기` 를 끝까지 들은 뒤 `원본 듣기` 로 비교하는 순간 저장이 다시 잠긴다 — 막대 값은 이미 들었는데도.
+    /// `현재 톤 듣기` 를 끝까지 들은 뒤 `원본 듣기` 로 비교하는 순간 그 값을 안 들은 것으로 센다 — 막대 값은 이미 들었는데도.
     struct Hearing: Equatable, Sendable {
         private(set) var pitches: Set<Double> = []
 
