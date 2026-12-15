@@ -436,6 +436,7 @@ struct AlarmEditorSheet: View {
                     adReward: manualQuota?.adReward,
                     adsConfigured: RewardedAds.shared.configured && auth.session != nil
                 ),
+                onOpenPlus: planAccess == .free ? { onRequestBilling?() } : nil,
                 savedWeatherCountry: voiceStudio.weatherCountry,
                 savedWeatherCity: voiceStudio.weatherCity,
                 savedFortuneGender: voiceStudio.fortuneGender,
@@ -819,10 +820,20 @@ struct AlarmEditorSheet: View {
             )
             return true
         case .nextDate:
-            guard let date = AdRewardGate.formattedNextGrantDate(manualQuota?.adReward?.nextGrantAt) else { return false }
-            validationAlert = ValidationAlertContent(
+            // 더 만들 길이 없다 — 이용권 화면으로 가는 버튼을 붙인다(2026-12-15 오너 — 한도를 다 쓴 순간이 플러스를 권할 자리다.
+            // 안드로이드 `blockAlertOffersPlus` 짝). 게이트 알럿이 '이용권 보기 · 닫기' 를 그린다.
+            guard let date = AdRewardGate.formattedNextGrantDate(manualQuota?.adReward?.nextGrantAt) else {
+                voiceGateAlert = VoiceGateAlertContent(
+                    title: String(localized: "저장할 수 없어요"),
+                    message: String(localized: "이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요. 플러스는 한 달에 30번 만들 수 있어요."),
+                    offersPlanActions: true
+                )
+                return true
+            }
+            voiceGateAlert = VoiceGateAlertContent(
                 title: String(localized: "이번 달 광고 보상을 다 받았어요"),
-                message: String(localized: "\(String(date))에 다시 받을 수 있어요. 만들어 둔 음성과 기본 문구는 그대로 쓸 수 있고, 플러스는 한 달에 30번 만들 수 있어요.")
+                message: String(localized: "\(String(date))에 다시 받을 수 있어요. 만들어 둔 음성과 기본 문구는 그대로 쓸 수 있고, 플러스는 한 달에 30번 만들 수 있어요."),
+                offersPlanActions: true
             )
             return true
         case .useBase, .useReward, .planRules:

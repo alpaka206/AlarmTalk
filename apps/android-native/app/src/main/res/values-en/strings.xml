@@ -194,6 +194,7 @@
     <string name="editor_error_voice_alarm_login_required">Voice alarms are available after you sign in.</string>
     <string name="editor_error_voice_generation_failed">Voice generation failed.</string>
     <string name="editor_error_manual_tts_quota">You\'ve used up this month\'s custom-message creations. They refill next month.</string>
+    <string name="editor_error_manual_tts_quota_free">You\'ve used up this month\'s custom-message creations. They refill next month. Plus lets you create 30 a month.</string>
     <string name="editor_save_failed_title">Can\'t save</string>
     <string name="editor_error_tts_request_in_progress">Still making this voice. Please save again in a moment.</string>
     <string name="editor_error_voice_message_login_required">Voice alarms are available after you sign in.</string>
@@ -202,6 +203,14 @@
     <string name="editor_holiday_off_subtitle">Includes substitute and temporary holidays</string>
     <string name="editor_holiday_off_title">Turn off on holidays</string>
     <string name="editor_manual_input_placeholder">Phrase to read out in the alarm</string>
+    <string name="editor_manual_input_example_format">e.g. %1$s</string>
+    <string-array name="editor_manual_input_examples">
+        <item>Good morning! You\'ve got this.</item>
+        <item>Good luck on your exam today!</item>
+        <item>Happy birthday, sleepyhead!</item>
+        <item>Time to take your medicine.</item>
+        <item>Good morning, my love.</item>
+    </string-array>
     <string name="editor_no_voice_profile">You don\'t have any voices to use yet.</string>
     <string name="editor_off">Off</string>
     <string name="editor_plan_gate_login_title">Sign in required</string>
@@ -289,6 +298,9 @@
     <string name="settings_logout_confirm_title">Log out?</string>
     <string name="settings_marketing_load_failed">Couldn\'t load · Tap to retry</string>
     <string name="hs_empty_card_helper">Wake up to a voice you love.</string>
+    <string name="voice_preview_card_title">Try your voice</string>
+    <string name="voice_preview_card_body">Record your voice to hear one sentence at no charge. Saving it as an alarm requires Plus.</string>
+    <string name="voice_preview_card_close">Dismiss tip</string>
     <string name="hs_status_inactive">All alarms are off.</string>
     <string name="hs_status_no_alarm">No alarms yet.</string>
     <string name="hs_status_ring_in">Rings in %1$s.</string>

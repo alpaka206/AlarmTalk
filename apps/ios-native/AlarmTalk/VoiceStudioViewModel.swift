@@ -269,6 +269,8 @@ final class VoiceStudioViewModel: ObservableObject {
         previewPlayer.stop()
         tuningPreviewPlayer.stop()
         pendingDraftSourceMeasurement = nil
+        // 초안도 계정 것이다 — 다음 계정으로 넘기지 않는다.
+        pendingDraft = nil
         recorder.clearLatest()
         profiles = bundledSystemVoiceProfiles()
         stockClips = []

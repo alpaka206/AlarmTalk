@@ -377,6 +377,8 @@ internal fun AlarmEditorScreen(
     // 이건 안내가 아니라 **차단**이라 사라지는 스낵바도 맞지 않는다.
     // iOS 는 처음부터 `validationAlert` 알럿이었다 — 양쪽을 같은 동작으로 맞춘다.
     var blockAlert by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // 그 알럿에 '이용권 보기' 를 붙이는가 — 무료가 한도를 다 써서 더 만들 길이 없을 때만(2026-12-15 오너). 닫을 때 내린다.
+    var blockAlertOffersPlus by remember { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
     // 음성 생성 구간(편집기 안에서 도는 부분). 저장 전체는 아래 [busy] 로 본다.
     var generating by remember { mutableStateOf(false) }
@@ -1193,6 +1195,7 @@ internal fun AlarmEditorScreen(
                     // 예전에는 잠긴 '직접 입력' 행이 이 게이트를 열었다. 입력을 잠그지 않게 되면서 새로 만들어야 하는 이 순간으로
                     // 옮겼다. 광고를 못 보면(광고 단위가 없는 빌드·이번 달 상한) 아래 문구로 말한다.
                     var quotaAlertShown = false
+                    blockAlertOffersPlus = false
                     if (ttsErrorCode == "MANUAL_TTS_QUOTA_EXCEEDED" && freeVoiceTier) {
                         onLoadManualQuota?.let { load -> runCatching { load() }.getOrNull()?.let { manualQuota = it } }
                         // §1-1 표 — 폰의 결과 재사용은 이미 지났다(① 로컬 확인). 서버의 다시 받기도 한 번이라 여기로 온다. 남은 갈래를 고른다.
@@ -1208,6 +1211,8 @@ internal fun AlarmEditorScreen(
                                     context.getString(R.string.editor_ad_reward_pending_message)
                             }
                             ManualCreationRoute.NEXT_DATE -> {
+                                // 더 만들 길이 없다 — 아래 두 알럿(다음 제공일·한도 문구) 어느 쪽이 뜨든 이용권 화면으로 가는 버튼을 붙인다.
+                                blockAlertOffersPlus = true
                                 val next = formatAdRewardNextDate(manualQuota?.adReward?.nextGrantAt)
                                 if (next != null) {
                                     quotaAlertShown = true
@@ -1227,7 +1232,13 @@ internal fun AlarmEditorScreen(
                     if (ttsErrorCode == "MANUAL_TTS_QUOTA_EXCEEDED") {
                         if (!quotaAlertShown) {
                             blockAlert = context.getString(R.string.editor_save_failed_title) to
-                                context.getString(R.string.editor_error_manual_tts_quota)
+                                context.getString(
+                                    if (blockAlertOffersPlus) {
+                                        R.string.editor_error_manual_tts_quota_free
+                                    } else {
+                                        R.string.editor_error_manual_tts_quota
+                                    },
+                                )
                         }
                     } else if (error !is kotlin.coroutines.cancellation.CancellationException) {
                         // 그 밖의 생성 실패도 **알럿**으로 말한다 — iOS 의 저장 실패 알럿("저장할 수 없어요" + 사유)과 같다(2026-11-22 두 앱
@@ -2167,6 +2178,7 @@ internal fun AlarmEditorScreen(
                 // 입력·편집은 막지 않고, 새로 만들어야 할 때 서버가 429 로 막으면 저장 흐름이 그때 말한다(스펙 voice-and-message
                 // §8, ad-rewards §1). 잠긴 행이 열던 광고 게이트는 그 429 자리로 옮겼다(잠금 인자와 잠긴 행은 2026-11-23 에 지웠다).
                 manualRewardCredits = AdRewardGate.credits(freeVoiceTier, manualQuota?.adReward),
+                onOpenPlus = if (freeVoiceTier) ({ onOpenBilling() }) else null,
                 selectManualRequest = selectManualRequest,
                 // 람다로 넘긴다 — `applyRandomPromptSettings` 는 콤포지션마다 새로 만드는 `clipGate` 와 키가 걸린
                 // `appVoiceLanguage`·`editor` 를 캡처한다(CLAUDE.md 「Compose 콜백에 지역 함수 참조를 넘기지 않는다」).
@@ -2218,14 +2230,38 @@ internal fun AlarmEditorScreen(
         IosAlertDialog(
             title = alertTitle,
             message = alertMessage,
-            actions = listOf(
-                IosAlertAction(
-                    label = stringResource(R.string.auth_confirm),
-                    emphasized = true,
-                    onClick = { blockAlert = null },
-                ),
-            ),
-            onDismiss = { blockAlert = null },
+            actions = if (blockAlertOffersPlus) {
+                listOf(
+                    IosAlertAction(
+                        label = stringResource(R.string.r3dlg_modal_dialog_close),
+                        onClick = {
+                            blockAlert = null
+                            blockAlertOffersPlus = false
+                        },
+                    ),
+                    IosAlertAction(
+                        label = stringResource(R.string.r3dlg_plan_gate_confirm),
+                        emphasized = true,
+                        onClick = {
+                            blockAlert = null
+                            blockAlertOffersPlus = false
+                            onOpenBilling()
+                        },
+                    ),
+                )
+            } else {
+                listOf(
+                    IosAlertAction(
+                        label = stringResource(R.string.auth_confirm),
+                        emphasized = true,
+                        onClick = { blockAlert = null },
+                    ),
+                )
+            },
+            onDismiss = {
+                blockAlert = null
+                blockAlertOffersPlus = false
+            },
         )
     }
 

@@ -1,6 +1,153 @@
 {
   "sourceLanguage" : "ko",
   "strings" : {
+    "예: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "e.g. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例: %@"
+          }
+        }
+      }
+    },
+    "일어나, 오늘도 힘내" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good morning! You've got this."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "おはよう、今日も頑張ろうね"
+          }
+        }
+      }
+    },
+    "면접 잘 보고 와, 응원할게" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good luck on your exam today!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験、いつも通りで大丈夫"
+          }
+        }
+      }
+    },
+    "생일 축하해, 사랑해" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Happy birthday, sleepyhead!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お誕生日おめでとう、大好き"
+          }
+        }
+      }
+    },
+    "약 먹을 시간이야, 챙겨 먹어" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time to take your medicine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お薬の時間だよ、忘れずにね"
+          }
+        }
+      }
+    },
+    "잘 잤어? 좋은 아침이야" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good morning, my love."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "おはよう、よく眠れた？"
+          }
+        }
+      }
+    },
+    "내 목소리를 녹음해 봐요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try your voice"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分の声を録音してみましょう"
+          }
+        }
+      }
+    },
+    "한 문장은 결제 없이 듣지만 알람 저장은 플러스가 필요해요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record your voice to hear one sentence at no charge. Saving it as an alarm requires Plus."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一文は支払いなしで聴けますが、アラームの保存にはプラスが必要です。"
+          }
+        }
+      }
+    },
+    "안내 닫기" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss tip"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "案内を閉じる"
+          }
+        }
+      }
+    },
     "등록하기" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6404,6 +6551,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "音声を作成できませんでした。しばらくしてからもう一度お試しください。"
+          }
+        }
+      }
+    },
+    "이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요. 플러스는 한 달에 30번 만들 수 있어요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've used up this month's custom-message creations. They refill next month. Plus lets you create 30 a month."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今月の直接入力の文の作成回数を使い切りました。来月にまた補充されます。プラスなら月30回作成できます。"
           }
         }
       }

@@ -122,7 +122,7 @@ struct MainTabsView: View {
                 // 들어갔을 때 **삭제·취소 바가 화면 위로 밀려나 닿을 수 없다.**
                 // 안드로이드도 헤더를 `LazyColumn` 밖 `Column` 에 둔다.
                 if selectedTab == .alarms {
-                    AlarmsListView(createRequest: alarmCreateRequest, openEditor: openEditorIfVoiceReady)
+                    AlarmsListView(createRequest: alarmCreateRequest, openEditor: openEditorIfVoiceReady, openVoices: { selectedTab = .voices })
                         .onPreferenceChange(AlarmSelectionActiveKey.self) { alarmSelectionActive = $0 }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(theme.homeGradient)

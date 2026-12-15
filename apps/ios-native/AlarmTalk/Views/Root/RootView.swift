@@ -19,6 +19,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// 강등 안내가 **가리킬 알람이 아직 있는지** 확인하는 데만 쓴다(`evaluateDowngradeNotice`).
     @EnvironmentObject private var alarmStore: LocalAlarmStore
+    @EnvironmentObject private var voiceStudio: VoiceStudioViewModel
     /// 온보딩 완료 후 기본 목소리를 한 번이라도 골랐는지. 안 골랐으면 `VoiceSetupView` 노출.
     /// Android `MainViewModel.showVoiceSetup` 게이팅 미러(판정은 `refreshOnboardingCompletion`).
     @State private var voiceSetupDone: Bool?
@@ -137,8 +138,10 @@ struct RootView: View {
             else if voiceSetupDone == false {
                 // 온보딩 직후 "기본 목소리 고르기" — 기본 목소리를 아직 안 고른 사용자에게만 1회.
                 NavigationStack {
-                    VoiceSetupView(onComplete: completeVoiceSetup, onSkip: skipVoiceSetup)
+                    VoiceSetupView(onComplete: completeVoiceSetup, onSkip: skipVoiceSetup, voiceID: setupVoiceID)
                 }
+                // 첫 경험 단계 — 목소리 받기 화면을 봤다(한 실행에 한 번만 적힌다).
+                .onAppear { FirstRunSignals.record("voice_setup_shown", userID: auth.session?.user.id) }
             } else {
                 MainTabsView()
             }
@@ -361,14 +364,31 @@ struct RootView: View {
         // 받기 화면을 건너뛰고, 알람 관문(`StockClipPrefetcher.defaultVoicesReady`)에서야
         // 막힌다. 매니페스트를 한 번도 못 받은 옛 설치만 파일 유무로 본다.
         // 진행률은 한 번만 센다 — 판정이 같은 값을 다시 쓴다(`StockClipPrefetcher.defaultVoiceGate`).
-        let gate = StockClipPrefetcher.defaultVoiceGate()
+        // ⚠ **기다리는 것은 첫 알람에 쓸 목소리 하나다**(2026-12-14 — `setupVoiceID`). 넷을 다 보면 그 하나를 받고 닫힌 화면이
+        // 다음 실행에 도로 뜬다. 알람 관문(`StockClipPrefetcher.voiceGate`)이 보는 것과 같은 목소리다.
+        let gate = StockClipPrefetcher.voiceGate(voiceID: setupVoiceID)
         let ready = gate.progress == nil ? AudioCacheStore.shared.hasAnyStockClip : gate.ready
         voiceSetupDone = ready || DefaultVoicePreferenceStore().hasSkipped(userID: userID)
+    }
+
+    /// 받기 화면이 기다릴 목소리 — 직전에 쓴 기본 목소리, 없으면 첫 기본 목소리(`StockClipPrefetcher.setupVoiceID`).
+    /// 무료의 새 알람이 처음 고르는 목소리와 같다(`AlarmEditorSheet.resolveInitialVoiceID`).
+    ///
+    /// ⚠ **직전 선택은 로그인한 계정 id 로 직접 읽는다 — `voiceStudio.lastUsedVoiceId` 로 읽지 말 것**(Codex #1032). 그 값은
+    /// `voiceStudio.activeUserID` 로 읽는데, 그 id 는 받기 화면을 **지난 뒤**(`MainTabsView` 의 첫 갱신)에야 적힌다 — 콜드 스타트의
+    /// 이 화면에서는 늘 nil 이라 첫 기본 목소리를 기다리고, 닫힌 직후 ＋ 관문은 직전에 쓴 다른 목소리를 봐서 막힌다.
+    private var setupVoiceID: String? {
+        StockClipPrefetcher.setupVoiceID(
+            gateVoiceID: DefaultVoicePreferenceStore().lastUsedVoiceId(userID: auth.session?.user.id),
+            systemVoiceIDs: voiceStudio.profiles.filter { isSystemVoiceId($0.id) }.map(\.id)
+        )
     }
 
     /// 다운로드가 끝났다. **건너뜀으로 기록하지 않는다** — 받아 둔 파일이 증거고,
     /// 그 파일이 사라지면 이 화면이 다시 떠야 한다.
     private func completeVoiceSetup() {
+        // 그 목소리를 다 받은 것과 회차가 끝난 것이 둘 다 부를 수 있다 — 한 번만 적는다.
+        guard voiceSetupDone != true else { return }
         voiceSetupDone = true
         recordOnboardingStep("voice_setup_completed")
     }

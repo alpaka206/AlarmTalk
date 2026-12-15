@@ -79,6 +79,9 @@ internal fun AlarmListScreen(
     voiceDraftQuotaExhausted: Boolean = false,
     /** 목록 끝에 배너 광고를 그릴지 — 무료가 확인된 계정만(`BannerAdGate.shows`, 스펙 ad-rewards §2-1). */
     showBannerAd: Boolean = false,
+    /** 알람 목록의 '내 목소리 녹음' 안내 카드를 그릴지 — 알람 유무를 뺀 나머지 조건(`VoicePreviewEntryGate`). */
+    showVoicePreviewCard: Boolean = false,
+    onDismissVoicePreviewCard: () -> Unit = {},
     // 이번 달 목소리 생성 쿼터(추가 버튼 옆 '남은/전체' 표시).
     voiceDraftQuota: com.alarmtalk.app.network.VoiceDraftQuotaResponse? = null,
     onCreateVoiceProfile: (VoiceProfileCreationDraft) -> Boolean,
@@ -146,6 +149,14 @@ internal fun AlarmListScreen(
 
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    val firstRunAccountId = authSession?.user?.id
+    val previewCardVisible = showVoicePreviewCard && alarmsLoaded && hasAnyAlarm && selectedTab == NativeTab.Alarms
+    // 첫 경험 단계(`onboarding_step`) — 빈 알람 목록을 봤다. 한 실행에 한 번만 적힌다.
+    LaunchedEffect(selectedTab, alarmsLoaded, hasAnyAlarm) {
+        if (selectedTab == NativeTab.Alarms && alarmsLoaded && !hasAnyAlarm) {
+            com.alarmtalk.app.data.FirstRunSignals.record(context, "home_empty_shown", firstRunAccountId)
+        }
+    }
     // 결제 화면을 열었다(`paywall_viewed`, `docs/spec/usage-events.md` §7.1) — 이 탭에 들어온 순간 한 번.
     LaunchedEffect(selectedTab) {
         if (selectedTab == NativeTab.Billing) {
@@ -161,6 +172,14 @@ internal fun AlarmListScreen(
     // 다중 선택 삭제 — 롱프레스로 들어가고, 하나도 안 남으면 자동으로 빠져나온다.
     var selectedAlarmIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val selectionMode = selectedAlarmIds.isNotEmpty()
+    // 안내 카드가 목록에 놓였다(`voice_preview_card_offered`) — 카드를 넣는 조건과 **같은 식**이다(고르는 중에는 넣지 않는다).
+    // ⚠ '화면에 보였다' 가 아니다 — 목록 끝이라 스크롤해야 보일 수 있다. 그릴 조건이 맞았다는 뜻으로만 읽는다.
+    val previewCardInList = previewCardVisible && !selectionMode
+    LaunchedEffect(previewCardInList) {
+        if (previewCardInList) {
+            com.alarmtalk.app.data.FirstRunSignals.record(context, "voice_preview_card_offered", firstRunAccountId)
+        }
+    }
     // 목록에서 사라진 알람(삭제·동기화)은 선택에서도 빼 준다 — 안 그러면 '3개 선택'인데
     // 실제로는 2개만 지워진다.
     val presentAlarmIds = sortedAlarms.map { it.id }.toSet()
@@ -359,6 +378,21 @@ internal fun AlarmListScreen(
                         },
                         onEnterSelection = { selectedAlarmIds = setOf(alarm.id) },
                     )
+                }
+                // '내 목소리 녹음' 안내 — 알람 행 뒤, 배너 앞. 고르는 중에는 그리지 않는다(배너와 같은 이유).
+                if (previewCardInList) {
+                    item(key = "voice_preview_entry") {
+                        VoicePreviewEntryCard(
+                            onOpen = {
+                                com.alarmtalk.app.data.FirstRunSignals.record(context, "voice_preview_card_opened", firstRunAccountId)
+                                onSelectTab(NativeTab.Voices)
+                            },
+                            onDismiss = {
+                                com.alarmtalk.app.data.FirstRunSignals.record(context, "voice_preview_card_dismissed", firstRunAccountId)
+                                onDismissVoicePreviewCard()
+                            },
+                        )
+                    }
                 }
                 // 목록 **끝**의 배너 — 스위치·삭제 같은 행의 조작과 떨어져 있고, 목록이 길면 화면 밖이다. 고르는 중(선택
                 // 모드)에는 그리지 않는다 — 상단의 삭제를 누르려는 손이 광고를 건드리지 않게.

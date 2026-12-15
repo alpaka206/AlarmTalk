@@ -29,6 +29,9 @@ struct MessageSettingsPane: View {
     /// 이번 달 직접 입력 문구를 새로 만들 길이 있는가(`AdRewardGate.canChangeManualText`). 없으면 직접 입력 창이 칸 대신 그 사실을
     /// 말한다 — '변경하기' 를 회색으로 죽이지 않는다(2026-11-22 오너 "못하는 건 직접 입력 창에서, 밖에서 보여 주지 말고").
     var manualCreationAvailable: Bool = true
+    /// 무료가 한도를 다 썼을 때 직접 입력 창에 붙이는 '이용권 보기'(2026-12-15 오너). 유료는 살 것이 없어 nil — 그때는 '확인' 하나다.
+    /// 안드로이드 `RandomPromptSettingsPane` 의 `onOpenPlus` 짝.
+    var onOpenPlus: (() -> Void)? = nil
     /// 저장된 날씨·운세 값(없으면 고르는 순간 입력창을 띄운다).
     let savedWeatherCountry: String
     let savedWeatherCity: String
@@ -70,11 +73,32 @@ struct MessageSettingsPane: View {
     @State private var draftManualText: String = ""
     /// 「직접 입력」 알럿 안에서만 쓰는 임시 값. '저장' 을 눌러야 `draftManualText` 로 간다.
     @State private var manualAlertDraft: String = ""
+    @State private var manualAlertPlaceholder: String = String(localized: "알람에서 읽어 줄 문구")
 
     /// 알람 문구 길이 상한. 서버와 같은 값이어야 한다.
     /// 직접 입력 문구 상한. ⚠ 무료·기본목소리 화면(`AlarmEditorSheet` 의 직접 입력 알럿)도
     /// 같은 값을 쓴다 — 두 화면이 다른 상한을 갖지 않게 여기 한 곳에 둔다.
     static let manualTextMaxLength = 200
+
+    /// 직접 입력 칸의 예문(2026-12-14) — 빈 칸에 하나를 흐리게 보여 무엇을 쳐야 할지 떠올리게 한다. 칸에 채우지는 않는다
+    /// (채우면 그대로 저장돼 한 번을 쓴다). 안드로이드 `editor_manual_input_examples` 와 같은 문장이다.
+    static var manualInputExamples: [String] {
+        [
+            String(localized: "일어나, 오늘도 힘내"),
+            String(localized: "면접 잘 보고 와, 응원할게"),
+            String(localized: "생일 축하해, 사랑해"),
+            String(localized: "약 먹을 시간이야, 챙겨 먹어"),
+            String(localized: "잘 잤어? 좋은 아침이야"),
+        ]
+    }
+
+    /// 자리표시 글자 — 예문이 있으면 `index` 번째(돌려 가며)를 "예: …" 로, 없으면 예전 글자. 안드로이드 `manualInputPlaceholder` 짝.
+    static func manualInputPlaceholder(index: Int, examples: [String] = manualInputExamples) -> String {
+        let usable = examples.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard !usable.isEmpty else { return String(localized: "알람에서 읽어 줄 문구") }
+        let picked = usable[((index % usable.count) + usable.count) % usable.count]
+        return String(format: String(localized: "예: %@"), picked)
+    }
     @State private var draftWeatherCountry: String = ""
     @State private var draftWeatherCity: String = ""
     @State private var draftFortuneGender: String = ""
@@ -236,11 +260,21 @@ struct MessageSettingsPane: View {
             // ⚠ **이번 달 새로 만들 길이 없으면 칸 대신 그 사실을 이 창에서 말한다**(2026-11-22 오너 "못하는 건 직접 입력 창에서").
             // 확인은 닫기와 같다 — 목록에서 고르다 열렸으면 고르던 종류를 되돌린다. 안드로이드 `ManualMessageDialog` 와 같다.
             if !manualCreationAvailable {
+                if let onOpenPlus {
+                    // 무료 — 플러스를 권한다. 취소는 '닫기' 하나, 주행동이 '이용권 보기'(안드로이드 `ManualMessageDialog` 와 같다).
+                    Button(String(localized: "닫기"), role: .cancel) { cancelContextSelection() }
+                    Button(PaidGateCopy.viewPlans) {
+                        cancelContextSelection()
+                        onOpenPlus()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                } else {
                 // 파란 채움 한 개 — 안드로이드 `IosAlertAction` 의 강조 버튼과 같은 모양(편집기의 다른 안내 알럿도 이렇게 띄운다).
                 Button(String(localized: "확인")) { cancelContextSelection() }
                     .keyboardShortcut(.defaultAction)
+                }
             } else {
-            TextField(String(localized: "알람에서 읽어 줄 문구"), text: $manualAlertDraft)
+            TextField(manualAlertPlaceholder, text: $manualAlertDraft)
             // 안드로이드 `AlarmRandomPromptSettings` 의 직접 입력 알럿과 같은 말('닫기').
             Button(String(localized: "닫기"), role: .cancel) { cancelContextSelection() }
             // 주행동 = 기본 액션(파란 채움) — 안드로이드 `AlarmRandomPromptSettings` 의 `emphasized = true` 짝(스펙 alarm-editor §4).
@@ -265,7 +299,9 @@ struct MessageSettingsPane: View {
             // `voice-and-message.md` §8). 안드로이드 `editor_manual_charge_notice`·`editor_error_manual_tts_quota` 와 같은 문장.
             Text(manualCreationAvailable
                  ? String(localized: "새로 쓰거나 고친 문구를 저장하면 1회를 써요.")
-                 : String(localized: "이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요."))
+                 : (onOpenPlus != nil
+                    ? String(localized: "이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요. 플러스는 한 달에 30번 만들 수 있어요.")
+                    : String(localized: "이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요.")))
         }
         #if DEBUG
         // 화면 확인용 — `-UIPreviewEditorPane manual` 이면 직접 입력 창을 바로 연다(시뮬레이터에서 행을 누를 길이 없어서).
@@ -274,7 +310,11 @@ struct MessageSettingsPane: View {
         .onChange(of: manualDialogOpen) { _, open in
             // 열 때만 현재 값으로 시드한다. 닫힐 때는 건드리지 않는다 —
             // '저장' 이 이미 반영했거나, '취소' 라 반영하지 않아야 한다.
-            if open { manualAlertDraft = draftManualText }
+            if open {
+                manualAlertDraft = draftManualText
+                // 빈 칸에 보일 예문은 창을 열 때 하나 고른다(떠 있는 동안 바꾸지 않는다).
+                manualAlertPlaceholder = Self.manualInputPlaceholder(index: Int.random(in: 0..<Int.max))
+            }
         }
     }
 

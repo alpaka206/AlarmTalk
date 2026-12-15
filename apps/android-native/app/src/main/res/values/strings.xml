@@ -200,6 +200,7 @@
     <string name="editor_error_voice_alarm_login_required">음성 알람은 로그인 후 사용할 수 있어요.</string>
     <string name="editor_error_voice_generation_failed">음성 생성에 실패했어요.</string>
     <string name="editor_error_manual_tts_quota">이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요.</string>
+    <string name="editor_error_manual_tts_quota_free">이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요. 플러스는 한 달에 30번 만들 수 있어요.</string>
     <string name="editor_save_failed_title">저장할 수 없어요</string>
     <string name="editor_error_tts_request_in_progress">아직 음성을 만들고 있어요. 잠시 뒤 다시 저장해 주세요.</string>
     <string name="editor_error_voice_message_login_required">음성 알람은 로그인 후 사용할 수 있어요.</string>
@@ -208,6 +209,14 @@
     <string name="editor_holiday_off_subtitle">대체 공휴일 및 임시 공휴일 포함</string>
     <string name="editor_holiday_off_title">공휴일에는 끄기</string>
     <string name="editor_manual_input_placeholder">알람에서 읽어 줄 문구</string>
+    <string name="editor_manual_input_example_format">예: %1$s</string>
+    <string-array name="editor_manual_input_examples">
+        <item>일어나, 오늘도 힘내</item>
+        <item>면접 잘 보고 와, 응원할게</item>
+        <item>생일 축하해, 사랑해</item>
+        <item>약 먹을 시간이야, 챙겨 먹어</item>
+        <item>잘 잤어? 좋은 아침이야</item>
+    </string-array>
     <string name="editor_no_voice_profile">아직 사용할 목소리가 없어요.</string>
     <string name="editor_off">꺼짐</string>
     <string name="editor_plan_gate_login_title">로그인이 필요해요</string>
@@ -298,6 +307,9 @@
     <string name="settings_logout_confirm_title">로그아웃할까요?</string>
     <string name="settings_marketing_load_failed">불러오지 못했어요 · 다시 시도</string>
     <string name="hs_empty_card_helper">듣고 싶은 목소리가 깨워줘요.</string>
+    <string name="voice_preview_card_title">내 목소리를 녹음해 봐요</string>
+    <string name="voice_preview_card_body">한 문장은 결제 없이 듣지만 알람 저장은 플러스가 필요해요.</string>
+    <string name="voice_preview_card_close">안내 닫기</string>
     <string name="hs_status_inactive">모든 알람이 꺼져 있어요.</string>
     <string name="hs_status_no_alarm">아직 알람이 없어요.</string>
     <string name="hs_status_ring_in">%1$s 후에 울려요.</string>

@@ -27,6 +27,8 @@ struct AlarmsListView: View {
     /// FAB 가 권한 확인을 건너뛰지 않게 하는 통로다.
     var createRequest: UUID?
     let openEditor: (AlarmEditorTarget) -> Void
+    /// '내 목소리 녹음' 안내 카드를 눌렀다 — 목소리 탭으로 간다.
+    var openVoices: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -56,6 +58,10 @@ struct AlarmsListView: View {
                         localAlarmSection
                         // 목록 **끝**의 배너 — 무료가 확인된 계정에만 그려진다(`BannerAdGate`, 스펙 ad-rewards §2-1). 고르는 중에는
                         // 그리지 않는다(안드로이드 `AlarmListScreen` 과 같다).
+                        // '내 목소리 녹음' 안내 — 알람 행 뒤, 배너 앞. 고르는 중에는 그리지 않는다(배너와 같은 이유).
+                        if !selectionMode {
+                            VoicePreviewEntryCard(hasAnyAlarm: !visibleAlarms.isEmpty, onOpen: openVoices)
+                        }
                         if !selectionMode {
                             ListEndBannerAd()
                         }
@@ -154,6 +160,8 @@ struct AlarmsListView: View {
     private var localAlarmSection: some View {
         if visibleAlarms.isEmpty {
             emptyAlarmCard
+                // 첫 경험 단계 — 빈 알람 목록을 봤다(한 실행에 한 번만 적힌다).
+                .onAppear { FirstRunSignals.record("home_empty_shown", userID: auth.session?.user.id) }
         } else {
             // 각 알람을 독립 카드로 그리고 16pt 간격으로 쌓는다(Android LazyColumn
             // spacedBy 16 + 카드형 AlarmRow 미러). 바깥을 한 장의 카드로 묶지 않는다.
@@ -309,6 +317,10 @@ struct AlarmsListView: View {
 
     @MainActor
     private func openCreateAlarm() async {
+        // 첫 경험 단계 — 알람이 하나도 없는 계정이 '새 알람' 을 눌렀다(권한·관문에 막혀도 누른 것은 누른 것이다).
+        if visibleAlarms.isEmpty {
+            FirstRunSignals.record("first_alarm_started", userID: auth.session?.user.id)
+        }
         alarmKit.refreshAuthorizationState()
         if !alarmKit.alarmAuthorized {
             // 굳은 거부에서는 프롬프트가 뜨지 않는다 — 그냥 return 하면 버튼이 무반응이다.

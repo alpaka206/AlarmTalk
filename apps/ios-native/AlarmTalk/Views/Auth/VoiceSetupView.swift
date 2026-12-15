@@ -23,6 +23,11 @@ struct VoiceSetupView: View {
     /// 다 받은 사람에게까지 그 플래그를 세우면, 나중에 캐시가 비어도 이 화면이
     /// 다시 뜨지 않는다(2026-08-11 확인: iOS 가 그 상태였다).
     var onSkip: (() -> Void)?
+    /// 이 화면이 **기다릴 목소리** — 첫 알람에 쓸 기본 목소리 하나(`StockClipPrefetcher.setupVoiceID`, 2026-12-14).
+    /// 다 받으면 화면을 닫고, 나머지 목소리는 프리페처가 뒤에서 계속 받는다. nil 이면 예전처럼 회차가 끝날 때 닫는다.
+    var voiceID: String?
+    /// 그 목소리의 (받은 수, 전체) — 1초마다 한 번 센다(캐시 디렉터리를 읽는다. 클립마다 세지 않는다).
+    @State private var voiceProgress: (done: Int, total: Int)?
 
     /// ⚠ **앱 전역 프리페처를 같이 쓴다 — 여기서 새로 만들지 말 것**(2026-09-17 실기기).
     /// 예전에는 이 화면이 자기 인스턴스를 만들어, 로그인 때 `AlarmTalkApp` 이 이미 시작한
@@ -95,9 +100,23 @@ struct VoiceSetupView: View {
             // 전역 프리페처가 이미 받는 중이면 그 진행을 그대로 보여 준다. 그 밖(동의 전에
             // 돌다 실패해 재시도를 기다리는 중·끝난 뒤 캐시가 빈 경우)에는 새로 돌린다 —
             // 이미 받은 클립은 건너뛰므로 다시 돌려도 손해가 없다.
+            if let voiceID { prefetcher.request(voiceID: voiceID) }
             if case .running = prefetcher.state { return }
             prefetcher.cancel()
             prefetcher.start(session: auth.session)
+        }
+        .task(id: voiceID) {
+            // 그 목소리만 다 받으면 닫는다. 퍼센트도 그 목소리 기준이다 — 전체 기준이면 25% 쯤에서 화면이 닫힌다.
+            guard let voiceID else { return }
+            while !Task.isCancelled {
+                let progress = StockClipPrefetcher.voiceProgress(voiceID: voiceID)
+                voiceProgress = progress
+                if StockClipPrefetcher.setupVoiceReady(progress) {
+                    onComplete?()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
         }
         .onChange(of: prefetcher.state) { _, new in
             if new == .finished { onComplete?() }
@@ -107,6 +126,9 @@ struct VoiceSetupView: View {
     private var progressLabel: String {
         // 44 분의 몇 인지는 사용자에게 의미 없는 숫자다(무료 버킷 문구 수 × 언어 수).
         // 얼마나 남았는지만 알면 되므로 퍼센트로 환산해 보여준다.
+        if let voiceProgress, voiceProgress.total > 0 {
+            return "\(voiceProgress.done * 100 / voiceProgress.total)%"
+        }
         if case let .running(done, total) = prefetcher.state, total > 0 {
             return "\(done * 100 / total)%"
         }

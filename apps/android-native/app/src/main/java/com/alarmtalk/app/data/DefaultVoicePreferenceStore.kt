@@ -68,6 +68,17 @@ class DefaultVoicePreferenceStore(context: Context) {
             .apply()
     }
 
+    /** 알람 목록의 '내 목소리 녹음' 안내 카드를 이 계정이 닫았다 — 다시 그리지 않는다(`VoicePreviewEntryGate`). */
+    fun markPreviewCardDismissed(userId: String?) {
+        val key = previewCardKeyFor(userId) ?: return
+        prefs.edit().putBoolean(key, true).apply()
+    }
+
+    fun isPreviewCardDismissed(userId: String?): Boolean {
+        val key = previewCardKeyFor(userId) ?: return false
+        return prefs.getBoolean(key, false)
+    }
+
     companion object {
         private const val PREFS_NAME = "default_voice_preferences"
 
@@ -79,6 +90,11 @@ class DefaultVoicePreferenceStore(context: Context) {
         private fun listenerKeyFor(userId: String?): String? {
             val id = userId?.trim().orEmpty()
             return if (id.isEmpty()) null else "default_listener_$id"
+        }
+
+        private fun previewCardKeyFor(userId: String?): String? {
+            val id = userId?.trim().orEmpty()
+            return if (id.isEmpty()) null else "voice_preview_card_dismissed_$id"
         }
 
         private fun skippedKeyFor(userId: String?): String? {

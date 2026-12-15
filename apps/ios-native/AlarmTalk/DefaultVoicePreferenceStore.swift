@@ -110,6 +110,22 @@ struct DefaultVoicePreferenceStore {
         return "last_voice_\(id)"
     }
 
+    /// 알람 목록의 '내 목소리 녹음' 안내 카드를 이 계정이 닫았다 — 다시 그리지 않는다(`VoicePreviewEntryGate`).
+    func markPreviewCardDismissed(userID: String?) {
+        guard let key = previewCardKey(userID) else { return }
+        defaults.set(true, forKey: key)
+    }
+
+    func isPreviewCardDismissed(userID: String?) -> Bool {
+        guard let key = previewCardKey(userID) else { return false }
+        return defaults.bool(forKey: key)
+    }
+
+    private func previewCardKey(_ userID: String?) -> String? {
+        guard let id = normalized(userID) else { return nil }
+        return "voice_preview_card_dismissed_\(id)"
+    }
+
     private func skippedKey(_ userID: String?) -> String? {
         guard let id = normalized(userID) else { return nil }
         return "default_voice_setup_skipped_\(id)"
