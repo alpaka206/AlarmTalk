@@ -194,6 +194,7 @@
     <string name="editor_error_voice_alarm_login_required">Voice alarms are available after you sign in.</string>
     <string name="editor_error_voice_generation_failed">Voice generation failed.</string>
     <string name="editor_error_manual_tts_quota">You\'ve used up this month\'s custom-message creations. They refill next month.</string>
+    <string name="editor_error_manual_tts_quota_free">You\'ve used up this month\'s custom-message creations. They refill next month. Plus lets you create 30 a month.</string>
     <string name="editor_save_failed_title">Can\'t save</string>
     <string name="editor_error_tts_request_in_progress">Still making this voice. Please save again in a moment.</string>
     <string name="editor_error_voice_message_login_required">Voice alarms are available after you sign in.</string>

@@ -6555,6 +6555,23 @@
         }
       }
     },
+    "이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요. 플러스는 한 달에 30번 만들 수 있어요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've used up this month's custom-message creations. They refill next month. Plus lets you create 30 a month."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今月の直接入力の文の作成回数を使い切りました。来月にまた補充されます。プラスなら月30回作成できます。"
+          }
+        }
+      }
+    },
     "이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요." : {
       "extractionState" : "manual",
       "localizations" : {

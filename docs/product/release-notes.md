@@ -24,6 +24,43 @@ node -e "const m=require('fs').readFileSync('docs/product/release-notes.md','utf
 
 ---
 
+## 1.4.2 (versionCode 42 / iOS 빌드 18)
+
+첫 사용을 줄이는 회차다(2026-12-15). 받기 화면이 첫 알람에 쓸 목소리 하나만 기다린다, 직접 입력 칸 예문, 알람 목록의 미리듣기
+안내 카드, 직접 입력 한도 안내의 '이용권 보기'. 서버·법무 문서 변경 없음. 문안은 GPT 초안(2026-12-15)이고 오너 확인 전이다.
+두 스토어 문안이 같다.
+
+### Play (Android 42) · App Store (iOS 빌드 18)
+
+### ko-KR
+
+```text
+• 처음 설치한 뒤 첫 알람에 쓸 기본 목소리 하나만 내려받으면 시작할 수 있어 대기 시간이 짧아졌어요.
+• 직접 입력 칸에 예문이 보여요.
+• 무료 사용자에게는 결제 없이 내 목소리로 한 문장을 들어 볼 수 있다는 안내가 알람 목록에 보여요.
+• 직접 입력 횟수를 모두 썼을 때 안내에서 바로 이용권 화면으로 이동할 수 있어요.
+```
+
+### en-US
+
+```text
+• Initial setup is quicker, as you can get started after downloading just one default voice for your first alarm.
+• The text input field now shows an example sentence.
+• Free users now see a notice in the alarm list about previewing one sentence in their own voice without making a purchase.
+• When you reach your text input limit, you can go straight to the subscription screen from the notice.
+```
+
+### ja-JP
+
+```text
+• 初回インストール後は、最初のアラームに使う標準の音声を1つダウンロードすれば始められるようになり、待ち時間が短くなりました。
+• 直接入力欄に例文が表示されます。
+• 無料でご利用中の方には、購入せずに自分の声で1文を試聴できる案内がアラーム一覧に表示されます。
+• 直接入力の利用回数を使い切ったときは、案内からそのままプラン画面へ進めます。
+```
+
+---
+
 ## 1.4.1 (versionCode 41 / iOS 빌드 17)
 
 목소리 미리듣기를 듣지 않아도 저장할 수 있다(2026-12-14 오너), 재동의 직후 홈에 남던 '필수 동의' 안내를 걷는다(안드로이드).
