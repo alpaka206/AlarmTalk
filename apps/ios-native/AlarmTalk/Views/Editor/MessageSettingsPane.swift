@@ -29,6 +29,9 @@ struct MessageSettingsPane: View {
     /// 이번 달 직접 입력 문구를 새로 만들 길이 있는가(`AdRewardGate.canChangeManualText`). 없으면 직접 입력 창이 칸 대신 그 사실을
     /// 말한다 — '변경하기' 를 회색으로 죽이지 않는다(2026-11-22 오너 "못하는 건 직접 입력 창에서, 밖에서 보여 주지 말고").
     var manualCreationAvailable: Bool = true
+    /// 무료가 한도를 다 썼을 때 직접 입력 창에 붙이는 '이용권 보기'(2026-12-15 오너). 유료는 살 것이 없어 nil — 그때는 '확인' 하나다.
+    /// 안드로이드 `RandomPromptSettingsPane` 의 `onOpenPlus` 짝.
+    var onOpenPlus: (() -> Void)? = nil
     /// 저장된 날씨·운세 값(없으면 고르는 순간 입력창을 띄운다).
     let savedWeatherCountry: String
     let savedWeatherCity: String
@@ -257,9 +260,19 @@ struct MessageSettingsPane: View {
             // ⚠ **이번 달 새로 만들 길이 없으면 칸 대신 그 사실을 이 창에서 말한다**(2026-11-22 오너 "못하는 건 직접 입력 창에서").
             // 확인은 닫기와 같다 — 목록에서 고르다 열렸으면 고르던 종류를 되돌린다. 안드로이드 `ManualMessageDialog` 와 같다.
             if !manualCreationAvailable {
+                if let onOpenPlus {
+                    // 무료 — 플러스를 권한다. 취소는 '닫기' 하나, 주행동이 '이용권 보기'(안드로이드 `ManualMessageDialog` 와 같다).
+                    Button(String(localized: "닫기"), role: .cancel) { cancelContextSelection() }
+                    Button(PaidGateCopy.viewPlans) {
+                        cancelContextSelection()
+                        onOpenPlus()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                } else {
                 // 파란 채움 한 개 — 안드로이드 `IosAlertAction` 의 강조 버튼과 같은 모양(편집기의 다른 안내 알럿도 이렇게 띄운다).
                 Button(String(localized: "확인")) { cancelContextSelection() }
                     .keyboardShortcut(.defaultAction)
+                }
             } else {
             TextField(manualAlertPlaceholder, text: $manualAlertDraft)
             // 안드로이드 `AlarmRandomPromptSettings` 의 직접 입력 알럿과 같은 말('닫기').
@@ -286,7 +299,9 @@ struct MessageSettingsPane: View {
             // `voice-and-message.md` §8). 안드로이드 `editor_manual_charge_notice`·`editor_error_manual_tts_quota` 와 같은 문장.
             Text(manualCreationAvailable
                  ? String(localized: "새로 쓰거나 고친 문구를 저장하면 1회를 써요.")
-                 : String(localized: "이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요."))
+                 : (onOpenPlus != nil
+                    ? String(localized: "이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요. 플러스는 한 달에 30번 만들 수 있어요.")
+                    : String(localized: "이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요.")))
         }
         #if DEBUG
         // 화면 확인용 — `-UIPreviewEditorPane manual` 이면 직접 입력 창을 바로 연다(시뮬레이터에서 행을 누를 길이 없어서).

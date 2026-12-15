@@ -72,6 +72,11 @@ internal fun RandomPromptSettingsPane(
      *  말한다 — '변경하기' 를 회색으로 죽이지 않는다(2026-11-22 오너 "못하는 건 직접 입력 창에서, 밖에서 보여 주지 말고"). */
     manualCreationAvailable: Boolean = true,
     /**
+     * 무료가 한도를 다 썼을 때 직접 입력 창에 붙이는 '이용권 보기'(2026-12-15 오너). 유료는 살 것이 없어 null 이다 —
+     * 그때 창은 예전처럼 '확인' 하나다. iOS `MessageSettingsPane.onOpenPlus` 짝.
+     */
+    onOpenPlus: (() -> Unit)? = null,
+    /**
      * 이 목소리로 **실제로 고를 수 있는** 문구 종류(`EditorMessageContexts` 의 부분집합, 순서 유지).
      *
      * 등록(클론) 목소리는 다섯 종류가 모두 사전렌더되므로 전부 들어온다. 기본(시스템) 목소리는
@@ -480,6 +485,7 @@ internal fun RandomPromptSettingsPane(
             // 확인 없이 닫으면 입력한 내용은 그대로 폐기된다.
             initialText = draftManualText,
             creationAvailable = manualCreationAvailable,
+            onOpenPlus = onOpenPlus,
             onDismiss = {
                 manualDialogOpen = false
                 cancelContextSelection()
@@ -502,6 +508,8 @@ private fun ManualMessageDialog(
     initialText: String,
     /** 이번 달 새로 만들 길이 있는가(`AdRewardGate.canChangeManualText`). */
     creationAvailable: Boolean,
+    /** 무료에게만 — 한도를 다 썼을 때 '이용권 보기' 로 이용권 화면을 연다. null 이면 '확인' 하나. */
+    onOpenPlus: (() -> Unit)?,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -511,11 +519,29 @@ private fun ManualMessageDialog(
     if (!creationAvailable) {
         IosAlertDialog(
             title = stringResource(R.string.editor_msg_mode_manual),
-            message = stringResource(R.string.editor_error_manual_tts_quota),
-            onDismiss = onDismiss,
-            actions = listOf(
-                IosAlertAction(label = stringResource(R.string.auth_confirm), emphasized = true, onClick = onDismiss),
+            // 무료는 플러스의 한도를 함께 말하고 이용권 화면으로 가는 버튼을 붙인다(2026-12-15 오너 — 한도를 다 쓴 순간이
+            // 플러스를 권할 자리다). 취소는 '닫기' 하나다.
+            message = stringResource(
+                if (onOpenPlus != null) R.string.editor_error_manual_tts_quota_free else R.string.editor_error_manual_tts_quota,
             ),
+            onDismiss = onDismiss,
+            actions = if (onOpenPlus != null) {
+                listOf(
+                    IosAlertAction(label = stringResource(R.string.r3dlg_modal_dialog_close), onClick = onDismiss),
+                    IosAlertAction(
+                        label = stringResource(R.string.r3dlg_plan_gate_confirm),
+                        emphasized = true,
+                        onClick = {
+                            onDismiss()
+                            onOpenPlus()
+                        },
+                    ),
+                )
+            } else {
+                listOf(
+                    IosAlertAction(label = stringResource(R.string.auth_confirm), emphasized = true, onClick = onDismiss),
+                )
+            },
         )
         return
     }
