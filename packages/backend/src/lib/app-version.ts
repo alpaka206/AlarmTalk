@@ -133,7 +133,9 @@ const ANDROID: AppVersionPolicy = {
   // Developer API 로 확인하고 올렸다. `minSupported` 는 34 그대로라 차단 화면이 아니라 배너다.
   // 36(2026-10-26): `minSupported` 를 36 으로 올리므로 함께 올린다 — 차단 화면이다.
   // 39(2026-11-30): `minSupported` 를 39 로 올리므로 함께 올린다 — 차단 화면이다.
-  latest: 39,
+  // 41(2026-12-15): Play `41 (1.4.1)` 이 `PUBLISHED` 100% 인 것을 Play Developer API 로 확인하고 올렸다. `minSupported` 는 39
+  // 그대로라 차단 화면이 아니라 배너다 — 1.4.1 은 결제 전 미리듣기와 듣지 않아도 저장을 싣는다.
+  latest: 41,
   storeUrl: 'https://play.google.com/store/apps/details?id=com.alarmtalk.app',
 };
 
