@@ -126,6 +126,16 @@ export interface Env {
    */
   ADMOB_REWARDED_AD_UNITS?: string;
   /**
+   * 관리자 콘솔의 광고 수익(`lib/admin/ad-revenue.ts`, `docs/spec/admin-console.md` 「광고 수익」). AdMob API 는 서비스 계정을
+   * 받지 않아 AdMob 계정 주인이 한 번 허용한 OAuth 클라이언트(데스크톱 앱)와 갱신 토큰으로 읽는다(범위 `admob.readonly`).
+   * 넷 중 하나라도 비면 받지 않고 화면은 '연결 대기' 다. 게시자 id(`pub-…`)는 비워 두면 `ADMOB_REWARDED_AD_UNITS` 의 전체
+   * id 에서 읽는다.
+   */
+  ADMOB_REPORT_CLIENT_ID?: string;
+  ADMOB_REPORT_CLIENT_SECRET?: string;
+  ADMOB_REPORT_REFRESH_TOKEN?: string;
+  ADMOB_PUBLISHER_ID?: string;
+  /**
    * **합성 예산**(`lib/tts-budget.ts`, `docs/spec/tts-render-and-budget.md` §3) — 운영자가 정하는 양의 정수(글자·개수).
    * 비밀값은 아니지만 값이 운영 판단이라 코드·저장소에 적지 않는다. 비어 있으면 그 예산은 **없다**: 대량 작업은 dry-run,
    * 공급자 잔여 경보는 조회하지 않는다.

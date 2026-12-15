@@ -63,6 +63,8 @@ const TABLES: Record<string, 'per-user' | 'no-personal-data' | 'retained-pseudon
   weather_region_daily_official: 'no-personal-data', // 공식 원천 캐시(#127)
   store_download_daily: 'no-personal-data', // 스토어가 모아 준 하루 다운로드 수(#138)
   store_download_sync: 'no-personal-data', // 스토어 받아 오기 상태(#138)
+  ad_revenue_daily: 'no-personal-data', // AdMob 이 모아 준 하루 광고 수익·노출(#162)
+  ad_revenue_sync: 'no-personal-data', // 광고 수익 받아 오기 상태(#162)
   store_report_instances: 'no-personal-data', // 받은 App Store 보고서 인스턴스 id(#138)
   _migrations: 'no-personal-data',
   // 관리자 비밀번호를 맞춰 본 횟수 — 앱 사용자와 무관하고 IP 는 해시로만 적으며 10분 뒤 지운다(#148).

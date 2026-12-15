@@ -8,6 +8,7 @@ import type { Overview, PushJobRow, RangeDays, UserRow } from './metrics';
 import type { StoreDownloads, StorePlatformView } from './store-downloads';
 import type { UserDetail } from './user-detail';
 import { STORE_SYNC_KST_HOURS } from './store-downloads';
+import type { AdRevenueSlice, AdRevenueView } from './ad-revenue';
 import { AD_HOURS_KST, AD_OPT_OUT_FOOTER, AD_TITLE_PREFIX, PUSH_BODY_MAX, PUSH_TITLE_MAX } from './push-jobs';
 import {
   badge,
@@ -221,7 +222,87 @@ export function storePanel(platform: 'android' | 'ios', store: StoreDownloads | 
   });
 }
 
-export function renderOverview(nonce: string, o: Overview, nowMs: number, store: StoreDownloads | null): string {
+// ── 광고 수익(AdMob) ────────────────────────────────────────────────────────────
+
+const AD_FORMAT_LABELS: Record<string, string> = { banner: '배너', rewarded: '보상형', interstitial: '전면', native: '네이티브' };
+const AD_PLATFORM_LABELS: Record<string, string> = { android: '안드로이드', ios: 'iOS' };
+const AD_NOTE =
+  'AdMob 보고서에서 가져와요. 예상 수익이라 며칠 동안 조금씩 바뀌고, 날짜는 AdMob 계정 시간대 기준이에요. 실제 지급액과 다를 수 있어요.';
+
+/** 마이크로 단위 → '12.3원'. 작은 값이 0 으로 뭉개지지 않게 100원 아래는 소수 한 자리. */
+export function fmtWon(micros: number): string {
+  const won = micros / 1_000_000;
+  return `${fmtNum(won < 100 ? Math.round(won * 10) / 10 : Math.round(won))}원`;
+}
+
+/** 광고 수익 패널. 숫자가 없으면 왜 없는지(설정이 빠짐·첫 회차 대기·오류)를 말한다. */
+export function adRevenuePanel(ads: AdRevenueView | null, nowMs: number): string {
+  const id = 's-ad-revenue';
+  const title = '광고 수익 · AdMob';
+  const shell = (tag: string, body: string) => `<section class="panel" aria-labelledby="${id}">
+  <div class="panel-head"><h2 id="${id}">${title}</h2>${tag}</div>
+  ${body}
+  <p class="note">${escapeHtml(AD_NOTE)}</p>
+</section>`;
+  if (!ads) {
+    return shell(
+      badge('불러오지 못함', 'bad'),
+      emptyState('숫자를 불러오지 못했어요', '배포 직후라면 표를 만드는 중이에요. 잠시 뒤 새로고침해 주세요.'),
+    );
+  }
+  if (ads.points.length === 0) {
+    if (ads.missing.length > 0) {
+      return shell(badge('연결 대기', 'neutral'), emptyState('연결 대기', `필요한 설정: ${ads.missing.join(', ')}`));
+    }
+    if (ads.lastError) {
+      return shell(
+        badge('받지 못함', 'bad'),
+        emptyState('아직 받은 숫자가 없어요', `마지막 시도(${fmtAgo(ads.lastAttemptAt, nowMs)}): ${ads.lastError}`),
+      );
+    }
+    return shell(badge('연결됨', 'good'), emptyState('아직 받은 숫자가 없어요', `연결은 됐어요. ${STORE_SCHEDULE} 첫 회차를 기다리는 중이에요.`));
+  }
+  const tag =
+    ads.missing.length > 0
+      ? badge('설정이 빠져 더 받지 않아요', 'warn')
+      : ads.lastError
+        ? badge('최근 시도 실패', 'bad')
+        : badge('연결됨', 'good');
+  const slice = (label: string, s: AdRevenueSlice) =>
+    `<div><dt>${escapeHtml(label)}</dt><dd>${fmtWon(s.earningsMicros)} · 노출 ${fmtNum(s.impressions)}회 · 클릭 ${fmtNum(s.clicks)}회</dd></div>`;
+  const keyed = (bucket: Record<string, AdRevenueSlice>, labels: Record<string, string>) =>
+    Object.entries(bucket)
+      .sort((a, b) => b[1].earningsMicros - a[1].earningsMicros || b[1].impressions - a[1].impressions)
+      .map(([key, s]) => slice(`${labels[key] ?? key} (30일)`, s));
+  const rows = [
+    `<div><dt>예상 수익 (30일)</dt><dd>${fmtWon(ads.total.earningsMicros)}</dd></div>`,
+    `<div><dt>노출 · 클릭 (30일)</dt><dd>${fmtNum(ads.total.impressions)}회 · ${fmtNum(ads.total.clicks)}회</dd></div>`,
+    `<div><dt>광고 요청 · 채워짐 (30일)</dt><dd>${fmtNum(ads.total.adRequests)}회 · ${fmtNum(ads.total.matchedRequests)}회</dd></div>`,
+    ...keyed(ads.byFormat, AD_FORMAT_LABELS),
+    ...keyed(ads.byPlatform, AD_PLATFORM_LABELS),
+    `<div><dt>데이터 기준일</dt><dd>${escapeHtml(fmtDate(ads.latestDay))}</dd></div>`,
+    `<div><dt>마지막으로 받음</dt><dd>${escapeHtml(fmtAgo(ads.lastSuccessAt, nowMs))}</dd></div>`,
+  ];
+  if (ads.lastError) rows.push(`<div><dt>최근 오류</dt><dd>${escapeHtml(ads.lastError)}</dd></div>`);
+  if (ads.missing.length > 0) rows.push(`<div><dt>빠진 설정</dt><dd>${escapeHtml(ads.missing.join(', '))}</dd></div>`);
+  return columnChart({
+    id: 'ad-revenue',
+    title: `${title} (하루 예상 수익)`,
+    points: ads.points,
+    unit: '원',
+    headExtra: tag,
+    footer: `<dl class="kv" style="margin-top:14px">${rows.join('')}</dl>`,
+    note: AD_NOTE,
+  });
+}
+
+export function renderOverview(
+  nonce: string,
+  o: Overview,
+  nowMs: number,
+  store: StoreDownloads | null,
+  ads: AdRevenueView | null = null,
+): string {
   const trackedNote = o.active.tracked > 0 ? '콘솔 배포 뒤 서버에 접속한 기기 기준' : '아직 기록 전이에요';
   const reconsentTone = o.consent.reconsentNeeded > 0 ? 'warn' : 'good';
   const weatherRows = o.weather.length
@@ -353,6 +434,8 @@ export function renderOverview(nonce: string, o: Overview, nowMs: number, store:
   <div class="reveal" style="--d:12">${storePanel('android', store, nowMs)}</div>
   <div class="reveal" style="--d:13">${storePanel('ios', store, nowMs)}</div>
 </div>
+
+<div class="section-gap reveal" style="--d:13">${adRevenuePanel(ads, nowMs)}</div>
 
 <section class="panel section-gap reveal" style="--d:14" aria-labelledby="s-weather">
   <div class="panel-head"><h2 id="s-weather">날씨 데이터</h2><span class="muted" style="font-size:12.5px">오늘 이후 미리 계산한 칸</span></div>

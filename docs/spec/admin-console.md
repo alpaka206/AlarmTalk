@@ -49,6 +49,7 @@
 는 서버 알람 행의 `bucket_id` 를 켜짐과 함께 셌다 — 테마 없는 직접 입력·직접 녹음·알람음은 '테마 없음' 하나로 묶였다.)
 
 - 스토어 다운로드 수는 크론이 두 스토어의 보고서에서 받아 온다 — 아래 「스토어 다운로드」.
+- 광고 수익은 크론이 AdMob 보고서에서 받아 온다 — 아래 「광고 수익」.
 - 사람 계정만 센다 — 마이그레이션이 심은 시스템 계정(기본 목소리 보관용, `google_id` 가 `system:` 으로 시작)은 가입자·
   재동의·검색 어디에도 넣지 않는다. 재동의 필요에는 **동의 행이 하나도 없는 사람**도 들어간다(서버가 그 사람도 막는다).
 - 숫자 하나의 기준이 바뀌면 그 칸 아래에 적는다(예: 울림은 처리방침 5판 이상 동의자의 기록만 모인다).
@@ -131,6 +132,39 @@
 | Play | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`·`ANDROID_PACKAGE_NAME` | 이미 있다(결제). 그 서비스 계정에 Play 콘솔 '사용자 및 권한' 에서 **앱 정보 보기 + 대량 보고서 다운로드** 를 더한다(없으면 403) |
 | App Store | `ASC_API_ISSUER_ID`·`ASC_API_KEY_ID`·`ASC_API_PRIVATE_KEY` | App Store Connect → 사용자 및 액세스 → 통합 → App Store Connect API → **팀 키**, 역할 **Admin**(보고서 요청을 처음 만들 때 필요). `.p8` 내용은 한 줄에 `\n` 이스케이프 |
 | App Store | `APPLE_BUNDLE_ID` | 이미 있다(로그인). 앱을 이 번들 ID 로 찾는다 |
+
+## 광고 수익
+
+개요 화면에 AdMob 의 **하루 예상 수익·노출·클릭**을 보인다(2026-12-15 오너). 광고 자체의 규칙은 [ad-rewards.md](ad-rewards.md).
+
+- **원천**: AdMob API `networkReport:generate`(날짜 × 플랫폼 × 형식, 통화 KRW). AdMob API 는 **서비스 계정을 받지 않는다** — AdMob
+  계정 주인이 한 번 허용한 OAuth 갱신 토큰으로 읽는다(범위 `admob.readonly` — 읽기뿐이다).
+- **크론**: 스토어 다운로드와 같은 여섯 틱. 한 회차가 **지난 14일을 다시 받아 덮는다** — 예상 수익은 며칠 동안 고쳐진다. 받은
+  범위의 옛 줄은 지우고 새로 적는다(그날 줄이 사라졌으면 옛 숫자가 남지 않게). 하위 요청은 fetch 2 + DB 1. 설정이 없으면 아무것도
+  부르지 않는다.
+- **없는 숫자와 0 을 가른다**: 받아 본 날짜 범위(`ad_revenue_sync.covered_from`~`covered_to`) **안에서 줄이 없는 날은 0** 이다(광고가
+  없던 날 — AdMob 은 그런 날의 줄을 내지 않는다). 범위 밖은 '기록 없음' 이다. 오래 끊겼다 다시 받으면 범위를 새로 시작한다 — 그 사이는
+  받아 본 적이 없다.
+- **날짜는 AdMob 계정 시간대의 날짜**다 — 한국 시각으로 다시 자르지 않는다. 숫자는 **예상 수익**이라 실제 지급액과 다를 수 있다.
+- 응답 모양이 다르거나 끝(footer)이 없으면 그 회차는 실패다 — 0 줄로 읽으면 '수익 없음' 으로 보인다. 실패는
+  `captureCron('scheduled.ad_revenue')` 로 올리고 상태 표에 **우리가 만든 한 줄**만 남긴다(바깥 응답 본문은 남기지 않는다). 옛 숫자는
+  지우지 않는다.
+- **화면**: 30일 막대(하루 예상 수익, 원)와 30일 합 — 수익, 노출·클릭, 광고 요청·채워짐, **형식별(배너·보상형)**, **플랫폼별**,
+  데이터 기준일, 마지막으로 받은 시각. 100원 아래는 소수 한 자리로 쓴다(작은 값이 0 으로 뭉개지지 않게). 빈 상태는 스토어 패널과
+  같이 셋을 가른다(연결 대기·첫 회차 대기·받지 못함). 표가 아직 없는 창(배포 → 마이그레이션 #162)에는 이 패널만 '불러오지
+  못했어요' 다.
+- 표(#162 `ad_revenue_daily`·`ad_revenue_sync`)에는 사람을 가리키는 값이 없다.
+
+### 오너가 넣을 설정
+
+| 값 | 어디서 |
+| --- | --- |
+| `ADMOB_REPORT_CLIENT_ID`·`ADMOB_REPORT_CLIENT_SECRET` | Google Cloud 콘솔 → API 및 서비스 → **AdMob API 사용 설정** → 사용자 인증 정보 → OAuth 클라이언트 ID(**데스크톱 앱**) |
+| `ADMOB_REPORT_REFRESH_TOKEN` | `npx tsx scripts/admob-report-auth.ts .dev.vars.prod .dev.vars.dev` — 띄운 주소를 **AdMob 계정으로 로그인한 브라우저**에서 열어 허용한다. 값은 화면에 찍지 않고 파일에 적는다 |
+| `ADMOB_PUBLISHER_ID` | AdMob → 설정 → 계정 정보의 게시자 ID(`pub-…`). 비워 두면 `ADMOB_REWARDED_AD_UNITS` 의 전체 id 에서 읽는다 |
+
+⚠ OAuth 동의 화면이 **'테스트' 상태면 갱신 토큰이 7일 뒤 만료**된다 — '프로덕션' 으로 게시해 둔다. 허용이 풀리면 화면이 "AdMob
+읽기 허용이 풀렸어요" 라고 말한다 — 위 스크립트를 다시 돌린다.
 
 ## 알림 보내기
 
@@ -222,6 +256,7 @@
 | 화면·토큰·동작 | `lib/admin/ui.ts`·`lib/admin/pages.ts` | — |
 | 표 | 마이그레이션 #133(`user_app_presence`·`admin_push_jobs`) | `migrations.lock.json` |
 | 스토어 다운로드 — 받기·멱등·예산·일정 | `lib/admin/store-downloads.ts`(크론 `index.ts` 의 `scheduled.store_downloads`)·`lib/admin/store-sources.ts`(Play GCS·App Store Connect API·ES256 토큰) | `admin-store-downloads.test.ts` 「크론」·「App Store Connect 토큰」 |
+| 광고 수익 — 받기·해석·화면 숫자 | `lib/admin/ad-revenue.ts`(크론 `index.ts` 의 `scheduled.ad_revenue`)·`lib/admin/pages.ts` `adRevenuePanel`·`scripts/admob-report-auth.ts` | `admin-ad-revenue.test.ts` |
 | 스토어 보고서 해석(UTF-16LE·BOM·머리줄 변형·gzip TSV) | `lib/admin/store-reports.ts` | `admin-store-downloads.test.ts` 「Play 통계 CSV」·「App Store 분석 보고서」 |
 | 스토어 패널(빈 상태 셋·기록 없음) | `lib/admin/pages.ts` 의 `storePanel`·`lib/admin/ui.ts` 의 `columnChart` | `admin-store-downloads.test.ts` 「화면」 |
 | 스토어 표 | 마이그레이션 #138(`store_download_daily`·`store_download_sync`·`store_report_instances`) | `migrations.lock.json`·`account-purge-residue.test.ts`(개인정보 없음) |

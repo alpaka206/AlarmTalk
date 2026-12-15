@@ -3918,6 +3918,36 @@ export const migrations: Migration[] = [
       `ALTER TABLE voice_profiles DROP COLUMN speech_style_status`,
     ],
   },
+  {
+    // 관리자 콘솔의 광고 수익(AdMob 보고서 — `lib/admin/ad-revenue.ts`, 스펙 admin-console 「광고 수익」, 2026-12-15 오너).
+    // 날짜 × 플랫폼 × 형식마다 한 줄이고 다시 받으면 덮는다. 수익은 마이크로 단위(1원 = 1,000,000)다. 상태 표는 한 줄뿐이다
+    // (받아 본 날짜 범위 — 그 안에서 줄이 없는 날은 0 이다). 사람을 가리키는 값이 없다.
+    id: 162,
+    name: 'ad-revenue-daily',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS ad_revenue_daily (
+        day TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        format TEXT NOT NULL,
+        earnings_micros INTEGER NOT NULL DEFAULT 0,
+        impressions INTEGER NOT NULL DEFAULT 0,
+        clicks INTEGER NOT NULL DEFAULT 0,
+        ad_requests INTEGER NOT NULL DEFAULT 0,
+        matched_requests INTEGER NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL,
+        fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (day, platform, format)
+      )`,
+      `CREATE TABLE IF NOT EXISTS ad_revenue_sync (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        last_attempt_at TEXT,
+        last_success_at TEXT,
+        last_error TEXT,
+        covered_from TEXT,
+        covered_to TEXT
+      )`,
+    ],
+  },
 ];
 // Errors that mean the statement was already applied — safe to ignore so
 // we can recover databases whose `_migrations` ledger is out of sync with
