@@ -98,6 +98,8 @@ export function parseNetworkReport(body: unknown): AdRevenueRow[] {
     if (!row) continue;
     const date = String(row.dimensionValues?.DATE?.value ?? '');
     if (!/^\d{8}$/.test(date)) throw new AdRevenueError('AdMob 보고서의 날짜를 읽지 못했어요');
+    // 줄은 있는데 지표가 빠져 있으면 0 으로 읽는다 — AdMob 은 값이 0 인 지표를 싣지 않는다(proto3 JSON 의 기본값 생략).
+    // 줄 자체가 없는 날과는 다르다: 그쪽은 받아 본 범위로 가른다(`loadAdRevenue`).
     const metric = (name: string, key: 'microsValue' | 'integerValue') => num(row.metricValues?.[name]?.[key]);
     rows.push({
       day: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`,
@@ -112,6 +114,18 @@ export function parseNetworkReport(body: unknown): AdRevenueRow[] {
   }
   if (!sawFooter) throw new AdRevenueError('AdMob 보고서가 끝까지 오지 않았어요');
   return rows;
+}
+
+/**
+ * 응답 본문을 JSON 으로 읽는다. ⚠ 파싱 예외를 그대로 던지지 말 것 — `SyntaxError` 의 메시지에 본문 일부가 실려 크론 로그와
+ * Sentry 로 올라간다(코덱스 #1037). 고정 문장으로 바꾼다.
+ */
+async function readJson(res: Response, what: string): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    throw new AdRevenueError(`${what} 응답을 읽지 못했어요`);
+  }
 }
 
 /** 갱신 토큰 → 접근 토큰 → 보고서. 하위 요청 2 개. */
@@ -136,7 +150,7 @@ export async function fetchAdRevenue(env: AdEnv, from: string, to: string, fetch
         : `AdMob 인증이 실패했어요(${tokenRes.status})`,
     );
   }
-  const access = ((await tokenRes.json()) as { access_token?: unknown }).access_token;
+  const access = ((await readJson(tokenRes, 'AdMob 인증')) as { access_token?: unknown } | null)?.access_token;
   if (typeof access !== 'string' || !access) throw new AdRevenueError('AdMob 인증 응답을 읽지 못했어요');
   const reportRes = await fetchImpl(REPORT_URL(publisher), {
     method: 'POST',
@@ -151,7 +165,7 @@ export async function fetchAdRevenue(env: AdEnv, from: string, to: string, fetch
     }),
   });
   if (!reportRes.ok) throw new AdRevenueError(`AdMob 보고서를 받지 못했어요(${reportRes.status})`);
-  return parseNetworkReport(await reportRes.json());
+  return parseNetworkReport(await readJson(reportRes, 'AdMob 보고서'));
 }
 
 export interface AdRevenueSyncOutcome {
@@ -166,6 +180,9 @@ function publicMessage(err: unknown): string {
 /**
  * 한 회차 — 지난 [AD_REVENUE_LOOKBACK_DAYS]일을 다시 받아 덮는다. 설정이 없으면 DB 도 부르지 않는다.
  * 받은 범위의 옛 줄은 지우고 새로 적는다 — 그날 줄이 사라졌으면(형식이 바뀜) 옛 숫자가 남지 않게.
+ *
+ * ⚠ **받아 본 범위는 이어져 있을 때만 잇는다**(코덱스 #1037). 오래 끊겼다 다시 받으면(새 범위의 첫날이 옛 마지막 날의 다음 날보다
+ * 뒤) 범위를 새로 시작한다 — 그 사이는 받아 본 적이 없어 0 이 아니라 '기록 없음' 이다.
  */
 export async function runAdRevenueSync(
   db: Client,
@@ -203,7 +220,11 @@ export async function runAdRevenueSync(
                   last_attempt_at = excluded.last_attempt_at,
                   last_success_at = excluded.last_success_at,
                   last_error = NULL,
-                  covered_from = MIN(COALESCE(covered_from, excluded.covered_from), excluded.covered_from),
+                  covered_from = CASE
+                    WHEN covered_from IS NULL OR covered_to IS NULL THEN excluded.covered_from
+                    WHEN excluded.covered_from > date(covered_to, '+1 day') THEN excluded.covered_from
+                    ELSE MIN(covered_from, excluded.covered_from)
+                  END,
                   covered_to = excluded.covered_to`,
           args: [at, at, from, to],
         },

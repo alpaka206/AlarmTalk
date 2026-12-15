@@ -114,6 +114,31 @@ describe('받아 적기', () => {
     expect(rows.map((r) => ({ ...r }))).toEqual([{ platform: 'android', format: 'banner', earnings_micros: 7_000_000, impressions: 25 }]);
   });
 
+  it('JSON 이 아닌 응답은 고정 문장으로 던진다 — 본문이 로그에 실리지 않는다', async () => {
+    const errors: unknown[] = [];
+    const notJson = (async (input: RequestInfo | URL) =>
+      String(input).includes('oauth2')
+        ? new Response(JSON.stringify({ access_token: 'at' }))
+        : new Response('<html>secret-body</html>', { status: 200 })) as typeof fetch;
+    const out = await runAdRevenueSync(db, ENV, now, { fetchImpl: notJson, onError: (e) => errors.push(e) });
+    expect(out.status).toBe('failed');
+    expect(errors[0]).toBeInstanceOf(AdRevenueError);
+    expect(String((errors[0] as Error).message)).not.toContain('secret-body');
+  });
+
+  it('오래 끊겼다 다시 받으면 범위를 새로 시작한다 — 사이는 0 이 아니라 기록 없음', async () => {
+    await runAdRevenueSync(db, ENV, new Date('2026-11-01T09:36:00Z'), { fetchImpl: fakeFetch(report()) });
+    await runAdRevenueSync(db, ENV, now, { fetchImpl: fakeFetch(report()) });
+    const sync = (await db.execute('SELECT covered_from, covered_to FROM ad_revenue_sync')).rows[0]!;
+    expect({ ...sync }).toEqual({ covered_from: '2026-12-02', covered_to: '2026-12-15' });
+    const view = await loadAdRevenue(db, ENV);
+    expect(view.points.find((p) => p.day === '2026-11-25')?.value).toBeNull();
+    expect(view.points.find((p) => p.day === '2026-12-05')?.value).toBe(0);
+    // 이어진 회차는 첫날을 지킨다.
+    await runAdRevenueSync(db, ENV, new Date('2026-12-20T09:36:00Z'), { fetchImpl: fakeFetch(report()) });
+    expect((await db.execute('SELECT covered_from FROM ad_revenue_sync')).rows[0]!.covered_from).toBe('2026-12-02');
+  });
+
   it('실패는 한 줄만 남기고 옛 숫자를 지우지 않는다', async () => {
     await runAdRevenueSync(db, ENV, now, { fetchImpl: fakeFetch(report(row('20261214', 'Android', 'banner', 5_000_000, 20))) });
     const errors: unknown[] = [];
