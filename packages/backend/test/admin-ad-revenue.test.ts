@@ -127,6 +127,19 @@ describe('받아 적기', () => {
   });
 
   it('오래 끊겼다 다시 받으면 범위를 새로 시작한다 — 사이는 0 이 아니라 기록 없음', async () => {
+    await runAdRevenueSync(db, ENV, new Date('2026-11-30T09:36:00Z'), {
+      fetchImpl: fakeFetch(report(row('20261130', 'Android', 'banner', 1_000_000_000, 10))),
+    });
+    await runAdRevenueSync(db, ENV, new Date('2026-12-20T09:36:00Z'), {
+      fetchImpl: fakeFetch(report(row('20261219', 'Android', 'banner', 2_000_000_000, 10))),
+    });
+    // 끊기기 전에 받아 둔 날은 차트에도 남는다 — 차트 합과 30일 합이 같다.
+    const resumed = await loadAdRevenue(db, ENV);
+    expect(resumed.points.find((p) => p.day === '2026-11-30')?.value).toBe(1000);
+    expect(resumed.points.find((p) => p.day === '2026-12-03')?.value).toBeNull();
+    expect(resumed.points.reduce((sum, p) => sum + (p.value ?? 0), 0)).toBe(resumed.total.earningsMicros / 1_000_000);
+    await db.execute('DELETE FROM ad_revenue_daily');
+    await db.execute('DELETE FROM ad_revenue_sync');
     await runAdRevenueSync(db, ENV, new Date('2026-11-01T09:36:00Z'), { fetchImpl: fakeFetch(report()) });
     await runAdRevenueSync(db, ENV, now, { fetchImpl: fakeFetch(report()) });
     const sync = (await db.execute('SELECT covered_from, covered_to FROM ad_revenue_sync')).rows[0]!;

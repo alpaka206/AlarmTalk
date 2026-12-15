@@ -313,8 +313,10 @@ export async function loadAdRevenue(db: Client, env: AdEnv): Promise<AdRevenueVi
   if (latestDay && coveredFrom) {
     for (let k = 29; k >= 0; k--) {
       const day = addDays(latestDay, -k);
-      // 받아 본 범위 안에서 줄이 없는 날은 광고가 없던 날(0)이다. 범위 밖은 모른다.
-      points.push({ day, value: day < coveredFrom ? null : Math.round((perDay.get(day) ?? 0) / 100_000) / 10 });
+      // 줄이 있는 날은 그 값이다(끊기기 전에 받아 둔 날도 — 합계와 어긋나지 않게, 코덱스 #1037). 줄이 없으면 받아 본 범위
+      // 안에서만 광고가 없던 날(0)이고, 범위 밖은 모른다.
+      const micros = perDay.get(day);
+      points.push({ day, value: micros === undefined && day < coveredFrom ? null : Math.round((micros ?? 0) / 100_000) / 10 });
     }
   }
   return {
