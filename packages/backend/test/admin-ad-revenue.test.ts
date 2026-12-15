@@ -41,7 +41,7 @@ function fakeFetch(body: unknown, calls: string[] = [], status = 200): typeof fe
   return (async (input: RequestInfo | URL) => {
     const url = String(input);
     calls.push(url);
-    if (url.includes('oauth2.googleapis.com')) return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 });
+    if (new URL(url).hostname === 'oauth2.googleapis.com') return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 });
     return new Response(JSON.stringify(body), { status });
   }) as typeof fetch;
 }
@@ -117,7 +117,7 @@ describe('받아 적기', () => {
   it('JSON 이 아닌 응답은 고정 문장으로 던진다 — 본문이 로그에 실리지 않는다', async () => {
     const errors: unknown[] = [];
     const notJson = (async (input: RequestInfo | URL) =>
-      String(input).includes('oauth2')
+      new URL(String(input)).hostname === 'oauth2.googleapis.com'
         ? new Response(JSON.stringify({ access_token: 'at' }))
         : new Response('<html>secret-body</html>', { status: 200 })) as typeof fetch;
     const out = await runAdRevenueSync(db, ENV, now, { fetchImpl: notJson, onError: (e) => errors.push(e) });
