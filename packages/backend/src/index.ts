@@ -689,6 +689,18 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
     captureCron('scheduled.store_downloads', err);
   }
 
+  // 관리자 콘솔의 광고 수익(`lib/admin/ad-revenue.ts`, 스펙 admin-console 「광고 수익」) — 스토어 숫자와 같은 여섯 틱에 돈다.
+  // 하위 요청은 fetch 2 + DB 1 이다. 설정이 없으면 아무것도 부르지 않는다.
+  try {
+    const { isStoreSyncTick } = await import('./lib/admin/store-downloads');
+    if (isStoreSyncTick(now)) {
+      const { runAdRevenueSync } = await import('./lib/admin/ad-revenue');
+      await runAdRevenueSync(db, env, now, { onError: (err) => captureCron('scheduled.ad_revenue', err) });
+    }
+  } catch (err) {
+    captureCron('scheduled.ad_revenue', err);
+  }
+
   // ⚠⚠ **기본(시스템) 목소리 스톡 클립 드레인은 껐다**(2026-09-03 리뷰 15차).
   //
   // 7차에 이걸 붙인 이유는 "교체가 배포되는 순간 기본 목소리에 클립이 0개가 된다" 였다.
