@@ -63,6 +63,12 @@ export const WORKER_SECRET_KEYS = [
   // 광고 **신규 시청** 스위치(`true` 면 켜짐). 비거나 다른 값이면 새 승인 세션을 만들지 않는다 — 이미 승인한 시청의 정산은
   // 그대로다(`lib/ad-reward-sessions.ts` `adRewardViewingEnabled`). 운영 연결 전까지 비워 둔다.
   'ADMOB_REWARDED_ADS_ENABLED',
+  // 관리자 콘솔의 광고 수익(AdMob 보고서 읽기 — `lib/admin/ad-revenue.ts`). OAuth 클라이언트·갱신 토큰·게시자 id.
+  // 비어 있으면 받지 않는다(화면은 '연결 대기').
+  'ADMOB_REPORT_CLIENT_ID',
+  'ADMOB_REPORT_CLIENT_SECRET',
+  'ADMOB_REPORT_REFRESH_TOKEN',
+  'ADMOB_PUBLISHER_ID',
   // 카카오 어드민 키 — 탈퇴 파기 뒤 카카오 연결 끊기(`lib/kakao-oauth.ts` `unlinkKakaoUser`). 로그인 확인에는 필요 없다
   // (앱 ID 는 wrangler.toml 의 `KAKAO_APP_ID`). 비어 있으면 skip — 파기 때 연결을 못 끊고 경보가 올라간다.
   'KAKAO_ADMIN_KEY',
