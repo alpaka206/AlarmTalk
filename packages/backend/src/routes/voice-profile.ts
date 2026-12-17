@@ -53,6 +53,11 @@ import {
 import { TTS_MODEL_ID } from '../lib/tts-model';
 import { KST_MONTH_SQL } from '../lib/kst';
 
+/** 경로의 목소리 id 가 UUID 가 아니다 — 400 `INVALID_VOICE_PROFILE_ID`. */
+function invalidVoiceProfileId(c: Context<AppEnv>): Response {
+  return jsonError(c, 400, 'INVALID_VOICE_PROFILE_ID', 'Invalid voice profile ID format');
+}
+
 const voiceProfile = new Hono<AppEnv>();
 const MAX_VOICE_PROFILES = 1;
 
@@ -379,24 +384,18 @@ voiceProfile.post('/:id/preview-played', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json(
-      { error: 'Invalid voice profile ID format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return invalidVoiceProfileId(c);
   }
 
   let body: { preview_playback_token?: unknown; previewPlaybackToken?: unknown };
   try {
     body = await c.req.json();
   } catch {
-    return c.json({ error: 'JSON body required', error_code: 'JSON_BODY_REQUIRED' }, 400);
+    return jsonError(c, 400, 'JSON_BODY_REQUIRED', 'JSON body required');
   }
   const token = body.preview_playback_token ?? body.previewPlaybackToken;
   if (typeof token !== 'string' || !UUID_RE.test(token)) {
-    return c.json(
-      { error: 'Valid preview playback token required', error_code: 'INVALID_PREVIEW_TOKEN' },
-      400,
-    );
+    return jsonError(c, 400, 'INVALID_PREVIEW_TOKEN', 'Valid preview playback token required');
   }
 
   const ph = ids.map(() => '?').join(',');
@@ -410,13 +409,7 @@ voiceProfile.post('/:id/preview-played', async (c) => {
     args: [id, ...ids, token],
   });
   if ((confirmed.rowsAffected ?? 0) === 0) {
-    return c.json(
-      {
-        error: 'Preview playback token is stale or the draft changed.',
-        error_code: 'VOICE_PREVIEW_CONFIRMATION_CONFLICT',
-      },
-      409,
-    );
+    return jsonError(c, 409, 'VOICE_PREVIEW_CONFIRMATION_CONFLICT', 'Preview playback token is stale or the draft changed.');
   }
   return c.json({ success: true, previewed: true });
 });
@@ -432,38 +425,23 @@ voiceProfile.patch('/:id/preview-text', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json(
-      { error: 'Invalid voice profile ID format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return invalidVoiceProfileId(c);
   }
 
   let body: unknown;
   try {
     body = await c.req.json();
   } catch {
-    return c.json({ error: 'JSON body required', error_code: 'JSON_BODY_REQUIRED' }, 400);
+    return jsonError(c, 400, 'JSON_BODY_REQUIRED', 'JSON body required');
   }
   const parsed = VoicePreviewTextUpdateSchema.safeParse(body);
   if (!parsed.success) {
-    return c.json(
-      {
-        error: 'Preview text must be 1-200 characters without brackets.',
-        error_code: 'VOICE_PREVIEW_TEXT_INVALID',
-      },
-      400,
-    );
+    return jsonError(c, 400, 'VOICE_PREVIEW_TEXT_INVALID', 'Preview text must be 1-200 characters without brackets.');
   }
   // 합성 문구는 한 줄로 조립되므로 개행/연속 공백은 단일 공백으로 정규화한다.
   const previewText = parsed.data.preview_text.replace(/\s+/g, ' ').trim();
   if (!previewText) {
-    return c.json(
-      {
-        error: 'Preview text must be 1-200 characters without brackets.',
-        error_code: 'VOICE_PREVIEW_TEXT_INVALID',
-      },
-      400,
-    );
+    return jsonError(c, 400, 'VOICE_PREVIEW_TEXT_INVALID', 'Preview text must be 1-200 characters without brackets.');
   }
 
   // ⚠ **유료 계정의 초안만 고친다**(2026-12-06, Codex CLI 리뷰 P1). 초안과 그 미리듣기는 무료에도 열려 있는데
@@ -487,10 +465,7 @@ voiceProfile.patch('/:id/preview-text', async (c) => {
     args: [previewText, id, ...ids, ...ownerPaid.args],
   });
   if ((updated.rowsAffected ?? 0) === 0) {
-    return c.json(
-      { error: 'Voice draft not found', error_code: 'VOICE_PROFILE_NOT_FOUND' },
-      404,
-    );
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice draft not found');
   }
   return c.json({ success: true, preview_text: previewText });
 });
@@ -838,10 +813,7 @@ voiceProfile.patch('/:id', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json(
-      { error: 'Invalid voice profile ID format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return invalidVoiceProfileId(c);
   }
 
   // 옛 앱은 등록 확정에 공유 여부 칸도 싣는다 — 목소리 공유를 없앴으므로 읽지 않는다.
@@ -863,7 +835,7 @@ voiceProfile.patch('/:id', async (c) => {
   try {
     body = await c.req.json();
   } catch {
-    return c.json({ error: 'JSON body required', error_code: 'JSON_BODY_REQUIRED' }, 400);
+    return jsonError(c, 400, 'JSON_BODY_REQUIRED', 'JSON body required');
   }
   // 사전렌더 언어 폴백(레거시 클라 전송값) — 실제 언어는 promote 시 preview_language 가 우선.
   const prerenderLanguage =
@@ -940,7 +912,7 @@ voiceProfile.patch('/:id', async (c) => {
     args: [id, ...ids],
   });
   if (existing.rows.length === 0) {
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   if (legacyPersonaOnly) {
     const current = await db.execute({
@@ -974,10 +946,7 @@ voiceProfile.patch('/:id', async (c) => {
     }
   }
   if (hasDraft && isDraftUpdate === true && Number(existing.rows[0]!.is_draft ?? 0) === 0) {
-    return c.json(
-      { error: 'An official voice cannot become a draft.', error_code: 'INVALID_VOICE_TRANSITION' },
-      409,
-    );
+    return jsonError(c, 409, 'INVALID_VOICE_TRANSITION', 'An official voice cannot become a draft.');
   }
   // 미리듣기를 들었는지는 묻지 않는다(2026-12-14 오너 — "재생 안 해도 저장할 수 있게"). `VOICE_PREVIEW_REQUIRED` 는
   // 더 내보내지 않아 목록에서도 뺐다(앱의 문구 표에는 옛 서버용으로 남아 있다).
@@ -1150,15 +1119,9 @@ voiceProfile.patch('/:id', async (c) => {
   }
   if ((updateRes.rowsAffected ?? 0) === 0) {
     if (promotesDraftToOfficial) {
-      return c.json(
-        {
-          error: 'Voice state changed. Refresh and try again.',
-          error_code: 'VOICE_TRANSITION_CONFLICT',
-        },
-        409,
-      );
+      return jsonError(c, 409, 'VOICE_TRANSITION_CONFLICT', 'Voice state changed. Refresh and try again.');
     }
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
 
   // ⚠ **이름은 언제나 실어 보낸다**(2026-09-19 실기기). 예전에는 "이번 요청이 바꾼 필드" 만
@@ -1189,17 +1152,14 @@ voiceProfile.patch('/:id/relationship', async (c) => {
   const userPk = c.get('userIdPK');
 
   if (!UUID_RE.test(id)) {
-    return c.json(
-      { error: 'Invalid voice profile ID format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return invalidVoiceProfileId(c);
   }
   const owned = await db.execute({
     sql: `SELECT id FROM voice_profiles WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL`,
     args: [id, userPk, userId],
   });
   if (owned.rows.length === 0) {
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   return c.json({ profile: { id } });
 });
@@ -1222,13 +1182,7 @@ voiceProfile.post('/clone', async (c) => {
       String(formData.get('isDraft') ?? formData.get('is_draft') ?? 'false'),
     );
     if (!isDraft) {
-      return c.json(
-        {
-          error: 'Create a private draft and preview it before registration.',
-          error_code: 'VOICE_DRAFT_REQUIRED',
-        },
-        409,
-      );
+      return jsonError(c, 409, 'VOICE_DRAFT_REQUIRED', 'Create a private draft and preview it before registration.');
     }
     // 유료 플랜 확인은 조건 없이 수행한다. 예전에는 `if (resolvedUserPk)` 안에 들어
     // 있어서, 식별자를 해석하지 못하면 플랜 확인 없이 클론이 진행됐다(fail-open).
@@ -1341,24 +1295,18 @@ voiceProfile.post('/clone', async (c) => {
 
     if (!audioFile || !name) {
       // trim 후 공백만 남는 이름도 거부 — 빈 라벨 저장 방지
-      return c.json(
-        { error: 'audio file and name are required', error_code: 'AUDIO_AND_NAME_REQUIRED' },
-        400,
-      );
+      return jsonError(c, 400, 'AUDIO_AND_NAME_REQUIRED', 'audio file and name are required');
     }
 
     const audioMimeType = audioFile.type || 'application/octet-stream';
     if (!audioMimeType.startsWith('audio/')) {
-      return c.json(
-        { error: 'audio/* MIME type required', error_code: 'INVALID_AUDIO_MIME_TYPE' },
-        415,
-      );
+      return jsonError(c, 415, 'INVALID_AUDIO_MIME_TYPE', 'audio/* MIME type required');
     }
 
     // 크기 가드(J): arrayBuffer→R2→ElevenLabs 호출 전에 0바이트/과대 파일을 차단한다
     // (상한은 `r2-storage.ts` 의 공용 상수).
     if (audioFile.size === 0) {
-      return c.json({ error: 'audio file is empty', error_code: 'AUDIO_FILE_EMPTY' }, 400);
+      return jsonError(c, 400, 'AUDIO_FILE_EMPTY', 'audio file is empty');
     }
     if (audioFile.size > MAX_VOICE_UPLOAD_BYTES) {
       return c.json(
@@ -1489,13 +1437,7 @@ voiceProfile.post('/clone', async (c) => {
       return monthlyVoiceChangeLimitResponse(c);
     }
     if (insertResult.status === 'clone_capacity') {
-      return c.json(
-        {
-          error: '지금은 목소리 등록이 몰려 있어요. 잠시 후 다시 시도해 주세요.',
-          error_code: 'VOICE_CAPACITY_EXHAUSTED',
-        },
-        503,
-      );
+      return jsonError(c, 503, 'VOICE_CAPACITY_EXHAUSTED', '지금은 목소리 등록이 몰려 있어요. 잠시 후 다시 시도해 주세요.');
     }
     monthlyLedgerId = insertResult.ledgerId;
     insertedProfileId = profileId;
@@ -1863,10 +1805,7 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json(
-      { error: 'Invalid voice profile ID format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return invalidVoiceProfileId(c);
   }
 
   const ph = ids.map(() => '?').join(',');
@@ -1877,7 +1816,7 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
     args: [id, ...ids],
   });
   if (profileRes.rows.length === 0) {
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   return c.json({ success: true, status: 'done' });
 });
@@ -1890,10 +1829,7 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json(
-      { error: 'Invalid voice profile ID format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return invalidVoiceProfileId(c);
   }
 
   const ph = ids.map(() => '?').join(',');
@@ -1904,7 +1840,7 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
     args: [id, ...ids],
   });
   if (profileRes.rows.length === 0) {
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
 
   // 교체 회차(`refresh_existing = 1`)면 '지금 목소리로 만든 것' 만 센다(아래).
@@ -1978,10 +1914,7 @@ voiceProfile.post('/:id/prerender-retry', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json(
-      { error: 'Invalid voice profile ID format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return invalidVoiceProfileId(c);
   }
 
   const ph = ids.map(() => '?').join(',');
@@ -1994,7 +1927,7 @@ voiceProfile.post('/:id/prerender-retry', async (c) => {
     args: [id, ...ids],
   });
   if (profileRes.rows.length === 0) {
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
 
   const reset = await db.execute({
@@ -2029,23 +1962,17 @@ voiceProfile.post('/:id/content-supplement', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json(
-      { error: 'Invalid voice profile ID format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return invalidVoiceProfileId(c);
   }
   const body = await c.req.json<{ theme?: unknown }>().catch(() => ({}) as { theme?: unknown });
   const theme = typeof body?.theme === 'string' ? body.theme.trim() : '';
   // 보충 묶음이 있는 테마만 받는다 — 응원(`cheer_v2`)·운세(`fortune_v2`, 사주 일진). 목록은 `stock-content.json` 에서 온다.
   if (!CLONE_SUPPLEMENT_THEMES.has(theme)) {
-    return c.json({ error: 'Unsupported theme', error_code: 'INVALID_BUCKET_ID' }, 400);
+    return jsonError(c, 400, 'INVALID_BUCKET_ID', 'Unsupported theme');
   }
 
   if (!(await loadHasPersonalVoiceAccess(db, userPk))) {
-    return c.json(
-      { error: 'Voice alarms require a paid plan.', error_code: 'VOICE_FEATURE_REQUIRES_PAID_PLAN' },
-      403,
-    );
+    return jsonError(c, 403, 'VOICE_FEATURE_REQUIRES_PAID_PLAN', 'Voice alarms require a paid plan.');
   }
   const ph = ids.map(() => '?').join(',');
   const profileRes = await db.execute({
@@ -2056,7 +1983,7 @@ voiceProfile.post('/:id/content-supplement', async (c) => {
     args: [id, ...ids],
   });
   if (profileRes.rows.length === 0) {
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
 
   const result = await requestCloneContentSupplement(db, { voiceProfileId: id, ownerUserId: userPk, theme });
@@ -2078,10 +2005,7 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json(
-      { error: 'Invalid voice profile ID format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return invalidVoiceProfileId(c);
   }
 
   const ph = ids.map(() => '?').join(',');
@@ -2094,14 +2018,11 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
     args: [id, ...ids],
   });
   if (profileRes.rows.length === 0) {
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   // 생성은 소유자 원본 음성 파생물(생체정보) 처리다 — cron 과 동일하게 민감 동의를 강제한다.
   if (await missingConsentType(db, userPk, SENSITIVE_REQUIRED_CONSENTS)) {
-    return c.json(
-      { error: 'Voice consent is required.', error_code: 'CONSENT_REQUIRED' },
-      403,
-    );
+    return jsonError(c, 403, 'CONSENT_REQUIRED', 'Voice consent is required.');
   }
 
   // ⚠ **이 라우트에는 배포 창 가드를 붙이지 않는다**(2026-09-08 감사). `retired_at`(#110)·
@@ -2209,10 +2130,7 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
   const voice = voices[0];
   if (!voice) {
     await releasePrerenderClaim(db, id, claimToken);
-    return c.json(
-      { error: 'Voice profile is not ready for prerender.', error_code: 'VOICE_NOT_READY' },
-      409,
-    );
+    return jsonError(c, 409, 'VOICE_NOT_READY', 'Voice profile is not ready for prerender.');
   }
 
   const targets = await findMissingStockTargets(db, [voice], refreshExisting);
@@ -2314,10 +2232,7 @@ voiceProfile.delete('/:id', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json(
-      { error: 'Invalid voice profile ID format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return invalidVoiceProfileId(c);
   }
 
   const ph = ids.map(() => '?').join(',');
@@ -2424,7 +2339,7 @@ voiceProfile.delete('/:id', async (c) => {
     return c.json({ success: true, skipped: 'not_a_draft', voice_profile_id: id });
   }
   if (deletionState.status === 'not_found' || !deletionState.profile) {
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
 
   // 철회 fanout은 커밋 직후, **provider 정리보다 먼저** 태운다. DELETE 커밋은 재시도할 수
