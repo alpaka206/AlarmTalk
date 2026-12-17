@@ -110,13 +110,11 @@ data class KakaoLoginRequest(
 )
 
 data class UpdateProfileRequest(
-    val name: String? = null,
     @SerializedName("dynamic_prompt_settings") val dynamicPromptSettings: DynamicPromptSettings? = null,
 )
 
 data class UpdateProfileResponse(
     val success: Boolean,
-    val name: String? = null,
     @SerializedName("dynamic_prompt_settings") val dynamicPromptSettings: DynamicPromptSettings? = null,
 )
 
