@@ -45,4 +45,13 @@ final class AlertTitleTests: XCTestCase {
         }
     }
 
+    /// 알람 행·알럿 제목·Live Activity 시계가 같은 12시간제 규칙을 쓴다(`AlarmClockLabel`).
+    func test_12시간제_표기는_한_규칙이다() {
+        XCTAssertEqual(AlarmClockLabel.full(hour: 0, minute: 5), "오전 12:05")
+        XCTAssertEqual(AlarmClockLabel.full(hour: 12, minute: 0), "오후 12:00")
+        XCTAssertEqual(AlarmClockLabel.full(hour: 19, minute: 30), "오후 7:30")
+        let r = record(label: "", voiceText: nil)
+        XCTAssertEqual("\(r.meridiemLabel) \(r.clockLabel12h)", AlarmKitViewModel.alertTitle(for: r))
+        XCTAssertEqual(AlarmTalkMetadata(label: "", hour: 7, minute: 30).clockLabel, AlarmKitViewModel.alertTitle(for: r))
+    }
 }
