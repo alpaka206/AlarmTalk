@@ -104,7 +104,7 @@ export function speakTypedLaughter(text: string): string {
  */
 export const MIN_SPEECH_TRANSCRIPT_CHARS = 20;
 
-/** 전사 속 소리 표시 — 괄호·대괄호(전각 포함) 한 겹. 등록 대본(`voice-enrollment-script.json`)에는 이 글자가 없다. */
+/** 전사 속 소리 표시 — 괄호·대괄호(전각 포함) 한 겹. 등록 대본(`packages/shared/src/voice-enrollment-script.json`)에는 이 글자가 없다. */
 const TRANSCRIPT_SOUND_TAG = /\([^()]*\)|\[[^[\]]*\]|（[^（）]*）|［[^［］]*］/g;
 
 /**
