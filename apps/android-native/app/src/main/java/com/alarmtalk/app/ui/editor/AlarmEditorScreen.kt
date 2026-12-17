@@ -983,19 +983,11 @@ internal fun AlarmEditorScreen(
                             text = text,
                             category = editor.activeVoiceCategory(),
                             language = editor.activeVoiceLanguage(),
-                            translate = false,
-                            // ⚠ **`random` 은 언제나 false 다**(2026-08-18). 이 자리에 도달하는 건
-                            // 직접 입력뿐이라, 서버가 문장을 '지어내는' 갈래는 앱에서 사라졌다.
-                            // 되살리지 말 것 — 되살리면 그 알람은 매일 같은 한 문장을 반복한다
-                            // (서버가 다시 지어 줄 주기적 경로가 없다).
-                            //
-                            // ⚠ 같이 사라진 것: `randomContext`·`alarmHour`/`alarmMinute`·
-                            // `weather*`·`fortune*`. 그 값들은 **행에는 그대로 남는다** — 사전렌더
-                            // variant 를 고르는 데(`/tts/prerender-variant`) 쓰이기 때문이다.
-                            // 다만 `/tts/generate` 로는 다시 보내지 말 것.
-                            random = false,
-                            randomContext = null,
-                            listenerTitle = listenerTitleForSave,
+                            // ⚠ **이 자리에 도달하는 건 직접 입력뿐이다**(2026-08-18). 서버가 문장을 '지어내는'
+                            // 갈래(`random`)는 앱에서 사라졌고 서버도 400 `RANDOM_TTS_RETIRED` 로 거절한다. 번역
+                            // (`translate`)·호칭(`listener_title`)도 서버가 받고 버린다 — 요청 모델에서 그 필드를 지웠다.
+                            // 날씨·운세 값은 **행에는 그대로 남는다** — 사전렌더 variant 를 고르는 데
+                            // (`/tts/prerender-variant`) 쓰이기 때문이다. 다만 `/tts/generate` 로는 보내지 않는다.
                             requestId = manualRequestId,
                         ),
                     )

@@ -772,7 +772,7 @@ internal suspend fun MainViewModel.generateTtsAudio(request: TtsGenerateRequest)
     // 전에 "유료 이용권" 문구로 막혔다. 횟수·광고 보상은 서버의 429 하나가 정한다.
     // 초안의 확인용 미리듣기(`draftPreview`)는 무료도 보낸다(2026-12-06) — 문구는 서버가 정한 인사 한 문장뿐이다.
     if (!isPaidVoiceEntitledOptimistic() && !request.draftPreview &&
-        !request.isFreeSystemPresetRequest() && !request.isFreeSystemManualRequest()
+        !request.isFreeSystemManualRequest()
     ) {
         throw UserFacingException(getApplication<android.app.Application>().getString(R.string.plan_gate_paid_message))
     }
@@ -780,20 +780,9 @@ internal suspend fun MainViewModel.generateTtsAudio(request: TtsGenerateRequest)
     return api.generateTts(AlarmTalkApiClient.bearer(session.token), request)
 }
 
-internal fun TtsGenerateRequest.isFreeSystemPresetRequest(): Boolean =
-    isSystemVoiceId(voiceProfileId) &&
-        random &&
-        randomContext == "preset" &&
-        !translate &&
-        language == "ko" &&
-        text.isBlank()
-
-/** 무료도 보낼 수 있는 직접 입력 — 기본(시스템) 목소리로 친 문구 그대로(번역·생성 없음). iOS 는 앱에서 막지 않는다. */
+/** 무료도 보낼 수 있는 직접 입력 — 기본(시스템) 목소리로 친 문구 그대로. iOS 는 앱에서 막지 않는다. */
 internal fun TtsGenerateRequest.isFreeSystemManualRequest(): Boolean =
-    isSystemVoiceId(voiceProfileId) &&
-        !random &&
-        !translate &&
-        text.isNotBlank()
+    isSystemVoiceId(voiceProfileId) && text.isNotBlank()
 
 internal suspend fun MainViewModel.downloadTtsMessageAudio(messageId: String): TtsMessageAudioResponse {
     val session = authSession ?: throw UserFacingException(getApplication<android.app.Application>().getString(R.string.msg_voice_tts_audio_load_login_required))

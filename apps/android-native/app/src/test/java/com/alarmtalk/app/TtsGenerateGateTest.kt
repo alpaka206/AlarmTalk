@@ -11,34 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TtsGenerateGateTest {
-    @Test
-    fun freeSystemPresetRequestIsAllowedWithoutPaidVoiceAccess() {
-        val request = TtsGenerateRequest(
-            voiceProfileId = "70000000-0000-4000-9000-000000000001",
-            category = "preset",
-            language = "ko",
-            random = true,
-            randomContext = "preset",
-        )
-
-        assertTrue(request.isFreeSystemPresetRequest())
-    }
-
-    @Test
-    fun freeGateRejectsCustomTextEvenWithSystemVoice() {
-        val request = TtsGenerateRequest(
-            voiceProfileId = "70000000-0000-4000-9000-000000000001",
-            text = "Wake up",
-            category = "custom",
-            language = "en",
-            random = true,
-            randomContext = "preset",
-        )
-
-        assertFalse(request.isFreeSystemPresetRequest())
-    }
-
-    // 무료도 기본 목소리 직접 입력을 보낸다(voice-and-message §8) — 등록 목소리·번역·생성형은 아니다.
+    // 무료도 기본 목소리 직접 입력을 보낸다(voice-and-message §8) — 등록 목소리는 아니다.
     @Test
     fun freeManualGateAllowsSystemVoiceTypedTextOnly() {
         val manual = TtsGenerateRequest(
@@ -49,35 +22,7 @@ class TtsGenerateGateTest {
         )
         assertTrue(manual.isFreeSystemManualRequest())
         assertFalse(manual.copy(voiceProfileId = "user-voice-id").isFreeSystemManualRequest())
-        assertFalse(manual.copy(translate = true).isFreeSystemManualRequest())
-        assertFalse(manual.copy(random = true, randomContext = "weather").isFreeSystemManualRequest())
         assertFalse(manual.copy(text = "  ").isFreeSystemManualRequest())
-    }
-
-    @Test
-    fun freeGateRejectsNonSystemVoicePresetRequest() {
-        val request = TtsGenerateRequest(
-            voiceProfileId = "user-voice-id",
-            category = "preset",
-            language = "ko",
-            random = true,
-            randomContext = "preset",
-        )
-
-        assertFalse(request.isFreeSystemPresetRequest())
-    }
-
-    @Test
-    fun freeGateRejectsTranslatedPresetLanguage() {
-        val request = TtsGenerateRequest(
-            voiceProfileId = "70000000-0000-4000-9000-000000000001",
-            category = "preset",
-            language = "en",
-            random = true,
-            randomContext = "preset",
-        )
-
-        assertFalse(request.isFreeSystemPresetRequest())
     }
 
     @Test
