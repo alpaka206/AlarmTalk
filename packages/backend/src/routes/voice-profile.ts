@@ -1,4 +1,4 @@
-import { inPlaceholders } from '../lib/caller-ids';
+import { callerOwnerIds, inPlaceholders } from '../lib/caller-ids';
 import { Hono, type Context } from 'hono';
 import type { ErrorCode } from '@alarmtalk/shared';
 import type { AppEnv, Env } from '../types';
@@ -260,20 +260,6 @@ async function activeOfficialVoiceProfileCount(
 }
 
 /**
- * 소유권 검증용 user_id 후보 목록. 일부 라우트는 `user_id` 컬럼에 google sub
- * (= userId)을 저장하고, 다른 라우트는 users.id (= userIdPK)를 저장하기 때문에
- * 둘 다 매칭해야 owner check 가 일관되게 동작한다.
- */
-function ownerIds(c: {
-  get: (k: 'userId' | 'userIdPK' | 'userLoginId') => string | undefined;
-}): string[] {
-  // 기준은 users.id, 보조로 토큰의 로그인 식별자(구 토큰이면 google_id)를 함께 매칭한다.
-  const pk = (c.get('userIdPK') ?? c.get('userId')) as string | undefined;
-  const loginId = c.get('userLoginId') as string | undefined;
-  return Array.from(new Set([pk, loginId].filter((v): v is string => Boolean(v))));
-}
-
-/**
  * 유료 클론이 사전렌더할 총 클립 수 — CLONE_CLIP_SEEDS 시드 개수의 합(단일 언어 렌더).
  * 시드가 늘면 자동으로 따라간다(하드코딩 금지). 현재 21 = greeting1+weather9+fortune5+love3+medication3.
  */
@@ -289,7 +275,7 @@ const PRERENDER_CLAIM_LEASE_SQL = '-2 minutes';
 const PRERENDER_CLAIM_LEASE_MS = 2 * 60 * 1000;
 
 voiceProfile.get('/', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const db = getDB(c.env);
   const { limit, offset } = parsePageParams(c.req.query('limit'), c.req.query('offset'));
   const status = c.req.query('status');
@@ -336,7 +322,7 @@ voiceProfile.get('/', async (c) => {
 });
 
 voiceProfile.get('/draft', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const db = getDB(c.env);
   const ph = inPlaceholders(ids);
   const result = await db.execute({
@@ -379,7 +365,7 @@ voiceProfile.get('/draft-quota', async (c) => {
 });
 
 voiceProfile.post('/:id/preview-played', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -420,7 +406,7 @@ voiceProfile.post('/:id/preview-played', async (c) => {
 // 합성은 태그 없이 그 문구 그대로다(2026-09-30). `voice_profiles.preview_tag` 는 더 읽지도 쓰지도 않는다 —
 // 컬럼은 마이그레이션 125 가 DROP 한다 — 그 뒤에는 칸이 없으니 이 파일에 참조를 되살리지 말 것.
 voiceProfile.patch('/:id/preview-text', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -806,7 +792,7 @@ export async function replaceVoiceInPlace(
 }
 
 voiceProfile.patch('/:id', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const userId = c.get('userId') as string;
   const userPk = c.get('userIdPK');
   const db = getDB(c.env);
@@ -1203,7 +1189,7 @@ voiceProfile.post('/clone', async (c) => {
     //   공용 키)을 쓰므로, 무료 계정 하나가 끝없이 만들고 버리지 못하게 24시간에 몇 번으로 묶는다. 삭제된 초안도 센다.
     //   엄밀한 한도가 아니다(동시에 온 요청은 함께 지날 수 있다) — 남용의 크기를 묶는 것이 목적이다.
     if (!hasPersonalVoiceAccess(userPlan.rows[0]!.plan)) {
-      const ids = ownerIds(c);
+      const ids = callerOwnerIds(c);
       const recent = await db.execute({
         sql: `SELECT COUNT(*) AS recent_drafts FROM voice_profiles
               WHERE user_id IN (${inPlaceholders(ids)})
@@ -1262,7 +1248,7 @@ voiceProfile.post('/clone', async (c) => {
     // 클라 정리를 못 거친 고아 draft(앱 강제종료 등)는 cron 의 cleanupStaleDraftVoices 가
     // DRAFT_VOICE_TTL_HOURS 경과 시 소프트 삭제하므로 이 한도가 영구히 잠기지 않는다.
     {
-      const ids = ownerIds(c);
+      const ids = callerOwnerIds(c);
       const phCount = inPlaceholders(ids);
       // draft 생성도 official 슬롯이 꽉 차 있으면 거부한다: 안 그러면 promote(활성 official 한도)에서 막혀
       // 월간 draft attempt 만 소모한 채 keep 할 수 없는 stranded draft 가 된다. draft/official 슬롯을 함께 센다.
@@ -1381,7 +1367,7 @@ voiceProfile.post('/clone', async (c) => {
       if (registration.remaining <= 0) {
         return { status: 'monthly_limit' as const, ledgerId: null };
       }
-      const ids = ownerIds(c);
+      const ids = callerOwnerIds(c);
       // draft 슬롯과 official 슬롯을 한 스냅샷으로 함께 센다(둘 사이 TOCTOU 없음). 둘 중 하나라도 한도면 차단.
       // ⚠ **official 슬롯은 여기서 보지 않는다**(2026-08-12 확정 — 위 선검사와 같은 이유).
       // 슬롯이 찼어도 초안을 만들 수 있어야 사용자가 마지막 확정 화면에서 '교체' 를 고를
@@ -1800,7 +1786,7 @@ function validateCloneDuration(value: unknown): {
 
 // 옛 앱(1.3)의 '말투 분석 다시 시도' — 분석은 2026-12-06 에 없앴고 상태 칸도 지웠다(#161). 내 목소리면 '끝났다' 고만 답한다.
 voiceProfile.post('/:id/speech-style/retry', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -1824,7 +1810,7 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
 // 유료 프리셋(사전렌더) 준비 상태 — 클론 목소리별 클립 생성 진행(n/total)·실패를 클라가 조회한다.
 // 시스템 보이스/타인 목소리는 소유권 게이트에서 404.
 voiceProfile.get('/:id/prerender-status', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -1908,7 +1894,7 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
 // 다음 cron 이 빠진 클립만 다시 채우게 한다(findMissingStockTargets 가 기존 클립은 스킵).
 // 행이 아예 없으면(promote 이전 큐 유실 등) 확정 언어(preview_language)로 재적재한다.
 voiceProfile.post('/:id/prerender-retry', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
@@ -1956,7 +1942,7 @@ voiceProfile.post('/:id/prerender-retry', async (c) => {
  * `requestCloneContentSupplement` 가 한 번 더 한다.
  */
 voiceProfile.post('/:id/content-supplement', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
@@ -1999,7 +1985,7 @@ voiceProfile.post('/:id/content-supplement', async (c) => {
 // 루프를 돈다. 앱이 중간에 죽거나 화면을 닫으면 남은 몫은 기존 cron 드레인이 이어받는다
 // (advance 의 claim 은 완료/부분 진행 시 즉시 release, 비정상 종료 시 15분 임대 만료로 회수).
 voiceProfile.post('/:id/prerender/advance', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
@@ -2227,7 +2213,7 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
 });
 
 voiceProfile.delete('/:id', async (c) => {
-  const ids = ownerIds(c);
+  const ids = callerOwnerIds(c);
   const db = getDB(c.env);
   const id = c.req.param('id');
 
