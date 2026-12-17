@@ -4,8 +4,8 @@ import { hasLocale, useTranslations } from "next-intl";
 import { routing } from "@/i18n/routing";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/sections/site-footer";
-import { StoreBadges } from "@/components/store-badges";
 import { PricingTable } from "@/components/pricing-table";
+import { FinalCta } from "@/components/sections/final-cta";
 import { Reveal } from "@/components/motion/reveal";
 import { RevealGroup, RevealItem } from "@/components/motion/reveal-group";
 import { pageMetadata } from "@/lib/site";
@@ -50,7 +50,7 @@ export default async function PricingPage({
             <PricingNotes />
           </div>
         </section>
-        <PricingCta />
+        <FinalCta namespace="pricing.cta" />
       </main>
       <SiteFooter />
     </>
@@ -89,22 +89,5 @@ function PricingNotes() {
         </li>
       ))}
     </Reveal>
-  );
-}
-
-function PricingCta() {
-  const t = useTranslations("pricing.cta");
-  return (
-    <section className="bg-bg-alt">
-      <div className="section-pad mx-auto max-w-site px-5 md:px-8">
-        <Reveal className="mx-auto flex max-w-155 flex-col items-center text-center">
-          <h2 className="t-h1 text-text">{t("headline")}</h2>
-          <p className="t-lead mt-5 text-text-body">{t("body")}</p>
-          <div className="mt-9">
-            <StoreBadges />
-          </div>
-        </Reveal>
-      </div>
-    </section>
   );
 }
