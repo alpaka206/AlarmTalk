@@ -1118,14 +1118,24 @@ final class AudioCacheStore {
         return lowered.isEmpty ? "mp3" : lowered
     }
 
-    nonisolated static func mimeType(forFormat format: String) -> String {
-        switch format.lowercased() {
+    /// 확장자 → MIME — 캐시 메타와 업로드(`AlarmTalkAPI` 의 multipart 파일)가 함께 쓰는 **하나뿐인 표**.
+    /// m4a 는 `audio/mp4` 다(안드로이드 `data/AlarmAudioStore.kt` 의 `UPLOAD_AUDIO_MIME_BY_EXTENSION` 과 같다).
+    /// 표에 없으면 nil — 캐시는 `audio/<확장자>`, 업로드는 `application/octet-stream` 으로 받는다.
+    nonisolated static func knownMimeType(forExtension ext: String) -> String? {
+        switch ext.lowercased() {
         case "mp3": return "audio/mpeg"
-        case "m4a", "aac": return "audio/aac"
+        case "m4a": return "audio/mp4"
+        case "aac": return "audio/aac"
         case "wav": return "audio/wav"
         case "ogg": return "audio/ogg"
-        default: return "audio/\(format)"
+        case "caf": return "audio/x-caf"
+        case "webm": return "audio/webm"
+        default: return nil
         }
+    }
+
+    nonisolated static func mimeType(forFormat format: String) -> String {
+        knownMimeType(forExtension: format) ?? "audio/\(format)"
     }
 
     nonisolated static func fileExtension(forMimeType mimeType: String) -> String {
@@ -1134,6 +1144,7 @@ final class AudioCacheStore {
         case "audio/aac", "audio/mp4": return "m4a"
         case "audio/wav", "audio/x-wav": return "wav"
         case "audio/ogg": return "ogg"
+        case "audio/x-caf": return "caf"
         default:
             if let slash = mimeType.firstIndex(of: "/") {
                 return String(mimeType[mimeType.index(after: slash)...])
@@ -1195,7 +1206,7 @@ final class AudioCacheStore {
         guard let data = try? Data(contentsOf: trimmed) else { return }
 
         // 트림 결과를 같은 cacheKey 자리에 덮어쓴다. 확장자가 바뀔 수 있으므로(.m4a)
-        // 기존 음원 파일을 먼저 지우고, audio/aac(m4a) 로 다시 캐싱한다. 메타의
+        // 기존 음원 파일을 먼저 지우고, m4a 로 다시 캐싱한다. 메타의
         // durationMs 는 실제 트림 길이(<=30s)로 다시 기록된다.
         let trimmedDuration = await Self.loadDurationMillis(url: trimmed) ?? AlarmAudioLimits.maxDurationMillis
         // ⚠ **세대 표식(`rawAudioUri`)을 지우지 말 것.** 낡음 판정은 그 값 하나로 하는데,
@@ -1217,7 +1228,7 @@ final class AudioCacheStore {
             _ = try? cacheBytes(
                 data,
                 cacheKey: cacheKey,
-                mimeType: "audio/aac",
+                mimeType: Self.mimeType(forFormat: "m4a"),
                 source: previous?.source ?? "raw_audio",
                 messageId: previous?.messageId,
                 rawAudioUri: previous?.rawAudioUri,

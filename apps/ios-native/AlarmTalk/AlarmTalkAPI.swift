@@ -910,21 +910,9 @@ final class AlarmTalkAPI: @unchecked Sendable {
         MultipartFile(
             fieldName: fieldName,
             fileName: Self.multipartUploadFileName(fileURL: fileURL, originalName: fileName),
-            mimeType: mimeType(for: fileURL),
+            mimeType: AudioCacheStore.knownMimeType(forExtension: fileURL.pathExtension) ?? "application/octet-stream",
             data: try Data(contentsOf: fileURL)
         )
-    }
-
-    private func mimeType(for fileURL: URL) -> String {
-        switch fileURL.pathExtension.lowercased() {
-        case "m4a": return "audio/mp4"
-        case "mp3": return "audio/mpeg"
-        case "wav": return "audio/wav"
-        case "caf": return "audio/x-caf"
-        case "aac": return "audio/aac"
-        case "webm": return "audio/webm"
-        default: return "application/octet-stream"
-        }
     }
 }
 
