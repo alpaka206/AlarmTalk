@@ -1,4 +1,5 @@
 import type { Context, Next } from 'hono';
+import { routePath } from 'hono/route';
 
 const SLOW_THRESHOLD_MS = 1000;
 const VERY_SLOW_THRESHOLD_MS = 3000;
@@ -25,7 +26,7 @@ export async function loggerMiddleware(c: Context, next: Next) {
 
   const duration_ms = Date.now() - start;
   const status = c.res.status;
-  const route = c.req.routePath || path;
+  const route = routePath(c) || path;
   const resContentLength =
     parseInt(c.res.headers.get('content-length') || '0', 10) || undefined;
   const perf = perfCategory(duration_ms);

@@ -115,7 +115,8 @@ export function computeHolidays(opts: {
       // 예: 2027 설날 대체공휴일(02-09)이 02-08/09/10 이 되어 평일이 공휴일로 잡히고,
       // '공휴일엔 알람 끄기'가 엉뚱한 날 알람을 끈다.
       if (isKR && !h.substitute) {
-        const expanded = expandKRSeollalChuseok(date, h.name, h.type as HolidayType);
+        const spanDays = Math.round((h.end.getTime() - h.start.getTime()) / 86_400_000);
+        const expanded = expandKRSeollalChuseok(date, h.name, h.type as HolidayType, spanDays);
         if (expanded) {
           for (const e of expanded) {
             if (e.date < opts.from || e.date > opts.to) continue;
@@ -155,9 +156,11 @@ function shiftIsoDate(iso: string, deltaDays: number): string {
 
 /**
  * KR 설날/추석을 법정 3일 양력 연휴로 펼친다(아니면 null).
- * - 설날: date-holidays 가 주는 날짜가 '설날 당일'이라 윈도우 = [당일-1, 당일, 당일+1].
- * - 추석: date-holidays 가 주는 날짜는 '추석 전날(음력 8/14)'이라 윈도우 = [전날, 다음날(=당일), 그 다음날]
- *         → 라이브러리 날짜에 +0/+1/+2 를 더해 당일이 '가운데'에 오게 만든다.
+ * - 라이브러리가 이미 3일짜리 한 항목으로 주면(date-holidays 3.39+ 의 설날 `1 day before korean 01-0-01 P3D`,
+ *   추석 `korean 8-0-14 P3D`) 그 첫날(= 전날)부터 사흘이다 — `spanDays` 로 판정한다.
+ * - 하루짜리로 주는 옛 판(3.38 까지): 설날은 '당일'이라 [당일-1, 당일, 당일+1], 추석은 '전날(음력 8/14)'이라
+ *   [전날, 당일, 다음날] → 라이브러리 날짜에 +0/+1/+2.
+ *   판마다 규칙이 달라 이름이 아니라 **기간**으로 가른다 — 판만 올리면 설날이 하루 당겨졌다(2026-11-22).
  * 모든 항목 이름은 동일하게 '설날'/'추석'으로 유지하고 source 는 date-holidays.
  * (홀수 연도에 KASI 오버레이가 켜져 있으면 같은 날짜를 KASI 항목으로 대체/정제한다.)
  */
@@ -165,9 +168,13 @@ function expandKRSeollalChuseok(
   libDate: string,
   name: string,
   type: HolidayType,
+  spanDays: number,
 ): HolidayItem[] | null {
   let offsets: [number, number, number] | null = null;
-  if (name.includes('설날')) {
+  if (!name.includes('설날') && !name.includes('추석')) return null;
+  if (spanDays >= 3) {
+    offsets = [0, 1, 2]; // 라이브러리 날짜 = 연휴 첫날(전날)
+  } else if (name.includes('설날')) {
     offsets = [-1, 0, 1]; // 라이브러리 날짜 = 당일
   } else if (name.includes('추석')) {
     offsets = [0, 1, 2]; // 라이브러리 날짜 = 추석 전날 → 당일은 +1(가운데)
