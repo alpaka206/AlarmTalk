@@ -1,7 +1,7 @@
 /**
- * **PEM 개인키를 PKCS#8 바이트로.** 애플 쪽 세 경로가 같은 변환을 쓴다 —
+ * **PEM 개인키를 PKCS#8 바이트로.** 애플 쪽 세 경로와 구글 서비스 계정이 같은 변환을 쓴다 —
  * APNs(`apns.ts`), App Store Server API(`apple-storekit.ts`), Sign in with Apple 연결
- * 해제(`apple-revoke.ts`).
+ * 해제(`apple-revoke.ts`), 구글 서비스 계정 JWT(`google-oauth.ts`).
  *
  * ⚠ **리터럴 `\n` 을 먼저 진짜 개행으로 바꾼다.** `.dev.vars` 와 wrangler secret 은
  * **줄 단위**로 파싱돼 여러 줄 값을 담을 수 없다(`scripts/sync-worker-secrets.ts` 가 여러

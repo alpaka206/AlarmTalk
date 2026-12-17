@@ -8,6 +8,7 @@
  * 유지되는 best-effort 캐시이며, 만료 60초 전에 갱신한다.
  */
 import { base64UrlEncode } from './jose';
+import { pemToPkcs8 } from './pem';
 
 export interface GoogleServiceAccount {
   client_email: string;
@@ -35,17 +36,10 @@ export function parseServiceAccountJson(raw: string | undefined): GoogleServiceA
 }
 
 /** PEM PKCS8 개인키 → CryptoKey (RS256 서명용). */
-async function importPkcs8Key(pem: string): Promise<CryptoKey> {
-  const body = pem
-    .replace(/-----BEGIN PRIVATE KEY-----/, '')
-    .replace(/-----END PRIVATE KEY-----/, '')
-    .replace(/\s+/g, '');
-  const binary = atob(body);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+function importPkcs8Key(pem: string): Promise<CryptoKey> {
   return crypto.subtle.importKey(
     'pkcs8',
-    bytes.buffer as ArrayBuffer,
+    pemToPkcs8(pem) as BufferSource,
     { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
     false,
     ['sign'],

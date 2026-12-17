@@ -1,5 +1,5 @@
 /**
- * **base64url·ES256 JWT·SHA-256 hex** — 워커 런타임(WebCrypto)용 공용 조각.
+ * **base64·base64url·ES256 JWT·SHA-256 hex** — 워커 런타임(WebCrypto)용 공용 조각.
  *
  * 같은 함수가 파일마다 손으로 복사돼 있었다(base64url 인코더 일곱 벌, 디코더 네 벌, ES256 서명 본문 네 벌, SHA-256 hex
  * 여섯 벌). 새 경로는 여기서 가져다 쓴다.
@@ -10,12 +10,17 @@ import { pemToPkcs8 } from './pem';
 
 const encoder = new TextEncoder();
 
-/** 바이트(또는 UTF-8 문자열) → base64url(패딩 없음). */
-export function base64UrlEncode(data: ArrayBuffer | Uint8Array | string): string {
+/** 바이트(또는 UTF-8 문자열) → 표준 base64(패딩 있음). */
+export function base64Encode(data: ArrayBuffer | Uint8Array | string): string {
   const u8 = typeof data === 'string' ? encoder.encode(data) : data instanceof Uint8Array ? data : new Uint8Array(data);
   let bin = '';
   for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]!);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return btoa(bin);
+}
+
+/** 바이트(또는 UTF-8 문자열) → base64url(패딩 없음). */
+export function base64UrlEncode(data: ArrayBuffer | Uint8Array | string): string {
+  return base64Encode(data).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
 /** base64url(또는 표준 base64, 패딩 유무 무관) → 바이트. 잘못된 글자면 `atob` 이 던진다. */

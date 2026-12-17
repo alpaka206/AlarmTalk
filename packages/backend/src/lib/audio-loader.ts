@@ -2,14 +2,6 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../types';
 import { R2VoiceStorage } from './r2-storage';
 
-export function uint8ToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]!);
-  }
-  return btoa(binary);
-}
-
 const MAX_AUDIO_URL_LENGTH = 2048;
 
 /**

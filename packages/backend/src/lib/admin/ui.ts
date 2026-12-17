@@ -13,6 +13,8 @@
  * - 화면에 보이는 글자에 줄표(—)를 쓰지 않는다(오너가 AI 티로 본다).
  */
 
+import { base64Encode } from '../jose';
+
 export function escapeHtml(value: unknown): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -218,9 +220,7 @@ const NAV: Array<{ key: NavKey; href: string; label: string }> = [
 export function newNonce(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
+  return base64Encode(bytes);
 }
 
 /** 콘솔 응답 헤더 — 캐시 금지·프레임 금지·nonce 스크립트만. */

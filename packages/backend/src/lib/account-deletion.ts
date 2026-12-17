@@ -5,8 +5,7 @@ import type { DeletedPushTarget } from './fcm';
 import { cancelActiveSubscriptionsForUser } from './billing-cancel';
 import { enqueueUserVoiceArtifacts } from './audio-retention';
 import { revokeDeletedVoices, type VoiceRevocationNotifications } from './voice-revocation';
-
-const TEXT_ENCODER = new TextEncoder();
+import { sha256Hex } from './jose';
 
 /** 탈퇴 유예 기간(일). 신청하고 이만큼 지나면 크론이 파기한다(`index.ts` 의 유예 파기). */
 export const DELETION_GRACE_DAYS = 30;
@@ -167,14 +166,8 @@ export function billingRetentionUntil(now: Date): Date {
  * user_id 를 비가역 가명 키로 변환한다 (개인정보보호법 제2조 가명처리).
  * pseudonym = SHA-256(user_id + salt). salt(=PASSWORD_PEPPER) 없이는 원본을 복원할 수 없다.
  */
-async function pseudonymizeUserId(userId: string, salt: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    TEXT_ENCODER.encode(`${userId}:${salt ?? ''}`),
-  );
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+export function pseudonymizeUserId(userId: string, salt: string): Promise<string> {
+  return sha256Hex(`${userId}:${salt ?? ''}`);
 }
 
 /**

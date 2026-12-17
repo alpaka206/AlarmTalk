@@ -19,7 +19,8 @@ import { computeTtsCacheKey, generatedTtsObjectKey, manualTtsCacheScope } from '
 import { logicalResultRenders, manualResultLogicalKey, renderStamp, serverRenderSettings } from '../lib/render-fingerprint';
 import { measureSynthesis, speechCharacters, type TtsUsageKind } from '../lib/tts-usage';
 import { holdDevBudget, releaseDevBudget } from '../lib/tts-budget';
-import { loadAudioBytes, uint8ToBase64 } from '../lib/audio-loader';
+import { loadAudioBytes } from '../lib/audio-loader';
+import { base64Encode } from '../lib/jose';
 import {
   createSynthesisAttempt,
   inferSynthesisLanguage,
@@ -765,7 +766,7 @@ tts.post('/generate', async (c) => {
       c.json(
         {
           message_id: result.messageId,
-          audio_base64: uint8ToBase64(result.bytes),
+          audio_base64: base64Encode(result.bytes),
           audio_format: result.audioFormat,
           audio_url: result.audioUrl,
           audio_object_key: result.audioObjectKey,
@@ -1415,7 +1416,7 @@ tts.get('/messages/:id/audio', async (c) => {
 
   return c.json({
     message_id: message.id,
-    audio_base64: uint8ToBase64(loaded.bytes),
+    audio_base64: base64Encode(loaded.bytes),
     audio_format: loaded.format,
     audio_url: audioUrl,
     text: message.text ?? '',

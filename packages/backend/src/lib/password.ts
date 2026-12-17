@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { sha256Hex } from './jose';
 
 const BCRYPT_ROUNDS = 10;
 
@@ -20,14 +21,8 @@ export function applyPepper(password: string, pepper: string): string {
 // 사실상 앞부분만 유효, pepper 방어도 무력화). 이를 막기 위해 password+pepper 를 먼저
 // SHA-256 으로 압축(hex 64자 → 64바이트, 72바이트 미만·null 바이트 없음)한 뒤 bcrypt 에
 // 넣는다. 이렇게 하면 임의 길이 입력의 엔트로피가 온전히 반영되고 pepper 도 항상 적용된다.
-async function prehashPassword(password: string, pepper: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(applyPepper(password, pepper)),
-  );
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+export function prehashPassword(password: string, pepper: string): Promise<string> {
+  return sha256Hex(applyPepper(password, pepper));
 }
 
 export async function hashPassword(password: string, pepper: string): Promise<string> {
