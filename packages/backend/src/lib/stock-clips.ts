@@ -21,6 +21,7 @@ import { measureSynthesis, speechCharacters } from './tts-usage';
 import { holdDevBudget, releaseDevBudget } from './tts-budget';
 import {
   STOCK_CONTENT_BASELINE_SET_IDS,
+  STOCK_CONTENT_LANGUAGES,
   STOCK_CONTENT_SETS,
   stockContentSet,
   stockContentSetForCategory,
@@ -30,8 +31,11 @@ import {
 /** 시스템 스톡 보이스의 소유자(로그인 불가, 발급 전용). migrations.ts #43 과 동일. */
 export const SYSTEM_VOICE_LIBRARY_USER_ID = '70000000-0000-4000-9000-000000000001';
 
-/** 스톡 클립 언어. 세 언어 모두 STOCK_CLIP_PRESETS 에 확정 리터럴로 들어 있다(번역 없음). */
-export const STOCK_CLIP_LANGUAGES = ['ko', 'en', 'ja'] as const;
+/**
+ * 스톡 클립 언어 — 카탈로그(`@alarmtalk/shared` 의 `STOCK_CONTENT_LANGUAGES`)와 같은 목록이다. 세 언어 모두
+ * STOCK_CLIP_PRESETS 에 확정 리터럴로 들어 있다(번역 없음).
+ */
+type StockClipLanguage = (typeof STOCK_CONTENT_LANGUAGES)[number];
 
 /** 목소리 미리듣기(샘플 인사말) 카테고리 — 알람 클립과 구분해 앱에서 따로 쓴다. */
 export const STOCK_GREETING_CATEGORY = 'greeting';
@@ -39,7 +43,7 @@ export const STOCK_GREETING_CATEGORY = 'greeting';
 /** 스톡 프리셋 한 카테고리 — 언어별 확정 리터럴(자리 = variant). */
 export interface StockClipPreset {
   readonly category: string;
-  readonly texts: Readonly<Record<(typeof STOCK_CLIP_LANGUAGES)[number], readonly string[]>>;
+  readonly texts: Readonly<Record<StockClipLanguage, readonly string[]>>;
 }
 
 /** 문구 원본(`stock-content.json`)의 한 묶음을 스톡 프리셋으로. 묶음이 없으면 시작할 때 멈춘다(원본과 코드가 갈라졌다). */
@@ -243,14 +247,14 @@ export function stockReferenceLine(category: string, index: number, language: st
   const preset =
     (reference ? STOCK_CLIP_PRESETS.find((p) => p.category === reference) : undefined) ??
     STOCK_CLIP_PRESETS.find((p) => p.category === key);
-  const texts = preset?.texts[language as (typeof STOCK_CLIP_LANGUAGES)[number]] as readonly string[] | undefined;
+  const texts = preset?.texts[language as StockClipLanguage] as readonly string[] | undefined;
   return texts?.[index] ?? null;
 }
 
 /** 클론 대사에 기본 목소리 대사가 없는 언어는 한국어로 굽는다(등록 화면이 고르게 하는 언어는 ko·en·ja 다). */
-function cloneLineLanguage(language: string): (typeof STOCK_CLIP_LANGUAGES)[number] {
-  return (STOCK_CLIP_LANGUAGES as readonly string[]).includes(language)
-    ? (language as (typeof STOCK_CLIP_LANGUAGES)[number])
+function cloneLineLanguage(language: string): StockClipLanguage {
+  return (STOCK_CONTENT_LANGUAGES as readonly string[]).includes(language)
+    ? (language as StockClipLanguage)
     : 'ko';
 }
 

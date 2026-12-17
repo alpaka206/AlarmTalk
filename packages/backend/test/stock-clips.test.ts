@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { Client } from '@libsql/client/web';
-import { STOCK_CONTENT_BASELINE_SET_IDS } from '@alarmtalk/shared';
+import { STOCK_CONTENT_BASELINE_SET_IDS, STOCK_CONTENT_LANGUAGES } from '@alarmtalk/shared';
 import {
   STOCK_CLIP_PRESETS,
-  STOCK_CLIP_LANGUAGES,
   STOCK_GREETING_CATEGORY,
   findMissingStockTargets,
   stockCategoryReleased,
@@ -17,7 +16,7 @@ describe('STOCK_CLIP_PRESETS (확정 리터럴)', () => {
   it('모든 카테고리가 3개 언어를 갖고, 언어별 variant 수가 같다', () => {
     for (const preset of STOCK_CLIP_PRESETS) {
       const texts = preset.texts as Record<string, readonly string[]>;
-      expect(Object.keys(texts).sort()).toEqual([...STOCK_CLIP_LANGUAGES].sort());
+      expect(Object.keys(texts).sort()).toEqual([...STOCK_CONTENT_LANGUAGES].sort());
       const counts = new Set(Object.values(texts).map((list) => list.length));
       expect(counts.size).toBe(1);
     }
