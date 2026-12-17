@@ -156,7 +156,7 @@ enum LocalHolidayCalendar {
                           countryCode: String = HolidayStore.defaultCountryCode) -> Bool {
         switch countryCode.uppercased() {
         case "KR":
-            let epoch = KoreanLunarHolidayEngine.epochDay(year: y, month: m, day: d)
+            let epoch = SajuFortune.epochDay(year: y, month: m, day: d)
             return isKoreanFixedHoliday(month: m, day: d)
                 || KoreanLunarHolidayEngine.isLunarHoliday(epochDay: epoch, year: y)
                 || KoreanLunarHolidayEngine.isSubstituteHoliday(epochDay: epoch, year: y)
@@ -418,7 +418,7 @@ final class HolidayStore: ObservableObject {
         cal.timeZone = timeZone
         let comps = cal.dateComponents([.year, .month, .day], from: date)
         guard let y = comps.year, let m = comps.month, let d = comps.day else { return false }
-        let epochDay = KoreanLunarHolidayEngine.epochDay(year: y, month: m, day: d)
+        let epochDay = SajuFortune.epochDay(year: y, month: m, day: d)
         let inCache = holidays.contains { h in
             h.countryCode.uppercased() == cc.uppercased() &&
                 h.epochDay == epochDay
@@ -491,7 +491,7 @@ final class HolidayStore: ObservableObject {
                 collected.append(
                     HolidayEntity(
                         countryCode: Self.defaultCountryCode,
-                        epochDay: Self.epochDay(of: date.date)
+                        epochDay: KoreanLunarHolidayEngine.epochDay(of: date.date)
                     )
                 )
             }
@@ -518,13 +518,6 @@ final class HolidayStore: ObservableObject {
     }
 
     // MARK: Helpers
-
-    /// LocalDate.toEpochDay 동등: 1970-01-01 을 0 으로 하는 정수 day.
-    /// Asia/Seoul 고정 캘린더로 계산하여 HolidaySeedData.ymd(Asia/Seoul) 및 계산 엔진과 정확히 일치시킨다.
-    /// (기존엔 start 는 gregorian, diff 는 Calendar.current 라서 디바이스 TZ 에 따라 ±1 이 가능했던 버그.)
-    static func epochDay(of date: Date) -> Int {
-        return KoreanLunarHolidayEngine.epochDay(of: date)
-    }
 
     static func formatDate(_ date: Date) -> String {
         let fmt = DateFormatter()

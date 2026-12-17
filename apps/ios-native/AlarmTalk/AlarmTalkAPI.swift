@@ -501,7 +501,7 @@ final class AlarmTalkAPI: @unchecked Sendable {
               let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]) else {
             return nil
         }
-        return KoreanLunarHolidayEngine.epochDay(year: y, month: m, day: d)
+        return SajuFortune.epochDay(year: y, month: m, day: d)
     }
 
     /// - Parameter refreshStoreState: `true` 면 서버가 **애플에 직접 물어** 갱신 상태를
