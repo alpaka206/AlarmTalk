@@ -109,13 +109,10 @@ enum FortunePromptInputFormat {
         }
     }
 
+    /// 달력에 있는 날짜인가 — 사주 계산(`SajuFortune.parseBirthDate`)이 읽을 수 있는 값만 받는다.
+    /// ⚠ 기기 시간대의 `DateFormatter` 로 판정하지 말 것 — 그 시간대에서 자정이 없는 날(서머타임 시작일)을 틀린 날짜로 읽는다.
     static func isValidBirthDate(_ value: String) -> Bool {
-        let normalized = normalizedBirthDate(value)
-        guard normalized.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else {
-            return false
-        }
-        let formatter = dateFormatter
-        return formatter.date(from: normalized) != nil
+        SajuFortune.parseBirthDate(normalizedBirthDate(value)) != nil
     }
 
     /// ⚠ 판정은 서버(`packages/shared/src/schemas/fortune.ts` 의 `isValidFortuneBirthTime`)와
@@ -138,16 +135,6 @@ enum FortunePromptInputFormat {
         !normalizedGender(gender).isEmpty &&
             isValidBirthDate(birthDate) &&
             isValidBirthTime(birthTime)
-    }
-
-    private static var dateFormatter: DateFormatter {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.isLenient = false
-        return formatter
     }
 }
 

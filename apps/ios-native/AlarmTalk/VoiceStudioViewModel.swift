@@ -522,10 +522,10 @@ final class VoiceStudioViewModel: ObservableObject {
         (weatherCountry).nilIfBlank != nil && (weatherCity).nilIfBlank != nil
     }
 
+    /// 운세 정보가 다 찼는가 — 문구 화면·설정과 **같은 판정**(`FortunePromptInputFormat.isComplete`)이다.
+    /// 비어 있지 않은지만 보면 형식이 틀린 값으로 편집기가 생성을 시도해 서버에서 거절당한다.
     var hasFortuneInfo: Bool {
-        (fortuneGender).nilIfBlank != nil &&
-            (fortuneBirthDate).nilIfBlank != nil &&
-            (fortuneBirthTime).nilIfBlank != nil
+        FortunePromptInputFormat.isComplete(gender: fortuneGender, birthDate: fortuneBirthDate, birthTime: fortuneBirthTime)
     }
 
     /// 편집기가 **기본 목소리처럼**(무료·테마 클립·기본 개수표) 다루는 목소리인가 — 기본 목소리 4종.
