@@ -666,7 +666,9 @@ tts.post('/generate', async (c) => {
           voiceProfileId: body.voice_profile_id,
           voiceGeneration: requestVoiceGeneration,
           language: normalizeSynthesisLanguage(body.language),
-          translate: body.translate === true,
+          // ⚠ 번역은 2026-12-06 에 없앴다 — 옛 앱이 `translate: true` 를 보내도 같은 글자·같은 소리다. 요청 값을 실으면
+          //   같은 결과가 다른 논리 키를 얻어 '새 제작' 으로 한 번 더 센다. 지금까지의 키(false)에 고정한다.
+          translate: false,
           text: userTypedText,
         })
       : null;
