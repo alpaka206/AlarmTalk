@@ -200,6 +200,7 @@ internal fun MenuTabPanel(
         // 화면·언어 — 토스의 '언어/화면 테마' 행처럼 전체 탭에서 바로 관리한다.
         SettingsCard(title = null) {
             SettingsRow(
+                verticalPadding = 8.dp,
                 label = stringResource(R.string.hs_settings_theme),
                 value = themeModeLabel(context, themeMode),
                 onClick = { themeSheetVisible = true },
@@ -221,6 +222,7 @@ internal fun MenuTabPanel(
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
                 SettingsRow(
+                    verticalPadding = 8.dp,
                     label = stringResource(R.string.menu_language_label),
                     value = languageValue,
                     onClick = {
@@ -236,6 +238,7 @@ internal fun MenuTabPanel(
         }
         SettingsCard(title = null) {
             SettingsRow(
+                verticalPadding = 8.dp,
                 label = stringResource(R.string.hs_profile_menu_pass),
                 value = null,
                 onClick = onOpenBilling,
