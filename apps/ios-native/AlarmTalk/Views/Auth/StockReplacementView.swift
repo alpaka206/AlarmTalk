@@ -18,7 +18,7 @@ struct StockReplacementView: View {
 
     private var percentLabel: String? {
         guard let progress, progress.total > 0 else { return nil }
-        return "\(min(progress.done * 100 / progress.total, 99))%"
+        return "\(ClipReadiness.percent(done: progress.done, total: progress.total))%"
     }
 
     var body: some View {
