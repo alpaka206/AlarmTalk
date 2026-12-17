@@ -962,7 +962,8 @@ enum APIError: LocalizedError {
         return false
     }
 
-    /// 매핑된 백엔드 error_code 가 있으면 노출. VoiceStudioViewModel.mapVoiceError 가 사용.
+    /// 서버 응답의 `error_code`(없으면 nil). `APIError.server` 는 응답 해석(`interpret`) 한 곳에서만 만들어지고
+    /// 거기서 이미 채우므로, 문구(message)에서 코드를 다시 긁어낼 일은 없다.
     var serverErrorCode: String? {
         if case .server(_, _, let code) = self { return code }
         return nil

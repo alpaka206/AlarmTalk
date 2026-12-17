@@ -2852,7 +2852,7 @@ struct AlarmEditorSheet: View {
             do {
                 cachedLocalAudio = try await cachedLocalAudioForSave(existing: existing)
             } catch {
-                localAudioMessage = AudioUserFacingError.message(for: error, fallback: String(localized: "선택한 알람 음성을 준비하지 못했어요."))
+                localAudioMessage = userFacingErrorMessage(error, fallback: String(localized: "선택한 알람 음성을 준비하지 못했어요."))
                 return
             }
         } else {
@@ -3018,7 +3018,7 @@ struct AlarmEditorSheet: View {
         } catch {
             validationAlert = ValidationAlertContent(
                 title: String(localized: "저장할 수 없어요"),
-                message: AudioUserFacingError.message(for: error, fallback: String(localized: "알람 설정을 확인해 주세요."))
+                message: userFacingErrorMessage(error, fallback: String(localized: "알람 설정을 확인해 주세요."))
             )
             return
         }
@@ -3303,7 +3303,7 @@ struct AlarmEditorSheet: View {
                 try await localRecorder.start()
                 localAudioMessage = String(localized: "녹음 중…")
             } catch {
-                localAudioMessage = AudioUserFacingError.message(for: error, fallback: String(localized: "녹음을 시작할 수 없어요."))
+                localAudioMessage = userFacingErrorMessage(error, fallback: String(localized: "녹음을 시작할 수 없어요."))
             }
         }
     }
@@ -3337,7 +3337,7 @@ struct AlarmEditorSheet: View {
                 }
             } catch {
                 stopAllEditorPreviews()
-                localAudioMessage = AudioUserFacingError.message(for: error, fallback: String(localized: "미리듣기를 재생하지 못했어요."))
+                localAudioMessage = userFacingErrorMessage(error, fallback: String(localized: "미리듣기를 재생하지 못했어요."))
             }
         }
     }

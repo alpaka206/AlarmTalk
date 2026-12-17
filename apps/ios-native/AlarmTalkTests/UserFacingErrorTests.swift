@@ -39,13 +39,13 @@ final class UserFacingErrorTests: XCTestCase {
         }
     }
 
-    func test_purchaseMapperPreservesTranslatedAppAndNetworkDescriptions() {
+    func test_purchaseFailuresPreserveTranslatedAppAndNetworkDescriptions() {
         for message in ["Could not complete the purchase.", "購入を完了できませんでした。"] {
-            XCTAssertEqual(SubscriptionManager.userFacingPurchaseError(AppMessage(errorDescription: message), fallback: "fallback"), message)
+            XCTAssertEqual(userFacingErrorMessage(AppMessage(errorDescription: message), fallback: "fallback"), message)
             let error = URLError(.notConnectedToInternet, userInfo: [NSLocalizedDescriptionKey: message])
-            XCTAssertEqual(SubscriptionManager.userFacingPurchaseError(error, fallback: "fallback"), message)
+            XCTAssertEqual(userFacingErrorMessage(error, fallback: "fallback"), message)
         }
-        XCTAssertEqual(SubscriptionManager.userFacingPurchaseError(Described(errorDescription: "내부 오류"), fallback: "fallback"), "fallback")
+        XCTAssertEqual(userFacingErrorMessage(Described(errorDescription: "내부 오류"), fallback: "fallback"), "fallback")
     }
 
     // MARK: - 맹글링된 내부 이름이 새지 않는다

@@ -236,7 +236,7 @@ struct VoiceCloneUploadFlow: View {
                 Task { await importAudioFile(source) }
             case .failure(let error):
                 // 안드로이드 `voices_selected_audio_unusable` 과 같은 말.
-                localError = AudioUserFacingError.message(for: error, fallback: String(localized: "선택한 오디오를 사용할 수 없어요."))
+                localError = userFacingErrorMessage(error, fallback: String(localized: "선택한 오디오를 사용할 수 없어요."))
             }
         }
         // ⚠ **이 시트에서 동의했으면 등록을 이어서 한다**(Codex #703 P2). 시트의 '확인' 이 동의만 기록하고 끝나면 사용자가
@@ -888,7 +888,7 @@ struct VoiceCloneUploadFlow: View {
                     language: previewLanguage
                 )
             } catch {
-                let message = AudioUserFacingError.message(for: error, fallback: String(localized: "선택한 음성을 준비하지 못했어요."))
+                let message = userFacingErrorMessage(error, fallback: String(localized: "선택한 음성을 준비하지 못했어요."))
                 localError = message
                 voice.statusMessage = message
                 registrationStep = .details
@@ -1075,7 +1075,7 @@ struct VoiceCloneUploadFlow: View {
         do {
             importedURL = try copyImportedAudio(source)
         } catch {
-            localError = AudioUserFacingError.message(for: error, fallback: String(localized: "선택한 오디오를 사용할 수 없어요."))
+            localError = userFacingErrorMessage(error, fallback: String(localized: "선택한 오디오를 사용할 수 없어요."))
             return
         }
         guard let durationMs = try? await readAudioDurationMs(importedURL) else {

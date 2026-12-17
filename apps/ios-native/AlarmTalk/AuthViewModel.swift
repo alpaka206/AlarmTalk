@@ -334,19 +334,16 @@ final class AuthViewModel: ObservableObject {
             ?? userFacingErrorMessage(error, fallback: String(localized: "로그인에 실패했어요"))
     }
 
-    /// 인증 코드를 확인하는 세 자리(인증 확인 · 가입 · 비밀번호 재설정 확정)의 실패를 사용자
-    /// 문구로 바꾼다. 층 순서는 **공용 표 → 그 화면의 폴백**이고, 셋 다 서버의 같은 판정
-    /// (`checkEmailVerificationCode`)을 지나므로 문장도 같은 표에서 고른다
-    /// (`docs/spec/error-codes.md` §4 — 표를 부르는 아홉 자리).
-    ///
-    /// ⚠ **'맞지 않아요' 를 `fallback` 으로 넘기지 말 것.** 그 말은 `AUTH_EMAIL_CODE_INVALID` 일
-    /// 때만 한다(표가 그 문장을 준다). 예전에는 인증 확인의 폴백이 "인증 코드가 맞지 않아요" 였고
-    /// 폴백 헬퍼는 코드를 보지 않아, 시도 상한(429)·만료·네트워크 실패까지 전부 그렇게 읽혔다 —
-    /// 상한에 닿은 사람은 맞는 코드를 넣어도 같은 답을 들었고, 다시 받으라는 말은 어디에도
-    /// 없었다(2026-10-09 prod).
-    nonisolated static func emailCodeErrorMessage(for error: Error, fallback: String) -> String {
-        APIErrorMessages.message(for: error, fallback: fallback)
-    }
+    // 인증 코드를 확인하는 세 자리(인증 확인 · 가입 · 비밀번호 재설정 확정)의 실패 문구는
+    // `APIErrorMessages.message(for:fallback:)` 로 고른다 — 층 순서는 **공용 표 → 그 화면의 폴백**이고,
+    // 셋 다 서버의 같은 판정(`checkEmailVerificationCode`)을 지나므로 문장도 같은 표에서 고른다
+    // (`docs/spec/error-codes.md` §4 — 표를 부르는 아홉 자리).
+    //
+    // ⚠ **'맞지 않아요' 를 `fallback` 으로 넘기지 말 것.** 그 말은 `AUTH_EMAIL_CODE_INVALID` 일
+    // 때만 한다(표가 그 문장을 준다). 예전에는 인증 확인의 폴백이 "인증 코드가 맞지 않아요" 였고
+    // 폴백 헬퍼는 코드를 보지 않아, 시도 상한(429)·만료·네트워크 실패까지 전부 그렇게 읽혔다 —
+    // 상한에 닿은 사람은 맞는 코드를 넣어도 같은 답을 들었고, 다시 받으라는 말은 어디에도
+    // 없었다(2026-10-09 prod).
 
     /// 서버가 **코드를 거절한** 답인가 — 틀림 · 만료 · 시도 상한 셋뿐이다. 이때만 코드 칸을 비우고
     /// (`emailCodeFieldClearTick`), 가입 화면은 '인증 완료' 를 내려 코드 줄과 다시 받기를 되돌린다.
@@ -927,7 +924,7 @@ final class AuthViewModel: ObservableObject {
             showEmailCodeError(
                 // 코드가 없거나 표에 없는 실패(네트워크·5xx)는 중립 문장이다 — 맞는 코드를 든
                 // 사람에게 틀렸다고 말하지 않는다.
-                Self.emailCodeErrorMessage(for: error, fallback: APIErrorMessages.temporaryFailure),
+                APIErrorMessages.message(for: error, fallback: APIErrorMessages.temporaryFailure),
                 refused: Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode)
             )
             return false
@@ -1001,7 +998,7 @@ final class AuthViewModel: ObservableObject {
             // 말하게 된다. 코드와 무관한 실패(네트워크·`RATE_LIMITED`)는 인증 상태를 건드리지 않는다 —
             // 같은 코드로 다시 누르면 된다.
             showEmailCodeError(
-                Self.emailCodeErrorMessage(for: error, fallback: String(localized: "회원가입에 실패했어요")),
+                APIErrorMessages.message(for: error, fallback: String(localized: "회원가입에 실패했어요")),
                 refused: Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode)
             )
         }
@@ -1080,7 +1077,7 @@ final class AuthViewModel: ObservableObject {
         } catch {
             reportFailure("Password reset code verify failed", error)
             // 코드가 없거나 표에 없는 실패(네트워크·5xx)는 중립 문장이다 — 맞는 코드를 든 사람에게 틀렸다고 말하지 않는다.
-            failStatus(Self.emailCodeErrorMessage(for: error, fallback: APIErrorMessages.temporaryFailure))
+            failStatus(APIErrorMessages.message(for: error, fallback: APIErrorMessages.temporaryFailure))
             if Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode) {
                 emailCodeFieldClearTick &+= 1
             }
@@ -1118,7 +1115,7 @@ final class AuthViewModel: ObservableObject {
             reportFailure("Password reset confirm failed", error)
             // 재설정 확정도 같은 판정으로 코드를 본다 — 문장은 표에서 고르고, 코드가 거절됐으면
             // 칸을 비운다. 다시 받는 길은 그 화면의 요청 버튼이다(`PasswordResetView.sendCodeButton`).
-            failStatus(Self.emailCodeErrorMessage(for: error, fallback: String(localized: "비밀번호 재설정에 실패했어요.")))
+            failStatus(APIErrorMessages.message(for: error, fallback: String(localized: "비밀번호 재설정에 실패했어요.")))
             if Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode) {
                 emailCodeFieldClearTick &+= 1
                 // 확인을 마친 뒤 10분이 지나 만료로 거절되면 '인증됨' 도 내려야 코드 줄과 `다시 받기` 가 돌아온다.

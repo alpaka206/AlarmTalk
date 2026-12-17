@@ -33,24 +33,20 @@ final class SocialFeatureViewModelBillingTests: XCTestCase {
             SocialFeatureViewModel.billingFailureMessage(errorCode: "GIFT_PERSONAL_ONLY", fallback: "fallback"),
             "fallback"
         )
-        let raw = #"{"error":"Gift is personal only","error_code":"GIFT_PERSONAL_ONLY"}"#
-        let encoded = APIError.server(status: 400, message: raw, errorCode: nil)
-        XCTAssertEqual(SocialFeatureViewModel.billingErrorMessage(encoded, fallback: "fallback"), "fallback")
+        let gift = APIError.server(status: 400, message: "Gift is personal only", errorCode: "GIFT_PERSONAL_ONLY")
+        XCTAssertEqual(SocialFeatureViewModel.billingErrorMessage(gift, fallback: "fallback"), "fallback")
     }
 
-    func test_billingErrorMessage_readsApiErrorCodeAndJsonFallback() {
+    func test_billingErrorMessage_readsApiErrorCodeOnly() {
         let direct = APIError.server(status: 400, message: "Already on this plan", errorCode: "SAME_PLAN")
         XCTAssertEqual(
             SocialFeatureViewModel.billingErrorMessage(direct, fallback: "fallback"),
             "이미 사용 중인 이용권이에요"
         )
 
-        let raw = #"{"error":"Plan not found","error_code":"PLAN_NOT_FOUND"}"#
-        let encoded = APIError.server(status: 404, message: raw, errorCode: nil)
-        XCTAssertEqual(
-            SocialFeatureViewModel.billingErrorMessage(encoded, fallback: "fallback"),
-            "이용권 정보를 찾지 못했어요"
-        )
+        // 코드는 `error_code` 에서만 읽는다 — 문장 안의 코드 글자는 보지 않는다.
+        let inMessage = APIError.server(status: 404, message: "PLAN_NOT_FOUND", errorCode: nil)
+        XCTAssertEqual(SocialFeatureViewModel.billingErrorMessage(inMessage, fallback: "fallback"), "fallback")
     }
 
     func test_billingErrorMessage_usesFallbackWhenCodeIsUnknown() {

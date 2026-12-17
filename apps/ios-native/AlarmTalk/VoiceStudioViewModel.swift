@@ -1273,7 +1273,7 @@ final class VoiceStudioViewModel: ObservableObject {
             return prepared
         } catch {
             if !answerRecorded { recordManualGenerationFailure(error) }
-            lastGenerateErrorCode = serverErrorCode(of: error)
+            lastGenerateErrorCode = (error as? APIError)?.serverErrorCode
             statusMessage = mapVoiceError(error, fallback: String(localized: "음성 생성에 실패했어요."))
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return nil

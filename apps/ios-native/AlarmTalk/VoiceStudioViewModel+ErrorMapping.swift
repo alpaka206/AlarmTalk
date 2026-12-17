@@ -19,7 +19,7 @@ extension VoiceStudioViewModel {
     /// `userFacingErrorMessage(error, fallback:)` 를 그 자리의 폴백과 함께 부른다(안드로이드 `userFacingError` 짝).
     /// 외부에서도 테스트하기 위해 nonisolated.
     nonisolated func mapVoiceError(_ error: Error, fallback: String) -> String {
-        if let code = extractServerErrorCode(from: error),
+        if let code = (error as? APIError)?.serverErrorCode,
            let message = Self.localizedVoiceMessage(forCode: code) {
             return message
         }
@@ -50,7 +50,7 @@ extension VoiceStudioViewModel {
     /// `docs/spec/voice-and-message.md` §4-1 「월 등록 한도」 ③). 코드는 문구를 고를 때와 같은
     /// 방법으로 읽는다 — 문구는 한도라고 말하는데 흐름은 안 끝나는 어긋남을 만들지 않는다.
     nonisolated func isMonthlyLimitRejection(_ error: Error) -> Bool {
-        extractServerErrorCode(from: error) == "VOICE_MONTHLY_CHANGE_LIMIT_REACHED"
+        (error as? APIError)?.serverErrorCode == "VOICE_MONTHLY_CHANGE_LIMIT_REACHED"
     }
 
     /// 서버가 등록 녹음에 **말소리가 거의 없다**고 거절한 것인가(`400 VOICE_CLONE_NO_SPEECH`).
@@ -60,82 +60,6 @@ extension VoiceStudioViewModel {
     /// 않는다 — 서버는 아무것도 쓰지 않았고 이번 달 등록도 그대로라 다시 녹음하는 데 제한이 없다. 코드는 문구를 고를
     /// 때와 같은 방법으로 읽는다.
     nonisolated func isNoSpeechRejection(_ error: Error) -> Bool {
-        extractServerErrorCode(from: error) == "VOICE_CLONE_NO_SPEECH"
+        (error as? APIError)?.serverErrorCode == "VOICE_CLONE_NO_SPEECH"
     }
-
-    /// 서버 응답의 `error_code`(없으면 nil) — 문구를 고를 때와 같은 방법으로 읽는다.
-    nonisolated func serverErrorCode(of error: Error) -> String? {
-        extractServerErrorCode(from: error)
-    }
-
-    private nonisolated func extractServerErrorCode(from error: Error) -> String? {
-        // 1) 정상 경로 — APIError 가 errorCode 를 보존하고 있다.
-        if let apiError = error as? APIError, let code = apiError.serverErrorCode {
-            return code
-        }
-        // 2) 폴백 — message 안에 JSON 또는 raw code 가 박혀 있는 경우.
-        guard let apiError = error as? APIError, case .server(_, let message, _) = apiError else {
-            return nil
-        }
-        if let data = message.data(using: .utf8) {
-            let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
-            if let decoded = try? decoder.decode(ServerError.self, from: data),
-               let code = decoded.errorCode {
-                return code
-            }
-        }
-        for code in Self.knownErrorCodes where message.contains(code) {
-            return code
-        }
-        return nil
-    }
-
-    /// 응답 본문에서 코드를 **문자열로** 찾아야 하는 폴백용 목록.
-    ///
-    /// 정상 경로는 `APIError.serverErrorCode` 다. 이 목록은 그게 비었을 때(옛 응답 형태,
-    /// 프록시가 본문을 감싼 경우) message 안에서 코드를 긁어내는 마지막 수단이다.
-    /// ⚠ 새 코드를 `APIErrorMessages` 에 더했으면 여기에도 더한다 — 안 그러면 그 코드는
-    /// 폴백 경로에서 **영영 발견되지 않는다.**
-    nonisolated static let knownErrorCodes: [String] = [
-        // 목소리 화면 고유
-        "VOICE_PROFILE_NOT_FOUND",
-        "INVALID_VOICE_PROFILE_ID",
-        "NAME_TOO_LONG",
-        "AUDIO_AND_NAME_REQUIRED",
-        // 공용 표가 받는 것들
-        "RATE_LIMITED",
-        "REQUEST_BODY_TOO_LARGE",
-        "INTERNAL_ERROR",
-        "AUTH_INVALID_CREDENTIALS",
-        "AUTH_EMAIL_CODE_INVALID",
-        "AUTH_EMAIL_CODE_EXPIRED",
-        "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED",
-        "ACCOUNT_PENDING_DELETION",
-        "TOKEN_REVOKED",
-        "AUTH_TOKEN_EXPIRED",
-        "AUTH_USER_NOT_FOUND",
-        "VOICE_FEATURE_REQUIRES_PAID_PLAN",
-        "VOICE_LOCKED_FREE_PLAN",
-        "FREE_PLAN_PRESET_ONLY",
-        "BASIC_VOICE_PRESET_ONLY",
-        "MANUAL_TTS_QUOTA_EXCEEDED",
-        "VOICE_CLONE_AUDIO_TOO_SHORT",
-        "VOICE_CLONE_AUDIO_TOO_LONG",
-        "VOICE_CLONE_NO_SPEECH",
-        "INVALID_DURATION",
-        "INVALID_AUDIO_MIME_TYPE",
-        "VOICE_SLOT_EXHAUSTED",
-        "VOICE_CAPACITY_EXHAUSTED",
-        "VOICE_LIMIT_REACHED",
-        "VOICE_FREE_PREVIEW_LIMIT_REACHED",
-        "VOICE_NOT_READY",
-        "VOICE_CLONING_FAILED",
-        "VOICE_MONTHLY_CHANGE_LIMIT_REACHED",
-        "VOICE_PREVIEW_REQUIRED",
-        "INVALID_VOICE_PITCH",
-        "VOICE_PITCH_LOCKED",
-        "CONSENT_REQUIRED",
-        "TTS_GENERATION_FAILED",
-    ]
 }

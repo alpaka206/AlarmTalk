@@ -29,7 +29,7 @@ final class EmailCodeErrorMessageTests: XCTestCase {
     // MARK: - 문장
 
     func test_틀린_코드만_맞지_않다고_말한다() {
-        let message = AuthViewModel.emailCodeErrorMessage(
+        let message = APIErrorMessages.message(
             for: refusal(400, "AUTH_EMAIL_CODE_INVALID"), fallback: verifyFallback
         )
 
@@ -40,10 +40,10 @@ final class EmailCodeErrorMessageTests: XCTestCase {
     /// 상한(429) 뒤에는 **맞는 코드를 넣어도** 같은 답이다. '맞지 않아요' 라고 말하면 사용자는
     /// 숫자만 다시 본다 — 할 일은 다시 받기 하나다.
     func test_만료와_시도_상한은_다시_받으라고_말한다() {
-        let expired = AuthViewModel.emailCodeErrorMessage(
+        let expired = APIErrorMessages.message(
             for: refusal(400, "AUTH_EMAIL_CODE_EXPIRED"), fallback: verifyFallback
         )
-        let attempts = AuthViewModel.emailCodeErrorMessage(
+        let attempts = APIErrorMessages.message(
             for: refusal(429, "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED"), fallback: verifyFallback
         )
 
@@ -57,7 +57,7 @@ final class EmailCodeErrorMessageTests: XCTestCase {
     /// 인증 라우트는 rate limit 미들웨어 뒤에 있어 `RATE_LIMITED` 429 가 실제로 온다. 상한의
     /// 429 와 상태코드가 같아도 **다른 말**이어야 한다 — 이쪽은 기다리면 풀린다.
     func test_그_밖의_코드는_표의_문장을_쓴다() {
-        let message = AuthViewModel.emailCodeErrorMessage(
+        let message = APIErrorMessages.message(
             for: refusal(429, "RATE_LIMITED"), fallback: verifyFallback
         )
 
@@ -75,13 +75,13 @@ final class EmailCodeErrorMessageTests: XCTestCase {
             APIError.invalidResponse,
         ]
         for failure in failures {
-            let message = AuthViewModel.emailCodeErrorMessage(for: failure, fallback: verifyFallback)
+            let message = APIErrorMessages.message(for: failure, fallback: verifyFallback)
             XCTAssertEqual(message, verifyFallback, "\(failure)")
             XCTAssertFalse(message.contains(mismatch), "\(failure)")
         }
 
         // 네트워크 실패는 시스템 문구가 나올 수 있다 — 무엇이든 '맞지 않아요' 는 아니다.
-        let offline = AuthViewModel.emailCodeErrorMessage(
+        let offline = APIErrorMessages.message(
             for: URLError(.notConnectedToInternet), fallback: verifyFallback
         )
         XCTAssertFalse(offline.isEmpty)
@@ -92,17 +92,17 @@ final class EmailCodeErrorMessageTests: XCTestCase {
     func test_가입과_재설정도_같은_표를_쓰고_폴백만_그_화면의_실패_문장이다() {
         for fallback in [registerFallback, resetFallback] {
             XCTAssertEqual(
-                AuthViewModel.emailCodeErrorMessage(for: refusal(400, "AUTH_EMAIL_CODE_EXPIRED"), fallback: fallback),
+                APIErrorMessages.message(for: refusal(400, "AUTH_EMAIL_CODE_EXPIRED"), fallback: fallback),
                 "인증 코드가 만료됐어요. 다시 받아 주세요."
             )
             XCTAssertEqual(
-                AuthViewModel.emailCodeErrorMessage(
+                APIErrorMessages.message(
                     for: refusal(429, "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED"), fallback: fallback
                 ),
                 "인증 코드를 너무 많이 틀렸어요. 다시 받아 주세요."
             )
             XCTAssertEqual(
-                AuthViewModel.emailCodeErrorMessage(
+                APIErrorMessages.message(
                     for: APIError.server(status: 500, message: "boom", errorCode: nil), fallback: fallback
                 ),
                 fallback
