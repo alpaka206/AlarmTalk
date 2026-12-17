@@ -1,10 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { argValue } from './env-file.ts';
-
-const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
-const BACKEND_DIR = resolve(SCRIPT_DIR, '..');
+// 러너와 같은 함수로 마지막 id 를 센다 — 예전에는 이 파일을 정규식으로 읽었다. migrations.ts 는 타입 import 하나뿐이라
+// CI 의 `node --experimental-strip-types`(Node 22)로 그대로 불러올 수 있다.
+import { migrationMaxId } from '../src/lib/migrations.ts';
 
 const DEFAULT_BASE_URLS = {
   dev: 'https://api-dev.alarm-talk.com',
@@ -17,15 +14,6 @@ function parseEnvName(): EnvName {
   const value = argValue('--env') ?? process.argv.slice(2).find((arg) => !arg.startsWith('--'));
   if (value === 'dev' || value === 'production') return value;
   throw new Error('Usage: run-remote-migrations.ts --env <dev|production>');
-}
-
-function migrationMaxId(): number {
-  const text = readFileSync(resolve(BACKEND_DIR, 'src/lib/migrations.ts'), 'utf8');
-  const ids = [...text.matchAll(/^\s*id:\s*(\d+),/gm)].map((match) => Number(match[1]));
-  if (ids.length === 0) {
-    throw new Error('No migration ids found in src/lib/migrations.ts');
-  }
-  return Math.max(...ids);
 }
 
 function parseNumberArg(name: string, fallback: number): number {
