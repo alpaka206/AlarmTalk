@@ -24,7 +24,9 @@ describe('buildDowngradeSignals 팬아웃', () => {
   });
 
   it('빈 id 는 건너뛴다', () => {
-    expect(buildDowngradeSignals(['', 'me'])).toEqual([{ userId: 'me', data: { type: 'voice_access_revoked' } }]);
+    expect(buildDowngradeSignals(['', 'me'])).toEqual([
+      { userId: 'me', data: { type: 'voice_access_revoked' } },
+    ]);
   });
 
   it('제자리 교체면 그 프로필 id·범위·세대를 싣는다 — 클라가 그 목소리의 직접 입력 알람만 정리한다', () => {
