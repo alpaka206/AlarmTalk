@@ -1,15 +1,7 @@
 package com.alarmtalk.app
 
-import android.app.AlarmManager
-import android.app.Activity
-import android.app.NotificationManager
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import com.alarmtalk.app.core.AlarmTalkLog
 import com.alarmtalk.app.data.CachedAlarmAudio
 import com.alarmtalk.app.data.VibrationPatterns
 import com.alarmtalk.app.network.BillingSubscriptionResponse
@@ -17,57 +9,6 @@ import java.io.File
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
-
-internal fun Context.canScheduleExactAlarms(): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
-    val am = getSystemService(AlarmManager::class.java) ?: return false
-    return am.canScheduleExactAlarms()
-}
-
-internal fun Context.canUseFullScreenIntent(): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
-    val nm = getSystemService(NotificationManager::class.java) ?: return false
-    return nm.canUseFullScreenIntent()
-}
-
-internal fun Context.openExactAlarmSettings() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-
-    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-        data = Uri.parse("package:$packageName")
-    }
-    startSettingsActivity(intent)
-}
-
-internal fun Context.openFullScreenIntentSettings() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-
-    val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-        data = Uri.parse("package:$packageName")
-    }
-    startSettingsActivity(intent)
-}
-
-internal fun Context.startSettingsActivity(intent: Intent) {
-    if (this !is Activity) {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    runCatching {
-        startActivity(intent)
-    }.recoverCatching { error ->
-        if (error is ActivityNotFoundException) {
-            startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.parse("package:$packageName")
-                },
-            )
-        } else {
-            throw error
-        }
-    }.onFailure { error ->
-        AlarmTalkLog.reportError("Failed to open settings", error)
-    }
-}
 
 internal fun voiceUploadPart(context: Context, audio: CachedAlarmAudio): MultipartBody.Part {
     val uri = Uri.parse(audio.localAudioUri)

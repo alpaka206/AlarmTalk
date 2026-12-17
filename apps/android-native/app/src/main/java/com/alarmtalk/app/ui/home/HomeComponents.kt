@@ -229,14 +229,12 @@ internal fun MenuTabPanel(
                     label = stringResource(R.string.menu_language_label),
                     value = languageValue,
                     onClick = {
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings.ACTION_APP_LOCALE_SETTINGS,
-                                    android.net.Uri.fromParts("package", context.packageName, null),
-                                ),
-                            )
-                        }
+                        context.startSettingsActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APP_LOCALE_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null),
+                            ),
+                        )
                     },
                 )
             }
