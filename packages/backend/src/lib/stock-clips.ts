@@ -743,7 +743,7 @@ export async function findMissingStockTargets(
           WHERE COALESCE(m.is_preset, 0) = 1 AND m.audio_url IS NOT NULL
             -- 은퇴한 행은 '있다' 로 세지 않는다 → 새 대사가 **새 id 로** 다시 구워진다.
             -- ⚠ **여기에는 배포 창 가드를 붙이지 말 것**(2026-09-08 감사). 이건 목록이
-            --   아니라 **무엇을 구울지 고르는 조회**다. messagesRetiredColumnReady 식으로
+            --   아니라 **무엇을 구울지 고르는 조회**다. 컬럼이 없을 때 조건을 빼는 식으로
             --   관용하면 은퇴한 행이 '있다' 로 세어져 targets 가 0 이 되고, 호출자가 그대로
             --   markPrerenderDone 을 찍는다(아래 drainPrerenderQueue,
             --   routes/voice-profile.ts 의 advance) — 그 목소리는 **영영 다시 구워지지
@@ -1477,72 +1477,6 @@ export interface LegacyBucketHint {
  *   (`FREE_BUCKET_CATEGORIES` 로 거른다). 힌트로 주면 앱이 그 값을 `bucketId` 에 적고 그 알람이 소개 문구로 운다.
  *   앱이 목록에서 만드는 힌트도 같은 이유로 무료 테마만 담는다(`FreeBucketOrder` / `FreeBucket.order`).
  */
-/**
- * `messages.retired_at`(#110)이 이미 있는가. **읽기 경로의 배포 창 방어에만 쓴다.**
- *
- * 한 번 있다고 확인되면 다시 묻지 않는다(컬럼은 사라지지 않는다). 없을 때만 매번 확인해
- * 마이그레이션이 끝나는 즉시 자연히 켜진다 — `renderedForCurrentVoiceSelect` 와 같은 규약.
- *
- * ⚠ **쓰기 경로에는 쓰지 말 것.** 게시 트랜잭션에서 이 조건을 빼면 그 한 번의 요청이
- * 영구히 잘못된 행을 남긴다 — 거기서는 컬럼이 없으면 통째로 롤백되는 것이 맞다.
- */
-let retiredColumnReady = false;
-export async function messagesRetiredColumnReady(db: DbExecutor): Promise<boolean> {
-  if (retiredColumnReady) return true;
-  const columns = await db.execute({ sql: "PRAGMA table_info('messages')", args: [] });
-  retiredColumnReady = columns.rows.some((row) => String(row.name) === 'retired_at');
-  return retiredColumnReady;
-}
-
-/**
- * 은퇴한 프리셋을 거르는 SQL 조각. **컬럼이 없으면 조건을 빼고 전부 준다.**
- *
- * 쓰는 곳이 둘이라(매니페스트 `GET /tts/stock-clips`, 진행 조회
- * `GET /voice/:id/prerender-status`) 조각도 여기 한 곳에 둔다 — 철자가 갈라지면 한쪽만
- * 가드가 걸린 상태가 생긴다. 개발자가 고정한 조각이라 사용자 값이 SQL 에 들어가지 않는다.
- *
- * ⚠ **읽기 경로에만 쓴다.** 게시 트랜잭션과 '무엇을 구울지 고르는 조회'
- * (`findMissingStockTargets`)에서 이 조건을 빼면 은퇴한 행이 '있다' 로 세어져 그 회차가
- * 조용히 끝난다 — 그쪽은 fail-closed 가 맞다(그 조회 위 주석 참조).
- */
-export async function retiredIsNullClause(db: DbExecutor, alias = 'm'): Promise<string> {
-  return (await messagesRetiredColumnReady(db)) ? `AND ${alias}.retired_at IS NULL` : '';
-}
-
-/**
- * `voice_prerender_queue.refresh_existing`(#101)이 이미 있는가. 규약은 위
- * `messagesRetiredColumnReady` 와 같다 — **읽기 경로의 배포 창 방어에만 쓴다.**
- *
- * prod 는 아직 #93 이라 #101 과 #110 이 **같은 배포에** 올라간다. 컬럼이 없으면 교체
- * 회차 자체가 존재할 수 없으므로(그 값을 1 로 적는 경로가 아직 마이그레이션 전이다)
- * '교체 회차면 좁힌다' 는 조건을 빼도 결과가 같다.
- */
-let prerenderRefreshColumnReadyFlag = false;
-export async function prerenderRefreshColumnReady(db: DbExecutor): Promise<boolean> {
-  if (prerenderRefreshColumnReadyFlag) return true;
-  const columns = await db.execute({
-    sql: "PRAGMA table_info('voice_prerender_queue')",
-    args: [],
-  });
-  prerenderRefreshColumnReadyFlag = columns.rows.some(
-    (row) => String(row.name) === 'refresh_existing',
-  );
-  return prerenderRefreshColumnReadyFlag;
-}
-
-/**
- * `voice_prerender_queue.supplement`(#143)이 이미 있는가. 규약은 위 `prerenderRefreshColumnReady` 와 같다 —
- * **읽기 경로의 배포 창 방어에만 쓴다**(`GET /voice/:id/prerender-status`). 컬럼이 없으면 보충 회차 자체가 존재할 수
- * 없으므로(그 값을 1 로 적는 경로가 아직 마이그레이션 전이다) '보충이면 done 으로 답한다' 를 빼도 결과가 같다.
- */
-let prerenderSupplementColumnReadyFlag = false;
-export async function prerenderSupplementColumnReady(db: DbExecutor): Promise<boolean> {
-  if (prerenderSupplementColumnReadyFlag) return true;
-  const columns = await db.execute({ sql: "PRAGMA table_info('voice_prerender_queue')", args: [] });
-  prerenderSupplementColumnReadyFlag = columns.rows.some((row) => String(row.name) === 'supplement');
-  return prerenderSupplementColumnReadyFlag;
-}
-
 export async function findLegacyBucketHints(db: Client): Promise<LegacyBucketHint[]> {
   const categories = [...FREE_BUCKET_CATEGORIES];
   const placeholders = categories.map(() => '?').join(', ');
@@ -1550,35 +1484,23 @@ export async function findLegacyBucketHints(db: Client): Promise<LegacyBucketHin
   // 회차가 쌓여도 응답이 무한정 커지지 않게 최근 것부터 자른다 — 옛 회차의 클립을 아직
   // 물고 있는 기기는 그 사이 강제 업데이트로 이미 갈아탔다.
   const RETIRED_HINT_LIMIT = 400;
-  // ⚠ **배포 창에는 `retired_at` 이 없다**(#110, CLAUDE.md 「배포가 마이그레이션보다 먼저」).
-  //   그냥 참조하면 매니페스트 응답이 통째로 500 이 된다 — 읽기 경로라 그럴 이유가 없다.
-  //   컬럼이 없으면 줄 힌트가 없다(은퇴한 행도 없다).
-  //   ⚠ 프로브와 아래 조회는 **각각 왕복**이라, 그 사이에 마이그레이션이 끝나면 이미
-  //   은퇴한 클립이 한 번 더 목록에 실릴 수 있다. 받아들이는 이유는 그 응답이 같은 창에서
-  //   조금 전에 보낸 것과 **글자 그대로 같기** 때문이다(#110 은 행을 표시만 하고 새로 만들지
-  //   않는다). 재바인더가 다음 회차의 `liveKeys` 로 갈아탄다 — 그게 원래 설계다.
-  //   이 동등성을 **쓰기 경로나 과다 목록에 안전하지 않은 소비자에 기대지 말 것.**
   const systemPresets = `SELECT m.id AS message_id, m.category AS category, m.language AS language
             FROM messages m
             JOIN voice_profiles vp ON vp.id = m.voice_profile_id
            WHERE COALESCE(m.is_preset, 0) = 1
              AND COALESCE(vp.is_system, 0) = 1
              AND m.category IN (${placeholders})`;
-  // ① 지금 쓰는 것(옛 앱용 — 위 머리말). 컬럼이 없으면(배포 창) 전부가 지금 것이다.
+  // ① 지금 쓰는 것(옛 앱용 — 위 머리말).
   const active = await db.execute({
-    sql: `${systemPresets} ${await retiredIsNullClause(db)} ORDER BY m.category, m.language, m.id`,
+    sql: `${systemPresets} AND m.retired_at IS NULL ORDER BY m.category, m.language, m.id`,
     args: categories,
   });
-  // ② 은퇴한 것 — 최근 것부터 상한까지. 컬럼이 없으면(배포 창) 은퇴한 행도 없다.
-  const retired = (await messagesRetiredColumnReady(db))
-    ? (
-        await db.execute({
-          sql: `${systemPresets} AND m.retired_at IS NOT NULL ORDER BY m.retired_at DESC LIMIT ?`,
-          args: [...categories, RETIRED_HINT_LIMIT],
-        })
-      ).rows
-    : [];
-  return [...active.rows, ...retired].map((row) => ({
+  // ② 은퇴한 것 — 최근 것부터 상한까지.
+  const retired = await db.execute({
+    sql: `${systemPresets} AND m.retired_at IS NOT NULL ORDER BY m.retired_at DESC LIMIT ?`,
+    args: [...categories, RETIRED_HINT_LIMIT],
+  });
+  return [...active.rows, ...retired.rows].map((row) => ({
     messageId: String(row.message_id),
     category: String(row.category),
     language: String(row.language ?? 'ko'),

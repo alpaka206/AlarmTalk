@@ -42,8 +42,6 @@ import {
   releasedStockContentSets,
   stockCategoryReleased,
   normalizeStockCategory,
-  prerenderRefreshColumnReady,
-  retiredIsNullClause,
   STOCK_CLIP_PRESETS,
   STOCK_GREETING_CATEGORY,
 } from '../lib/stock-clips';
@@ -1439,21 +1437,10 @@ tts.get('/messages/:id/audio', async (c) => {
 });
 
 /**
- * 프리셋 준비 신호를 만드는 SQL 조각. **컬럼이 없으면 '준비됨' 으로 답한다.**
- *
- * ⚠ 배포는 마이그레이션보다 먼저 돈다(CLAUDE.md). `voice_prerender_queue.refresh_existing`
- * 을 그냥 참조하면 그 창(~1분) 동안 **모든 매니페스트 요청이 컬럼 없음으로 500** 이 되어
- * 옛 클라까지 클립 목록을 못 받는다. 읽기 경로라 fail-closed 로 둘 이유도 없다 — 그 창에는
- * 교체 자체가 커밋될 수 없으므로(쓰기 경로가 fail-closed 다) '준비됨' 이 사실이다.
- *
- * 한 번 있다고 확인되면 다시 묻지 않는다(컬럼은 사라지지 않는다). 없을 때만 매번 확인해
- * 마이그레이션이 끝나는 즉시 자연히 켜진다 — `customAudioMarkerSelect` 와 같은 규약.
+ * 프리셋 준비 신호 — 이 클립이 '지금 목소리' 로 구워졌는가(교체 회차가 아니면 언제나 1). 같은 판정을
+ * `GET /voice/:id/prerender-status` 도 쓴다.
  */
-async function renderedForCurrentVoiceSelect(db: DbExecutor): Promise<string> {
-  // 판정 플래그는 `lib/stock-clips.ts` 한 곳에 둔다 — 플래그가 둘이면 한쪽만 켜진 상태가
-  // 생긴다. 같은 컬럼을 `GET /voice/:id/prerender-status` 도 본다.
-  if (!(await prerenderRefreshColumnReady(db))) return '1 AS rendered_for_current_voice';
-  return `CASE
+const RENDERED_FOR_CURRENT_VOICE_SELECT = `CASE
                    WHEN COALESCE(q.refresh_existing, 0) = 0 THEN 1
                    WHEN EXISTS (
                      SELECT 1 FROM generated_audio_assets ga
@@ -1463,7 +1450,6 @@ async function renderedForCurrentVoiceSelect(db: DbExecutor): Promise<string> {
                    ) THEN 1
                    ELSE 0
                  END AS rendered_for_current_voice`;
-}
 
 tts.get('/stock-clips', async (c) => {
   const db = getDB(c.env);
@@ -1471,8 +1457,6 @@ tts.get('/stock-clips', async (c) => {
   // 로그인 식별자(구글 로그인이면 google_id)까지 매칭하기 위한 보조값이다.
   const userLoginId = c.get('userLoginId');
   const userPk = c.get('userIdPK') || userLoginId;
-  const renderedSelect = await renderedForCurrentVoiceSelect(db);
-  const retiredClause = await retiredIsNullClause(db);
   const result = await db.execute({
     sql: `SELECT m.id AS message_id, m.voice_profile_id, m.text, m.category, m.language,
                  m.variant, m.delivery_tags_json, m.audio_url, vp.name AS voice_name,
@@ -1484,15 +1468,14 @@ tts.get('/stock-clips', async (c) => {
                  -- 재렌더가 끝난 뒤에도 다시 받지 않아 회수된 목소리로 계속 운다.
                  -- 판정은 GET /voice/:id/prerender-status 의 완료 판정과 같은 식이다:
                  -- 그 오디오가 프로필의 현재 provider voice 로 만들어졌는가.
-                 ${renderedSelect}
+                 ${RENDERED_FOR_CURRENT_VOICE_SELECT}
           FROM messages m
           JOIN voice_profiles vp ON vp.id = m.voice_profile_id
           LEFT JOIN voice_prerender_queue q ON q.voice_profile_id = m.voice_profile_id
           WHERE COALESCE(m.is_preset, 0) = 1
             -- 은퇴한 행은 매니페스트에서 뺀다(#110). 행 자체는 남으므로 그 클립을 물고
             -- 있는 알람은 계속 저장되고 오디오도 그대로 받는다 — 목록에만 안 뜬다.
-            -- 배포 창에는 컬럼이 없어 조건이 빠진다(그때는 은퇴한 행도 없다).
-            ${retiredClause}
+            AND m.retired_at IS NULL
             AND (COALESCE(vp.is_system, 0) = 1 OR m.user_id IN (?, ?))
             AND vp.deleted_at IS NULL
             AND m.audio_url IS NOT NULL

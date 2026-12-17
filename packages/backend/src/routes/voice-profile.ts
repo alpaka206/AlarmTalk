@@ -20,15 +20,12 @@ import {
   generateStockClip,
   markPrerenderDone,
   notifyVoicePrerenderComplete,
-  prerenderRefreshColumnReady,
   PrerenderBudgetDeferredError,
-  prerenderSupplementColumnReady,
   excludeSupplementCategoriesSql,
   PrerenderSupersededError,
   releasePrerenderClaim,
   requestCloneContentSupplement,
   CLONE_SUPPLEMENT_THEMES,
-  retiredIsNullClause,
 } from '../lib/stock-clips';
 import {
   enqueueExternalDeletion,
@@ -117,32 +114,6 @@ const VOICE_MONTHLY_LIMIT = {
 
 function monthlyVoiceChangeLimitResponse(c: Context<AppEnv>) {
   return c.json({ ...VOICE_MONTHLY_LIMIT }, 429);
-}
-
-/**
- * **#106 배포 창을 견디는 읽기.**
- *
- * 배포가 마이그레이션보다 먼저 도는 구조라(AGENTS.md) 새 컬럼을 그대로 SELECT 하면 그 사이
- * `GET /voice` 가 **전부 500** 이 된다 — 목소리 탭도 편집기 목소리 목록도
- * 그 1분 동안 열리지 않는다.
- *
- * ⚠ **쓰기 경로에는 이 관용을 쓰지 말 것.** 쓰기가 새 컬럼만 빼고 진행하면 그 한 번의 요청이
- * 영구히 잘못된 행을 남긴다(그래서 교체 트랜잭션은 컬럼이 없으면 통째로 실패한다). 읽기는
- * 반대다 — 그 창에는 **교체 자체가 커밋될 수 없으므로** 표식이 비어 있는 것이 사실이고,
- * 클라는 '처음 본 프로필' 로 조용히 적어 둘 뿐 아무것도 강등하지 않는다.
- *
- * 한 번 있다고 확인되면 다시 묻지 않는다(컬럼은 사라지지 않는다). 없을 때만 매번 확인해
- * 마이그레이션이 끝나는 즉시 자연히 켜진다.
- */
-let voiceProfileMarkerColumnReady = false;
-export async function customAudioMarkerSelect(db: DbExecutor): Promise<string> {
-  if (!voiceProfileMarkerColumnReady) {
-    const columns = await db.execute({ sql: "PRAGMA table_info('voice_profiles')", args: [] });
-    voiceProfileMarkerColumnReady = columns.rows.some(
-      (row) => String(row.name) === 'custom_audio_invalidated_at',
-    );
-  }
-  return voiceProfileMarkerColumnReady ? 'custom_audio_invalidated_at' : "NULL AS custom_audio_invalidated_at";
 }
 
 /**
@@ -329,7 +300,6 @@ voiceProfile.get('/', async (c) => {
 
   // 시스템 제공(스톡) 보이스는 모든 사용자에게 노출 — 무료 플랜의 기본 목소리.
   // 내 목소리가 먼저, 시스템 보이스가 뒤에 오도록 정렬한다.
-  const markerSelect = await customAudioMarkerSelect(db);
   const [countRes, result] = await Promise.all([
     db.execute({
       sql: `SELECT COUNT(*) as total FROM voice_profiles WHERE (user_id IN (${ph}) OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause}`,
@@ -342,7 +312,7 @@ voiceProfile.get('/', async (c) => {
       // (`elevenlabs_voice_id`) 처럼 **클라가 쓰지도 않고 나가서도 안 되는** 컬럼이 있다.
       // 같은 파일이 users 조회에는 이미 컬럼을 나열하고 있었다 — 여기만 빠져 있었다.
       // 목록은 두 앱의 모델(`VoiceProfileApi.kt` / `AlarmTalkAPIModels.swift`)이 읽는 것.
-      sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, previewed_at, ${markerSelect} FROM voice_profiles WHERE (user_id IN (${ph}) OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause} ORDER BY COALESCE(is_system, 0) ASC, created_at DESC LIMIT ? OFFSET ?`,
+      sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, previewed_at, custom_audio_invalidated_at FROM voice_profiles WHERE (user_id IN (${ph}) OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause} ORDER BY COALESCE(is_system, 0) ASC, created_at DESC LIMIT ? OFFSET ?`,
       args: [...baseArgs, limit, offset],
     }),
   ]);
@@ -1938,26 +1908,8 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
     return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
   }
 
-  // ⚠ **이 조회는 배포 창(~1분)에도 열려 있어야 한다**(CLAUDE.md 「배포가 마이그레이션보다
-  //   먼저 돈다」). 아래 SQL 은 `messages.retired_at`(#110)·
-  //   `voice_prerender_queue.refresh_existing`(#101)을 보는데, prod 는 아직 #93 이라 둘이
-  //   **같은 배포에** 올라간다. 읽기 경로라 fail-closed 로 둘 이유가 없고, 그 창에는 은퇴한
-  //   행도 교체 회차도 **존재할 수 없어**(그 값을 쓰는 경로가 아직 마이그레이션 전이다)
-  //   조건을 빼도 개수가 같다 — 추측이 아니라 사실이다.
-  //   ⚠ **두 컬럼을 같이** 막는다. 하나만 막으면 다른 하나에서 똑같이 죽어 아무것도
-  //   달라지지 않는다.
-  //   ⚠ **"클라가 견딘다" 를 근거로 삼지 말 것**(2026-09-08 코덱스 지적). 안드로이드는
-  //   실패한 회차를 건너뛰고 5초 뒤 다시 묻지만(`ui/voices/VoiceProfileManagementPanel.kt`),
-  //   iOS 는 그때 `anyPending` 이 false 로 남아 **폴링 루프를 통째로 빠져나온다**
-  //   (`Views/Voices/VoiceProfileManagementPanel.swift` 의 `pollPrerenderStatuses`) —
-  //   화면을 다시 열기 전까지 진행률도, 소유자 주도 `advance` 도 멈춘다. 한쪽 플랫폼만
-  //   보고 "견딘다" 고 적었던 게 이 주석의 앞 판본이다.
-  const retiredClause = await retiredIsNullClause(db);
-  const refreshReady = await prerenderRefreshColumnReady(db);
-  const supplementReady = await prerenderSupplementColumnReady(db);
-  // 컬럼이 없으면 '교체 회차 좁히기' 자체가 성립하지 않는다 — 조건을 통째로 뺀다.
-  const refreshNarrowing = refreshReady
-    ? `AND (
+  // 교체 회차(`refresh_existing = 1`)면 '지금 목소리로 만든 것' 만 센다(아래).
+  const refreshNarrowing = `AND (
                  COALESCE(q.refresh_existing, 0) = 0
                  OR EXISTS (
                    SELECT 1 FROM generated_audio_assets ga
@@ -1966,8 +1918,7 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
                       AND ga.provider_voice_id = vp.elevenlabs_voice_id
                       AND julianday(ga.created_at) > julianday(q.requested_at)
                  )
-               )`
-    : '';
+               )`;
   const [generatedRes, queueRes] = await Promise.all([
     db.execute({
       // ⚠ **교체 회차는 '지금 목소리로 만든 것' 만 센다**(Codex #703 P2).
@@ -1985,7 +1936,7 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
               JOIN voice_profiles vp ON vp.id = m.voice_profile_id
               LEFT JOIN voice_prerender_queue q ON q.voice_profile_id = m.voice_profile_id
              WHERE m.voice_profile_id = ? AND COALESCE(m.is_preset, 0) = 1
-               ${retiredClause}
+               AND m.retired_at IS NULL
                AND m.audio_url IS NOT NULL
                -- 기본 세트만 센다 — 보충(스펙 §5-4)은 total 에 없다.
                ${excludeSupplementCategoriesSql('m')}
@@ -1993,8 +1944,7 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
       args: [id],
     }),
     db.execute({
-      // 보충 표시(#143)는 배포 창에 없을 수 있다 — 그때는 보충 회차도 있을 수 없어 0 으로 읽는다.
-      sql: `SELECT status, attempts, ${supplementReady ? 'supplement' : '0 AS supplement'}
+      sql: `SELECT status, attempts, supplement
               FROM voice_prerender_queue WHERE voice_profile_id = ?`,
       args: [id],
     }),
