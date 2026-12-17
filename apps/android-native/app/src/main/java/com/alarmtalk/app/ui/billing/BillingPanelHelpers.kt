@@ -14,7 +14,7 @@ internal fun passPlanName(
     fallback: String?,
 ): String = when (planKey) {
     "free" -> context.getString(R.string.billing_plan_free_name)
-    "personal", "individual", "plus" -> context.getString(R.string.billing_plan_personal_name)
+    "personal", "plus" -> context.getString(R.string.billing_plan_personal_name)
     else -> fallback?.takeIf { it.isNotBlank() } ?: context.getString(R.string.misc2_pass_plan_default)
 }
 
