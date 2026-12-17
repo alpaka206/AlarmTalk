@@ -992,7 +992,7 @@ internal fun AlarmEditorScreen(
                         charCount = text.length,
                     )
                     generationRecorded = true
-                    val rawAudioUri = response.audioUrl ?: response.audioObjectKey?.let { "r2://$it" }
+                    val rawAudioUri = response.rawAudioUri
                     val cacheKey = AlarmAudioStore.ttsCacheKey(
                         profileId = profileId,
                         text = response.text,

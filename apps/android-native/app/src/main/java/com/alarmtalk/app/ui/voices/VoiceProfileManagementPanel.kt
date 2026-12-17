@@ -1119,7 +1119,7 @@ internal fun VoiceProfileManagementPanel(
                     audioStore.cacheGeneratedAudio(
                         bytes = bytes,
                         format = response.audioFormat,
-                        rawAudioUri = response.audioUrl ?: response.audioObjectKey?.let { "r2://$it" },
+                        rawAudioUri = response.rawAudioUri,
                         displayName = "confirm_${voice.id}",
                         cacheKey = "confirm_${response.messageId}",
                         messageId = response.messageId,
