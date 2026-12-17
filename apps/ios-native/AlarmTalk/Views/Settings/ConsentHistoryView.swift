@@ -309,13 +309,7 @@ private struct ConsentRow: View {
 
     /// "2026-07-06 04:12:33"(UTC) → "26. 07. 06." (KST 보정, 안드로이드와 같은 표기)
     static func formatConsentDate(_ value: String?) -> String? {
-        guard let value, !value.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        let normalized = String(value.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "T").prefix(19))
-        let parser = DateFormatter()
-        parser.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        parser.timeZone = TimeZone(identifier: "UTC")
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        guard let date = parser.date(from: normalized) else { return nil }
+        guard let date = ServerTimestamp.parse(value) else { return nil }
         let out = DateFormatter()
         out.dateFormat = "yy. MM. dd."
         out.timeZone = TimeZone(identifier: "Asia/Seoul")

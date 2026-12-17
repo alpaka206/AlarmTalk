@@ -57,34 +57,14 @@ import StoreKit
 
 /// 이용권 카드 상태 줄의 날짜 — "2026.12.09"(안드로이드 `PassDateFormatter` 의 `yyyy.MM.dd`).
 func formatPassDate(_ value: String?) -> String? {
-    parsePassDate(value).map { BillingDisplayDateFormatter.string(from: $0) }
+    ServerTimestamp.parse(value).map { BillingDisplayDateFormatter.string(from: $0) }
 }
 
 /// 해지 알럿의 날짜 — "12월 9일"(기기 로케일·시간대의 '월 일'). 체험 첫 결제일과 같은 꼴이다
 /// (안드로이드 해지 알럿도 같은 꼴로 맞춘다 — 2026-11-22 두 앱 통일).
 func formatPassDay(_ value: String?) -> String? {
-    parsePassDate(value).map { $0.formatted(.dateTime.month(.wide).day()) }
+    ServerTimestamp.parse(value).map { $0.formatted(.dateTime.month(.wide).day()) }
 }
-
-private func parsePassDate(_ value: String?) -> Date? {
-    guard let value else { return nil }
-    return BillingISODateFormatter.date(from: value)
-        ?? BillingShortISODateFormatter.date(from: value)
-}
-
-// ISO8601DateFormatter 인스턴스는 iOS 7 이후 thread-safe (Apple docs).
-// 초기화 후 formatOptions 만 읽으므로 nonisolated(unsafe) 로 표시.
-nonisolated(unsafe) private let BillingISODateFormatter: ISO8601DateFormatter = {
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return formatter
-}()
-
-nonisolated(unsafe) private let BillingShortISODateFormatter: ISO8601DateFormatter = {
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime]
-    return formatter
-}()
 
 let BillingDisplayDateFormatter: DateFormatter = {
     let formatter = DateFormatter()

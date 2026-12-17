@@ -306,7 +306,7 @@ enum ReceivedAlarmPromotion {
         }
         func createdOrder(_ profile: VoiceProfile) -> (Date, String, String) {
             let raw = profile.createdAt ?? ""
-            return (PaidVoiceGate.parseTimestamp(raw) ?? .distantPast, raw, profile.id)
+            return (ServerTimestamp.parse(raw) ?? .distantPast, raw, profile.id)
         }
         return clones.max { createdOrder($0) < createdOrder($1) }
     }
