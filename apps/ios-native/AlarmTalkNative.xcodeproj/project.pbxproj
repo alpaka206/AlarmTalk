@@ -350,7 +350,6 @@
 		DC846EAF76EA555D6780B95B /* voice_greeting_mina_ko.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 4AC94713C9A45FA1028A5BEE /* voice_greeting_mina_ko.mp3 */; };
 		DCDF09A8C792F10053BE06CA /* DuplicateAlarmReplacementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B74C61B6BD2307B6F95F6F4 /* DuplicateAlarmReplacementTests.swift */; };
 		DE434ADAA110DCE34A306779 /* landing_preview_siwoo.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 0B670DC9571367371A856569 /* landing_preview_siwoo.mp3 */; };
-		DEF798B6B98F2007BF6AB469 /* AlarmTalkSpacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DA0DFFC6243F7340FEE4E83 /* AlarmTalkSpacing.swift */; };
 		DF01070F5A7680AF08057F3C /* FortunePromptInputFormatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92C56157192A2B5CBADB2977 /* FortunePromptInputFormatTests.swift */; };
 		DF782938329EEED696B72943 /* PretendardFontTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B04396E3B476332CDB49EE8 /* PretendardFontTests.swift */; };
 		DFF8884296CA033A9B8C6890 /* ScreenSweepUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CF0160D993D91879DDDFF3A /* ScreenSweepUITests.swift */; };
@@ -469,7 +468,6 @@
 		0B974CF425547C72D086DCFE /* MessageContextMemoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageContextMemoryTests.swift; sourceTree = "<group>"; };
 		0C66942965BBCE696F03167A /* StockReplacementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockReplacementView.swift; sourceTree = "<group>"; };
 		0CE60628CC826194C627674A /* AlarmVoicePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmVoicePlayer.swift; sourceTree = "<group>"; };
-		0DA0DFFC6243F7340FEE4E83 /* AlarmTalkSpacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmTalkSpacing.swift; sourceTree = "<group>"; };
 		0E7477E7C446FAC757144181 /* TimeWheelPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeWheelPicker.swift; sourceTree = "<group>"; };
 		0FB97FB9ECF9DE47DBCAEE83 /* VoiceImportContentTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceImportContentTypes.swift; sourceTree = "<group>"; };
 		10CE147023F745A31BD0720B /* AccessSnapshotStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessSnapshotStoreTests.swift; sourceTree = "<group>"; };
@@ -1358,7 +1356,6 @@
 				8CC3F5280A9149E6AE3F2ACA /* AlarmTalkLog.swift */,
 				52A22132409AC4AE4AB65E3B /* AlarmTalkPalette.swift */,
 				07AE96180817F4A2A28B5ED4 /* AlarmTalkShapes.swift */,
-				0DA0DFFC6243F7340FEE4E83 /* AlarmTalkSpacing.swift */,
 				A537812556462EBCB324CD35 /* AlarmTalkTheme.swift */,
 				AAD5F56821B87C0A0466A321 /* AlarmTalkTypography.swift */,
 				F2BD54D0D21050EB9BBA9364 /* AlarmTimeCalculator.swift */,
@@ -1751,7 +1748,6 @@
 				7638CB240847562DCB768E5F /* AlarmTalkMetadata.swift in Sources */,
 				63953880A52D27B707DAD2CF /* AlarmTalkPalette.swift in Sources */,
 				75A5F309003D743578C5B318 /* AlarmTalkShapes.swift in Sources */,
-				DEF798B6B98F2007BF6AB469 /* AlarmTalkSpacing.swift in Sources */,
 				42B60B438C0902EDFCE4EE3E /* AlarmTalkSwitch.swift in Sources */,
 				89084CF8D39ABECD33772866 /* AlarmTalkTheme.swift in Sources */,
 				0CA57323774BA469F4DE6795 /* AlarmTalkTypography.swift in Sources */,
