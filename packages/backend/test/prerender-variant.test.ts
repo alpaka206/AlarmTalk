@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Hono } from 'hono';
 import type { AppEnv } from '../src/types';
-import ttsRoutes, { resolvePrerenderWeatherIndex, type WeatherSignalInput } from '../src/routes/tts';
+import ttsRoutes from '../src/routes/tts';
+import { resolvePrerenderWeatherIndex, type WeatherSignalInput } from '../src/lib/weather-signal';
 import {
   CLONE_WEATHER_CONDITIONS,
   CLONE_FORTUNE_THEMES,

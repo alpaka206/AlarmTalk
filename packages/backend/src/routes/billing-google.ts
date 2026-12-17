@@ -14,7 +14,6 @@ import {
 import {
   ANDROID_PUBLISHER_SCOPE,
   ENTITLED_STATES,
-  isRecoverablePlayState,
   type SubscriptionV2Response,
   googlePaymentAnchor,
   googlePlanKeyFromProductId,
@@ -33,13 +32,7 @@ import {
 //
 // 필요 secrets: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, ANDROID_PACKAGE_NAME.
 //
-// scope·응답 타입·ENTITLED_STATES 는 lib/play-subscriptions.ts 가 단일 출처
-// (해지/RTDN/reconciliation 과 공유). 기존 import 경로 유지를 위해 re-export 한다.
-
-export { ANDROID_PUBLISHER_SCOPE, ENTITLED_STATES, isRecoverablePlayState };
-export type { SubscriptionV2Response };
-
-export { googlePlanKeyFromProductId };
+// scope·응답 타입·ENTITLED_STATES 는 lib/play-subscriptions.ts 가 단일 출처(해지/RTDN/reconciliation 과 공유).
 
 interface ConfirmRequest {
   purchase_token: string;

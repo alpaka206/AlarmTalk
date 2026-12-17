@@ -62,10 +62,6 @@ import { weatherRegionFor } from '../lib/weather-signal';
 import { resolveRegionVariantIndex } from '../lib/weather-region-daily';
 import { kmaServiceKey } from '../lib/weather-source';
 
-// 날씨 분류는 `lib/weather-signal.ts` 에 있다(서버 미리 계산 cron 과 같이 쓴다). 이 라우트를 기준으로
-// 부르던 테스트·문서가 있어 이름은 여기서도 그대로 내보낸다.
-export { resolvePrerenderWeatherIndex, type WeatherSignalInput } from '../lib/weather-signal';
-
 const tts = new Hono<AppEnv>();
 // 클라가 보내는 카테고리(= messages.category 저장값). 넷이 전부다.
 //  - morning: 기본값·날씨·운세가 공통으로 쓰는 라벨(문구는 사전렌더 클립이 따로 정한다)

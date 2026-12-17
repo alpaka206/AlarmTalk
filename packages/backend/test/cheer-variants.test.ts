@@ -22,7 +22,7 @@ vi.mock('../src/lib/db', () => ({ getDB: () => db }));
 
 import tts from '../src/routes/tts';
 import voiceProfile from '../src/routes/voice-profile';
-import alarm from '../src/routes/alarm';
+import alarm from '../src/routes/alarm-mutation';
 import {
   claimPendingPrerenderVoices,
   markPrerenderFailed,
