@@ -136,7 +136,7 @@ internal fun MainViewModel.updateAlarm(
     }
     if (!requireAlarmPermissionsForMutation()) return
     val ownerUserId = authSession?.user?.id
-    // 고치기 전의 행 — 응원 보충은 테마·목소리를 새로 골랐을 때만 알린다(`needsCloneCheerSupplement`).
+    // 고치기 전의 행 — 응원 보충은 테마·목소리를 새로 골랐을 때만 알린다(`cloneContentSupplementTheme`).
     val previous = alarms.value.firstOrNull { it.id == alarmId }
     // 생성과 같은 규약 — 아래 [MainViewModel.alarmSaving] 주석 참고.
     alarmSaving = true
@@ -222,7 +222,7 @@ internal fun MainViewModel.deleteAlarm(alarmId: String) {
 }
 
 /**
- * 내 클론으로 응원 알람을 저장했으면 서버에 보충을 알린다(`needsCloneCheerSupplement` — 스펙 voice-and-message §5-4).
+ * 내 클론으로 응원 알람을 저장했으면 서버에 보충을 알린다(`cloneContentSupplementTheme` — 스펙 voice-and-message §5-4).
  * 답을 기다리지 않고 실패해도 저장은 그대로다 — 잃는 것은 보충이 한 번 늦는 것뿐이고, 다음 응원 저장이 다시 알린다.
  */
 private fun MainViewModel.requestCloneContentSupplementIfNeeded(

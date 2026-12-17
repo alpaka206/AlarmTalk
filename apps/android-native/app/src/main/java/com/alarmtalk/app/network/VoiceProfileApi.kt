@@ -194,7 +194,7 @@ interface VoiceProfileApi {
         @Path("id") id: String,
     ): VoicePrerenderAdvanceResponse
 
-    // 클론 응원 보충 요청 — 그 클론으로 응원 알람을 저장한 뒤 부른다(`needsCloneCheerSupplement`). 예전에는 서버 알람 사본의
+    // 클론 응원 보충 요청 — 그 클론으로 응원 알람을 저장한 뒤 부른다(`cloneContentSupplementTheme`). 예전에는 서버 알람 사본의
     // 쓰기가 이 일을 함께 했다 — 사본을 없앤 뒤(2026-10-29)로는 앱이 직접 알린다.
     @POST("voice/{id}/content-supplement")
     suspend fun requestVoiceContentSupplement(

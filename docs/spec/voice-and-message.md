@@ -2518,7 +2518,7 @@ cron 이 한 자리를 먼저 커밋하면 게시는 그 자리를 '이미 있�
   `{ "theme": "cheer" }`(2026-10-29. 그 전에는 서버 알람 사본의 `POST`·`PATCH /alarm` 이 저장 뒤에 함께 요청했다 — 사본을 지워
   앱이 직접 알린다). **테마나 목소리를 새로 골랐을 때만** 부른다 — 새 알람, 다른 테마에서 응원으로, 다른 목소리에서 그
   클론으로. 켜고 끄기·시각만 고친 저장, 기본 목소리·추가 팩, 알람 모드·직접 녹음은 부르지 않는다(판정 안드로이드
-  `needsCloneCheerSupplement`, iOS `CheerVariety.needsCloneSupplement`). 답을 기다리지 않고 실패해도 저장은 그대로다 — 잃는
+  `cloneContentSupplementTheme`, iOS `CheerVariety.needsCloneSupplement`). 답을 기다리지 않고 실패해도 저장은 그대로다 — 잃는
   것은 보충이 한 번 늦는 것뿐이고, 다음 응원 저장이 다시 알린다.
 - **서버**: 응원 말고는 400 `INVALID_BUCKET_ID`, 개인 목소리 권한(`hasPersonalVoiceAccess`)이 없으면 403
   `VOICE_FEATURE_REQUIRES_PAID_PLAN`, 내 확정·ready 클론이 아니면 404 `VOICE_PROFILE_NOT_FOUND`(남의 클론·기본 목소리·
@@ -2537,7 +2537,7 @@ cron 이 한 자리를 먼저 커밋하면 게시는 그 자리를 '이미 있�
 - 보충이 다섯 번 진전 없이 실패하면 `failed` 가 아니라 `done` 으로 접는다(기본 세트는 멀쩡하다). 다음 응원 저장이 다시 요청한다.
 - ⚠ **새로 고르지 않은 저장은 요청하지 않는다**(2026-10-29). 가르지 않으면 접힌 보충을 켜고 끄기마다 다시 열어(시도 0) 유료
   합성을 다섯 번씩 다시 시도한다 — 서버 사본이 있던 동안 안드로이드 동기화가 켜고 끌 때마다 테마·목소리를 그대로 보내 실제로
-  그랬다(그때는 서버가 `PATCH` 의 바뀐 값만 보고 갈랐다). 지금 그 판정은 앱의 `needsCloneCheerSupplement`·
+  그랬다(그때는 서버가 `PATCH` 의 바뀐 값만 보고 갈랐다). 지금 그 판정은 앱의 `cloneContentSupplementTheme`·
   `CheerVariety.needsCloneSupplement` 하나다 — 고치기 전 행과 견준다.
 - 다시 굽는 회차(목소리 교체·모델 전환)는 요청된 보충 묶음까지 같이 굽는다 — 안 그러면 보충 클립만 옛 목소리로 남아
   교체가 끝나지 않는다(§5-2).

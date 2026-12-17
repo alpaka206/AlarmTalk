@@ -285,7 +285,3 @@ internal fun cloneContentSupplementTheme(saved: AlarmEntity, previous: AlarmEnti
     val changed = previous == null || previous.bucketId != theme || previous.voiceProfileId != voiceId
     return theme.takeIf { changed }
 }
-
-/** 응원 보충만 묻는 옛 이름 — [cloneContentSupplementTheme] 이 응원을 돌려줄 때. */
-internal fun needsCloneCheerSupplement(saved: AlarmEntity, previous: AlarmEntity?): Boolean =
-    cloneContentSupplementTheme(saved, previous) == CHEER_BUCKET_ID
