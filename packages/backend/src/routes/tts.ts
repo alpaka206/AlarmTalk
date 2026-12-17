@@ -5,7 +5,7 @@ import type { AppEnv } from '../types';
 import { getDB } from '../lib/db';
 import { callerOwnerIds } from '../lib/caller-ids';
 import { typedRow } from '../lib/db-types';
-import { UUID_RE } from '../lib/validate';
+import { parsePageParams, UUID_RE } from '../lib/validate';
 import { R2VoiceStorage } from '../lib/r2-storage';
 import {
   claimManualRequest,
@@ -1270,8 +1270,7 @@ tts.get('/messages', async (c) => {
   const db = getDB(c.env);
   const category = c.req.query('category');
   const voiceProfileId = c.req.query('voice_profile_id');
-  const limit = Math.min(Math.max(parseInt(c.req.query('limit') || '50', 10) || 50, 1), 100);
-  const offset = Math.max(parseInt(c.req.query('offset') || '0', 10) || 0, 0);
+  const { limit, offset } = parsePageParams(c.req.query('limit'), c.req.query('offset'));
 
   // /tts/messages 는 사용자가 '저장한 문구' 라이브러리(message_library)만 반환한다. messages 테이블에는
   // 내부 프리셋 버킷 클립(is_preset=1), 드래프트 미리듣기(승격 후 non-draft 로 노출), 알람 raw 플레이스홀더

@@ -1,4 +1,5 @@
 import type { DbExecutor } from './transactions';
+import { clampPage } from './validate';
 
 /**
  * **다시 구울 목록 — 무엇이 지금 세대가 아닌가, 몇 글자인가**(`docs/spec/tts-render-and-budget.md` §5).
@@ -102,8 +103,7 @@ export async function listRerenderTargets(
   currentRevision: string,
   options: { kind: RerenderKind; includeLegacy: boolean; limit: number; offset: number },
 ): Promise<RerenderTarget[]> {
-  const limit = Math.min(Math.max(Math.trunc(options.limit) || 0, 1), 100);
-  const offset = Math.max(Math.trunc(options.offset) || 0, 0);
+  const { limit, offset } = clampPage(options.limit, options.offset, 1);
   const res = await db.execute({
     sql: `SELECT message_id, voice_profile_id, language, chars, render_revision, created_at FROM (
             SELECT ${KIND_SQL} AS kind, ga.message_id, ga.voice_profile_id, ga.language,

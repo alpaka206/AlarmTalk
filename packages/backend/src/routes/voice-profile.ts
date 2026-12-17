@@ -5,7 +5,7 @@ import type { AppEnv, Env } from '../types';
 import { ElevenLabsClient } from '../lib/elevenlabs';
 import { getDB } from '../lib/db';
 import { getFormFile } from '../lib/db-types';
-import { UUID_RE } from '../lib/validate';
+import { parsePageParams, UUID_RE } from '../lib/validate';
 import { logRouteError, logStructured } from '../lib/logger';
 import { jsonError } from '../lib/api-error';
 import { R2VoiceStorage, MAX_VOICE_UPLOAD_BYTES } from '../lib/r2-storage';
@@ -291,8 +291,7 @@ const PRERENDER_CLAIM_LEASE_MS = 2 * 60 * 1000;
 voiceProfile.get('/', async (c) => {
   const ids = ownerIds(c);
   const db = getDB(c.env);
-  const limit = Math.min(Math.max(parseInt(c.req.query('limit') || '50', 10) || 50, 1), 100);
-  const offset = Math.max(parseInt(c.req.query('offset') || '0', 10) || 0, 0);
+  const { limit, offset } = parsePageParams(c.req.query('limit'), c.req.query('offset'));
   const status = c.req.query('status');
 
   const ph = inPlaceholders(ids);
