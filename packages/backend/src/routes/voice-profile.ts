@@ -9,7 +9,7 @@ import { parsePageParams, UUID_RE } from '../lib/validate';
 import { errorName, logRouteError, logStructured } from '../lib/logger';
 import { jsonError } from '../lib/api-error';
 import { R2VoiceStorage, MAX_VOICE_UPLOAD_BYTES } from '../lib/r2-storage';
-import { createEnrollmentAttempts, UnsupportedVoiceProviderError } from '../lib/voice-provider';
+import { createEnrollmentAttempt } from '../lib/voice-provider';
 import { hasPersonalVoiceAccess, loadHasPersonalVoiceAccess, paidUserPlanSql } from '../lib/billing-helpers';
 import { missingConsentType, SENSITIVE_REQUIRED_CONSENTS } from '../lib/consent';
 import { withWriteTransaction, type DbExecutor } from '../lib/transactions';
@@ -1428,31 +1428,20 @@ voiceProfile.post('/clone', async (c) => {
     monthlyLedgerId = insertResult.ledgerId;
     insertedProfileId = profileId;
 
-    const attempts = createEnrollmentAttempts({
+    const attempt = createEnrollmentAttempt({
       env: c.env,
       audioData: audioBuffer,
       name,
       audioMimeType,
       audioFileName: audioFile.name || undefined,
     });
-    let lastError: unknown = new Error('No voice provider is configured.');
-    let provider = '';
-    let voiceId = '';
-    for (const attempt of attempts) {
-      try {
-        const result = await attempt.enroll();
-        provider = result.provider;
-        voiceId = result.providerVoiceId;
-        providerVoiceCreated = true;
-        createdProviderVoiceId = voiceId;
-        break;
-      } catch (err) {
-        lastError = err;
-        if (err instanceof UnsupportedVoiceProviderError) continue;
-        if (attempt !== attempts[attempts.length - 1]) continue;
-      }
-    }
-    if (!voiceId) throw lastError;
+    if (!attempt) throw new Error('No voice provider is configured.');
+    const enrolled = await attempt.enroll();
+    const provider = enrolled.provider;
+    const voiceId = enrolled.providerVoiceId;
+    providerVoiceCreated = true;
+    createdProviderVoiceId = voiceId;
+    if (!voiceId) throw new Error('No voice provider is configured.');
 
     const completion = await withWriteTransaction(db, async (tx) => {
       const missingConsent = await missingConsentType(tx, userPk, SENSITIVE_REQUIRED_CONSENTS);

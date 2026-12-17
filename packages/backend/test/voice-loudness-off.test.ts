@@ -16,19 +16,19 @@ vi.mock('../src/lib/tts-model', async (importOriginal) => ({
 
 import { TTS_MODEL_ID } from '../src/lib/tts-model';
 import { bakeVoiceMp3, SYNTHESIS_PCM_OUTPUT_FORMAT, type VoicePitch } from '../src/lib/voice-pitch';
-import { createSynthesisAttempts } from '../src/lib/voice-provider';
+import { createSynthesisAttempt } from '../src/lib/voice-provider';
 import { tonePcm } from './support/provider-pcm';
 
 function attemptWith(pitch: VoicePitch | null) {
-  const attempts = createSynthesisAttempts({
+  const attempt = createSynthesisAttempt({
     env: { ELEVENLABS_API_KEY: 'k' } as never,
     profile: { elevenlabs_voice_id: 'el-1' },
     text: '일어날 시간이야',
     language: 'ko',
     pitch,
   });
-  expect(attempts).toHaveLength(1);
-  return attempts[0]!;
+  expect(attempt).not.toBeNull();
+  return attempt!;
 }
 
 describe('음량 0 — 올리지 않는다', () => {

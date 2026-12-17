@@ -94,7 +94,7 @@ export function currentRenderExtras(): RenderExtras {
 }
 
 /**
- * 서버 합성 한 번의 설정 — 합성 갈래(`createSynthesisAttempts`)가 attempt 에 실은 값(공급자·provider voice·모델·높이·음량)
+ * 서버 합성 한 번의 설정 — 합성 갈래(`createSynthesisAttempt`)가 attempt 에 실은 값(공급자·provider voice·모델·높이·음량)
  * 과 그 합성의 언어로 만든다. 호출부(직접 입력·사전렌더)가 원장에 지문을 적을 때 쓴다.
  */
 export function serverRenderSettings(parts: {

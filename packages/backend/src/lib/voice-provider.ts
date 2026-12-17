@@ -57,54 +57,37 @@ export interface VoiceProviderProfile {
   elevenlabs_voice_id?: string | null;
 }
 
-export class VoiceProviderUnavailableError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'VoiceProviderUnavailableError';
-  }
-}
-
-export class UnsupportedVoiceProviderError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'UnsupportedVoiceProviderError';
-  }
-}
-
 const SUPPORTED_SYNTHESIS_LANGUAGES = new Set(['ko', 'en', 'ja', 'fr', 'it']);
 
-export function createEnrollmentAttempts(params: {
+/** 목소리 등록 한 번 — 공급자는 ElevenLabs 하나라, 키가 없으면 null 이다. */
+export function createEnrollmentAttempt(params: {
   env: Env;
   audioData: ArrayBuffer;
   name: string;
   audioMimeType?: string | null;
   audioFileName?: string | null;
-}): VoiceProviderEnrollAttempt[] {
-  const attempts: VoiceProviderEnrollAttempt[] = [];
-
-  if (params.env.ELEVENLABS_API_KEY) {
-    attempts.push({
-      provider: 'elevenlabs',
-      enroll: async () => {
-        const client = new ElevenLabsClient(params.env.ELEVENLABS_API_KEY);
-        const result = await client.createInstantClone(params.audioData, params.name, {
-          removeBackgroundNoise: true,
-          mimeType: params.audioMimeType,
-          fileName: params.audioFileName,
-        });
-        return {
-          provider: 'elevenlabs',
-          providerVoiceId: result.voice_id,
-          status: 'ready',
-        };
-      },
-    });
-  }
-
-  return attempts;
+}): VoiceProviderEnrollAttempt | null {
+  if (!params.env.ELEVENLABS_API_KEY) return null;
+  return {
+    provider: 'elevenlabs',
+    enroll: async () => {
+      const client = new ElevenLabsClient(params.env.ELEVENLABS_API_KEY);
+      const result = await client.createInstantClone(params.audioData, params.name, {
+        removeBackgroundNoise: true,
+        mimeType: params.audioMimeType,
+        fileName: params.audioFileName,
+      });
+      return {
+        provider: 'elevenlabs',
+        providerVoiceId: result.voice_id,
+        status: 'ready',
+      };
+    },
+  };
 }
 
-export function createSynthesisAttempts(params: {
+/** 합성 한 번 — 공급자는 ElevenLabs 하나라, provider voice id 나 키가 없으면 null 이다. */
+export function createSynthesisAttempt(params: {
   env: Env;
   profile: VoiceProviderProfile;
   text: string;
@@ -122,65 +105,54 @@ export function createSynthesisAttempts(params: {
   tailSilenceMs?: number;
   /** 테스트용 — 굽는 함수를 바꿔 끼운다(기본 `bakeVoiceMp3`). */
   bake?: (pcm: Uint8Array, recipe: VoiceBake) => Promise<Uint8Array>;
-}): VoiceProviderAttempt[] {
-  const attempts: VoiceProviderAttempt[] = [];
-
-  if (params.profile.elevenlabs_voice_id && params.env.ELEVENLABS_API_KEY) {
-    // 모델은 코드 상수 하나다(`TTS_MODEL_ID`) — 캐시 키의 modelId 와 실제 합성 모델이 갈라질 수 없다.
-    const modelId = TTS_MODEL_ID;
-    // 굽는 것 — 그 목소리의 높이(모델이 바뀌었으면 0)와 **모든 합성에 같은** 음량. 둘 다 캐시 키에 들어가므로
-    // 실제로 구운 값을 그대로 attempt 에 싣는다(호출부는 이 값으로 키를 만든다).
-    const tailSilenceMs = params.tailSilenceMs && params.tailSilenceMs > 0 ? params.tailSilenceMs : 0;
-    const recipe: VoiceBake = {
-      pitchSemitones: appliedPitchSemitones(params.pitch, modelId),
-      loudnessBoostDb: TTS_LOUDNESS_BOOST_DB,
-      // 붙일 때만 싣는다 — 안 붙이는 합성의 굽기 설정은 예전과 같은 모양이다.
-      ...(tailSilenceMs > 0 ? { tailSilenceMs } : {}),
-    };
-    const baked = needsVoiceBake(recipe);
-    const bake = params.bake ?? bakeVoiceMp3;
-    attempts.push({
-      provider: 'elevenlabs',
-      providerVoiceId: params.profile.elevenlabs_voice_id,
-      modelId,
-      // 파일 확장자/캐시키용 coarse 라벨. 굽는 합성은 PCM 으로 받아 구운 뒤 MP3 128 kbps 로 만들고, 굽지 않으면
-      // 제공자 출력(elevenlabs.ts 의 ELEVENLABS_TTS_OUTPUT_FORMAT, mp3_44100_128)을 그대로 쓴다 — 어느 쪽이든
-      // mp3(audio/mpeg)라 일치한다.
-      outputFormat: 'mp3',
-      pitchSemitones: recipe.pitchSemitones,
-      loudnessBoostDb: recipe.loudnessBoostDb,
-      tailSilenceMs,
-      synthesize: async () => {
-        const client = new ElevenLabsClient(params.env.ELEVENLABS_API_KEY);
-        const audioBuffer = await client.textToSpeech(
-          params.profile.elevenlabs_voice_id!,
-          params.text,
-          {
-            language_code: normalizeSynthesisLanguage(params.language),
-            ...(baked ? { output_format: SYNTHESIS_PCM_OUTPUT_FORMAT } : {}),
-          },
-        );
-        // ⚠ 굽기가 실패하면 그대로 던진다 — 받은 소리(올리지 않은 크기)로 대신 돌려주지 말 것(`bakeVoiceMp3`).
-        const bytes = baked ? await bake(new Uint8Array(audioBuffer), recipe) : new Uint8Array(audioBuffer);
-        return {
-          provider: 'elevenlabs',
-          providerVoiceId: params.profile.elevenlabs_voice_id!,
-          modelId,
-          outputFormat: 'mp3',
-          mimeType: 'audio/mpeg',
-          bytes,
-        };
-      },
-    });
-  }
-
-  return attempts;
-}
-
-export function noVoiceProviderError(): VoiceProviderUnavailableError {
-  return new VoiceProviderUnavailableError(
-    'No usable provider voice ID is available for this profile.',
-  );
+}): VoiceProviderAttempt | null {
+  if (!params.profile.elevenlabs_voice_id || !params.env.ELEVENLABS_API_KEY) return null;
+  // 모델은 코드 상수 하나다(`TTS_MODEL_ID`) — 캐시 키의 modelId 와 실제 합성 모델이 갈라질 수 없다.
+  const modelId = TTS_MODEL_ID;
+  // 굽는 것 — 그 목소리의 높이(모델이 바뀌었으면 0)와 **모든 합성에 같은** 음량. 둘 다 캐시 키에 들어가므로
+  // 실제로 구운 값을 그대로 attempt 에 싣는다(호출부는 이 값으로 키를 만든다).
+  const tailSilenceMs = params.tailSilenceMs && params.tailSilenceMs > 0 ? params.tailSilenceMs : 0;
+  const recipe: VoiceBake = {
+    pitchSemitones: appliedPitchSemitones(params.pitch, modelId),
+    loudnessBoostDb: TTS_LOUDNESS_BOOST_DB,
+    // 붙일 때만 싣는다 — 안 붙이는 합성의 굽기 설정은 예전과 같은 모양이다.
+    ...(tailSilenceMs > 0 ? { tailSilenceMs } : {}),
+  };
+  const baked = needsVoiceBake(recipe);
+  const bake = params.bake ?? bakeVoiceMp3;
+  return {
+    provider: 'elevenlabs',
+    providerVoiceId: params.profile.elevenlabs_voice_id,
+    modelId,
+    // 파일 확장자/캐시키용 coarse 라벨. 굽는 합성은 PCM 으로 받아 구운 뒤 MP3 128 kbps 로 만들고, 굽지 않으면
+    // 제공자 출력(elevenlabs.ts 의 ELEVENLABS_TTS_OUTPUT_FORMAT, mp3_44100_128)을 그대로 쓴다 — 어느 쪽이든
+    // mp3(audio/mpeg)라 일치한다.
+    outputFormat: 'mp3',
+    pitchSemitones: recipe.pitchSemitones,
+    loudnessBoostDb: recipe.loudnessBoostDb,
+    tailSilenceMs,
+    synthesize: async () => {
+      const client = new ElevenLabsClient(params.env.ELEVENLABS_API_KEY);
+      const audioBuffer = await client.textToSpeech(
+        params.profile.elevenlabs_voice_id!,
+        params.text,
+        {
+          language_code: normalizeSynthesisLanguage(params.language),
+          ...(baked ? { output_format: SYNTHESIS_PCM_OUTPUT_FORMAT } : {}),
+        },
+      );
+      // ⚠ 굽기가 실패하면 그대로 던진다 — 받은 소리(올리지 않은 크기)로 대신 돌려주지 말 것(`bakeVoiceMp3`).
+      const bytes = baked ? await bake(new Uint8Array(audioBuffer), recipe) : new Uint8Array(audioBuffer);
+      return {
+        provider: 'elevenlabs',
+        providerVoiceId: params.profile.elevenlabs_voice_id!,
+        modelId,
+        outputFormat: 'mp3',
+        mimeType: 'audio/mpeg',
+        bytes,
+      };
+    },
+  };
 }
 
 export function normalizeSynthesisLanguage(language: string | null | undefined): string {

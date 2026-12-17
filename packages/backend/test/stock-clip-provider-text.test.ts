@@ -4,7 +4,7 @@
 // 마지막 음절 직후 뚝 끊었기 때문이다. v4 Turbo 는 꼬리 없이도 말끝을 스스로 놓아(끝 무음 0.14~0.29초,
 // 끝/평균 세기 0.44 이하 — 스펙 §10) 둘 다 뺐다. 되살리면 합성 글자·캐시 키가 시청본 지문
 // (`scripts/prerender-stock-preview.ts`)·게시 스크립트(`scripts/publish-stock-clips.ts`)와 갈라진다.
-// 음량은 합성 갈래(`createSynthesisAttempts`)가 이미 올려 돌려준다(2026-10-08) — 여기서 다시 손대지 않고, 그 값은
+// 음량은 합성 갈래(`createSynthesisAttempt`)가 이미 올려 돌려준다(2026-10-08) — 여기서 다시 손대지 않고, 그 값은
 // 캐시 키에 든다.
 import { describe, it, expect, vi } from 'vitest';
 import { createClient } from '@libsql/client';
@@ -27,26 +27,24 @@ vi.mock('../src/lib/r2-storage', () => ({
 
 vi.mock('../src/lib/voice-provider', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/voice-provider')>()),
-  createSynthesisAttempts: ({ profile, text }: { profile: { elevenlabs_voice_id: string }; text: string }) => {
+  createSynthesisAttempt: ({ profile, text }: { profile: { elevenlabs_voice_id: string }; text: string }) => {
     synthesizedTexts.push(text);
-    return [
-      {
+    return {
+      provider: 'elevenlabs',
+      providerVoiceId: profile.elevenlabs_voice_id,
+      modelId: 'eleven_v4_turbo',
+      outputFormat: 'mp3',
+      pitchSemitones: 0,
+      loudnessBoostDb: TTS_LOUDNESS_BOOST_DB,
+      synthesize: async () => ({
+        bytes: SYNTH_BYTES,
+        mimeType: 'audio/mpeg',
+        outputFormat: 'mp3',
         provider: 'elevenlabs',
         providerVoiceId: profile.elevenlabs_voice_id,
         modelId: 'eleven_v4_turbo',
-        outputFormat: 'mp3',
-        pitchSemitones: 0,
-        loudnessBoostDb: TTS_LOUDNESS_BOOST_DB,
-        synthesize: async () => ({
-          bytes: SYNTH_BYTES,
-          mimeType: 'audio/mpeg',
-          outputFormat: 'mp3',
-          provider: 'elevenlabs',
-          providerVoiceId: profile.elevenlabs_voice_id,
-          modelId: 'eleven_v4_turbo',
-        }),
-      },
-    ];
+      }),
+    };
   },
 }));
 

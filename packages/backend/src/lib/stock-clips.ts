@@ -4,7 +4,7 @@ import type { Env } from '../types';
 import { R2VoiceStorage } from './r2-storage';
 import { sendVoiceShareChangedPush } from './fcm';
 import { computeTtsCacheKey, generatedTtsObjectKey, STOCK_TTS_CACHE_SCOPE } from './audio-cache';
-import { createSynthesisAttempts, normalizeSynthesisLanguage } from './voice-provider';
+import { createSynthesisAttempt, normalizeSynthesisLanguage } from './voice-provider';
 import { appliedPitchSemitones, voicePitchFromRow, type VoicePitch } from './voice-pitch';
 import { CLIP_TAIL_SILENCE_MS, TTS_MODEL_ID } from './tts-model';
 import { withWriteTransaction, type DbExecutor } from './transactions';
@@ -1548,7 +1548,7 @@ export async function generateStockClip(
   //   같은 글자다. v3 시절에는 여기서 문장 끝에 ` ...`(여운 꼬리)를 붙이고 mp3 뒤에 무음을 덧댔는데, v3 가
   //   말끝을 뚝 끊었기 때문이다. v4 Turbo 는 꼬리 없이도 말끝을 스스로 놓아 둘 다 뺐다(2026-09-30 A/B —
   //   `docs/spec/voice-and-message.md` §10). 되살리면 이 글자와 시청본 지문·게시 스크립트의 키가 갈라진다.
-  const attempts = createSynthesisAttempts({
+  const attempt = createSynthesisAttempt({
     env,
     profile: { elevenlabs_voice_id: target.elevenlabsVoiceId },
     text: synthesisText,
@@ -1559,10 +1559,9 @@ export async function generateStockClip(
     // 새로 굽는 클립 끝의 무음(`clipTailSilenceMs` — 게시 스크립트와 같은 판정).
     tailSilenceMs: clipTailSilenceMs(target.category, { clone: target.toneAdapt }),
   });
-  if (attempts.length === 0) {
+  if (!attempt) {
     throw new Error('No synthesis provider available (ELEVENLABS_API_KEY missing?)');
   }
-  const attempt = attempts[0]!;
 
   const cacheKey = await computeTtsCacheKey({
     provider: attempt.provider,
