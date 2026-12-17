@@ -40,7 +40,7 @@ extension WeatherRegions {
     static func displayName(
         country: String?,
         city: String?,
-        language: String = WeatherRegions.currentLanguage()
+        language: String = AppLanguage.current
     ) -> String? {
         if let region = resolveAlias(country: country, city: city) {
             return region.displayName(language: language)

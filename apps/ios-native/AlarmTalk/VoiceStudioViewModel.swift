@@ -324,23 +324,12 @@ final class VoiceStudioViewModel: ObservableObject {
         defaultVoiceStore.lastUsedVoiceId(userID: activeUserID)
     }
 
-    /// 앱 언어 → 스톡 클립 언어(en/ja 외엔 ko). Android `data.appVoiceLanguageOf` 미러.
-    nonisolated static func appVoiceLanguage() -> String {
-        let code = Locale.preferredLanguages.first
-            .flatMap { Locale(identifier: $0).language.languageCode?.identifier }
-        switch code {
-        case "en": return "en"
-        case "ja": return "ja"
-        default: return "ko"
-        }
-    }
-
     /// 미리듣기용 greeting 스톡 클립 선택의 단일 출처. greeting 은 보이스당 3개 언어(ko/en/ja)가
     /// 있고 서버 /tts/stock-clips 는 language ASC 정렬이라, 무필터 first 는 항상 영어(en)를 잡는다.
     /// 앱 언어 → ko → 아무 greeting → 그 보이스의 아무 클립 순. Android `greetingStockClipFor` 미러.
     func greetingClip(voiceId: String) -> StockClip? {
         let greetings = stockClips.filter { $0.voiceProfileId == voiceId && $0.category == "greeting" }
-        let appLanguage = Self.appVoiceLanguage()
+        let appLanguage = AppLanguage.current
         return greetings.first { ($0.language ?? "ko") == appLanguage }
             ?? greetings.first { ($0.language ?? "ko") == "ko" }
             ?? greetings.first
@@ -383,7 +372,7 @@ final class VoiceStudioViewModel: ObservableObject {
         // (안드로이드 `playGreeting` 의 `bundledSystemGreetingRes` 분기와 같은 순서.)
         if let resource = bundledSystemGreetingResource(
             voiceProfileId: voiceId,
-            appLanguage: Self.appVoiceLanguage()
+            appLanguage: AppLanguage.current
         ), let url = Bundle.main.url(forResource: resource, withExtension: "mp3") {
             greetingPreviewRequestId += 1
             previewPlayer.stop()
@@ -476,7 +465,7 @@ final class VoiceStudioViewModel: ObservableObject {
                     voiceProfileId: draft.id,
                     text: "",
                     category: "morning",
-                    language: Self.appVoiceLanguage(),
+                    language: AppLanguage.current,
                     translate: false,
                     random: true,
                     draftPreview: true
@@ -1066,7 +1055,7 @@ final class VoiceStudioViewModel: ObservableObject {
     @discardableResult
     func uploadRecordingForClone(
         session: AuthSession?,
-        language: String = VoiceStudioViewModel.appVoiceLanguage()
+        language: String = AppLanguage.current
     ) async -> VoiceProfile? {
         // 지난 등록의 말소리 거절을 이번 등록에 들고 가지 않는다([noSpeechRejected]) — 아래에서 일찍 돌아가도.
         noSpeechRejected = false
@@ -1099,7 +1088,7 @@ final class VoiceStudioViewModel: ObservableObject {
         durationMs: Int,
         session: AuthSession?,
         uploadFileName: String? = nil,
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         tooShortMessage: String = String(localized: "12초 이상 2분 이하 구간을 선택해 주세요.")
     ) async -> VoiceProfile? {
         // 지난 등록의 말소리 거절을 이번 등록에 들고 가지 않는다([noSpeechRejected]) — 아래에서 일찍 돌아가도.
@@ -1798,7 +1787,7 @@ final class VoiceStudioViewModel: ObservableObject {
         var releasedKeys: Set<String> = []
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let loadedManifest = StockClipManifestStore.load()
-        let deviceLanguage = Self.appVoiceLanguage()
+        let deviceLanguage = AppLanguage.current
         for record in affected {
             releasedKeys.formUnion([record.audioCacheKey?.nilIfBlank].compactMap { $0 })
             releasedKeys.formUnion((record.bucketClipKeys ?? []).compactMap(\.nilIfBlank))

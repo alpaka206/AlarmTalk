@@ -51,7 +51,7 @@ struct VoiceCloneUploadFlow: View {
     @State private var profileName: String = ""
     /// 이름 상한을 넘겨 쳤다(`InputSanitizer.boundedVoiceName`) — 이름 칸 아래에 이유를 띄운다.
     @State private var profileNameTooLong = false
-    @State private var previewLanguage: String = VoiceStudioViewModel.appVoiceLanguage()
+    @State private var previewLanguage: String = AppLanguage.current
     @State private var submitted: Bool = false
     @State private var fileImporterPresented: Bool = false
     @State private var selectedFileURL: URL?
@@ -534,7 +534,7 @@ struct VoiceCloneUploadFlow: View {
     }
 
     private var recordingScript: String {
-        switch VoiceStudioViewModel.appVoiceLanguage() {
+        switch AppLanguage.current {
         case "en":
             return """
             Hello! Let's create your voice for AlarmTalk together.

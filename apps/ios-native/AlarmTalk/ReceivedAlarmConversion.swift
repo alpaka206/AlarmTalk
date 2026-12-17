@@ -438,7 +438,7 @@ extension VoiceStudioViewModel {
         let access = PaidVoiceGate.resolve(snapshot: AccessSnapshotStore().read(userID: owner))
         let manifest = StockClipManifestStore.load(ownerUserID: owner)
         let lastUsed = DefaultVoicePreferenceStore().lastUsedVoiceId(userID: owner)
-        let deviceLanguage = Self.appVoiceLanguage()
+        let deviceLanguage = AppLanguage.current
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         var settled: Set<String> = []
         var promotedOriginals: [LocalAlarmRecord] = []

@@ -11,12 +11,10 @@ func alarmRowVoiceName(voiceProfileID id: String, profiles: [VoiceProfile]) -> S
 }
 
 enum LegalLinks {
-    static var terms: URL { url(for: "terms", language: Bundle.main.preferredLocalizations.first) }
-    static var privacy: URL { url(for: "privacy", language: Bundle.main.preferredLocalizations.first) }
+    static var terms: URL { url(for: "terms", language: AppLanguage.current) }
+    static var privacy: URL { url(for: "privacy", language: AppLanguage.current) }
 
     static func url(for page: String, language: String?) -> URL {
-        let base = (language ?? "ko").lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? "ko"
-        let supported = ["ko", "en", "ja"].contains(base) ? base : "ko"
-        return URL(string: "https://alarm-talk.com/\(supported)/\(page)")!
+        URL(string: "https://alarm-talk.com/\(AppLanguage.resolve(language))/\(page)")!
     }
 }

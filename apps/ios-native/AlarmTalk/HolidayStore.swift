@@ -468,7 +468,7 @@ final class HolidayStore: ObservableObject {
                 country: cc,
                 from: from,
                 to: to,
-                lang: Self.uiLanguageCode()
+                lang: AppLanguage.current
             )
             if !result.isEmpty {
                 upsertAll(result)
@@ -476,11 +476,6 @@ final class HolidayStore: ObservableObject {
         } catch {
             // Swallow — UI 가 placeholder 를 표시한다.
         }
-    }
-
-    /// 백엔드 `lang` 파라미터에 쓸 UI 언어 코드 (없으면 nil).
-    nonisolated private static func uiLanguageCode() -> String? {
-        Locale.preferredLanguages.first.flatMap { Locale(identifier: $0).language.languageCode?.identifier }
     }
 
     /// 시드 데이터를 영속 캐시에 upsert. 본 phase 는 KR 2026 한 해 분만 채워둠.

@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		00B56BDA058D957CBAA95386 /* VoiceStudioViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BB3292333BDA9F421AC0D0A /* VoiceStudioViewModelTests.swift */; };
 		00C83DCE53CD386936172FCB /* AlarmSettingsPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E5EB62D321ED56F1E52993D /* AlarmSettingsPanes.swift */; };
+		0194F24EB51B053293D9B897 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12B47E3647EC7B8C562A5F13 /* AppLanguage.swift */; };
 		0244A8EBB6AE8ADBBF12F6AC /* FeatureLockBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4621CAE23798A7737B7DE436 /* FeatureLockBadge.swift */; };
 		025B6F51C2D5595312339A33 /* MessageSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8196F91EF515F9CE279AF0F9 /* MessageSettingsPane.swift */; };
 		031771005A9FF2CBC709EFA8 /* UsageEventUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B7AC62042283150DBD4F91A /* UsageEventUploader.swift */; };
@@ -471,6 +472,7 @@
 		0FB97FB9ECF9DE47DBCAEE83 /* VoiceImportContentTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceImportContentTypes.swift; sourceTree = "<group>"; };
 		10CE147023F745A31BD0720B /* AccessSnapshotStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessSnapshotStoreTests.swift; sourceTree = "<group>"; };
 		114611674486F08A23080002 /* AlarmTalkUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AlarmTalkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		12B47E3647EC7B8C562A5F13 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
 		1348344040C8AFF0EECE3D69 /* FortunePromptInputFields.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FortunePromptInputFields.swift; sourceTree = "<group>"; };
 		142DE041DBD586F69F89110D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		14B49A7ECFA042EE038EE23D /* NonceGeneratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NonceGeneratorTests.swift; sourceTree = "<group>"; };
@@ -1359,6 +1361,7 @@
 				78DADD9209411D63E0D6812E /* AlarmToggleCoalescer.swift */,
 				0CE60628CC826194C627674A /* AlarmVoicePlayer.swift */,
 				AF3E03716A45AD4CC387DBEE /* APIErrorMessages.swift */,
+				12B47E3647EC7B8C562A5F13 /* AppLanguage.swift */,
 				034A8047D121E7FF08703642 /* AppVersionGate.swift */,
 				0221058C929FB1DAA401AFD7 /* Assets.xcassets */,
 				3E827451124CA49BC2A77EAE /* AsyncSerialGate.swift */,
@@ -1752,6 +1755,7 @@
 				770FB03D2E3917E515FF9241 /* AlarmVoicePlayer.swift in Sources */,
 				FDF7FCD6E8BA38D1DCD2F161 /* AlarmsListView.swift in Sources */,
 				2818E8AD2FDB6E08A568E080 /* AppGroup.swift in Sources */,
+				0194F24EB51B053293D9B897 /* AppLanguage.swift in Sources */,
 				E9DA4C9C3F2A27761DEA405C /* AppSettings.swift in Sources */,
 				85F1CA6CF323909B7DD09F0A /* AppVersionGate.swift in Sources */,
 				52148DE5F326966E27CFC000 /* AsyncSerialGate.swift in Sources */,

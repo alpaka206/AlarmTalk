@@ -29,7 +29,7 @@ enum WeatherCountry: String, CaseIterable, Sendable {
         }
     }
 
-    func displayName(language: String = WeatherRegions.currentLanguage()) -> String {
+    func displayName(language: String = AppLanguage.current) -> String {
         names.value(for: language)
     }
 
@@ -70,7 +70,7 @@ struct WeatherRegion: Hashable, Sendable, Identifiable {
     /// 옛 앱이 읽는 `city` 칸에 쓰는 글자(한국어 이름).
     var legacyCity: String { names.ko }
 
-    func displayName(language: String = WeatherRegions.currentLanguage()) -> String {
+    func displayName(language: String = AppLanguage.current) -> String {
         names.value(for: language)
     }
 }
@@ -261,17 +261,6 @@ enum WeatherRegions {
     /// 로마자가 있는 낱말은 첫 낱말로 다시 찾지 않는다("Birmingham England" 가 앨라배마로 간다).
     private static func hasLatin(_ text: String) -> Bool {
         text.unicodeScalars.contains { $0.value >= 0x61 && $0.value <= 0x7A }
-    }
-
-    /// 앱이 지금 쓰는 언어(ko·en·ja). 다른 문자열과 같은 기준 — 번들이 고른 현지화다.
-    static func currentLanguage(bundle: Bundle = .main) -> String {
-        let code = bundle.preferredLocalizations.first
-            .flatMap { Locale(identifier: $0).language.languageCode?.identifier }
-        switch code {
-        case "en": return "en"
-        case "ja": return "ja"
-        default: return "ko"
-        }
     }
 
     /// NFKC → 소문자 → 구분 글자를 공백으로 → 공백 하나로·앞뒤 제거.

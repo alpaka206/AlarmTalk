@@ -1545,7 +1545,7 @@ struct AlarmEditorSheet: View {
     /// 안드로이드도 `emptyList()` 다.
     var availableFreeBuckets: [FreeBucket] {
         guard let profileID = (voiceStudio.selectedProfileID).nilIfBlank else { return [] }
-        let language = VoiceStudioViewModel.appVoiceLanguage()
+        let language = AppLanguage.current
         var variantsByCategory: [String: Set<Int>] = [:]
         for clip in voiceStudio.stockClips
         where clip.voiceProfileId == profileID && (clip.language ?? "ko") == language {
@@ -1854,7 +1854,7 @@ struct AlarmEditorSheet: View {
     /// 고집하면 일본어로 만든 클론을 한국어 기기에서 쓸 때 세트가 통째로 비어 보여
     /// **오프라인 재생이 영영 안 켜진다**(안드로이드 `bucketClipLanguageFor` 와 같은 규칙).
     func bucketClipLanguage(forCategory category: String, profileID: String) -> String {
-        let appLanguage = VoiceStudioViewModel.appVoiceLanguage()
+        let appLanguage = AppLanguage.current
         let languages = Set(
             voiceStudio.stockClips
                 .filter { $0.voiceProfileId == profileID && $0.category == category }

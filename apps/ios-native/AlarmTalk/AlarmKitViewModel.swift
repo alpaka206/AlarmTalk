@@ -1220,7 +1220,7 @@ final class AlarmKitViewModel: ObservableObject {
             expectedVariants: loaded?.expectedVariants,
             languages: DefaultVoiceSubstitute.languages(
                 for: record,
-                deviceLanguage: VoiceStudioViewModel.appVoiceLanguage()
+                deviceLanguage: AppLanguage.current
             ),
             cachedURL: { [audioCache] key in audioCache.cachedURL(for: key) }
         )

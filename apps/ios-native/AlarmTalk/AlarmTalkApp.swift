@@ -658,7 +658,7 @@ struct AlarmTalkApp: App {
         //   물러날 때는 **그 회차가 끝날 때까지 기다린다**(합류, 코덱스 #827) — 전경 복귀는 이 함수 뒤에
         //   보충을 시작하는데, 곧바로 돌아오면 도는 회차의 강제 조회가 공개되기 전에 보충이 같은
         //   매니페스트를 한 번 더 받는다.
-        let rebindKey = "\(startAccount)|\(VoiceStudioViewModel.appVoiceLanguage())"
+        let rebindKey = "\(startAccount)|\(AppLanguage.current)"
         guard StockReplacementStatus.shared.beginRebind(key: rebindKey) else {
             await StockReplacementStatus.shared.waitForRebind(key: rebindKey)
             return
@@ -1028,7 +1028,7 @@ struct AlarmTalkApp: App {
         // (`StockReplacementStatus.retry`). 계정·언어와 같은 자격이다.
         [
             auth.session?.user.id ?? "anonymous",
-            VoiceStudioViewModel.appVoiceLanguage(),
+            AppLanguage.current,
             String(stockReplacement.retryToken),
         ].joined(separator: "|")
     }

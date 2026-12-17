@@ -597,7 +597,7 @@ final class SocialFeatureViewModel: ObservableObject {
         let loadedManifest = StockClipManifestStore.load()
         let manifest = loadedManifest?.clips
         let expectedVariants = loadedManifest?.expectedVariants
-        let deviceLanguage = VoiceStudioViewModel.appVoiceLanguage()
+        let deviceLanguage = AppLanguage.current
         let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
         for record in targets {
             // ⚠ **밀려난 잠금은 여기서 멈춘다**(2026-09-01 리뷰). 이 함수는 `.task(id:)` 에서
