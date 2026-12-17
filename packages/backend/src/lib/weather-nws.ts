@@ -28,6 +28,7 @@ import { fetchWeatherSource, logWeatherFetch } from './weather-fetch';
 import { WEATHER_PROXY_CODE } from './weather-signal';
 import {
   addDaysToDate,
+  HOUR_MS,
   httpFailure,
   MIXED_PRECIPITATION_IS_SNOW,
   WeatherSourceError,
@@ -39,7 +40,6 @@ import {
 
 type NwsSource = Extract<WeatherSource, { kind: 'nws' }>;
 
-const HOUR_MS = 60 * 60 * 1000;
 /** `properties.updateTime` 을 믿는 나이. */
 export const NWS_MAX_AGE_MS = 18 * HOUR_MS;
 /**

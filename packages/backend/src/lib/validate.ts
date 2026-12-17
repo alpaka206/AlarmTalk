@@ -1,3 +1,6 @@
+/** 달력 날짜 `YYYY-MM-DD`(형식만 — 있는 날인지는 보지 않는다). */
+export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isValidUUID(value: string): boolean {

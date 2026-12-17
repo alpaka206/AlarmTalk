@@ -8,6 +8,7 @@
  *  - `ad_revenue_sync`: 마지막 시도·성공 시각, 마지막 오류, 받아 본 날짜 범위(그 안에서 줄이 없는 날은 0 이다).
  * 어느 표에도 사람을 가리키는 값이 없다(AdMob 이 모아 준 숫자뿐이다).
  */
+import { addDaysToDate } from '../weather-source';
 import type { Client } from '@libsql/client/web';
 import type { Env } from '../../types';
 import { logStructured } from '../logger';
@@ -65,12 +66,6 @@ export interface AdRevenueRow {
   clicks: number;
   adRequests: number;
   matchedRequests: number;
-}
-
-function addDays(day: string, delta: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + delta);
-  return d.toISOString().slice(0, 10);
 }
 
 function dateParts(day: string): { year: number; month: number; day: number } {
@@ -193,7 +188,7 @@ export async function runAdRevenueSync(
   if (adRevenueMissingSettings(env).length > 0) return { status: 'unconfigured', stored: 0 };
   const at = now.toISOString();
   const to = at.slice(0, 10);
-  const from = addDays(to, -(AD_REVENUE_LOOKBACK_DAYS - 1));
+  const from = addDaysToDate(to, -(AD_REVENUE_LOOKBACK_DAYS - 1));
   try {
     const rows = await fetchAdRevenue(env, from, to, hooks.fetchImpl);
     // AdMob 날짜는 계정 시간대라 요청 범위를 하루 벗어난 줄이 올 수 있다 — 범위 안만 적는다(지운 범위와 같게).
@@ -312,7 +307,7 @@ export async function loadAdRevenue(db: Client, env: AdEnv): Promise<AdRevenueVi
   const points: AdRevenueView['points'] = [];
   if (latestDay && coveredFrom) {
     for (let k = 29; k >= 0; k--) {
-      const day = addDays(latestDay, -k);
+      const day = addDaysToDate(latestDay, -k);
       // 줄이 있는 날은 그 값이다(끊기기 전에 받아 둔 날도 — 합계와 어긋나지 않게, 코덱스 #1037). 줄이 없으면 받아 본 범위
       // 안에서만 광고가 없던 날(0)이고, 범위 밖은 모른다.
       const micros = perDay.get(day);

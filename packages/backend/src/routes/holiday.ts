@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { computeHolidays, HolidayInputError, sortByDate, type HolidayItem } from '../lib/holidays';
 import { fetchKasiHolidays, mergeKasiOverlay } from '../lib/holidays-kasi';
+import { DATE_RE } from '../lib/validate';
 
 // GET /api/holiday?country=&region=&from=&to=&lang= (인증 불필요, 다국가).
 //
@@ -17,7 +18,6 @@ const holiday = new Hono<AppEnv>();
 // 윈도우 최대 폭(년). KASI 는 연도당 1서브리퀘스트라, Workers free plan 의 invocation 당
 // 서브리퀘스트 상한(~50)을 넘지 않게 윈도우를 제한한다.
 const MAX_YEARS_SPAN = 3;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 holiday.get('/', async (c) => {
   const countryRaw = c.req.query('country');

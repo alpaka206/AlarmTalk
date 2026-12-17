@@ -56,7 +56,7 @@ export interface Overview {
   }>;
 }
 
-function num(value: unknown): number {
+export function num(value: unknown): number {
   const n = Number(value ?? 0);
   return Number.isFinite(n) ? n : 0;
 }

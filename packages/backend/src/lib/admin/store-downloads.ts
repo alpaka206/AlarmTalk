@@ -8,6 +8,7 @@
  *  - `store_report_instances`: 이미 받은 App Store 보고서 인스턴스 — 같은 하루치를 다시 받지 않게(하위 요청을 아낀다).
  * 어느 표에도 사람을 가리키는 값이 없다(스토어가 모아 준 숫자뿐이다).
  */
+import { addDaysToDate } from '../weather-source';
 import { inPlaceholders } from '../caller-ids';
 import { kstWallClock } from '../kst';
 import type { Client } from '@libsql/client/web';
@@ -218,12 +219,6 @@ export const PRIMARY_METRICS: Record<StorePlatform, readonly string[]> = {
   ios: ['first_time_downloads'],
 };
 
-function addDays(day: string, delta: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + delta);
-  return d.toISOString().slice(0, 10);
-}
-
 export async function loadStoreDownloads(db: Client, env: Partial<Env>): Promise<StoreDownloads> {
   const r = await db.batch(
     [
@@ -262,7 +257,7 @@ export async function loadStoreDownloads(db: Client, env: Partial<Env>): Promise
     const points: StorePlatformView['points'] = [];
     if (latestDay && primaryMetric) {
       for (let i = 29; i >= 0; i--) {
-        const day = addDays(latestDay, -i);
+        const day = addDaysToDate(latestDay, -i);
         const v = byDay.get(day)?.[primaryMetric];
         points.push({ day, value: v === undefined ? null : v });
       }

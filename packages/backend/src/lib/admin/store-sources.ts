@@ -12,6 +12,7 @@
 import type { Env } from '../../types';
 import { getGoogleAccessToken, parseServiceAccountJson } from '../google-oauth';
 import { signEs256Jwt } from '../jose';
+import { DATE_RE } from '../validate';
 import {
   ASC_REPORT_METRICS,
   StoreReportError,
@@ -330,7 +331,7 @@ export async function fetchAscDownloads(
     );
     for (const inst of instances) {
       const processingDate = String(inst.attributes?.processingDate ?? '').slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(processingDate)) candidates.push({ id: inst.id, kind: report.kind, processingDate });
+      if (DATE_RE.test(processingDate)) candidates.push({ id: inst.id, kind: report.kind, processingDate });
     }
   }
   if (candidates.length === 0) return result;

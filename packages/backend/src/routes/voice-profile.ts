@@ -6,7 +6,7 @@ import { ElevenLabsClient } from '../lib/elevenlabs';
 import { getDB } from '../lib/db';
 import { getFormFile } from '../lib/db-types';
 import { parsePageParams, UUID_RE } from '../lib/validate';
-import { logRouteError, logStructured } from '../lib/logger';
+import { errorName, logRouteError, logStructured } from '../lib/logger';
 import { jsonError } from '../lib/api-error';
 import { R2VoiceStorage, MAX_VOICE_UPLOAD_BYTES } from '../lib/r2-storage';
 import { createEnrollmentAttempts, UnsupportedVoiceProviderError } from '../lib/voice-provider';
@@ -1671,14 +1671,6 @@ function isVoiceSlotExhaustedError(detail: string): boolean {
  */
 const CLONE_SPEECH_CHECK_TIMEOUT_MS = 10_000;
 
-/** 던져진 것의 이름만 — 전사 원문이나 제공자 응답 본문(오류 메시지에 실린다)은 로그에 남기지 않는다. */
-function errorNameOf(err: unknown): string {
-  if (typeof err === 'object' && err !== null && typeof (err as { name?: unknown }).name === 'string') {
-    return (err as { name: string }).name;
-  }
-  return 'unknown';
-}
-
 /**
  * 등록 녹음에 **말소리가 있는가** — ElevenLabs Scribe 로 한 번 전사해 말소리로 셀 글자 수(`speechCharCount` — 소리
  * 표시를 빼고 앞뒤 공백을 걷는다)를 `MIN_SPEECH_TRANSCRIPT_CHARS`(말투 분석의 '짧은 전사' 와 같은 값·같은 셈)와 견준다.
@@ -1721,7 +1713,7 @@ async function checkCloneSpeech(
     logStructured('warn', {
       at: 'voice.clone.speech_check',
       outcome: 'unavailable',
-      error: errorNameOf(err),
+      error: errorName(err),
       duration_ms: Date.now() - startedAt,
       audio_bytes: audioBytes,
     });
