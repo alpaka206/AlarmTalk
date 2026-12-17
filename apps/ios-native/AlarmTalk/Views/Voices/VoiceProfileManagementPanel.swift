@@ -209,9 +209,7 @@ struct VoiceProfileManagementPanel: View {
             // 주행동 = 기본 액션(파란 채움) — 안드로이드 `ui/voices/VoiceProfileManagementComponents.kt` 의 `emphasized = true` 짝(스펙 alarm-editor §4).
             Button(String(localized: "저장")) {
                 guard let profile = editTarget else { return }
-                let newName = InputSanitizer.clampVoiceName(
-                    InputSanitizer.sanitizeDisplayName(editName)
-                )
+                let newName = InputSanitizer.clampVoiceName(editName)
                 editTarget = nil
                 guard !newName.isEmpty, newName != profile.name else { return }
                 Task { await voice.renameProfile(profile, newName: newName, session: auth.session) }

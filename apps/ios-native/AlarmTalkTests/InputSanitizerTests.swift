@@ -11,9 +11,8 @@ final class InputSanitizerTests: XCTestCase {
     // MARK: - 상한은 서버와 같아야 한다
 
     func test_limits_matchServer() {
-        // packages/shared/src/schemas/auth.ts 의 DISPLAY_NAME_MAX_LENGTH / VOICE_NAME_MAX_LENGTH.
+        // packages/shared/src/schemas/auth.ts 의 VOICE_NAME_MAX_LENGTH.
         // 앱이 더 느슨하면 서버가 거절하고, 더 빡빡하면 서버가 허용하는 이름을 못 쓴다.
-        XCTAssertEqual(InputSanitizer.displayNameMaxLength, 30)
         XCTAssertEqual(InputSanitizer.voiceNameMaxLength, 50)
     }
 
@@ -91,11 +90,12 @@ final class InputSanitizerTests: XCTestCase {
         XCTAssertEqual(InputSanitizer.sanitizeDisplayName(long).count, 100)
     }
 
-    func test_clampDisplayName() {
+    func test_clampVoiceName() {
         // 한글은 UTF-16 1유닛이라 count 와 utf16.count 가 같다.
         let long = String(repeating: "가", count: 100)
-        XCTAssertEqual(InputSanitizer.clampDisplayName(long).utf16.count, 30)
         XCTAssertEqual(InputSanitizer.clampVoiceName(long).utf16.count, 50)
+        // 정리도 함께 한다 — 부르는 자리가 sanitizeDisplayName 을 먼저 부를 필요가 없다.
+        XCTAssertEqual(InputSanitizer.clampVoiceName("  엄마\u{200B}  목소리"), "엄마 목소리")
     }
 
     /// ⚠ **길이는 서버와 같은 단위(UTF-16)로 센다.**
@@ -104,7 +104,7 @@ final class InputSanitizerTests: XCTestCase {
     func test_clamp_countsUTF16LikeServer() {
         // 이모지 20개: Swift count 20(옛 구현은 통과) / UTF-16 40(서버는 거절)
         let emojis = String(repeating: "😀", count: 20)
-        let clamped = InputSanitizer.clampDisplayName(emojis)
+        let clamped = InputSanitizer.clamp(emojis, max: 30)
         XCTAssertLessThanOrEqual(clamped.utf16.count, 30, "서버가 세는 단위로 상한 안이어야 한다")
         XCTAssertEqual(clamped.utf16.count, 30)
         XCTAssertEqual(clamped.count, 15, "이모지 15개 = UTF-16 30")
@@ -113,7 +113,7 @@ final class InputSanitizerTests: XCTestCase {
     /// 자를 때 서러게이트 쌍을 반으로 가르지 않는다 — 깨진 문자가 DB·JWT 에 실린다.
     func test_clamp_doesNotSplitSurrogatePair() {
         let name = String(repeating: "가", count: 29) + "😀😀"
-        let clamped = InputSanitizer.clampDisplayName(name)
+        let clamped = InputSanitizer.clamp(name, max: 30)
         // 29 + 이모지(2) = 31 > 30 이므로 이모지가 통째로 잘려 29 가 된다.
         XCTAssertEqual(clamped.utf16.count, 29)
         XCTAssertEqual(clamped, String(repeating: "가", count: 29))
@@ -122,7 +122,7 @@ final class InputSanitizerTests: XCTestCase {
     }
 
     func test_clamp_keepsShortStringsUntouched() {
-        XCTAssertEqual(InputSanitizer.clampDisplayName("김규원"), "김규원")
+        XCTAssertEqual(InputSanitizer.clampVoiceName("김규원"), "김규원")
     }
 
     // MARK: - 이메일 인증 코드 — ASCII 숫자 여섯 자
