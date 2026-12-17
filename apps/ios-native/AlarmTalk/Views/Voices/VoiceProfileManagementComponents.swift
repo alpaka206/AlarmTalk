@@ -19,6 +19,7 @@ func normalizedStatus(_ raw: String?) -> String {
 /// (Android 의 클램핑 로직과 동일: 한 핸들을 움직여 구간이 max 를 넘으면 반대편을 밀고,
 /// min 보다 짧아지면 반대편을 당긴다).
 struct AudioCropRangeSlider: View {
+    @Environment(\.voiceAlarmTheme) private var theme
     let durationMs: Int
     let minDurationMs: Int
     let maxDurationMs: Int
@@ -56,10 +57,10 @@ struct AudioCropRangeSlider: View {
             let endX = Self.thumbCenterX(ms: safeEnd, durationMs: durationMs, width: width)
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(AlarmTalkTheme.surfaceVariant)
+                    .fill(theme.palette.surfaceVariant)
                     .frame(width: width, height: trackHeight)
                 Capsule()
-                    .fill(AlarmTalkTheme.primary)
+                    .fill(theme.palette.primary)
                     .frame(width: max(trackHeight, endX - startX), height: trackHeight)
                     .offset(x: startX)
                 rangeThumb
@@ -77,9 +78,9 @@ struct AudioCropRangeSlider: View {
 
     private var rangeThumb: some View {
         Circle()
-            .fill(AlarmTalkTheme.surface)
+            .fill(theme.palette.surface)
             .frame(width: thumbSize, height: thumbSize)
-            .overlay(Circle().stroke(AlarmTalkTheme.primary, lineWidth: 2))
+            .overlay(Circle().stroke(theme.palette.primary, lineWidth: 2))
             .shadow(color: Color.black.opacity(0.12), radius: 2, y: 1)
     }
 
