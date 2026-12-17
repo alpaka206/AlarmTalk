@@ -8977,28 +8977,6 @@
         }
       }
     },
-    "%@ (필수)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ (required)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@（必須）"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ (필수)"
-          }
-        }
-      }
-    },
     "%@ 이용권은 %@이에요. App Store로 안전하게 결제되고 언제든 해지할 수 있어요. 해지해도 남은 기간은 그대로 이용할 수 있어요." : {
       "localizations" : {
         "en" : {
@@ -11245,23 +11223,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "声は個人を識別・再現できる生体情報として扱われます。\n本人の声、または適法な権限と同意を得た人の声のみ登録できます（利用規約第7条）。\n「その他」からいつでも同意を撤回できます。"
-          }
-        }
-      }
-    },
-    "예: 엄마, 친구" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "e.g. Mom, friend"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "例:お母さん、友だち"
           }
         }
       }
