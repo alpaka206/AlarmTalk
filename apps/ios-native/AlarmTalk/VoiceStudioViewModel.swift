@@ -381,13 +381,7 @@ final class VoiceStudioViewModel: ObservableObject {
                     if self?.previewingGreetingVoiceId == voiceId { self?.previewingGreetingVoiceId = nil }
                 }
             }
-            let started: Bool = {
-                if let volumePercent {
-                    return (try? previewPlayer.play(url: url, volumePercent: volumePercent)) != nil
-                }
-                return (try? previewPlayer.play(url: url)) != nil
-            }()
-            guard started else {
+            guard (try? previewPlayer.play(url: url, volumePercent: volumePercent)) != nil else {
                 statusMessage = String(localized: "미리듣기를 재생하지 못했어요.")
                 return
             }
@@ -1394,11 +1388,7 @@ final class VoiceStudioViewModel: ObservableObject {
         let target = player ?? previewPlayer
         do {
             let url = try AudioCacheStore.url(for: preparedAlarm.localAudioFileName)
-            if let volumePercent {
-                try target.play(url: url, volumePercent: volumePercent)
-            } else {
-                try target.play(url: url)
-            }
+            try target.play(url: url, volumePercent: volumePercent)
         } catch {
             statusMessage = userFacingErrorMessage(error, fallback: String(localized: "미리듣기를 재생하지 못했어요."))
         }

@@ -3322,7 +3322,6 @@ struct AlarmEditorSheet: View {
                     previewingLocalAudio = true
                     try editorPreviewPlayer.play(
                         url: url,
-                        startMs: 0,
                         stopAfterMs: Int(AlarmAudioLimits.maxDurationMillis)
                     )
                 } else {
@@ -3331,7 +3330,6 @@ struct AlarmEditorSheet: View {
                     // 방금 녹음한 것은 0 부터 알람에 쓸 길이만큼만 재생한다.
                     try editorPreviewPlayer.play(
                         url: prepared.url,
-                        startMs: 0,
                         stopAfterMs: prepared.durationMs > 0 ? prepared.durationMs : nil
                     )
                 }
