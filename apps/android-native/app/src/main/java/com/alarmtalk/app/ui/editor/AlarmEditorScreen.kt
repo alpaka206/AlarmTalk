@@ -1012,15 +1012,17 @@ internal fun AlarmEditorScreen(
                         )
                     }
                     // 다음에 같은 문구를 넣으면 이 파일을 바로 찾을 수 있게 화살표를 남긴다.
-                    // 서버 표시 문구(response.text)도 함께 — 번역이 켜지면 입력 원문과 다르다.
+                    // 서버 표시 문구(response.text)도 함께 — 입력 원문과 다를 수 있다(아래).
                     ttsInputKey?.let { inputKey ->
                         audioStore.linkTtsInput(inputKey, cacheKey, response.text)
                         // **표시 문구로도 화살표를 남긴다.** 알람에 저장되는 건 입력 원문이 아니라
                         // 서버 표시 문구이고(setGeneratedTtsAudio — 잠금화면 문구와 음성을 맞추려고),
-                        // '마지막에 쓴 직접 입력 문구' 로 기억되는 것도 그 값이다. 번역이 켜진
-                        // 기기(앱 언어 ≠ ko)에서는 둘이 달라서, 입력 원문 키만 남기면 다음 새 알람이
-                        // 표시 문구로 열려 캐시를 빗나간다 — 재생성도 없고 한도도 안 깎인다던 약속이
-                        // 조용히 깨진다(Codex #685). 같은 값이면 굳이 두 번 쓰지 않는다.
+                        // '마지막에 쓴 직접 입력 문구' 로 기억되는 것도 그 값이다. 둘이 다르면 입력 원문 키만
+                        // 남길 때 다음 새 알람이 표시 문구로 열려 캐시를 빗나간다 — 재생성도 없고 한도도 안
+                        // 깎인다던 약속이 조용히 깨진다(Codex #685). 처음 이 갈래를 만든 이유는 번역이었는데,
+                        // 번역은 2026-12-06 에 없어졌다(서버가 친 글 그대로 읽는다). 그래도 둘은 여전히 갈릴 수
+                        // 있다 — 서버가 표시 문구를 다듬고(`deriveAlarmDisplayText` — 대괄호 지시를 벗긴다), 같은
+                        // 요청의 재시도는 저장된 문구를 돌려준다. 같은 값이면 굳이 두 번 쓰지 않는다.
                         val displayTextKey = AlarmAudioStore.ttsInputKey(
                             userId = reuseUserId!!,
                             profileId = profileId,
