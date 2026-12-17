@@ -151,11 +151,16 @@ extension View {
         modifier(HomeGradientBackground())
     }
 
-    /// 카드 표면 — `surface` 채움 + 반경 `radius` + `cardBorder` 1pt 선(안드로이드 `wakerCardBorder()`).
+    /// 카드 표면 — `surface` 채움 + 반경 `radius` + 1pt 선(기본 `cardBorder` — 안드로이드 `wakerCardBorder()`).
     /// 손으로 짜던 같은 세 줄을 한 곳에 모았다 — 반경은 토큰(`theme.shapes.*`)을 넘긴다.
     /// - Parameter clipsContent: 내용까지 그 모양으로 자른다(눌림 강조·행 배경이 모서리 밖으로 나가지 않게).
-    func wakerCardSurface(radius: CGFloat, clipsContent: Bool = false) -> some View {
-        modifier(WakerCardSurface(radius: radius, clipsContent: clipsContent))
+    /// - Parameter border: 선 색(팔레트 안의 자리). 설정 카드는 `outlineVariant` 를 쓴다(`settingsSurface`).
+    func wakerCardSurface(
+        radius: CGFloat,
+        clipsContent: Bool = false,
+        border: KeyPath<AlarmTalkPalette, Color> = \.cardBorder
+    ) -> some View {
+        modifier(WakerCardSurface(radius: radius, clipsContent: clipsContent, border: border))
     }
 }
 
@@ -163,6 +168,7 @@ private struct WakerCardSurface: ViewModifier {
     @Environment(\.voiceAlarmTheme) private var theme
     let radius: CGFloat
     let clipsContent: Bool
+    let border: KeyPath<AlarmTalkPalette, Color>
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -171,11 +177,11 @@ private struct WakerCardSurface: ViewModifier {
             content
                 .background(theme.palette.surface, in: shape)
                 .clipShape(shape)
-                .overlay(shape.stroke(theme.palette.cardBorder, lineWidth: 1))
+                .overlay(shape.stroke(theme.palette[keyPath: border], lineWidth: 1))
         } else {
             content
                 .background(theme.palette.surface, in: shape)
-                .overlay(shape.stroke(theme.palette.cardBorder, lineWidth: 1))
+                .overlay(shape.stroke(theme.palette[keyPath: border], lineWidth: 1))
         }
     }
 }
