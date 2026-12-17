@@ -270,10 +270,8 @@ internal fun MenuTabPanel(
                     // 앱이 넘겨짚는 문장**이다(늘 어둡게 쓰는 사람이 많다).
                     // 아이콘·제목 구성은 iOS 와 계속 같다 — 거기서도 함께 지웠다.
                     WakerSheetOptionRow(
-                        icon = themeModeIcon(mode),
                         // iOS 와 같이 **맨몸 아이콘 + 끝까지 가는 구분선**이다(배지 없음).
-                        iconBadged = false,
-                        dividerInset = false,
+                        icon = themeModeIcon(mode),
                         title = themeModeShortLabel(context, mode),
                         selected = themeMode == mode,
                         onClick = {

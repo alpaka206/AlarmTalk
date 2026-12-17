@@ -109,14 +109,10 @@ internal fun AlarmTalkSwitch(
 internal fun AlarmTalkCheckbox(
     checked: Boolean,
     onCheckedChange: ((Boolean) -> Unit)?,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
 ) {
     Checkbox(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        enabled = enabled,
-        modifier = modifier,
         colors = CheckboxDefaults.colors(
             checkedColor = MaterialTheme.colorScheme.primary,
             checkmarkColor = MaterialTheme.colorScheme.onPrimary,
