@@ -2650,23 +2650,6 @@
         }
       }
     },
-    "문구 수정" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit line"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フレーズを編集"
-          }
-        }
-      }
-    },
     "문구를 아직 준비하지 못했어요. 듣기 버튼을 눌러 다시 시도해 주세요." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4085,23 +4068,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "規約と個人情報の同意"
-          }
-        }
-      }
-    },
-    "엄마" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mom"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "お母さん"
           }
         }
       }
@@ -6066,23 +6032,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "一人の声だけが入った音声を入れてください。\n複数人の声が混ざると、声が変わってしまうことがあります。"
-          }
-        }
-      }
-    },
-    "할머니" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grandma"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "おばあちゃん"
           }
         }
       }
