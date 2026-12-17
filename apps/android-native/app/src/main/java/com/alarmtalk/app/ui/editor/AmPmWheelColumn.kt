@@ -76,8 +76,9 @@ internal fun AmPmWheelColumn(
     var settleJob by remember { mutableStateOf<Job?>(null) }
     val minOffset = if (isPm) -itemHeightPx * 0.22f else -itemHeightPx * 0.72f
     val maxOffset = if (isPm) itemHeightPx * 0.72f else itemHeightPx * 0.22f
-    val amLabel = stringResource(R.string.r3ed_ampm_wheel_am)
-    val pmLabel = stringResource(R.string.r3ed_ampm_wheel_pm)
+    // 낱말은 시각 표기와 같은 한 쌍이다(`amPmRes`).
+    val amLabel = stringResource(amPmRes(0))
+    val pmLabel = stringResource(amPmRes(12))
     val rows = if (isPm) {
         listOf(-1 to amLabel, 0 to pmLabel, null to "")
     } else {

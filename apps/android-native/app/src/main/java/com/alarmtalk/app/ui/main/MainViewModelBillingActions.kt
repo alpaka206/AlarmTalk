@@ -618,7 +618,7 @@ private val PLAY_MANAGE_REQUIRED_CODES = setOf(
 )
 
 internal fun MainViewModel.cancelSubscription(atPeriodEnd: Boolean) {
-    val authorization = bearerOrMessage(getApplication<android.app.Application>().getString(R.string.msg_gb_login_required_generic)) ?: return
+    val authorization = bearerOrMessage(getApplication<android.app.Application>().getString(R.string.msg_login_required_to_use)) ?: return
     val mode = if (atPeriodEnd) "at_period_end" else "immediate"
     val ownerUserId = authSession?.user?.id
     val ownerTicket = accessTicket()

@@ -170,7 +170,6 @@
     <string name="editor_block_manual_text_title">直接入力の文言が空です</string>
     <string name="editor_block_manual_text_message">アラームが読み上げる文言を入力するか、文章の画面で別の種類を選んでください。</string>
     <string name="editor_error_fortune_info_required">占いを含む文には、性別・生年月日・生まれた時間を入力してください。</string>
-    <string name="editor_error_mic_permission_required">マイクの権限が必要です。</string>
     <string name="editor_error_record_or_select_file">録音するか、ファイルを選択してください。</string>
     <string name="editor_error_recording_failed">録音に失敗しました。</string>
     <string name="recording_stopped_too_soon">録音が短すぎます。ボタンを押して話してから止めてください。</string>
@@ -197,7 +196,6 @@
     <string name="editor_error_manual_tts_quota_free">今月の直接入力の文の作成回数を使い切りました。来月にまた補充されます。プラスなら月30回作成できます。</string>
     <string name="editor_save_failed_title">保存できません</string>
     <string name="editor_error_tts_request_in_progress">まだ音声を作成しています。少し待ってからもう一度保存してください。</string>
-    <string name="editor_error_voice_message_login_required">音声アラームはログイン後にご利用いただけます。</string>
     <string name="editor_error_weather_location_required">天気を含む文には、地域を選んでください。</string>
     <string name="editor_existing_voice_cache_used">既存の音声キャッシュを使用しました。</string>
     <string name="editor_holiday_off_subtitle">振替休日・臨時祝日を含む</string>
@@ -235,7 +233,6 @@
     <string name="editor_vibration_use">バイブレーションを使う</string>
     <string name="editor_vibration_title">バイブレーション</string>
     <string name="editor_voice_loading">声を読み込んでいます。</string>
-    <string name="editor_voice_output_title">声の大きさ</string>
     <string name="editor_voice_row_title">声</string>
     <string name="editor_voice_select">声を選択</string>
     <string name="editor_voice_preparing_value">%1$s · 準備中</string>
@@ -319,7 +316,6 @@
     <string name="msg_gb_google_play_start_failed">Google Play決済を開始できませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="msg_gb_billing_info_load_failed">プラン情報を読み込めませんでした</string>
     <string name="msg_gb_login_required_apply_plan">プランを適用するには、まずログインしてください。</string>
-    <string name="msg_gb_login_required_generic">ログインするとご利用いただけます。</string>
     <string name="msg_gb_login_required_billing_info">プラン情報を読み込むには、まずログインしてください</string>
 
     <string name="msg_gb_login_required_purchase_plan">プランを購入するには、まずログインしてください。</string>
@@ -448,8 +444,6 @@
     <string name="voices_record_script_title">例文</string>
     <string name="voices_record_too_short">12秒以上録音してください</string>
     <string name="voices_record_status_hint">短すぎると声が違って聞こえることがあります。</string>
-    <string name="voices_recording_start_failed">録音を開始できませんでした。</string>
-    <string name="voices_recording_stop_failed">録音に失敗しました。</string>
     <string name="voices_register">登録</string>
     <string name="voices_required_field">必ず入力してください。</string>
     <string name="voices_name_too_long">名前は%1$d文字までです。</string>
@@ -468,16 +462,13 @@
     <string name="voicesr_delete_dialog_confirm">「%1$s」の声を削除しますか?</string>
     <string name="voicesr_delete_dialog_title">声を削除</string>
     <string name="voicesr_delete_dialog_warning">この声を使うアラームは基本の声に変わります。保存された音源ファイルも一緒に削除されます。</string>
-    <string name="voicesr_edit_name">名前を編集</string>
     <string name="voicesr_create_alarm_with_voice">この声で新しいアラームを作成</string>
     <string name="voicesr_more">もっと見る</string>
     <string name="voicesr_prerender_progress">アラーム音声を準備中 %1$d%%</string>
     <string name="voicesr_preview">プレビュー</string>
-    <string name="voicesr_required_field">必ず入力してください。</string>
     <string name="voicesr_save">保存</string>
     <string name="voicesr_status_creating">作成中</string>
     <string name="voicesr_status_deleting">削除中</string>
-    <string name="voicesr_voice_name_label">声の名前</string>
     <string name="label_vibration_strong">強め</string>
     <string name="label_vibration_short">短め</string>
     <string name="label_vibration_medium">ふつう</string>
@@ -538,8 +529,6 @@
     <string name="misc2_theme_mode_light">ライトモード</string>
     <string name="misc2_theme_mode_dark">ダークモード</string>
     <string name="misc2_settings_not_set">未設定</string>
-    <string name="misc2_pass_plan_free">無料</string>
-    <string name="misc2_pass_plan_personal">プラス</string>
     <string name="misc2_pass_plan_default">利用券</string>
     <string name="misc2_voice_preview_preparing">プレビュー準備中</string>
     <string name="misc2_voice_preview_pause">プレビューを停止</string>
@@ -586,10 +575,7 @@
     <string name="r3ed_google_signin_error_canceled">Googleログインをキャンセルしました。</string>
     <string name="r3ed_google_signin_error_in_progress">Googleログインはすでに進行中です。</string>
     <string name="r3ed_google_signin_error_failed_status">Googleログインに失敗しました。status=%1$d</string>
-    <string name="r3ed_ampm_wheel_am">午前</string>
-    <string name="r3ed_ampm_wheel_pm">午後</string>
     <string name="r3misc_billing_purchase_pending">お支払いが保留中です。お支払い方法の承認が完了すると自動的に適用されます。</string>
-    <string name="r3misc_session_expired">ログインの有効期限が切れました。もう一度ログインしてください。</string>
     <string name="r3misc_consent_required">続けるには必須の同意が必要です。</string>
     <string name="r3misc_login_required_generic">ログイン後にご利用いただけます</string>
     <string name="r3misc_google_signin_unavailable">現在Googleログインはご利用いただけません。メールでログインしてください。</string>
@@ -648,7 +634,6 @@
     <string name="msg_voice_preset_only">基本の声ではこの文を作成できません。用意された文を選ぶか、自分で入力してください。</string>
     <string name="msg_voice_locked_free_plan">無料利用券に変わり、この声は使えません。利用券を購読し直すと戻ります。</string>
     <string name="clip_prefetch_notification_title">音声をダウンロードしています</string>
-    <string name="voices_clip_prep_background">バックグラウンドで続ける</string>
     <string name="r3app_stock_replacement_title">新しい声をダウンロードしています</string>
     <string name="r3app_stock_replacement_body">基本の声が変わったため、アラームで使う音声を再取得しています。すべて取得できると、新しい声で鳴ります。\n\n通信が不安定だと途中で止まることがあります。そのときは下のボタンを押してください。</string>
     <string name="r3app_stock_replacement_button">もう一度試す</string>

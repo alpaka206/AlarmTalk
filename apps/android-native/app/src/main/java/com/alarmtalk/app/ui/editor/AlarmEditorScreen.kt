@@ -775,7 +775,7 @@ internal fun AlarmEditorScreen(
             return
         }
         if (authSession == null) {
-            audioMessage = context.getString(R.string.editor_error_voice_message_login_required)
+            audioMessage = context.getString(R.string.editor_error_voice_alarm_login_required)
             return
         }
         val profileId = editor.voiceProfileId
@@ -1211,7 +1211,7 @@ internal fun AlarmEditorScreen(
         isRecording = { isRecording },
         onStart = { startRecording() },
         onStop = { stopRecording() },
-        onPermissionDenied = { audioMessage = context.getString(R.string.editor_error_mic_permission_required) },
+        onPermissionDenied = { audioMessage = context.getString(R.string.voices_mic_permission_required) },
     )
 
     RecordingProgressEffect(

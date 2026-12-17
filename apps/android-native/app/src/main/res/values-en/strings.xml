@@ -170,7 +170,6 @@
     <string name="editor_block_manual_text_title">Your custom message is empty</string>
     <string name="editor_block_manual_text_message">Type the message your alarm should read, or pick another message type on the message screen.</string>
     <string name="editor_error_fortune_info_required">For phrases with fortune, please enter gender, date of birth, and time of birth.</string>
-    <string name="editor_error_mic_permission_required">Microphone permission is required.</string>
     <string name="editor_error_record_or_select_file">Please record or select a file.</string>
     <string name="editor_error_recording_failed">Recording failed.</string>
     <string name="recording_stopped_too_soon">The recording was too short. Tap, speak, then stop.</string>
@@ -197,7 +196,6 @@
     <string name="editor_error_manual_tts_quota_free">You\'ve used up this month\'s custom-message creations. They refill next month. Plus lets you create 30 a month.</string>
     <string name="editor_save_failed_title">Can\'t save</string>
     <string name="editor_error_tts_request_in_progress">Still making this voice. Please save again in a moment.</string>
-    <string name="editor_error_voice_message_login_required">Voice alarms are available after you sign in.</string>
     <string name="editor_error_weather_location_required">For phrases with weather, please choose a region.</string>
     <string name="editor_existing_voice_cache_used">An existing voice cache was used.</string>
     <string name="editor_holiday_off_subtitle">Includes substitute and temporary holidays</string>
@@ -235,7 +233,6 @@
     <string name="editor_vibration_use">Use vibration</string>
     <string name="editor_vibration_title">Vibration</string>
     <string name="editor_voice_loading">Loading voices.</string>
-    <string name="editor_voice_output_title">Voice volume</string>
     <string name="editor_voice_row_title">Voice</string>
     <string name="editor_voice_select">Select voice</string>
     <string name="editor_voice_preparing_value">%1$s · Preparing</string>
@@ -319,7 +316,6 @@
     <string name="msg_gb_google_play_start_failed">Couldn\'t start the Google Play payment. Please try again in a moment.</string>
     <string name="msg_gb_billing_info_load_failed">Couldn\'t load your plan info</string>
     <string name="msg_gb_login_required_apply_plan">Please log in first to apply a plan.</string>
-    <string name="msg_gb_login_required_generic">Please log in to use this.</string>
     <string name="msg_gb_login_required_billing_info">Please log in first to load your plan info</string>
 
     <string name="msg_gb_login_required_purchase_plan">Please log in first to purchase a plan.</string>
@@ -448,8 +444,6 @@
     <string name="voices_record_script_title">Example script</string>
     <string name="voices_record_too_short">Record at least 12 seconds</string>
     <string name="voices_record_status_hint">Too short and the voice may not match.</string>
-    <string name="voices_recording_start_failed">Couldn\'t start recording.</string>
-    <string name="voices_recording_stop_failed">Recording failed.</string>
     <string name="voices_register">Register</string>
     <string name="voices_required_field">This field is required.</string>
     <string name="voices_name_too_long">Names can be up to %1$d characters.</string>
@@ -468,16 +462,13 @@
     <string name="voicesr_delete_dialog_confirm">Delete the \'%1$s\' voice?</string>
     <string name="voicesr_delete_dialog_title">Delete voice</string>
     <string name="voicesr_delete_dialog_warning">Alarms using this voice will switch to a default voice. The saved audio files will also be deleted.</string>
-    <string name="voicesr_edit_name">Edit name</string>
     <string name="voicesr_create_alarm_with_voice">New alarm with this voice</string>
     <string name="voicesr_more">More</string>
     <string name="voicesr_prerender_progress">Preparing alarm voice %1$d%%</string>
     <string name="voicesr_preview">Preview</string>
-    <string name="voicesr_required_field">This field is required.</string>
     <string name="voicesr_save">Save</string>
     <string name="voicesr_status_creating">Creating</string>
     <string name="voicesr_status_deleting">Deleting</string>
-    <string name="voicesr_voice_name_label">Voice name</string>
     <string name="label_vibration_strong">Strong</string>
     <string name="label_vibration_short">Short</string>
     <string name="label_vibration_medium">Medium</string>
@@ -538,8 +529,6 @@
     <string name="misc2_theme_mode_light">Light mode</string>
     <string name="misc2_theme_mode_dark">Dark mode</string>
     <string name="misc2_settings_not_set">Not set</string>
-    <string name="misc2_pass_plan_free">Free</string>
-    <string name="misc2_pass_plan_personal">Plus</string>
     <string name="misc2_pass_plan_default">Plan</string>
     <string name="misc2_voice_preview_preparing">Preparing preview</string>
     <string name="misc2_voice_preview_pause">Stop preview</string>
@@ -586,10 +575,7 @@
     <string name="r3ed_google_signin_error_canceled">Google sign-in was canceled.</string>
     <string name="r3ed_google_signin_error_in_progress">Google sign-in is already in progress.</string>
     <string name="r3ed_google_signin_error_failed_status">Google sign-in failed. status=%1$d</string>
-    <string name="r3ed_ampm_wheel_am">AM</string>
-    <string name="r3ed_ampm_wheel_pm">PM</string>
     <string name="r3misc_billing_purchase_pending">Your payment is pending. It will be applied automatically once your payment method is approved.</string>
-    <string name="r3misc_session_expired">Your session has expired. Please sign in again.</string>
     <string name="r3misc_consent_required">Required consent is needed to continue.</string>
     <string name="r3misc_login_required_generic">Available after signing in</string>
     <string name="r3misc_google_signin_unavailable">Google sign-in isn\'t available right now. Please sign in with your email.</string>
@@ -648,7 +634,6 @@
     <string name="msg_voice_preset_only">This message can\'t be made with a default voice. Pick a prepared message or type your own.</string>
     <string name="msg_voice_locked_free_plan">You\'re on the Free plan now, so this voice can\'t be used. Subscribe again to bring it back.</string>
     <string name="clip_prefetch_notification_title">Downloading voices</string>
-    <string name="voices_clip_prep_background">Continue in the background</string>
     <string name="r3app_stock_replacement_title">Downloading the new voices</string>
     <string name="r3app_stock_replacement_body">The built-in voices have changed, so we\'re downloading the audio your alarms use. Alarms ring in the new voice once this finishes.\n\nA weak connection can stop it partway. If that happens, tap the button below.</string>
     <string name="r3app_stock_replacement_button">Try again</string>

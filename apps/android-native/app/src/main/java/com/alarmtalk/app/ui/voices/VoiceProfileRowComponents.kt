@@ -392,7 +392,7 @@ private fun VoiceProfileMenuSheet(
                 )
             }
             WakerSheetOptionRow(
-                title = stringResource(R.string.voicesr_edit_name),
+                title = stringResource(R.string.voices_edit_name_title),
                 selected = false,
                 onClick = {
                     dismiss()

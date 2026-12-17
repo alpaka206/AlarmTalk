@@ -1300,7 +1300,7 @@ internal fun VoiceProfileManagementPanel(
                 recordingElapsedMillis = 0L
                 AlarmTalkLog.reportError("Failed to stop voice profile recording", error)
                 // 실패한 파일은 녹음기가 지웠다 — 업로드할 것이 없다. 이유는 녹음 카드 바로 아래에 쓴다(다시 녹음할 자리).
-                rerecordReason = userFacingError(error, context.getString(R.string.voices_recording_stop_failed))
+                rerecordReason = userFacingError(error, context.getString(R.string.editor_error_recording_failed))
             }
         }
     }
@@ -1326,7 +1326,7 @@ internal fun VoiceProfileManagementPanel(
             recordTooShort = false
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to start voice profile recording", error)
-            localMessage = userFacingError(error, context.getString(R.string.voices_recording_start_failed))
+            localMessage = userFacingError(error, context.getString(R.string.editor_error_recording_start_failed))
         }
     }
 

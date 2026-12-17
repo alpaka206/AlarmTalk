@@ -98,7 +98,7 @@ fun ClipPreparationScreen(
                 // 글자색은 흐린 색이다 — 강조색이면 위 '다시 시도하기' 와 무게가 같아진다(2026-11-22 두 앱 통일, 등록 마지막
                 // 단계의 '백그라운드에서 계속' 과 같은 색).
                 Text(
-                    text = stringResource(if (hasFailure) R.string.r3dlg_modal_dialog_close else R.string.voices_clip_prep_background),
+                    text = stringResource(if (hasFailure) R.string.r3dlg_modal_dialog_close else R.string.onb_voice_download_background),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
