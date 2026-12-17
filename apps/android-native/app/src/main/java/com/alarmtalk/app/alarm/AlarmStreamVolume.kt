@@ -43,19 +43,18 @@ internal object AlarmStreamVolume {
     private const val NONE = -1
 
     /**
-     * [percent] (0~100) 에 해당하는 크기로 알람 스트림을 올린다.
+     * 알람 스트림을 **중립(가득)** 으로 올린다. 크기는 플레이어 게인 한 곳에서만 정한다 — 스트림에 슬라이더를
+     * 넘기면 두 번 곱해져 낮은 기기 볼륨 위에서 안 들린다(CLAUDE.md 「음량 규약」). 그래서 크기를 받지 않는다.
      *
-     * **이미 그보다 크면 건드리지 않는다** — 사용자가 더 크게 해 둔 것을 우리가 낮출 이유는
-     * 없다(알람은 들려야 하는 쪽이 안전하다).
-     */
-    /**
+     * **이미 가득이면 건드리지 않는다.**
+     *
      * ⚠ **읽고-쓰기를 한 락 안에서 한다**(코덱스 #729 4차). 미리듣기(UI 스레드)와 울림
      * (서비스 IO)이 동시에 시작하면 둘 다 '저장된 값 없음' 을 보고, 울림이 먼저 적은 뒤
      * 미리듣기가 주인을 덮어쓸 수 있다 — 그러면 미리듣기 정리가 **울리는 알람의 볼륨을
      * 낮춘다.** 프로세스 안의 경합이라 이 락으로 닫힌다(프로세스 간 경합은 없다 —
      * 이 앱의 프로세스는 하나다).
      */
-    fun applyForRinging(context: Context, percent: Int, owner: Owner = Owner.RINGING): Unit = synchronized(lock) {
+    fun applyForRinging(context: Context, owner: Owner = Owner.RINGING): Unit = synchronized(lock) {
         val manager = context.getSystemService(AudioManager::class.java) ?: return
         // 이 호출이 원본을 적었는가. 앞선 울림이 적어 둔 값은 **남의 것**이라 지우면 안 된다.
         var savedHere = false
@@ -63,8 +62,7 @@ internal object AlarmStreamVolume {
             val max = manager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
             if (max <= 0) return
             val current = manager.getStreamVolume(AudioManager.STREAM_ALARM)
-            // 최소 1칸은 보장한다 — percent 가 낮아도 0 칸이 되면 무음이라 알람의 뜻이 없다.
-            val desired = ((max * percent.coerceIn(0, 100)) / 100).coerceIn(1, max)
+            val desired = max
             // ⚠ **주인 인계를 조기 반환보다 먼저 한다**(코덱스 #729 3차). 미리듣기가 이미
             //   같은 크기로 올려 둔 상태에서 알람이 울리면 아래 `current >= desired` 로
             //   빠져나가, 슬롯 주인이 PREVIEW 로 남는다 — 그러면 미리듣기 정리가
@@ -79,7 +77,7 @@ internal object AlarmStreamVolume {
             // ⚠ 올리기 **전에** 저장한다. 순서를 뒤집으면 그 사이에 죽었을 때 되돌릴 값이 없다.
             savedHere = saveOriginal(context, current, owner)
             manager.setStreamVolume(AudioManager.STREAM_ALARM, desired, 0)
-            Log.i(TAG, "Raised alarm stream $current -> $desired (max=$max, percent=$percent)")
+            Log.i(TAG, "Raised alarm stream $current -> $desired (max=$max)")
         }.onFailure { error ->
             // 방해금지(DND)에서 알람까지 차단한 기기는 ACCESS_NOTIFICATION_POLICY 없이
             // SecurityException 을 던진다. 못 올려도 알람은 그대로 울려야 하므로 삼킨다.

@@ -97,6 +97,7 @@ import com.alarmtalk.app.data.VoiceTuning
 import com.alarmtalk.app.data.VoiceTuningAnalysis
 import com.alarmtalk.app.data.VoiceTuningRenderer
 import com.alarmtalk.app.alarm.AlarmStreamVolume
+import com.alarmtalk.app.alarm.openAlarmPreviewPlayer
 import com.alarmtalk.app.network.AuthSession
 import com.alarmtalk.app.network.BillingSubscriptionResponse
 import com.alarmtalk.app.network.TtsGenerateRequest
@@ -113,12 +114,6 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private val AndroidEdgeToEdgeNavigationExtraPadding = 24.dp
-
-/**
- * 목소리 다듬기 미리듣기가 맞추는 기기 알람 스트림 크기 — 울림(`RingingService.NEUTRAL_STREAM_PERCENT`)
- * 과 같아야 들으며 맞춘 음량이 실제 알람과 같다.
- */
-private const val TuningPreviewStreamPercent = 100
 
 /** 등록 녹음 높이 측정에 쓰는 최대 길이 — 앞 45초면 중앙값이 충분히 안정된다. */
 private const val SourcePitchAnalysisMaxMillis = 45_000L
@@ -718,31 +713,18 @@ internal fun VoiceProfileManagementPanel(
     // 실제 알람과 같은 볼륨 축에 선다(편집기 미리듣기와 같은 규약, `AlarmEditorScreen.startPreparedPreview`).
     // 등록 미리듣기와 인사말 '듣기'(기본 목소리·내 목소리 — `playGreeting`·`playGreetingClip`)가 이 플레이어로 연다.
     // 인사말은 예전에 `MediaPlayer.create` 로 만들어 미디어 볼륨으로 났다(2026-11-09 실기기). `MediaPlayer.create` 는
-    // prepare 까지 끝낸 플레이어를 돌려주므로 그 뒤에 속성을 걸어도 먹지 않는다 — 속성 → 데이터 → prepare 차례를 지킬 것.
+    // prepare 까지 끝낸 플레이어를 돌려주므로 그 뒤에 속성을 걸어도 먹지 않는다 — 그 차례는 `openAlarmPreviewPlayer` 가 지킨다.
     // 기기 알람 볼륨을 울림 크기로 올리는 것은 등록 미리듣기(`startTunedPreview`)뿐이다 — 인사말은 스트림만 맞춘다.
     // [tunedWav] 가 있으면 높이를 바꾼 소리를 **메모리에서** 튼다(파일을 남기지 않는다 — `VoiceTuningRenderer`),
     // 없으면 [originalUri] 의 파일(내장 인사말은 `android.resource://` 주소)을 그대로 튼다.
-    fun createPreviewPlayer(originalUri: String, tunedWav: ByteArray?): MediaPlayer {
-        val player = MediaPlayer()
-        try {
-            player.setAudioAttributes(
-                android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
+    fun createPreviewPlayer(originalUri: String, tunedWav: ByteArray?): MediaPlayer =
+        openAlarmPreviewPlayer {
             if (tunedWav != null) {
-                player.setDataSource(InMemoryAudioDataSource(tunedWav))
+                setDataSource(InMemoryAudioDataSource(tunedWav))
             } else {
-                player.setDataSource(context, Uri.parse(originalUri))
+                setDataSource(context, Uri.parse(originalUri))
             }
-            player.prepare()
-        } catch (error: Throwable) {
-            player.release()
-            throw error
         }
-        return player
-    }
 
     // 인사말 스톡 클립을 받아(캐시 우선) 들려준다 — 내장 인사말이 없는 기본 목소리와 내 목소리
     // 행의 ▶ 가 함께 쓴다. [failureLog] 는 Sentry 에서 갈래를 가르려고 따로 받는다.
@@ -823,7 +805,7 @@ internal fun VoiceProfileManagementPanel(
 
     // 스트림은 시작하는 이 자리에서만 올린다(짝은 `releasePreviewTuning`).
     fun startTunedPreview(player: MediaPlayer) {
-        AlarmStreamVolume.applyForRinging(context, TuningPreviewStreamPercent, AlarmStreamVolume.Owner.PREVIEW)
+        AlarmStreamVolume.applyForRinging(context, AlarmStreamVolume.Owner.PREVIEW)
         previewStreamRaised = true
         player.start()
     }

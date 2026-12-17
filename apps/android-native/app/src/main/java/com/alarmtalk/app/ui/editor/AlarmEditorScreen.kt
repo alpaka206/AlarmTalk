@@ -58,6 +58,7 @@ import com.alarmtalk.app.ads.RewardedAdFlow
 import com.alarmtalk.app.ads.RewardedAds
 import com.alarmtalk.app.ads.RewardedWatchResult
 import com.alarmtalk.app.alarm.AlarmStreamVolume
+import com.alarmtalk.app.alarm.alarmSpeechAttributes
 import com.alarmtalk.app.alarm.VoiceVolumeRamp
 import com.alarmtalk.app.core.AlarmTalkLog
 import com.alarmtalk.app.data.AlarmAudioLimits
@@ -90,13 +91,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/**
- * 미리듣기가 맞추는 기기 알람 스트림 크기 — **울림과 같은 값**이어야 한다
- * (`RingingService.NEUTRAL_STREAM_PERCENT`). 두 값이 갈라지면 미리듣기로 검증한 크기가
- * 실제 알람과 달라진다.
- */
-private const val RingingStreamPercent = 100
 
 /**
  * 광고를 끝까지 본 뒤 서버에 보상이 들어왔는지 다시 읽는 횟수·간격(`docs/spec/ad-rewards.md` §3). AdMob 의 확인 콜백은
@@ -425,9 +419,9 @@ internal fun AlarmEditorScreen(
     // 붙게 해줘"). 저장·문구 종류가 연 준비 화면은 닫기만 한다(이어서 할 일이 자리마다 다르다).
     var preparationAppliesVoice by remember { mutableStateOf(false) }
     var voicePlanGateOpen by remember { mutableStateOf(false) }
-    // 목소리 선택 시트의 '들어보기' — 온보딩/목소리 탭과 같은 재생기를 그대로 쓴다
+    // 목소리 선택 시트의 '들어보기'·목소리 크기 미리듣기(`VoicePreviewController`)
     // (기본 목소리는 내장 인사말이라 네트워크 없이도 즉시 난다).
-    val voicePreview = rememberVoiceOnboardingPreviewController(
+    val voicePreview = rememberVoicePreviewController(
         onDownloadStockAudio = onDownloadStockAudio,
     )
     val activeDynamicPromptPreferences = dynamicPromptPreferences
@@ -521,15 +515,8 @@ internal fun AlarmEditorScreen(
         // ⚠ **울림과 같은 스트림으로 낸다(USAGE_ALARM).** 기본값(USAGE_MEDIA)으로 두면
         // 미리듣기는 미디어 볼륨, 실제 알람은 알람 볼륨으로 나가 **같은 설정인데 크기가 다르게**
         // 들린다. 그러면 목소리 크기 설정을 미리듣기로 검증할 수 없다 — 크게 들어보고 저장했는데
-        // 알람은 작은 상황이 생긴다. 조건은 RingingService.createVoicePlayer 와 같게 유지할 것.
-        runCatching {
-            player.setAudioAttributes(
-                android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
-        }
+        // 알람은 작은 상황이 생긴다. 속성은 울림과 같은 하나(`alarmSpeechAttributes`)를 쓴다.
+        runCatching { player.setAudioAttributes(alarmSpeechAttributes()) }
         mediaPlayer = player
         runCatching {
             player.setDataSource(context, uri)
@@ -546,12 +533,12 @@ internal fun AlarmEditorScreen(
                         //   "예시로 들려준 것과 울리는 것의 크기가 달랐다").
                         //   스트림과 게인만 맞춰서는 부족했다 — `MediaPlayer.setVolume` 은
                         //   **스트림 볼륨에 곱해지는 상대값**이라, 울림은
-                        //   `AlarmStreamVolume.applyForRinging(100)` 으로 스트림을 가득
+                        //   `AlarmStreamVolume.applyForRinging` 으로 스트림을 가득
                         //   올려 놓고 나는데 미리듣기는 기기에 설정된 값 위에서 났다.
                         //   알람 볼륨이 7/15 인 폰에서는 울림이 두 배 컸다.
                         //   `stopPreview` 가 되돌린다(프로세스가 죽어도 다음 실행의
                         //   `restoreIfLeftOver` 가 되돌린다 — 그게 이 클래스의 존재 이유다).
-                        AlarmStreamVolume.applyForRinging(context, RingingStreamPercent, AlarmStreamVolume.Owner.PREVIEW)
+                        AlarmStreamVolume.applyForRinging(context, AlarmStreamVolume.Owner.PREVIEW)
                         val previewVolume = VoiceVolumeRamp.targetVolume(editor.voiceVolumePercent)
                         preparedPlayer.setVolume(previewVolume, previewVolume)
                         preparedPlayer.start()

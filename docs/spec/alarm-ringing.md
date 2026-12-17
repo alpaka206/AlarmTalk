@@ -254,7 +254,7 @@ HOME 을 가로챌 수 없다 — 유일한 수단인 화면 고정(`startLockTa
   같은 설정인데 크기가 다르게 들려, 폰으로 검증하는 사람이 문제를 영영 못 잡는다.
   - ⚠ **기기 알람 볼륨까지 맞춘다**(2026-09-09 변경. 그전에는 스트림 종류만 맞췄다).
     `MediaPlayer.setVolume` 은 **스트림 볼륨에 곱해지는 상대값**이라, 스트림 종류와 게인만
-    같게 해서는 부족하다 — 울림은 `AlarmStreamVolume.applyForRinging(100)` 을 거치고 나는데
+    같게 해서는 부족하다 — 울림은 `AlarmStreamVolume.applyForRinging`(가득)을 거치고 나는데
     미리듣기는 기기 설정 위에서 났다. 알람 볼륨이 7/15 인 폰에서 **울림이 두 배** 컸다
     (실기기 제보). 미리듣기도 같은 호출을 하고 `stopPreview` 에서 되돌린다.
     - 예전에 안 올린 이유는 "되돌릴 주인이 없다" 였다 — `restoreIfLeftOver` 가 **울림
@@ -262,15 +262,16 @@ HOME 을 가로챌 수 없다 — 유일한 수단인 화면 고정(`startLockTa
       `AlarmTalkApplication.onCreate` 도 되돌린다. 미리듣기 중 앱이 죽어도 다음 실행이
       복구한다. **이 호출을 지우면 옛 이유가 되살아난다.**
     - 거는 자리는 셋이다 — 편집기 미리듣기(`AlarmEditorScreen`), '목소리 크기' 화면
-      (`VoiceOnboardingPreviewState`), 목소리 등록 미리듣기(`VoiceProfileManagementPanel` 의
+      (`ui/editor/VoicePreviewController.kt`), 목소리 등록 미리듣기(`VoiceProfileManagementPanel` 의
       `startTunedPreview`). **목소리를 고르는 미리듣기는 해당 없다**(거긴
       "이 사람 목소리가 어떤가" 를 듣는 자리라 볼륨을 올리지 않는다).
   - **목소리 탭의 인사말 '듣기'(기본 목소리·내 목소리)도 알람 스트림이다**(2026-11-09 오너 — 실기기에서
     미디어 볼륨으로 나던 결함). 같은 화면의 등록 미리듣기와 같은 플레이어(`createPreviewPlayer` —
     `USAGE_ALARM`·`CONTENT_TYPE_SPEECH`)로 열고, 기기 알람 볼륨은 올리지 않는다(스트림만 맞춘다).
     ⚠ `MediaPlayer.create` 로 되돌리지 말 것 — prepare 까지 끝낸 플레이어를 돌려주므로 그 뒤에 속성을 걸어도
-    먹지 않는다. 편집기의 목소리 고르기 시트·온보딩은 미디어 스트림 그대로다(`VoiceOnboardingPreviewState` 는
-    알람 음량을 받을 때만 알람 스트림).
+    먹지 않는다. 그 차례는 `alarm/AlarmSpeechPlayer.kt` 의 `openAlarmPreviewPlayer` 하나가 지킨다.
+  - **편집기의 목소리 고르기 시트 인사말 '듣기' 도 알람 스트림이다**(2026-12-17 — 예전에는 미디어 스트림이었다).
+    목소리 탭의 인사말과 같이 스트림만 맞추고 기기 알람 볼륨은 올리지 않는다(`VoicePreviewController`).
 - ⚠ **스트림에 슬라이더를 넘기지 않는다** — 슬라이더는 플레이어 게인으로 이미 걸리므로
   스트림에도 넘기면 두 번 곱해져, 10% 알람이 낮은 기기 볼륨 위에서 ~1% 가 되어 안 들린다.
   스트림은 중립(가득)으로 올리고 크기는 게인 한 곳에서만 정한다.
@@ -396,7 +397,7 @@ iOS 에서 그 문구를 지우면 안 울릴 알람을 울릴 것처럼 보여 
 | 예약 | `alarm/AlarmScheduler.kt` | `AlarmManager.shared.schedule` (`AlarmKitViewModel.swift`) | — |
 | 소리 끄기(소유권 확인) | `RingingService.ringingTeardownBelongsToCurrentAlarm` → `stopRingingOutputs` | `AlarmAppContext.stopVoiceIfOwned(by:)` (끄기·다시울림·사라짐 셋 다 여기로) | — |
 | 기기 볼륨 원복 | `alarm/AlarmStreamVolume.kt` | 해당 없음 | — |
-| 미리듣기 = 울림과 같은 스트림(`USAGE_ALARM`·`CONTENT_TYPE_SPEECH`) | 편집기 `ui/editor/AlarmEditorScreen.kt` `startPreparedPreview` · 목소리 크기 화면 `ui/onboarding/VoiceOnboardingPreviewState.kt` `createPlayer`(알람 음량을 받을 때만) · 목소리 탭 `ui/voices/VoiceProfileManagementPanel.kt` `createPreviewPlayer`(← 등록 미리듣기 `startPreviewWithFallback`, 인사말 `playGreeting`·`playGreetingClip`) — 테스트 `GreetingPreviewStreamTest` | 해당 없음(알람 스트림 구분이 없다 — 미리듣기는 `.playback`·`.spokenAudio`, `AudioPreviewPlayer`) | — |
+| 미리듣기 = 울림과 같은 스트림(`USAGE_ALARM`·`CONTENT_TYPE_SPEECH`) | 편집기 `ui/editor/AlarmEditorScreen.kt` `startPreparedPreview` · 목소리 고르기 시트·목소리 크기 화면 `ui/editor/VoicePreviewController.kt` `createPlayer` · 속성·플레이어 하나 `alarm/AlarmSpeechPlayer.kt` `alarmSpeechAttributes`·`openAlarmPreviewPlayer` · 목소리 탭 `ui/voices/VoiceProfileManagementPanel.kt` `createPreviewPlayer`(← 등록 미리듣기 `startPreviewWithFallback`, 인사말 `playGreeting`·`playGreetingClip`) — 테스트 `GreetingPreviewStreamTest` | 해당 없음(알람 스트림 구분이 없다 — 미리듣기는 `.playback`·`.spokenAudio`, `AudioPreviewPlayer`) | — |
 | 목소리 반복 사이 0.9초 쉼 | `alarm/RingingService.kt` `scheduleVoiceRepeat`(`VOICE_REPEAT_GAP_MS`) | 스테이징 때 끝 무음 `AlarmSoundStaging.voiceRepeatGapMillis` ← `AlarmSoundResolver.resolve`(목소리만), 같은 값을 `AlarmSoundPlan.fingerprint`에 포함 — 테스트 `AlarmSoundVolumeTests`·`AlarmSoundPlanTests` | — |
 | 울릴 때는 파일 자리만 찾는다 — 길이를 재지 않는다 · 낡음 판정은 그대로(§4) | `data/AlarmAudioStore.kt` `getCachedAudioUnmeasured`(`getCachedAudio` 와 같은 메타 대조, `durationMillis` 는 null) ← `data/AlarmRepository.kt` `resolveBucketClipSelection`(← `resolveBucketClipLocalUri`) · `data/DefaultVoiceClipSource.kt` 의 보조 생성자(`ringUri` 의 `clipUriFor`·`lockBinding` 의 `defaultVoiceClipSet`) — 테스트 `data/AlarmAudioStoreProbeCountTest`(그 셋은 `durationReads` 0) | — (AlarmKit 소유) | — |
 | 조용한 알람은 사용자가 고른 것뿐 · 유료 목소리를 못 쓰면 기본 목소리(§4) | `alarm/RingSoundDecision.kt` `decideRingSound`·`ringSoundFactsFor`·`ringTimePaidVoiceUnusable`·`forcedTonePercent` → `RingingService.startRingingAudio`(`startAlarmToneLoop(forced)`) · 기본 목소리 소리 `data/DefaultVoiceClipSource.kt` `ringUri` — 테스트 `RingSoundDecisionTest` | 예약 때 `AlarmKitViewModel.effectiveRecordForScheduling` → `defaultVoiceSubstitute` · 오디오 없는 기본 목소리 알람은 `AlarmSoundResolver.plan`(1b) → `DefaultVoiceSubstitute.fallbackClip` — 테스트 `DefaultVoiceSubstituteTests` | — |

@@ -281,7 +281,7 @@ class RingingService : Service() {
             // 그래서 스트림은 **중립(가득)** 으로 올리고, 크기는 게인 한 곳에서만 정한다 —
             // 「목소리 슬라이더 = 목소리 게인, 알람음 슬라이더 = 톤 게인」(docs/spec).
             // (올리기만 하고 낮추지 않으며, 끝나면 원복한다 — `AlarmStreamVolume`.)
-            AlarmStreamVolume.applyForRinging(applicationContext, NEUTRAL_STREAM_PERCENT)
+            AlarmStreamVolume.applyForRinging(applicationContext)
             val bucketVoiceUri = alarm?.let { repository.resolveBucketClipLocalUri(it) }
             startRingingAudio(alarm, bucketVoiceUri)
             val pattern = alarm?.vibrationPattern ?: VibrationPatterns.DEFAULT
@@ -531,12 +531,7 @@ class RingingService : Service() {
         runCatching {
             MediaPlayer().apply {
                 setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                )
+                setAudioAttributes(alarmSpeechAttributes())
                 setDataSource(applicationContext, voiceUri)
                 prepare()
             }
@@ -896,8 +891,6 @@ class RingingService : Service() {
         // 들어온 것이고 결과도 같은 종류다: 사용자가 맞춘 음량이 첫 회만 지켜지고 그 뒤로 더
         // 크게 울린다. 공동 공간에 맞춰 작게 둔 알람이 두 번째 문장부터 커지면 그건 '작게' 가
         // 아니다. 소리는 **첫 샘플부터 끝까지 같은 크기**다.
-        /** 스트림은 중립(가득)으로 올린다 — 크기는 플레이어 게인 한 곳에서만 정한다. */
-        private const val NEUTRAL_STREAM_PERCENT = 100
         private const val VOICE_REPEAT_GAP_MS = 900L
 
         /** 울림 화면이 떴는지 확인하기까지 기다리는 시간. 창 애니메이션·콜드 스타트 여유. */
