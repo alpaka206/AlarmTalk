@@ -1,10 +1,8 @@
 package com.alarmtalk.app.sync
 
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -18,9 +16,6 @@ object DynamicVoiceRefreshScheduler {
     /** 평시 갱신 시각(로컬 22시) — 다음 날 아침 알람의 조건을 전날 밤에 확정한다. */
     private const val REFRESH_HOUR_OF_DAY = 22
 
-    private val networkConstraints = Constraints.Builder()
-        .setRequiredNetworkType(NetworkType.CONNECTED)
-        .build()
 
     /**
      * 평시 갱신은 하루 한 번, 로컬 22시. 예전에는 1시간마다 돌면서 내부 12h 게이트로 걸렀는데,

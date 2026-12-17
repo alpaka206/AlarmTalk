@@ -5,10 +5,8 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -946,9 +944,6 @@ class StockClipPrefetchWorker(
         /** 진행률 알림 id. 알람 알림들과 겹치지 않는 고정값. */
         private const val CLIP_PREFETCH_NOTIFICATION_ID = 7311
 
-        private val networkConstraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
 
         /**
          * 다운로드를 큐잉한다. 이미 돌고 있으면 그대로 두고(KEEP) 새로 만들지 않는다 —

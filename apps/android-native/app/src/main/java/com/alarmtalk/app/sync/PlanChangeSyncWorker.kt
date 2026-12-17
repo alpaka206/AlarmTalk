@@ -1,10 +1,8 @@
 package com.alarmtalk.app.sync
 
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -229,9 +227,6 @@ class PlanChangeSyncWorker(
     companion object {
         private const val WORK_NAME = "plan_changed_conversion"
 
-        private val networkConstraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
 
         /** plan_changed 푸시 수신 시 호출. 프로세스가 죽어도 살아남는 1회성 WorkManager 작업으로 큐잉. */
         fun runOnce(context: Context) {
