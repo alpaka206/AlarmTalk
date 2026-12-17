@@ -185,12 +185,12 @@ internal fun AlarmTimePickerCard(
 
     fun applyHourSteps(steps: Int) {
         if (steps == 0) return
-        rollTime(floorMod(workingHour + steps, 24), workingMinute)
+        rollTime((workingHour + steps).mod(24), workingMinute)
     }
 
     fun applyMinuteSteps(steps: Int) {
         if (steps == 0) return
-        rollTime(workingHour, floorMod(workingMinute + steps, 60))
+        rollTime(workingHour, (workingMinute + steps).mod(60))
     }
 
     // ⚠ **이 컨트롤만 글꼴 배율에 상한을 둔다.** 타임휠은 3칸 높이·고정 폭이라 글자가
@@ -252,7 +252,7 @@ internal fun AlarmTimePickerCard(
                     maxStepsPerGesture = 15,
                     textScale = wheelScale,
                     onStep = ::applyHourSteps,
-                    onSettle = { steps -> pushOnly(floorMod(workingHour + steps, 24), workingMinute) },
+                    onSettle = { steps -> pushOnly((workingHour + steps).mod(24), workingMinute) },
                     modifier = Modifier.weight(1f),
                     editable = true,
                     isEditing = editingColumn == WheelColumn.Hour,
@@ -280,11 +280,11 @@ internal fun AlarmTimePickerCard(
                     itemHeight = scaledItemHeight,
                     selectedTextColor = selectedTextColor,
                     unselectedTextColor = unselectedTextColor,
-                    itemLabel = { offset -> "%02d".format(floorMod(workingMinute + offset, 60)) },
+                    itemLabel = { offset -> "%02d".format((workingMinute + offset).mod(60)) },
                     maxStepsPerGesture = 15,
                     textScale = wheelScale,
                     onStep = ::applyMinuteSteps,
-                    onSettle = { steps -> pushOnly(workingHour, floorMod(workingMinute + steps, 60)) },
+                    onSettle = { steps -> pushOnly(workingHour, (workingMinute + steps).mod(60)) },
                     modifier = Modifier.weight(1f),
                     editable = true,
                     isEditing = editingColumn == WheelColumn.Minute,

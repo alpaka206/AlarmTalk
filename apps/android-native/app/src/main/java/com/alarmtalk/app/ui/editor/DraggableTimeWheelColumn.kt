@@ -427,8 +427,6 @@ internal suspend fun animateWheelSettle(
     onOffsetChange(0f)
 }
 
-internal fun floorMod(value: Int, divisor: Int): Int = ((value % divisor) + divisor) % divisor
-
 /**
  * 휠이 한 칸 굴러갈 때의 **톡**. 시·분 칼럼과 오전/오후 칼럼이 같이 쓴다.
  *
