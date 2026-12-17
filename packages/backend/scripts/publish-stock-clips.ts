@@ -82,6 +82,14 @@ import { afconvertDecoder, AlreadyBoostedError, boostMp3 } from './mp3-loudness-
 import { argValue, hasFlag, loadEnvFile } from './env-file.ts';
 import { openTurso } from './turso-env.ts';
 import {
+  findRepoRoot,
+  STOCK_LANGUAGES,
+  stockClipBaseName,
+  stockClipFileName,
+  SYSTEM_VOICES,
+  type StockLanguage,
+} from './stock-voices.ts';
+import {
   computeFingerprint,
   fingerprintKey,
   loadFingerprints,
@@ -94,16 +102,7 @@ import {
 const PROVIDER = 'elevenlabs';
 const OUTPUT_FORMAT = 'mp3';
 
-/** 교체 후의 시스템 목소리. `migrations.ts` #111 · 시청본 생성기와 **같은 값**이어야 한다. */
-const VOICES = [
-  { name: '시우', profileId: '70000000-0000-4000-9000-000000000101', providerVoiceId: '1W00IGEmNmwmsDeYy7ag' },
-  { name: '미나', profileId: '70000000-0000-4000-9000-000000000102', providerVoiceId: 'aiUUgjHa4mpHf6UenZuf' },
-  { name: '도현', profileId: '70000000-0000-4000-9000-000000000103', providerVoiceId: 'MFZUKuGQUsGJPQjTS4wC' },
-  { name: '애니', profileId: '70000000-0000-4000-9000-000000000104', providerVoiceId: 'OSwaPSNdfituxkWcjlkR' },
-];
-
-const LANGUAGES = ['ko', 'en', 'ja'] as const;
-type Language = (typeof LANGUAGES)[number];
+type Language = StockLanguage;
 
 const BUCKETS: Record<string, string> = {
   dev: 'voice-alarm-voices',
@@ -113,19 +112,6 @@ const ENV_FILES: Record<string, string> = {
   dev: '.dev.vars.dev',
   prod: '.dev.vars.prod',
 };
-
-function findRepoRoot(): string {
-  // 번들해서 돌리므로 `import.meta.url` 은 임시 폴더를 가리킨다 — cwd 에서 위로 찾는다
-  // (`prerender-stock-preview.ts` 와 같은 이유).
-  let dir = process.cwd();
-  for (let i = 0; i < 8; i += 1) {
-    if (existsSync(resolve(dir, 'packages/backend')) && existsSync(resolve(dir, 'apps'))) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  throw new Error(`저장소 뿌리를 못 찾았다(cwd=${process.cwd()}). packages/backend 에서 실행할 것.`);
-}
 
 const REPO_ROOT = findRepoRoot();
 const BACKEND_DIR = resolve(REPO_ROOT, 'packages/backend');
@@ -178,16 +164,16 @@ function collectTargets(): Target[] {
   const onlyLang = argValue('--lang');
   const onlyVoice = argValue('--voice');
   const targets: Target[] = [];
-  for (const language of LANGUAGES) {
+  for (const language of STOCK_LANGUAGES) {
     if (onlyLang && onlyLang !== language) continue;
-    for (const voice of VOICES) {
+    for (const voice of SYSTEM_VOICES) {
       if (onlyVoice && onlyVoice !== voice.name) continue;
       for (const preset of STOCK_CLIP_PRESETS) {
         if (!categoryIncluded(preset.category)) continue;
         const texts = preset.texts[language] as readonly string[] | undefined;
         if (!texts) continue;
         texts.forEach((baseText, variant) => {
-          const fileName = `${preset.category}_${String(variant).padStart(2, '0')}.mp3`;
+          const fileName = stockClipFileName(preset.category, variant);
           targets.push({
             language,
             voiceName: voice.name,
@@ -302,7 +288,7 @@ async function stageBoostedClips(targets: Target[]): Promise<boolean> {
   let kept = 0;
   const netDbs: number[] = [];
   for (const target of targets) {
-    const label = `${target.language}/${target.voiceName}/${target.category}_${String(target.variant).padStart(2, '0')}`;
+    const label = `${target.language}/${target.voiceName}/${stockClipBaseName(target.category, target.variant)}`;
     if (!(fullGainDb > 0)) {
       // 0 이면 서버도 굽지 않고 제공자 MP3 를 그대로 쓴다(`needsVoiceBake`) — 들어 본 바이트를 그대로 올린다.
       // 키에서도 음량이 빠지므로 올리기 전의 키·바이트로 돌아간다.
@@ -370,12 +356,12 @@ async function releaseContentSet(db: Client, envName: string, setId: string, dry
     return;
   }
   const missing: string[] = [];
-  for (const language of LANGUAGES) {
-    for (const voice of VOICES) {
+  for (const language of STOCK_LANGUAGES) {
+    for (const voice of SYSTEM_VOICES) {
       for (let variant = 0; variant < set.items.length; variant += 1) {
         const target = { profileId: voice.profileId, category: set.category, language, variant };
         const row = await publishedMessage(db, target);
-        if (!row?.audioUrl) missing.push(`${language}/${voice.name}/${set.category}_${String(variant).padStart(2, '0')}`);
+        if (!row?.audioUrl) missing.push(`${language}/${voice.name}/${stockClipBaseName(set.category, variant)}`);
       }
     }
   }
@@ -387,7 +373,7 @@ async function releaseContentSet(db: Client, envName: string, setId: string, dry
     return;
   }
   if (dryRun) {
-    console.log(`[공개 예정] ${envName} · ${setId} (${set.items.length}개 × ${VOICES.length}목소리 × ${LANGUAGES.length}언어)`);
+    console.log(`[공개 예정] ${envName} · ${setId} (${set.items.length}개 × ${SYSTEM_VOICES.length}목소리 × ${STOCK_LANGUAGES.length}언어)`);
     return;
   }
   await db.execute({
@@ -430,7 +416,7 @@ async function main(): Promise<void> {
       // 서버의 시스템 스톡 갈래(`generateStockClip`)와 **같은 함수**로 문구를 만든다.
       providerText: systemStockTexts(t.baseText).synthesisText,
     });
-    if (fingerprints[fingerprintKey(t.language, t.voiceName, `${t.category}_${String(t.variant).padStart(2, '0')}.mp3`)] !== expected) {
+    if (fingerprints[fingerprintKey(t.language, t.voiceName, stockClipFileName(t.category, t.variant))] !== expected) {
       staleFiles.push(`${t.language}/${t.voiceName}/${t.category}_${t.variant}`);
     }
   }
@@ -491,7 +477,7 @@ async function main(): Promise<void> {
   let skipped = 0;
   let failed = 0;
   for (const target of targets) {
-    const label = `${target.language}/${target.voiceName}/${target.category}_${String(target.variant).padStart(2, '0')}`;
+    const label = `${target.language}/${target.voiceName}/${stockClipBaseName(target.category, target.variant)}`;
     try {
       const { synthesisText, displayText, deliveryTagsJson } = systemStockTexts(target.baseText);
       // ⚠ **제공자에게 보낸 그 글자로 키를 만든다** — 시청본도 같은 글자로 구웠고, 서버도 같다.
