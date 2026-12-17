@@ -1987,13 +1987,11 @@ internal fun VoiceProfileManagementPanel(
                     // 다운로드 중 "다운로드 중" → 둘 다 완료면 표시 없음.
                     val prerenderStatus = prerenderStatuses[profile.id]
                     val drive = prerenderDrive?.takeIf { it.voiceId == profile.id }
-                    val readiness = when {
+                    val readinessPercent = when {
                         // 드라이브가 도는 동안은 그 진행이 곧 이 행의 값이다 — 등록 마지막
                         // 단계와 **같은 값**(`PrerenderDriveState.overallFraction`). 전체
                         // 개수를 아직 모르면 표시하지 않는다(아래 pending·total 0 과 같다).
-                        drive != null -> drive.overallFraction()?.let {
-                            CloneVoiceReadiness.Progress((it * 100).toInt().coerceIn(0, 100))
-                        }
+                        drive != null -> drive.overallFraction()?.let { (it * 100).toInt().coerceIn(0, 100) }
                         profile.id in cloneLocalReadyIds -> null
                         prerenderStatus == null -> null
                         // **진행 중인 상태에서만** 진행률을 만든다. 서버는 `none`(큐 행이
@@ -2024,9 +2022,7 @@ internal fun VoiceProfileManagementPanel(
                             } else {
                                 0
                             }
-                            CloneVoiceReadiness.Progress(
-                                (generatedPart + downloadPart).coerceIn(0, 100),
-                            )
+                            (generatedPart + downloadPart).coerceIn(0, 100)
                         }
                     }
                     VoiceProfileRow(
@@ -2042,7 +2038,7 @@ internal fun VoiceProfileManagementPanel(
                         },
                         onDelete = { deleteTarget = profile },
                         onCreateAlarm = onCreateAlarmWithVoice?.let { create -> { create(profile.id) } },
-                        readiness = readiness,
+                        readinessPercent = readinessPercent,
                     )
                 }
             },
