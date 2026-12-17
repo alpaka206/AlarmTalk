@@ -79,12 +79,12 @@ internal fun VoiceOnboardingScreen(
     // 앱을 닫아 버려, 몇 초 기다리면 될 일에 사용자가 튕겨 나간다.
     BackHandler { onSkip() }
 
-    SceneSystemBars(top = OnbSceneTop, bottom = OnbSceneBottom)
+    SceneSystemBars(top = NavySceneTop, bottom = NavySceneBottom)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(listOf(OnbSceneTop, OnbSceneBottom)),
+                Brush.verticalGradient(listOf(NavySceneTop, NavySceneBottom)),
             ),
     ) {
         Column(
@@ -177,7 +177,3 @@ internal fun VoiceOnboardingScreen(
         }
     }
 }
-
-// 새벽 네이비 온보딩 배경(AuthScreen 의 장면 색과 동일 값 — 그쪽은 private 이라 재선언).
-private val OnbSceneTop = Color(0xFF1A2A52)
-private val OnbSceneBottom = Color(0xFF070C1D)

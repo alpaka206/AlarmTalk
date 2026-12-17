@@ -74,14 +74,11 @@ internal val AuthTextMuted = Color(0x99FFFFFF)
 // 라이트 테마 기기에서도 남색 배경 위에서 안내가 보이도록.
 internal val AuthErrorText = Color(0xFFFFB4AB)
 internal val AuthNoticeText = Color(0xFFA8C8FF)
-// 원형 뒤로가기 버튼 — iOS 로그인 화면과 같은 모양(옅은 채움 + 얇은 테두리).
-private val AuthSceneTop = Color(0xFF1A2A52)
-private val AuthSceneBottom = Color(0xFF070C1D)
 
 /** 인증 플로우 공통 배경 — 은은한 네이비 그라데이션 + 상단 브랜드 글로우. */
 @Composable
 internal fun AuthBackdrop(content: @Composable BoxScope.() -> Unit) {
-    SceneSystemBars(top = AuthSceneTop, bottom = AuthSceneBottom)
+    SceneSystemBars(top = NavySceneTop, bottom = NavySceneBottom)
     Box(
         Modifier
             .fillMaxSize()
@@ -89,13 +86,7 @@ internal fun AuthBackdrop(content: @Composable BoxScope.() -> Unit) {
             // 로그인·회원가입·비밀번호 재설정·동의 화면이 모두 이 배경을 쓴다.
             // Final 패스에서 아무도 소비하지 않은 탭만 받는다(`clearFocusOnOutsideTap`).
             .clearFocusOnOutsideTap()
-            .background(
-                Brush.verticalGradient(
-                    0f to AuthSceneTop,
-                    0.55f to Color(0xFF0E1938),
-                    1f to AuthSceneBottom,
-                ),
-            ),
+            .background(HomeGradientDark),
     ) {
         // 상단에 브랜드 빛이 아주 옅게 스며드는 글로우 — 밋밋함만 걷어낸다.
         Box(
