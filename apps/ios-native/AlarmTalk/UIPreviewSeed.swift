@@ -232,7 +232,6 @@ enum UIPreviewSeed {
     static func markGatesPassed(userID: String) {
         let voiceStore = DefaultVoicePreferenceStore()
         voiceStore.markSkipped(userID: userID)
-        voiceStore.setDefaultVoiceId(userID: userID, voiceId: "preview-voice")
     }
 
     /// 화면을 채울 가짜 세션.

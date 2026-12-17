@@ -5,7 +5,7 @@ import Foundation
 /// 유저별 키를 둔다(온보딩 완료 저장과 동일한 방식).
 ///
 /// Android `DefaultVoicePreferenceStore`(SharedPreferences) 미러. 키도 동일:
-///   - `default_voice_<userId>`    : 기본 목소리 id
+///   - `default_voice_<userId>`    : 옛 기본 목소리 id — 읽고 쓰는 화면이 없어 접근자를 지웠고(2026-12-17), `clear` 만 지운다
 ///   - `default_listener_<userId>` : 기본 목소리 호칭(listenerTitle)
 ///
 /// 용도:
@@ -46,25 +46,6 @@ struct DefaultVoicePreferenceStore {
         }
     }
 
-    /// 저장된 기본 목소리 id. 고른 적 없으면 nil.
-    func defaultVoiceId(userID: String?) -> String? {
-        guard let key = voiceKey(userID) else { return nil }
-        return defaults.string(forKey: key)?.nilIfBlank
-    }
-
-    /// 기본 목소리 선택을 저장한다. voiceId 가 비면 선택을 지운다.
-    func setDefaultVoiceId(userID: String?, voiceId: String?) {
-        guard let key = voiceKey(userID) else { return }
-        if let voiceId = voiceId.nilIfBlank {
-            defaults.set(voiceId, forKey: key)
-            if let skippedKey = skippedKey(userID) {
-                defaults.removeObject(forKey: skippedKey)
-            }
-        } else {
-            defaults.removeObject(forKey: key)
-        }
-    }
-
     func markSkipped(userID: String?) {
         guard let key = skippedKey(userID) else { return }
         defaults.set(true, forKey: key)
@@ -95,6 +76,7 @@ struct DefaultVoicePreferenceStore {
         if let lastUsed = lastUsedVoiceKey(userID) { defaults.removeObject(forKey: lastUsed) }
     }
 
+    /// 옛 기본 목소리 키 — 남아 있을 수 있어 `clear` 가 지운다.
     private func voiceKey(_ userID: String?) -> String? {
         guard let id = normalized(userID) else { return nil }
         return "default_voice_\(id)"
