@@ -56,7 +56,7 @@ async function readJson(c: Context<AppEnv>): Promise<unknown> {
 
 // 새 세션 — 신규 시청 허용(운영 스위치)·이 광고 단위·무료 계정·월 자리·열린 세션 없음을 본다.
 adRewardSessions.post('/sessions', async (c) => {
-  const userPk = c.get('userIdPK') || c.get('userId');
+  const userPk = c.get('userIdPK');
   const raw = await readJson(c);
   if (raw === undefined) return jsonError(c, 400, 'INVALID_JSON', 'Invalid JSON body');
   const parsed = AdRewardSessionCreateSchema.safeParse(raw);
@@ -104,7 +104,7 @@ adRewardSessions.post('/sessions', async (c) => {
 
 // 표시 직전의 시작 승인 — 그 사이 자격(무료·스위치)이 바뀌었으면 예약을 풀고 거절한다.
 adRewardSessions.post('/sessions/:id/start', async (c) => {
-  const userPk = c.get('userIdPK') || c.get('userId');
+  const userPk = c.get('userIdPK');
   const sessionId = c.req.param('id');
   if (!UUID_RE.test(sessionId)) return jsonError(c, 404, 'AD_REWARD_SESSION_INVALID', 'Unknown session.');
   const db = getDB(c.env);
@@ -136,7 +136,7 @@ adRewardSessions.post('/sessions/:id/start', async (c) => {
 
 // 광고 화면이 어떻게 끝났나 — 잠금·예약만 정리한다. 같은 요청을 다시 보내도 된다.
 adRewardSessions.post('/sessions/:id/close', async (c) => {
-  const userPk = c.get('userIdPK') || c.get('userId');
+  const userPk = c.get('userIdPK');
   const sessionId = c.req.param('id');
   if (!UUID_RE.test(sessionId)) return jsonError(c, 404, 'AD_REWARD_SESSION_INVALID', 'Unknown session.');
   const raw = await readJson(c);
@@ -160,7 +160,7 @@ adRewardSessions.post('/sessions/:id/close', async (c) => {
 
 // 세션 하나의 지금 상태 — 앱이 정산을 다시 볼 때.
 adRewardSessions.get('/sessions/:id', async (c) => {
-  const userPk = c.get('userIdPK') || c.get('userId');
+  const userPk = c.get('userIdPK');
   const sessionId = c.req.param('id');
   if (!UUID_RE.test(sessionId)) return jsonError(c, 404, 'AD_REWARD_SESSION_INVALID', 'Unknown session.');
   const session = await readAdRewardSession(getDB(c.env), sessionId, userPk);

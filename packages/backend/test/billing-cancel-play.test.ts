@@ -55,9 +55,10 @@ const GOOGLE_TXN_ROW = {
   product_id: 'personal_monthly',
 };
 
-function buildApp(userId = 'google-1') {
+// 인증 미들웨어는 users.id 를 PK·userId 로 심고, 토큰의 로그인 식별자(구글 sub)를 따로 둔다.
+function buildApp(userId = 'user-pk-1', loginId = 'google-1') {
   const app = new Hono<AppEnv>();
-  app.use('*', fakeAuthMiddleware(userId));
+  app.use('*', fakeAuthMiddleware(userId, 'user@test.com', loginId));
   app.route('/billing', billingMutation);
   return app;
 }
@@ -92,7 +93,6 @@ afterEach(() => {
 describe('POST /billing/cancel (google 결제)', () => {
   it('at_period_end: Play :cancel 성공 시에만 cancel_at_period_end=1', async () => {
     const fetchMock = stubPlayFetch(200, {});
-    mockDB.pushResult([{ id: 'user-pk-1' }]); // resolveUserPk
     mockDB.pushResult([SUB_ROW]); // 활성 구독
     mockDB.pushResult([GOOGLE_TXN_ROW]); // store_transactions
     mockDB.pushResult([], 1); // scheduleCancelAtPeriodEnd
@@ -123,7 +123,6 @@ describe('POST /billing/cancel (google 결제)', () => {
 
   it('at_period_end: Play :cancel 실패 시 502 PLAY_CANCEL_FAILED + DB 무변경', async () => {
     stubPlayFetch(500, { error: 'boom' });
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([SUB_ROW]);
     mockDB.pushResult([GOOGLE_TXN_ROW]);
 
@@ -146,7 +145,6 @@ describe('POST /billing/cancel (google 결제)', () => {
 
   it('immediate: Play :revoke 성공 → 구독 cancelled·음성 보존·보관 유예 예약', async () => {
     const fetchMock = stubPlayFetch(200, {});
-    mockDB.pushResult([{ id: 'user-pk-1' }]); // resolveUserPk
     mockDB.pushResult([SUB_ROW]); // 활성 구독 스냅샷 (라우트, 트랜잭션 안에서 재조회 없음)
     mockDB.pushResult([GOOGLE_TXN_ROW]); // store_transactions
 
@@ -181,7 +179,6 @@ describe('POST /billing/cancel (google 결제)', () => {
 
   it('immediate: Play :revoke 실패 시 502 PLAY_REVOKE_FAILED + DB 무변경', async () => {
     stubPlayFetch(409, { error: 'not allowed' });
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([SUB_ROW]);
     mockDB.pushResult([GOOGLE_TXN_ROW]);
 
@@ -199,7 +196,6 @@ describe('POST /billing/cancel (google 결제)', () => {
 
   it('Play env 미설정이면 google 결제 해지는 502 (스텁 폴백으로 로컬만 해지하지 않는다)', async () => {
     const fetchMock = stubPlayFetch(200, {});
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([SUB_ROW]);
     mockDB.pushResult([GOOGLE_TXN_ROW]);
 
@@ -261,7 +257,6 @@ describe('POST /billing/cancel — 다중 구독 토큰', () => {
 
   it('활성 2구독·2토큰: 두 토큰 모두 Play :cancel 호출 + 두 구독 모두 예약취소', async () => {
     const fetchMock = stubPlayFetch(200, {});
-    mockDB.pushResult([{ id: 'user-pk-1' }]); // resolveUserPk
     mockDB.pushResult([SUB_ROW, SUB_ROW_2]); // 활성 구독 2개
     mockDB.pushResult([GOOGLE_TXN_ROW, GOOGLE_TXN_ROW_2]); // store_transactions (IN 조회)
     mockDB.pushResult([], 1); // scheduleCancelAtPeriodEnd sub-1
@@ -289,7 +284,6 @@ describe('POST /billing/cancel — 다중 구독 토큰', () => {
       .mockResolvedValueOnce(new Response('{}', { status: 200 })) // token-1 :cancel 성공
       .mockResolvedValue(new Response('{}', { status: 500 })); // token-2 :cancel 실패(5xx)
     vi.stubGlobal('fetch', fetchMock);
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([SUB_ROW, SUB_ROW_2]);
     mockDB.pushResult([GOOGLE_TXN_ROW, GOOGLE_TXN_ROW_2]);
 
@@ -310,7 +304,6 @@ describe('POST /billing/cancel — 다중 구독 토큰', () => {
 
   it('immediate 도 모든 토큰에 :revoke 를 호출한다', async () => {
     const fetchMock = stubPlayFetch(200, {});
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([SUB_ROW, SUB_ROW_2]); // 활성 구독 스냅샷 (트랜잭션 안에서 재조회 없음)
     mockDB.pushResult([GOOGLE_TXN_ROW, GOOGLE_TXN_ROW_2]);
 
@@ -348,7 +341,6 @@ describe('POST /billing/cancel — 이미 취소/철회된 토큰 수렴 (C5)', 
         ),
       ); // 실상태 재조회
     vi.stubGlobal('fetch', fetchMock);
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([SUB_ROW]);
     mockDB.pushResult([GOOGLE_TXN_ROW]);
     mockDB.pushResult([], 1); // scheduleCancelAtPeriodEnd
@@ -381,7 +373,6 @@ describe('POST /billing/cancel — 이미 취소/철회된 토큰 수렴 (C5)', 
         ),
       );
     vi.stubGlobal('fetch', fetchMock);
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([SUB_ROW]);
     mockDB.pushResult([GOOGLE_TXN_ROW]);
 
@@ -406,7 +397,6 @@ describe('POST /billing/cancel — 이미 취소/철회된 토큰 수렴 (C5)', 
         }),
       );
     vi.stubGlobal('fetch', fetchMock);
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([SUB_ROW]); // 활성 구독 스냅샷 (트랜잭션 안에서 재조회 없음)
     mockDB.pushResult([GOOGLE_TXN_ROW]);
 
@@ -432,7 +422,6 @@ describe('POST /billing/cancel — 스냅샷 단위 취소 (E1)', () => {
   it('Play 호출 중 새 구독이 confirm 되면 스냅샷만 취소하고 새 구독·plan 은 보존한다', async () => {
     stubPlayFetch(200, {});
     const NEW_SUB_ROW = { ...SUB_ROW, sub_id: 'sub-new' };
-    mockDB.pushResult([{ id: 'user-pk-1' }]); // resolveUserPk
     mockDB.pushResult([SUB_ROW]); // 활성 구독 스냅샷 (Play revoke 대상)
     mockDB.pushResult([GOOGLE_TXN_ROW]); // store_transactions
     mockDB.pushResult([], 1); // UPDATE subscriptions — sub-1 취소
@@ -633,9 +622,9 @@ describe('applyStoreEntitlement — paid_voice_retention 해제', () => {
 // ---------------------------------------------------------------------------
 // 크론의 상태 전이 검증은 billing-reconciliation.test.ts 의 실제 DB 테스트로 통합한다.
 describe('POST /billing/google/confirm — 계정 바인딩 (C4)', () => {
-  function buildGoogleApp(userId = 'google-1') {
+  function buildGoogleApp(userId = 'user-pk-1', loginId = 'google-1') {
     const app = new Hono<AppEnv>();
-    app.use('*', fakeAuthMiddleware(userId));
+    app.use('*', fakeAuthMiddleware(userId, 'user@test.com', loginId));
     app.route('/billing', billingGoogle);
     return app;
   }
@@ -666,7 +655,6 @@ describe('POST /billing/google/confirm — 계정 바인딩 (C4)', () => {
 
   /** entitlement 성공 경로에 필요한 DB 결과를 순서대로 push 한다. */
   function pushConfirmHappyPathResults() {
-    mockDB.pushResult([{ id: 'user-pk-1' }]); // resolveUserPk
     mockDB.pushResult([PLAN_ROW]); // loadPlanByKey
     mockDB.pushResult([]); // applyStoreEntitlement — 기존 store_transactions 없음
     mockDB.pushResult([]); // cancelActiveSubscriptionsForUser — 활성 구독 없음
@@ -677,7 +665,6 @@ describe('POST /billing/google/confirm — 계정 바인딩 (C4)', () => {
       ...CONFIRM_SUB,
       externalAccountIdentifiers: { obfuscatedExternalAccountId: 'a'.repeat(64) },
     });
-    mockDB.pushResult([{ id: 'user-pk-1' }]); // resolveUserPk
 
     const res = await buildGoogleApp().request(
       jsonReq('POST', '/billing/google/confirm', CONFIRM_BODY),
@@ -736,7 +723,6 @@ describe('POST /billing/google/confirm — 계정 바인딩 (C4)', () => {
   // 식별자 없는 토큰의 "최초 바인딩"은 403 으로 거절한다(구클라는 업데이트 유도).
   it('식별자 부재 + 미바인딩 토큰(첫 청구)은 403 TRANSACTION_ACCOUNT_UNVERIFIED + DB 무변경', async () => {
     stubPlayFetch(200, CONFIRM_SUB);
-    mockDB.pushResult([{ id: 'user-pk-1' }]); // resolveUserPk
     mockDB.pushResult([]); // store_transactions 바인딩 조회 — 없음(첫 청구)
 
     const res = await buildGoogleApp().request(
@@ -753,7 +739,6 @@ describe('POST /billing/google/confirm — 계정 바인딩 (C4)', () => {
 
   it('식별자 부재라도 이미 바인딩된 토큰 재전송(갱신)은 기존 로직대로 통과한다', async () => {
     stubPlayFetch(200, CONFIRM_SUB);
-    mockDB.pushResult([{ id: 'user-pk-1' }]); // resolveUserPk
     mockDB.pushResult([{ user_id: 'user-pk-1' }]); // store_transactions 바인딩 조회 — 기존 바인딩
     mockDB.pushResult([PLAN_ROW]); // loadPlanByKey
     mockDB.pushResult([{ user_id: 'user-pk-1', subscription_id: 'sub-1' }]); // applyStoreEntitlement — 기존 트랜잭션
@@ -851,7 +836,6 @@ describe('POST /billing/cancel (apple 결제)', () => {
   };
 
   function pushAppleSubscription() {
-    mockDB.pushResult([{ id: 'user-pk-1' }]); // resolveUserPk
     mockDB.pushResult([SUB_ROW]); // 활성 구독
     mockDB.pushResult([APPLE_TXN_ROW]); // store_transactions
   }
@@ -884,7 +868,6 @@ describe('POST /billing/cancel (apple 결제)', () => {
 
   it('애플 트랜잭션이 하나라도 섞여 있으면 거절한다(구글과 혼재)', async () => {
     const fetchMock = stubPlayFetch(200, {});
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([SUB_ROW]);
     // 구글이 먼저 와도 애플이 있으면 막아야 한다 — 부분 해지는 상태를 갈라 놓는다.
     mockDB.pushResult([GOOGLE_TXN_ROW, APPLE_TXN_ROW]);

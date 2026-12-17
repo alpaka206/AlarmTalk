@@ -19,7 +19,6 @@ import {
   googlePlanKeyFromProductId,
   selectAuthoritativeLineItem,
 } from '../lib/play-subscriptions';
-import { resolveUserPk } from '../lib/billing-helpers';
 
 // MARK: - POST /billing/google/confirm
 //
@@ -150,10 +149,8 @@ billingGoogle.post('/google/confirm', async (c) => {
     );
   }
 
-  const userPk = await resolveUserPk(c);
-  if (!userPk) {
-    return c.json({ error: 'User not found', error_code: 'USER_NOT_FOUND' }, 404);
-  }
+  // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
+  const userPk = c.get('userIdPK');
 
   // Play Developer API 로 구독 상태 조회 (클라이언트 주장 무시).
   let accessToken: string;

@@ -21,7 +21,7 @@ import {
 } from '../lib/play-subscriptions';
 import type { DbExecutor } from '../lib/transactions';
 import { withWriteTransaction } from '../lib/transactions';
-import { PAID_PLAN_TYPES, planTypeToUserPlan, resolveUserPk } from '../lib/billing-helpers';
+import { PAID_PLAN_TYPES, planTypeToUserPlan } from '../lib/billing-helpers';
 import { jsonError } from '../lib/api-error';
 
 const billingMutation = new Hono<AppEnv>();
@@ -166,10 +166,8 @@ billingMutation.post('/checkout', async (c) => {
     return c.json({ error: 'Free plan is not billable', error_code: 'FREE_NOT_BILLABLE' }, 400);
   }
 
-  const userPk = await resolveUserPk(c);
-  if (!userPk) {
-    return c.json({ error: 'User not found', error_code: 'USER_NOT_FOUND' }, 404);
-  }
+  // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
+  const userPk = c.get('userIdPK');
 
   const billablePlan = normalizeBillablePlan(plan);
   const subscription = await withWriteTransaction(db, async (tx) => {
@@ -221,10 +219,8 @@ billingMutation.post('/cancel', async (c) => {
     );
   }
 
-  const userPk = await resolveUserPk(c);
-  if (!userPk) {
-    return c.json({ error: 'User not found', error_code: 'USER_NOT_FOUND' }, 404);
-  }
+  // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
+  const userPk = c.get('userIdPK');
 
   const db = getDB(c.env);
   const activeSubscriptions = await findActiveSubscriptionsByUserPk(db, userPk);

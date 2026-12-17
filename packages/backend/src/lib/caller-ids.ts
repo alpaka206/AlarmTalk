@@ -13,7 +13,7 @@ import type { AppEnv } from '../types';
  * 이중 매칭이 조용히 사라진다 — 그래서 지점마다 손으로 만들지 말고 여기로 모은다.
  */
 export function callerOwnerIds(c: Context<AppEnv>): [string, string] {
-  const pk = c.get('userIdPK') || c.get('userId');
+  const pk = c.get('userIdPK');
   const loginId = c.get('userLoginId') || pk;
   // 중복을 제거하지 않고 항상 두 값을 돌려준다 — 호출부의 SQL 이 `user_id IN (?, ?)` 처럼
   // 개수를 고정해 두고 있어서, 두 값이 같을 때 하나로 줄이면 바인딩 개수가 어긋난다.

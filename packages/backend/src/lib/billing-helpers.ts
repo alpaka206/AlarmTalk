@@ -1,6 +1,3 @@
-import type { AppEnv } from '../types';
-import type { Context } from 'hono';
-import { getDB } from './db';
 import { inPlaceholders } from './caller-ids';
 import type { DbExecutor } from './transactions';
 import {
@@ -55,15 +52,4 @@ export async function loadHasPersonalVoiceAccess(
 export function paidUserPlanSql(column: string): { sql: string; args: string[] } {
   const plans = [...SHARED_PAID_USER_PLANS];
   return { sql: `lower(trim(COALESCE(${column}, ''))) IN (${inPlaceholders(plans)})`, args: plans };
-}
-
-export async function resolveUserPk(c: Context<AppEnv>): Promise<string | null> {
-  const userId = c.get('userId');
-  const db = getDB(c.env);
-  const res = await db.execute({
-    sql: 'SELECT id FROM users WHERE id = ?',
-    args: [userId],
-  });
-  if (res.rows.length === 0) return null;
-  return String(res.rows[0]!.id);
 }

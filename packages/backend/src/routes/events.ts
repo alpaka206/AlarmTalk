@@ -99,7 +99,7 @@ function propValue(props: UsageEventProps | null | undefined, column: (typeof PR
  */
 events.post('/', async (c) => {
   const receivedAtMs = Date.now();
-  const userPk = c.get('userIdPK') || c.get('userId');
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
 
   let raw: unknown;

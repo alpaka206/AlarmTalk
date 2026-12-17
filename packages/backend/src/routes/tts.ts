@@ -1235,10 +1235,9 @@ tts.post('/generate', async (c) => {
 
 // 이번 달 직접 입력 문구 만들기 사용 현황(선택기 '직접 입력 (남은/총)' 표시용). 소비 없음.
 tts.get('/manual-quota', async (c) => {
-  // 소유권 기준은 users.id(userPk). userLoginId 는 통일 이전에 user_id 컬럼에 저장된
+  // 소유권 기준은 users.id(userPk). `callerOwnerIds` 의 둘째 값은 통일 이전에 user_id 컬럼에 저장된
   // 로그인 식별자(구글 로그인이면 google_id)까지 매칭하기 위한 보조값이다.
-  const userLoginId = c.get('userLoginId');
-  const userPk = c.get('userIdPK') || userLoginId;
+  const userPk = c.get('userIdPK');
   const ownerIds = callerOwnerIds(c);
   const db = getDB(c.env);
 
@@ -1456,7 +1455,7 @@ tts.get('/stock-clips', async (c) => {
   // 소유권 기준은 users.id(userPk). userLoginId 는 통일 이전에 user_id 컬럼에 저장된
   // 로그인 식별자(구글 로그인이면 google_id)까지 매칭하기 위한 보조값이다.
   const userLoginId = c.get('userLoginId');
-  const userPk = c.get('userIdPK') || userLoginId;
+  const userPk = c.get('userIdPK');
   const result = await db.execute({
     sql: `SELECT m.id AS message_id, m.voice_profile_id, m.text, m.category, m.language,
                  m.variant, m.delivery_tags_json, m.audio_url, vp.name AS voice_name,

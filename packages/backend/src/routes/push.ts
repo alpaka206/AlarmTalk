@@ -77,7 +77,7 @@ export function pushRegisterStatements(
 // push_tokens 에 INSERT 하는 유일한 경로 — 이게 없어서 테이블이 항상 비어 모든 push 가 no-op 이던 갭을 채운다.
 // user_id 는 users.id(PK) — push_tokens.user_id FK(REFERENCES users(id)) 와 정합하도록 userIdPK 를 쓴다.
 push.post('/register', async (c) => {
-  const userPk = c.get('userIdPK') || c.get('userId');
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
 
   let body: { token?: unknown; platform?: unknown };
@@ -152,7 +152,7 @@ push.post('/register', async (c) => {
 // 도착한 A 의 요청이 **B 의 새 바인딩을 지운다** — B 는 다음 APNs/FCM 등록까지 결제 보류·
 // 목소리 삭제 예고 같은 알림을 놓친다. 클라이언트도 등록/해제를 직렬화하지만, 그건 한 기기 안에서만 유효하다.
 push.post('/unregister', async (c) => {
-  const userPk = c.get('userIdPK') || c.get('userId');
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
 
   let body: { token?: unknown };

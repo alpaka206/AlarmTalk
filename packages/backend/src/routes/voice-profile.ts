@@ -357,8 +357,7 @@ voiceProfile.get('/draft', async (c) => {
 // 이번 달(KST) 목소리 초안 생성 쿼터 — 클라가 삭제 전 '이번 달 재생성 가능 여부'를 판정한다.
 // '/:id' 보다 먼저 등록해야 draft-quota 가 id 로 잡히지 않는다.
 voiceProfile.get('/draft-quota', async (c) => {
-  const userId = c.get('userId');
-  const userPk = (c.get('userIdPK') as string | undefined) || userId;
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const registration = await readMonthlyRegistrationUsage(db, userPk);
   return c.json({
@@ -834,7 +833,7 @@ export async function replaceVoiceInPlace(
 voiceProfile.patch('/:id', async (c) => {
   const ids = ownerIds(c);
   const userId = c.get('userId') as string;
-  const userPk = (c.get('userIdPK') as string | undefined) || userId;
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -1187,7 +1186,7 @@ voiceProfile.patch('/:id/relationship', async (c) => {
   const userId = c.get('userId');
   const db = getDB(c.env);
   const id = c.req.param('id');
-  const userPk = c.get('userIdPK') || userId;
+  const userPk = c.get('userIdPK');
 
   if (!UUID_RE.test(id)) {
     return c.json(
@@ -1974,8 +1973,7 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
 // 행이 아예 없으면(promote 이전 큐 유실 등) 확정 언어(preview_language)로 재적재한다.
 voiceProfile.post('/:id/prerender-retry', async (c) => {
   const ids = ownerIds(c);
-  const userId = c.get('userId') as string;
-  const userPk = (c.get('userIdPK') as string | undefined) || userId;
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -2026,8 +2024,7 @@ voiceProfile.post('/:id/prerender-retry', async (c) => {
  */
 voiceProfile.post('/:id/content-supplement', async (c) => {
   const ids = ownerIds(c);
-  const userId = c.get('userId') as string;
-  const userPk = (c.get('userIdPK') as string | undefined) || userId;
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -2076,8 +2073,7 @@ voiceProfile.post('/:id/content-supplement', async (c) => {
 // (advance 의 claim 은 완료/부분 진행 시 즉시 release, 비정상 종료 시 15분 임대 만료로 회수).
 voiceProfile.post('/:id/prerender/advance', async (c) => {
   const ids = ownerIds(c);
-  const userId = c.get('userId') as string;
-  const userPk = (c.get('userIdPK') as string | undefined) || userId;
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
 

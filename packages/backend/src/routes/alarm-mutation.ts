@@ -34,7 +34,7 @@ type AlarmWriteBody = {
 } & Record<string, unknown>;
 
 alarmMutation.post('/', async (c) => {
-  const userPk = c.get('userIdPK') || c.get('userId');
+  const userPk = c.get('userIdPK');
   const body = await c.req.json<AlarmWriteBody>();
 
   if (!body.time) {

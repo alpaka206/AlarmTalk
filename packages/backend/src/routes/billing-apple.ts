@@ -32,7 +32,6 @@ import {
   AppleTransactionNotFoundError,
   type AppleTransactionInfo,
 } from '../lib/apple-storekit';
-import { resolveUserPk } from '../lib/billing-helpers';
 
 const billingApple = new Hono<AppEnv>();
 
@@ -71,10 +70,8 @@ billingApple.post('/apple/confirm', async (c) => {
     return c.json({ error: parsed.error, error_code: 'INVALID_REQUEST' }, 400);
   }
 
-  const userPk = await resolveUserPk(c);
-  if (!userPk) {
-    return c.json({ error: 'User not found', error_code: 'USER_NOT_FOUND' }, 404);
-  }
+  // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
+  const userPk = c.get('userIdPK');
 
   // 애플에 직접 조회한다. 클라가 보낸 것은 transaction id 문자열 하나뿐이고,
   // 상품·만료·소유 여부는 전부 이 응답이 권위다.
