@@ -15,7 +15,7 @@ final class MessageContextMemoryTests: XCTestCase {
     /// 저장(`bucketCategory`)과 복원(`forBucket`)은 **한 쌍**이다. 한쪽만 고치면
     /// 옛 행 복구가 조용히 어긋난다.
     func testBucketCategoryRoundTripsBackToItsMessageContext() {
-        for context in RandomPromptContext.alarmEditorCases {
+        for context in RandomPromptContext.allCases {
             XCTAssertEqual(
                 RandomPromptContext.forBucket(context.bucketCategory),
                 context,

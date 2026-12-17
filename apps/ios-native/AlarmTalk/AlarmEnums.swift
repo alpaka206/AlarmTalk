@@ -187,6 +187,8 @@ enum AlarmAudioLimits {
 /// 사라지면서 서버가 그 셋을 **400 으로 거절**하게 됐는데 iOS 만 메뉴에 계속 그리고 있었다 —
 /// 고르면 저장이 100% 실패했다. 반대로 실제로 있는 `medication`(약)은 iOS 에서 **고를 수조차
 /// 없었다.** 새 값을 늘릴 때는 반드시 `tts.ts` 의 화이트리스트부터 확인할 것.
+///
+/// 선언 순서가 곧 편집기·무료 테마 목록의 순서다(`allCases`).
 enum RandomPromptContext: String, CaseIterable, Identifiable {
     case preset
     /// 기상 인사 — 기본 목소리 전용 스톡 클립 `wake`(스펙 voice-and-message §5-4). 클론의 같은 자리는 `preset`(생성된
@@ -205,14 +207,6 @@ enum RandomPromptContext: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let defaultContext: RandomPromptContext = .preset
-    static let alarmEditorCases: [RandomPromptContext] = [
-        .preset,
-        .wake,
-        .wakeWeather,
-        .wakeFortune,
-        .cheer,
-        .medication
-    ]
 
     static func normalized(_ rawValue: String?) -> RandomPromptContext {
         switch rawValue {
