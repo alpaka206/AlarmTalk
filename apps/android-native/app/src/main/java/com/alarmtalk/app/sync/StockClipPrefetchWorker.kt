@@ -184,7 +184,8 @@ class StockClipPrefetchWorker(
      * 일을 한다(docs/spec/voice-and-message.md).
      */
     private fun progressNotification(done: Int, total: Int): androidx.core.app.NotificationCompat.Builder {
-        val percent = if (total > 0) (done * 100 / total).coerceIn(0, 100) else 0
+        // 모르면(0) 막대를 '진행 중' 으로만 그린다 — 그때 숫자는 0 이다(다 된 100 이 아니다).
+        val percent = if (total > 0) com.alarmtalk.app.data.ClipReadiness.percent(done, total) else 0
         return androidx.core.app.NotificationCompat.Builder(
             applicationContext,
             com.alarmtalk.app.alarm.NotificationChannels.CLIP_PREFETCH_CHANNEL_ID,

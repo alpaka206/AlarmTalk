@@ -2068,7 +2068,7 @@ internal fun VoiceProfileManagementPanel(
                         Text(
                             text = stringResource(
                                 R.string.voices_default_download_progress,
-                                (done.coerceIn(0, total) * 100 / total).coerceAtMost(99),
+                                com.alarmtalk.app.data.ClipReadiness.percent(done, total),
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
