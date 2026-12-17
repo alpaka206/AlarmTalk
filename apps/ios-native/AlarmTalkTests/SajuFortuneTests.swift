@@ -219,8 +219,8 @@ final class SajuFortuneBindingTests: XCTestCase {
         var cheer = cloneAlarm
         cheer.bucketId = CheerVariety.bucketID
         XCTAssertEqual(CheerVariety.cloneSupplementTheme(saved: cheer, previous: nil), "cheer")
-        XCTAssertTrue(CheerVariety.needsCloneSupplement(saved: cheer, previous: nil))
-        XCTAssertFalse(CheerVariety.needsCloneSupplement(saved: cloneAlarm, previous: nil))
+        XCTAssertTrue(CheerVariety.cloneSupplementTheme(saved: cheer, previous: nil) == CheerVariety.bucketID)
+        XCTAssertFalse(CheerVariety.cloneSupplementTheme(saved: cloneAlarm, previous: nil) == CheerVariety.bucketID)
         XCTAssertNil(CheerVariety.cloneSupplementTheme(saved: cloneAlarm, previous: cloneAlarm))
         XCTAssertNil(CheerVariety.cloneSupplementTheme(saved: fortuneAlarm(keys: []), previous: nil))
     }

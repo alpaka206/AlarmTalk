@@ -213,22 +213,16 @@ extension CheerVariety {
         return UsageEventProps(contentMode: CheerMode.normalize(mode) == .pinned ? .fixed : .varied)
     }
 
-    /// **이 저장이 클론 응원 보충을 요청해야 하는가**(스펙 voice-and-message §5-4 「클론은 고른 것만 보충한다」).
-    ///
-    /// 내 클론 목소리로 응원 테마를 말하는 알람이고, **테마나 목소리를 새로 골랐을 때만**이다 — 켜고 끄기·시각만 고친 저장은
-    /// 부르지 않는다. 기본 목소리는 보충이 없다.
-    /// ⚠ 예전에는 서버 알람 사본의 쓰기(`POST/PATCH /alarm`)가 이 판정을 했다. 사본을 없앤 뒤(2026-10-29)로는 앱이 판정해
-    ///   `POST /voice/:id/content-supplement` 로 알린다. 안드로이드 짝은 `data/CheerVariety.kt` 의 `cloneContentSupplementTheme`(응원일 때).
-    static func needsCloneSupplement(saved: LocalAlarmRecord, previous: LocalAlarmRecord?) -> Bool {
-        cloneSupplementTheme(saved: saved, previous: previous) == bucketID
-    }
-
     /// 등록 목소리(클론)가 **보충 묶음**을 받는 테마 — 응원(`cheer_v2`)·운세(`fortune_v2`, 사주 일진). 서버
     /// `CLONE_CONTENT_SUPPLEMENTS` 의 테마와 같아야 한다. 안드로이드 `CloneSupplementThemes` 짝.
     static let cloneSupplementThemes: Set<String> = [bucketID, SajuFortuneClips.bucketID]
 
-    /// 이 저장이 클론 보충을 요청해야 하면 그 테마, 아니면 nil — 판정은 `needsCloneSupplement` 와 같다(테마나 목소리를 새로
-    /// 골랐을 때만). 안드로이드 `cloneContentSupplementTheme` 짝.
+    /// **이 저장이 클론 보충을 요청해야 하면 그 테마**, 아니면 nil(스펙 voice-and-message §5-4 「클론은 고른 것만 보충한다」).
+    ///
+    /// 내 클론 목소리로 보충 테마(`cloneSupplementThemes`)를 말하는 알람이고, **테마나 목소리를 새로 골랐을 때만**이다 —
+    /// 켜고 끄기·시각만 고친 저장은 부르지 않는다. 기본 목소리는 보충이 없다.
+    /// ⚠ 예전에는 서버 알람 사본의 쓰기(`POST/PATCH /alarm`)가 이 판정을 했다. 사본을 없앤 뒤(2026-10-29)로는 앱이 판정해
+    ///   `POST /voice/:id/content-supplement` 로 알린다. 안드로이드 `cloneContentSupplementTheme` 짝.
     static func cloneSupplementTheme(saved: LocalAlarmRecord, previous: LocalAlarmRecord?) -> String? {
         guard let theme = saved.bucketId.nilIfBlank, cloneSupplementThemes.contains(theme),
               saved.playModeEnum != .alarmOnly,
