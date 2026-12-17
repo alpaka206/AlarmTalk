@@ -56,10 +56,8 @@ internal fun MainViewModel.login(email: String, password: String) {
             // 문구가 아니라 이 코드를 보게 한다(`apiErrorMessage` 주석).
             val errorCode = com.alarmtalk.app.network.apiError(error).code
             loginErrorCode = errorCode
-            loginError = when (errorCode) {
-                "AUTH_INVALID_CREDENTIALS" -> app.getString(R.string.auth_error_invalid_credentials)
-                else -> apiFailureText(app, error, app.getString(R.string.msg_login_failed))
-            }
+            // `AUTH_INVALID_CREDENTIALS` 의 문구도 공용 표(ApiErrorMessages)에 있다.
+            loginError = apiFailureText(app, error, app.getString(R.string.msg_login_failed))
         }
         authBusy = false
     }

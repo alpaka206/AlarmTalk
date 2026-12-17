@@ -449,24 +449,9 @@ internal fun MainViewModel.createVoiceProfiles(items: List<VoiceProfileCreationD
             AlarmTalkLog.reportError("Failed to create voice profile", error)
             val app = getApplication<android.app.Application>()
             val createErrorCode = apiErrorCode(error)
-            val failureText = when (createErrorCode) {
-                "VOICE_CLONE_AUDIO_TOO_SHORT" -> app.getString(R.string.msg_voice_clone_audio_too_short)
-                "VOICE_CLONE_AUDIO_TOO_LONG" -> app.getString(R.string.msg_voice_clone_audio_too_long)
-                "INVALID_DURATION" -> app.getString(R.string.msg_voice_invalid_duration)
-                "INVALID_AUDIO_MIME_TYPE" -> app.getString(R.string.msg_voice_invalid_audio_format)
-                "VOICE_SLOT_EXHAUSTED" -> app.getString(R.string.msg_voice_slot_exhausted)
-                "VOICE_FEATURE_REQUIRES_PAID_PLAN" -> app.getString(R.string.plan_gate_paid_message)
-        // ⚠ 아래 셋은 **매핑이 없어서** 지금까지 일반 오류 문구로 떨어졌다(2026-08-11 전수 조사).
-        // 다시 시도해도 안 되는 종류인데 다시 시도하라고 말하고 있었다.
-        // 앞 둘은 **유료여도 뜬다** — 플랜이 아니라 목소리 종류의 문제라
-        // `plan_gate_paid_message` 를 쓰지 않는다.
-        "FREE_PLAN_PRESET_ONLY", "BASIC_VOICE_PRESET_ONLY" ->
-            app.getString(R.string.msg_voice_preset_only)
-        "VOICE_LOCKED_FREE_PLAN" -> app.getString(R.string.msg_voice_locked_free_plan)
-                // 화면이 맡지 않은 코드는 공용 표(ApiErrorMessages)가 받고, 그것도 없으면
-                // 서버 문장/기본 문장으로 떨어진다.
-                else -> com.alarmtalk.app.network.apiFailureText(app, error, app.getString(R.string.msg_voice_create_failed))
-            }
+            // 등록 거절의 문구는 공용 표(ApiErrorMessages)가 정한다 — 길이·형식·슬롯·유료·기본 목소리 전용 등 화면별 문장이
+            // 표와 같아 따로 두지 않는다. 표에 없으면 서버 문장/기본 문장으로 떨어진다.
+            val failureText = com.alarmtalk.app.network.apiFailureText(app, error, app.getString(R.string.msg_voice_create_failed))
             // ⚠ **전역 `message`(스낵바)에 곧바로 쓰지 않는다.** 이 요청은 등록 창에서 나가는데 그
             // 창은 화면을 다 덮는 자기 창이라 스낵바가 그 뒤에 그려진다 — 실패한 사용자는 꺼진
             // `등록` 버튼만 봤다. 창이 열려 있으면 그 창이 읽어 세부 정보 단계에 쓴다(말소리 없음이면 처음 단계로
@@ -631,15 +616,9 @@ internal fun MainViewModel.promoteVoiceDraft(
             // 확정(승격·제자리 교체)은 유료·동의·월 1회 게이트를 다시 통과해야 한다. 매핑이
             // 없으면 영어 본문이 일반 실패 문구로 뭉개져 **왜 막혔는지**가 사라진다.
             val promoteErrorCode = apiErrorCode(error)
-            val failureText = when (promoteErrorCode) {
-                "VOICE_FEATURE_REQUIRES_PAID_PLAN" -> app.getString(R.string.plan_gate_paid_message)
-                "VOICE_MONTHLY_CHANGE_LIMIT_REACHED" -> app.getString(R.string.msg_voice_monthly_change_limit)
-                "CONSENT_REQUIRED" -> app.getString(R.string.msg_voice_consent_required)
-                // 다른 기기가 미리듣기 문구를 고쳐 previewed_at 이 지워진 경우. 다시 시도해도
-                // 안 되는 종류라 '잠시 후 다시' 로 뭉개면 영영 눌러 보게 된다.
-                "VOICE_PREVIEW_REQUIRED" -> app.getString(R.string.msg_voice_preview_required)
-                else -> com.alarmtalk.app.network.apiFailureText(app, error, app.getString(R.string.msg_voice_create_failed))
-            }
+            // 유료·동의·월 1회·미리듣기 필요(다른 기기가 미리듣기 문구를 고쳐 previewed_at 이 지워진 경우) — 다시 시도해도
+            // 안 되는 종류라 공용 표(ApiErrorMessages)의 문장으로 이유를 말한다.
+            val failureText = com.alarmtalk.app.network.apiFailureText(app, error, app.getString(R.string.msg_voice_create_failed))
             // 저장 버튼은 등록 창 안에 있다 — 거절도 그 창의 오류 줄에 쓴다([showVoiceRegistrationFailure]).
             // 예전에는 전역 `message`(스낵바)에만 써서 창 뒤에 가려졌다.
             showVoiceRegistrationFailure(promoteErrorCode, failureText)
