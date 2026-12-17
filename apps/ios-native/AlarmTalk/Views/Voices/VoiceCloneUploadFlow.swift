@@ -656,8 +656,7 @@ struct VoiceCloneUploadFlow: View {
     }
 
     private var fileSection: some View {
-        let uploadShape = RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
-        return VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
             // 업로드 영역 — 고르기 전에는 가운데 정렬 드롭존(아이콘 28 위에 글자), 고른 뒤에는 '재업로드' 한 줄(아이콘 18 + 글자)로
             // 줄인다. 아이콘은 두 상태 모두 흐린 글자색이다. 모서리 22 · 카드 테두리색. 안드로이드 `VoiceFileControls` 와 같다.
             Button { fileImporterPresented = true } label: {
@@ -693,9 +692,7 @@ struct VoiceCloneUploadFlow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .background(theme.palette.surface, in: uploadShape)
-            .clipShape(uploadShape)
-            .overlay(uploadShape.stroke(theme.palette.cardBorder, lineWidth: 1))
+            .wakerCardSurface(radius: theme.shapes.vocaCard, clipsContent: true)
 
             if let url = selectedFileURL, let durationMs = selectedFileDurationMs {
                 Text(String(localized: "12초 이상 2분 이하 구간을 선택해 주세요."))

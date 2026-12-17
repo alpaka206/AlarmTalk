@@ -141,12 +141,7 @@ struct RecordingCard: View {
         }
         .padding(16)
         // 모서리 22 · 카드 테두리색 — 안드로이드 `VoiceRecordControls` 의 `WakerCardShape` · `wakerCardBorder()`.
-        .background(theme.palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
-                .stroke(theme.palette.cardBorder, lineWidth: 1)
-        )
+        .wakerCardSurface(radius: theme.shapes.vocaCard, clipsContent: true)
     }
 }
 

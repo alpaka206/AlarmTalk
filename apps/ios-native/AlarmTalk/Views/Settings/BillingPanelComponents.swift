@@ -239,15 +239,8 @@ struct FreePlanSummaryCard: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: theme.shapes.medium, style: .continuous)
-                .fill(theme.palette.surface)
-        )
-        .overlay(
-            // 카드 테두리 — 안드로이드 `FreePlanSummaryCard` 의 `wakerCardBorder()`(다크에서 한 단계 밝다).
-            RoundedRectangle(cornerRadius: theme.shapes.medium, style: .continuous)
-                .stroke(theme.palette.cardBorder, lineWidth: 1)
-        )
+        // 카드 테두리 — 안드로이드 `FreePlanSummaryCard` 의 `wakerCardBorder()`(다크에서 한 단계 밝다).
+        .wakerCardSurface(radius: theme.shapes.medium)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("planCard.free")
     }

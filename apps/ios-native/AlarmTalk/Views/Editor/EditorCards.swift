@@ -31,15 +31,13 @@ struct EditorCard<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius ?? theme.shapes.vocaCard, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             content()
         }
         .padding(.horizontal, horizontalPadding)
         .padding(.vertical, verticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.palette.surface, in: shape)
-        .overlay(shape.stroke(theme.palette.cardBorder, lineWidth: 1))
+        .wakerCardSurface(radius: cornerRadius ?? theme.shapes.vocaCard)
     }
 }
 

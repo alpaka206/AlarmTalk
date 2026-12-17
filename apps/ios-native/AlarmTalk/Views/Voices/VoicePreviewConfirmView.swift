@@ -260,15 +260,8 @@ struct VoicePreviewConfirmView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            theme.palette.surface,
-            in: RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-        )
         // 카드 테두리색 — 안드로이드 문구 카드의 `wakerCardBorder()`.
-        .overlay(
-            RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-                .stroke(theme.palette.cardBorder, lineWidth: 1)
-        )
+        .wakerCardSurface(radius: theme.shapes.vocaButton)
     }
 
     // MARK: - 톤 카드
@@ -327,15 +320,8 @@ struct VoicePreviewConfirmView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            theme.palette.surface,
-            in: RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-        )
         // 카드 테두리색 — 안드로이드 `VoiceTuningCard` 의 `wakerCardBorder()`.
-        .overlay(
-            RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-                .stroke(theme.palette.cardBorder, lineWidth: 1)
-        )
+        .wakerCardSurface(radius: theme.shapes.vocaButton)
     }
 
     /// 막대 아래 한 줄 — 왼쪽 끝 `낮게`, '원래(0)' 눈금 바로 아래 `원래`, 오른쪽 끝 `높게`. `원래` 의 가로 자리는 막대가 손잡이
