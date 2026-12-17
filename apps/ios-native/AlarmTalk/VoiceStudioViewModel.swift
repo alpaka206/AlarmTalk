@@ -511,8 +511,9 @@ final class VoiceStudioViewModel: ObservableObject {
         return nil
     }
 
+    /// 날씨 지역이 정해졌는가 — 설정 화면과 같은 판정(`DynamicPromptPreferences.weatherReady`)이다.
     var hasWeatherInfo: Bool {
-        (weatherCountry).nilIfBlank != nil && (weatherCity).nilIfBlank != nil
+        DynamicPromptPreferences.weatherReady(country: weatherCountry, city: weatherCity)
     }
 
     /// 운세 정보가 다 찼는가 — 문구 화면·설정과 **같은 판정**(`FortunePromptInputFormat.isComplete`)이다.

@@ -178,9 +178,13 @@ struct DynamicPromptPreferences: Codable, Equatable {
         )
     }
 
-    var weatherReady: Bool {
-        (weatherCountry).nilIfBlank != nil && (weatherCity).nilIfBlank != nil
+    /// 날씨 지역이 정해졌는가 — 나라·도시 둘 다 있어야 한다. 설정 화면과 편집기(`VoiceStudioViewModel.hasWeatherInfo`)가
+    /// 같은 판정을 쓴다.
+    static func weatherReady(country: String?, city: String?) -> Bool {
+        country.nilIfBlank != nil && city.nilIfBlank != nil
     }
+
+    var weatherReady: Bool { Self.weatherReady(country: weatherCountry, city: weatherCity) }
 
     /// 저장된 글자가 가리키는 지역. 되짚지 못한 옛 글자면 nil(그래도 `weatherReady` 일 수 있다 —
     /// 그 값은 서버의 엄격한 옛 경로로 계속 돈다).
@@ -188,10 +192,10 @@ struct DynamicPromptPreferences: Codable, Equatable {
         WeatherRegions.resolveAlias(country: weatherCountry, city: weatherCity)
     }
 
+    /// 운세 정보가 다 찼는가 — 편집기(`VoiceStudioViewModel.hasFortuneInfo`)·문구 화면과 같은 판정
+    /// (`FortunePromptInputFormat.isComplete`)이다. 형식이 틀린 옛 값은 '미설정' 으로 읽힌다.
     var fortuneReady: Bool {
-        (fortuneGender).nilIfBlank != nil &&
-            (fortuneBirthDate).nilIfBlank != nil &&
-            (fortuneBirthTime).nilIfBlank != nil
+        FortunePromptInputFormat.isComplete(gender: fortuneGender, birthDate: fortuneBirthDate, birthTime: fortuneBirthTime)
     }
 
     private func normalized() -> DynamicPromptPreferences {
