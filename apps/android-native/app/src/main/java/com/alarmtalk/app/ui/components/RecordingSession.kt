@@ -1,7 +1,7 @@
 package com.alarmtalk.app
 
 import android.Manifest
-import android.content.pm.PackageManager
+import com.alarmtalk.app.alarm.micPermissionGranted
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -67,7 +67,7 @@ internal fun rememberRecordToggle(
     return {
         if (isRecording()) {
             onStop()
-        } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        } else if (context.micPermissionGranted()) {
             onStart()
         } else {
             launcher.launch(Manifest.permission.RECORD_AUDIO)

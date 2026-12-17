@@ -1,8 +1,7 @@
 package com.alarmtalk.app.data
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
+import com.alarmtalk.app.alarm.micPermissionGranted
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -129,7 +128,7 @@ class AlarmVoiceRecorder(
             // 시작하지 못한 녹음기는 바로 놓는다 — 예전에는 놓지 않아 마이크를 쥔 채 남았다.
             runCatching { mediaRecorder.release() }
             file.delete()
-            throw if (!micPermissionGranted()) {
+            throw if (!context.micPermissionGranted()) {
                 UserFacingException(
                     context.getString(R.string.recording_permission_missing),
                     RecordingPermissionMissingException(error),
@@ -156,7 +155,7 @@ class AlarmVoiceRecorder(
         val stopped = runCatching { mediaRecorder.stop() }
         release()
         stopped.exceptionOrNull()?.let { error ->
-            val kind = classifyRecordingStopFailure(elapsedMillis, micPermissionGranted(), endedBy)
+            val kind = classifyRecordingStopFailure(elapsedMillis, context.micPermissionGranted(), endedBy)
             // 녹음 복구 — 시작하자마자 멈춘 것이 아니면 파일이 읽히는지 본다. 읽히면 남기되 정상 완료본으로 다루지
             // 않는다(화면이 들어 보고 정하게 한다). 못 읽으면 지운다 — 실패한 파일을 업로드하지 않는다.
             if (kind != RecordingStopFailureKind.STOPPED_TOO_SOON && isReadable(file)) {
@@ -221,9 +220,6 @@ class AlarmVoiceRecorder(
 
     private fun isReadable(file: File): Boolean =
         file.isFile && file.length() > 0 && (audioStore.readDurationMillis(file.toUri()) ?: 0L) > 0L
-
-    private fun micPermissionGranted(): Boolean =
-        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /**
      * 녹음 동안 오디오 포커스를 쥔다 — 다른 앱의 음악이 마이크에 섞이지 않게 멈추고, 전화·다른 앱이 가져가면
