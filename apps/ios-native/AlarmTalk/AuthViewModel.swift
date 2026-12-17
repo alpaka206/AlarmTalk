@@ -446,7 +446,7 @@ final class AuthViewModel: ObservableObject {
     private var signedOutRequestSeq = 0
 
     /// `/auth/me`·로그인을 보내기 **직전에** 표를 뜬다. 보낸 순번을 응답까지 들고 간다.
-    /// 세션 밖의 경로(`SocialFeatureViewModel` 의 `/auth/me`·결제 전 조회)도 이걸로 표를 받아
+    /// 세션 밖의 경로(`BillingViewModel` 의 `/auth/me`·결제 전 조회)도 이걸로 표를 받아
     /// `applyFreshPlan` 에 돌려준다 — 한 순번 위에서 누가 더 새 답인지 가른다.
     func beginAccountRequest() -> AccountRequest {
         accountRequestSeq &+= 1
@@ -1203,7 +1203,7 @@ final class AuthViewModel: ObservableObject {
         )
     }
 
-    /// 다른 경로(`SocialFeatureViewModel.refreshAll`)가 `/auth/me` 에서 받은 **굴러온 토큰**을
+    /// 다른 경로(`BillingViewModel.refreshAll`)가 `/auth/me` 에서 받은 **굴러온 토큰**을
     /// 세션에 반영한다(2026-09-01 리뷰).
     ///
     /// ⚠ **계정을 대조한다.** 배경 갱신은 비동기라 그 사이 로그아웃·계정 전환이 일어날 수
@@ -1296,7 +1296,7 @@ final class AuthViewModel: ObservableObject {
     }
 
     /// 응답을 기다리는 사이 **같은 로그인 안에서 이 계정의 토큰만 굴렀는가** — 다른 `/auth/me`(먼저 도착한 다른
-    /// `refreshUser`·`SocialFeatureViewModel` 의 갱신·배경 갱신)가 새 토큰으로 갈아 끼웠다.
+    /// `refreshUser`·`BillingViewModel` 의 갱신·배경 갱신)가 새 토큰으로 갈아 끼웠다.
     ///
     /// 로그아웃(같은 계정 재로그인 포함)·계정 전환·탈퇴 철회 진행·취소면 false 다 — 그때의 답은
     /// 지금 세션의 것이 아니다. 로그아웃은 토큰이 아니라 표의 순번으로 가른다
@@ -1354,7 +1354,7 @@ final class AuthViewModel: ObservableObject {
                   session?.user.id == merged.id,
                   accountRecoveryRevision == recoveryRevision else {
                 // ⚠ **이 계정의 토큰만 굴렀으면 답을 통째로 버리지 않는다**(2026-09-27 리뷰 3차).
-                //   서버는 `/auth/me` 마다 새 토큰을 준다 — 세션 밖의 `/auth/me`(`SocialFeatureViewModel.refreshAll`)도,
+                //   서버는 `/auth/me` 마다 새 토큰을 준다 — 세션 밖의 `/auth/me`(`BillingViewModel.refreshAll`)도,
                 //   먼저 도착한 다른 `refreshUser` 도 그 사이 토큰을 굴린다. 그 사이 떠 있던 이 요청은 위 가드에
                 //   걸린다. 답은 **지금 토큰 위에** 반영한다(순번 가드는 그대로 — 더 새 답이 반영됐으면 아무것도 쓰지
                 //   않는다). plan 만이 아니라 프로필 칸도 적는다(2026-10-05 리뷰) — 프로필 저장 뒤의 확인 조회가 이

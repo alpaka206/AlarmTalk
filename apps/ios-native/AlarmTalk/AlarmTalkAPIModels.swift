@@ -587,7 +587,7 @@ struct BillingSubscription: Codable, Identifiable, Equatable {
     /// `nil` 은 두 가지다: 스토어 결제가 아니거나(프로모), **서버가 아직 이
     /// 필드를 안 주는 구버전**이거나. 어느 쪽이든 안전하다 — 해지를 서버에 물어보고
     /// `STORE_CANCEL_UNSUPPORTED` 를 받으면 관리 시트로 보내는 길이 그대로 있다
-    /// (`SocialFeatureViewModel.cancelSubscription`). 안드로이드가 원래 그 하나만 쓴다.
+    /// (`BillingViewModel.cancelSubscription`). 안드로이드가 원래 그 하나만 쓴다.
     var storeProvider: String?
     /// 기간 끝에 해지하도록 예약됐는가(`cancel_at_period_end`) — 이용권 카드의 상태 줄이 "…까지 사용 후 종료돼요" 를 고른다
     /// (안드로이드 `BillingSubscription.cancelAtPeriodEnd`). 없으면 nil(옛 스냅샷·구버전 서버) — 예약 없음으로 읽는다.

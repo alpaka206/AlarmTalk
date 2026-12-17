@@ -231,7 +231,7 @@ xcodegen 후 Xcode 에서:
 }
 ```
 
-`success: true` 수신 시 클라이언트는 기존 구독 fetch 경로(`GET /api/billing/subscription`)로 서버 구독 상태를 즉시 새로고침한다 (`SubscriptionManager.onServerEntitlementUpdated` → `SocialFeatureViewModel.refreshSubscriptionSilently`). 501/503 응답은 비파괴 처리 — 로컬 StoreKit entitlement 를 유지하고 에러를 노출하지 않는다.
+`success: true` 수신 시 클라이언트는 기존 구독 fetch 경로(`GET /api/billing/subscription`)로 서버 구독 상태를 즉시 새로고침한다 (`SubscriptionManager.onServerEntitlementUpdated` → `BillingViewModel.refreshSubscriptionSilently`). 501/503 응답은 비파괴 처리 — 로컬 StoreKit entitlement 를 유지하고 에러를 노출하지 않는다.
 
 ### Transaction listener race-safety
 
@@ -243,7 +243,7 @@ xcodegen 후 Xcode 에서:
 
 ### 비-IAP 흐름
 
-옛 `SocialFeatureViewModel.checkout(planKey:)`(웹 체크아웃)는 **삭제됐다** — 결제는 StoreKit 하나로 들어온다. 코드 등록
+옛 `BillingViewModel.checkout(planKey:)`(웹 체크아웃)는 **삭제됐다** — 결제는 StoreKit 하나로 들어온다. 코드 등록
 (`/api/code/register`)과 가족 공유 코드 발급도 2026-10-20 에 커플·가족 이용권과 함께 없앴다 — 앱 어디에도 코드 입력이 없다
 (프로모 코드는 2026-10-12, 선물 코드는 2026-10-14 — App Store 지침 3.1.1). 비-IAP 흐름 중 다음만 살아남는다.
 

@@ -11,7 +11,7 @@ struct VoiceProfileManagementPanel: View {
     @EnvironmentObject private var auth: AuthViewModel
     @EnvironmentObject private var voice: VoiceStudioViewModel
     @EnvironmentObject private var alarmStore: LocalAlarmStore
-    @EnvironmentObject private var socialFeatures: SocialFeatureViewModel
+    @EnvironmentObject private var billing: BillingViewModel
     @EnvironmentObject private var subscriptions: SubscriptionManager
     /// 기본 목소리 받기 진행을 헤더 옆에 보여 주려고 본다(앱 전역 인스턴스).
     @EnvironmentObject private var stockClipPrefetcher: StockClipPrefetcher
@@ -98,7 +98,7 @@ struct VoiceProfileManagementPanel: View {
         // 안드로이드 `ui/util/PlatformAndLabelUtils.kt` 와 같은 규칙) — 같은 규칙을 화면마다
         // 손으로 쓰면 또 갈라진다.
         PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(
-            subscriptionResponse: socialFeatures.subscription,
+            subscriptionResponse: billing.subscription,
             storeTier: subscriptions.currentTier,
             user: auth.session?.user
         ))
@@ -257,7 +257,7 @@ struct VoiceProfileManagementPanel: View {
                         audioCache: AudioCacheStore.shared
                     )
                     if didDelete {
-                        await socialFeatures.refreshAll(session: auth.session, force: true)
+                        await billing.refreshAll(session: auth.session, force: true)
                     }
                 }
             }

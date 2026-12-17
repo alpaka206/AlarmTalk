@@ -23,7 +23,7 @@ enum VoicePreviewEntryGate {
 /// 알람 행 뒤, 배너 앞에 놓이는 안내 카드 — 그릴지까지 스스로 정한다(부르는 쪽은 자리와 알람 유무만 준다).
 struct VoicePreviewEntryCard: View {
     @EnvironmentObject private var auth: AuthViewModel
-    @EnvironmentObject private var socialFeatures: SocialFeatureViewModel
+    @EnvironmentObject private var billing: BillingViewModel
     @EnvironmentObject private var subscriptions: SubscriptionManager
     @EnvironmentObject private var voiceStudio: VoiceStudioViewModel
     @Environment(\.voiceAlarmTheme) private var theme
@@ -38,10 +38,10 @@ struct VoicePreviewEntryCard: View {
     private var shows: Bool {
         VoicePreviewEntryGate.shows(
             // 무료 확인은 배너와 같은 신호다 — 이번 실행의 서버·스토어 답만 센다(`ListEndBannerAd.shows` 주석).
-            confirmedFree: socialFeatures.entitlementSnapshotComplete && subscriptions.hasLoadedEntitlements
+            confirmedFree: billing.entitlementSnapshotComplete && subscriptions.hasLoadedEntitlements
                 && !subscriptions.purchaseStartedThisRun
                 && PaidVoiceGate.resolve(snapshot: PaidVoiceGate.liveSnapshot(
-                    subscriptionResponse: socialFeatures.subscription,
+                    subscriptionResponse: billing.subscription,
                     storeTier: subscriptions.currentTier,
                     user: auth.session?.user
                 )) == .notEntitled,

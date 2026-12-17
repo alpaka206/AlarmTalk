@@ -423,7 +423,7 @@ final class AuthViewModelTests: XCTestCase {
         XCTAssertFalse(vm.isPlanAnswerCurrent(inFlight), "끝난 로그인의 표는 권한 스냅샷에도 쓰지 않는다")
     }
 
-    /// 세션 밖의 `/auth/me`(`SocialFeatureViewModel.refreshAll` → `applyFreshPlan`)가 plan 을 반영한 뒤 곧바로 토큰을
+    /// 세션 밖의 `/auth/me`(`BillingViewModel.refreshAll` → `applyFreshPlan`)가 plan 을 반영한 뒤 곧바로 토큰을
     /// 굴리면(`applyRolledToken`) 떠 있던 `refreshUser` 의 답은 토큰만 구른 갈래로 온다. 그 답은 **먼저 보낸** 요청의 것이라
     /// 방금 반영한 plan 을 되돌리지 않는다.
     func testRefreshUserAnswerSupersededBySocialRefreshKeepsNewerPlan() async {
@@ -436,7 +436,7 @@ final class AuthViewModelTests: XCTestCase {
         api.meRolledToken = "rolled-by-refresh-user"
 
         // `refreshUser` 의 요청이 떠 있는 사이 세션 밖의 갱신이 답을 반영하고 토큰을 굴린다
-        // (`SocialFeatureViewModel.refreshAll` 의 순서 그대로 — plan 먼저, 토큰 나중).
+        // (`BillingViewModel.refreshAll` 의 순서 그대로 — plan 먼저, 토큰 나중).
         api.beforeMeResponse = {
             let social = vm.beginAccountRequest()
             vm.applyFreshPlan(userID: base.user.id, from: base.token, plan: "plus", request: social)

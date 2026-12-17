@@ -421,7 +421,7 @@ extension VoiceStudioViewModel {
     /// 목소리 목록을 서버에서 새로 받은 직후(`onAuthoritativeRefresh`) 접근권 정리와 같은 조건에서 부른다 —
     /// 실패한 조회의 목록으로는 판단하지 않는다(`accessibleVoicesAreAuthoritative`).
     /// - Parameter entitlementConfirmed: 이용권 판정이 이번 실행에 서버로 확인됐는가
-    ///   (`SocialFeatureViewModel.entitlementSnapshotComplete`).
+    ///   (`BillingViewModel.entitlementSnapshotComplete`).
     /// - Returns: 승격한 알람 수 — 0 보다 크면 호출부가 예약을 맞춘다(AlarmKit 은 예약할 때 소리를 고정한다).
     @discardableResult
     func promoteConvertedReceivedAlarms(

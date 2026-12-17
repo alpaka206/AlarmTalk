@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor
-final class SocialFeatureViewModel: ObservableObject {
+final class BillingViewModel: ObservableObject {
     @Published var subscription: BillingSubscriptionResponse?
     /// **사용자가 시작한 쓰기**(해지) 전용.
     /// 화면이 이 값으로 버튼을 잠근다.
@@ -660,7 +660,7 @@ final class SocialFeatureViewModel: ObservableObject {
     }
 }
 
-/// 무료 잠금 한 번이 **건드릴 행**(순수) — `SocialFeatureViewModel.applyFreePlanVoiceLock` 이 이 결과대로만
+/// 무료 잠금 한 번이 **건드릴 행**(순수) — `BillingViewModel.applyFreePlanVoiceLock` 이 이 결과대로만
 /// 움직인다. 안드로이드는 `AlarmRepository.lockPaidAlarmTalks` 의 한 루프 안에서 같은 갈래를 가른다.
 /// 규칙: `docs/spec/billing-lifecycle.md` 「목소리를 못 쓰게 되면」. 회귀 테스트 `FreePlanVoiceLockTests`.
 struct FreePlanLockSelection {
@@ -728,7 +728,7 @@ struct FreePlanLockSelection {
         return restored
     }
 
-    /// 잠금·복원이 고친 행을 **다시 예약하는가** — 켜진 알람만(`SocialFeatureViewModel.rescheduleIfEnabled`).
+    /// 잠금·복원이 고친 행을 **다시 예약하는가** — 켜진 알람만(`BillingViewModel.rescheduleIfEnabled`).
     /// 꺼진 알람을 예약하면 `markScheduled` 가 `enabled = true` 를 박아 사용자가 끈 알람이 되살아난다.
     static func reschedules(_ record: LocalAlarmRecord) -> Bool { record.enabled }
 

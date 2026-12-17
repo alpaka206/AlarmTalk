@@ -2,7 +2,7 @@ import XCTest
 @testable import AlarmTalk
 
 @MainActor
-final class SocialFeatureViewModelBillingTests: XCTestCase {
+final class BillingViewModelTests: XCTestCase {
 
     func test_cancellationMode_matchesAndroidBackendContract() throws {
         XCTAssertEqual(CancellationMode.atPeriodEnd.rawValue, "at_period_end")
@@ -13,11 +13,11 @@ final class SocialFeatureViewModelBillingTests: XCTestCase {
 
     func test_billingFailureMessage_matchesAndroidErrorCodeCopy() {
         XCTAssertEqual(
-            SocialFeatureViewModel.billingFailureMessage(errorCode: "NO_ACTIVE_SUBSCRIPTION", fallback: "fallback"),
+            BillingViewModel.billingFailureMessage(errorCode: "NO_ACTIVE_SUBSCRIPTION", fallback: "fallback"),
             "현재 적용된 이용권이 없어 새 이용권으로 적용할게요"
         )
         XCTAssertEqual(
-            SocialFeatureViewModel.billingFailureMessage(errorCode: nil, fallback: "fallback"),
+            BillingViewModel.billingFailureMessage(errorCode: nil, fallback: "fallback"),
             "fallback"
         )
     }
@@ -25,7 +25,7 @@ final class SocialFeatureViewModelBillingTests: XCTestCase {
     /// 해지는 결제 시작 전용 코드를 내지 않는다 — 표에 남기지 않는다(폴백으로 읽힌다).
     func test_billingFailureMessage_ignoresCheckoutOnlyCodes() {
         for code in ["SAME_PLAN", "PLAN_NOT_FOUND", "PLAN_INACTIVE", "FREE_NOT_BILLABLE"] {
-            XCTAssertEqual(SocialFeatureViewModel.billingFailureMessage(errorCode: code, fallback: "fallback"), "fallback", code)
+            XCTAssertEqual(BillingViewModel.billingFailureMessage(errorCode: code, fallback: "fallback"), "fallback", code)
         }
     }
 
@@ -33,29 +33,29 @@ final class SocialFeatureViewModelBillingTests: XCTestCase {
     /// `GIFT_PERSONAL_ONLY` 를 표에 남기면 없는 기능("선물하기는…")을 말하게 된다.
     func test_billingFailureMessage_hasNoGiftBranch() {
         XCTAssertEqual(
-            SocialFeatureViewModel.billingFailureMessage(errorCode: "GIFT_PERSONAL_ONLY", fallback: "fallback"),
+            BillingViewModel.billingFailureMessage(errorCode: "GIFT_PERSONAL_ONLY", fallback: "fallback"),
             "fallback"
         )
         let gift = APIError.server(status: 400, message: "Gift is personal only", errorCode: "GIFT_PERSONAL_ONLY")
-        XCTAssertEqual(SocialFeatureViewModel.billingErrorMessage(gift, fallback: "fallback"), "fallback")
+        XCTAssertEqual(BillingViewModel.billingErrorMessage(gift, fallback: "fallback"), "fallback")
     }
 
     func test_billingErrorMessage_readsApiErrorCodeOnly() {
         let direct = APIError.server(status: 404, message: "No active subscription", errorCode: "NO_ACTIVE_SUBSCRIPTION")
         XCTAssertEqual(
-            SocialFeatureViewModel.billingErrorMessage(direct, fallback: "fallback"),
+            BillingViewModel.billingErrorMessage(direct, fallback: "fallback"),
             "현재 적용된 이용권이 없어 새 이용권으로 적용할게요"
         )
 
         // 코드는 `error_code` 에서만 읽는다 — 문장 안의 코드 글자는 보지 않는다.
         let inMessage = APIError.server(status: 404, message: "PLAN_NOT_FOUND", errorCode: nil)
-        XCTAssertEqual(SocialFeatureViewModel.billingErrorMessage(inMessage, fallback: "fallback"), "fallback")
+        XCTAssertEqual(BillingViewModel.billingErrorMessage(inMessage, fallback: "fallback"), "fallback")
     }
 
     func test_billingErrorMessage_usesFallbackWhenCodeIsUnknown() {
         let error = APIError.server(status: 400, message: "이미 처리된 요청이에요", errorCode: "UNKNOWN")
         XCTAssertEqual(
-            SocialFeatureViewModel.billingErrorMessage(error, fallback: "fallback"),
+            BillingViewModel.billingErrorMessage(error, fallback: "fallback"),
             "fallback"
         )
     }

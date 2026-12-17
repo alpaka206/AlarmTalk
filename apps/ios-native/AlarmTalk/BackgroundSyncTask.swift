@@ -85,7 +85,7 @@ final class BackgroundSyncTask {
     /// 그보다 짧게 잡아 강제 종료를 방지한다.
     private static let executionTimeout: TimeInterval = 25
 
-    private let socialFeatures: SocialFeatureViewModel
+    private let billing: BillingViewModel
     /// PR3: 백그라운드 사이클에서 `.fixed` 공휴일off one-shot 을 proactive 재무장하기 위한
     /// 약참조. 앱 lifetime 동안 `@StateObject` 로 살아있으므로 정상 동작 중엔 nil 이 아니다.
     private weak var store: LocalAlarmStore?
@@ -94,12 +94,12 @@ final class BackgroundSyncTask {
     private weak var voiceStudio: VoiceStudioViewModel?
 
     init(
-        socialFeatures: SocialFeatureViewModel,
+        billing: BillingViewModel,
         store: LocalAlarmStore? = nil,
         alarmKit: AlarmKitViewModel? = nil,
         voiceStudio: VoiceStudioViewModel? = nil
     ) {
-        self.socialFeatures = socialFeatures
+        self.billing = billing
         self.store = store
         self.alarmKit = alarmKit
         self.voiceStudio = voiceStudio
@@ -173,7 +173,7 @@ final class BackgroundSyncTask {
     /// 실제 작업 실행기를 꽂는다. 의존성이 준비된 뒤(앱 화면 진입) 한 번 부른다.
     /// 등록 자체는 `registerLaunchHandler` 가 launch 중에 이미 끝냈다.
     static func register(
-        socialFeatures: SocialFeatureViewModel,
+        billing: BillingViewModel,
         store: LocalAlarmStore? = nil,
         alarmKit: AlarmKitViewModel? = nil,
         voiceStudio: VoiceStudioViewModel? = nil
@@ -188,7 +188,7 @@ final class BackgroundSyncTask {
             // 창 자체를 안 만드는 편이 낫다.
             let work = Task { @MainActor in
                 let runner = BackgroundSyncTask(
-                    socialFeatures: socialFeatures,
+                    billing: billing,
                     store: store,
                     alarmKit: alarmKit,
                     voiceStudio: voiceStudio

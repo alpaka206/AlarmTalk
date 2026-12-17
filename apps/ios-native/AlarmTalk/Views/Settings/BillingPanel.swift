@@ -6,7 +6,7 @@ import UIKit
 ///
 /// Phase 4-D1 갱신:
 ///   - 디지털 구독은 Apple StoreKit2 IAP 가 권위(authoritative). 기존
-///     `socialFeatures.checkout(planKey:)` 호출은 deprecated 되었고, 본 패널은
+///     `billing.checkout(planKey:)` 호출은 deprecated 되었고, 본 패널은
 ///     `SubscriptionManager.purchase(_:)` 를 통한 IAP 흐름으로 통합됨.
 ///   - 각 유료 플랜 카드에 월간 가격 버튼이 노출되며, 가격은 Apple
 ///     `Product.displayPrice` (지역 통화/세금 포함) 를 그대로 보여준다.
@@ -18,14 +18,14 @@ import UIKit
 struct BillingPanel: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @EnvironmentObject private var auth: AuthViewModel
-    @EnvironmentObject private var socialFeatures: SocialFeatureViewModel
+    @EnvironmentObject private var billing: BillingViewModel
     @EnvironmentObject private var subscriptions: SubscriptionManager
 
     /// 결제·복원·해지의 결과 안내 — 화면 **위쪽 토스트**로 띄우고 몇 초 뒤 걷는다(안드로이드 위쪽 안내 자리
     /// `TopMessageHost` 와 같은 자리·같은 모양 — `AuthToastModifier`). 성공·오류·안내로 색을 가른다.
     ///
     /// ⚠ **스크롤 맨 아래 각주로 되돌리지 말 것**(2026-11-22 두 앱 통일). 예전에는 결과 문장이 약관 각주 밑에 남아 사라지지
-    /// 않았고, 화면이 길면 보이지도 않았다. 해지 결과·조회 실패는 아예 그리는 곳이 없었다(옛 `SocialFeatureViewModel.statusMessage` —
+    /// 않았고, 화면이 길면 보이지도 않았다. 해지 결과·조회 실패는 아예 그리는 곳이 없었다(옛 `BillingViewModel.statusMessage` —
     /// 아무도 읽지 않아 2026-11-23 에 지웠다). 배경 재동기화의 실패는 띄우지 않는다 — 사용자가 누른 일의 결과만 말한다.
     @State private var toast: BillingToast?
     @State private var showCancelSubscriptionSheet = false
@@ -57,13 +57,13 @@ struct BillingPanel: View {
     /// 시작·복원·해지 세 버튼을 잠그는 **바쁨 하나** — 안드로이드 `billingBusy` 와 같다. 결제 전 조회·결제·복원·해지가
     /// 도는 동안 켜진다. 따로 잠그면 결제 전 조회 사이에 복원·해지가 끼어든다.
     private var billingBusy: Bool {
-        billingTaskInFlight || socialFeatures.isBusy || subscriptions.isPurchasing
+        billingTaskInFlight || billing.isBusy || subscriptions.isPurchasing
     }
 
     /// **산 이용권**의 등급 — 결제 차단 판정(`purchaseBlockReason`)과 '현재 이용권' 카드가 쓴다.
     private var currentTier: PlanTier {
         PlanTier.bestKnown(
-            serverSubscription: socialFeatures.subscription,
+            serverSubscription: billing.subscription,
             storeTier: subscriptions.currentTier,
             userPlan: auth.session?.user.plan
         )
@@ -71,7 +71,7 @@ struct BillingPanel: View {
 
     /// 해지 버튼을 그리는가 — **산** 이용권(구독 응답의 구독과 플랜)이 있을 때만. 안드로이드 `SubscriptionPanel` 의 `hasActive`.
     private var hasActiveSubscription: Bool {
-        socialFeatures.subscription?.subscription != nil && socialFeatures.subscription?.plan != nil
+        billing.subscription?.subscription != nil && billing.subscription?.plan != nil
     }
 
     var body: some View {
@@ -126,9 +126,9 @@ struct BillingPanel: View {
             // (`refreshOnEntry`, 스펙 plan-gates §4). 예전에는 `force` 라 더보기 탭이 막 받은
             // 것을 또 받았고, 진행 중인 갱신과 겹쳐 두 벌이 나갔다. 결제 직전에는 창과 무관하게
             // 권위 응답을 다시 받는다(`confirmAndPurchase` 의 결제 전 조회).
-            await socialFeatures.refreshOnEntry(session: auth.session)
+            await billing.refreshOnEntry(session: auth.session)
             // 구독을 못 받았으면 그 이유를 위쪽에 알린다 — 안드로이드도 이용권 화면에 들어올 때 받은 조회의 실패를 띄운다.
-            if let failure = socialFeatures.refreshFailureMessage, toast == nil {
+            if let failure = billing.refreshFailureMessage, toast == nil {
                 showToast(failure, .error)
             }
         }
@@ -213,7 +213,7 @@ struct BillingPanel: View {
     /// 플러스 카드의 상태 한 줄 — 안드로이드 `SubscriptionPanel` 의 `currentStatusText` 와 같은 판정·문장이다:
     /// 산 이용권이면 해지 예정(다음 플랜 / 종료) · 기한 · '사용 중' 순이다.
     private var currentStatusText: String? {
-        guard let response = socialFeatures.subscription,
+        guard let response = billing.subscription,
               let subscription = response.subscription,
               response.plan != nil else { return nil }
         return Self.subscriptionStatusText(subscription: subscription, nextPlan: response.nextPlan)
@@ -266,14 +266,14 @@ struct BillingPanel: View {
     /// 서버가 아직 이 필드를 안 주면 `false` 가 되어 예전 흐름(모드 선택 → 서버 호출)
     /// 으로 돌아가고, `STORE_CANCEL_UNSUPPORTED` 를 받으면 관리 시트가 열린다.
     private var isAppStoreSubscription: Bool {
-        socialFeatures.subscription?.subscription?.storeProvider == "apple"
+        billing.subscription?.subscription?.storeProvider == "apple"
     }
 
     /// **결제를 시작해도 되는가.** `nil` 이면 진행.
     ///
     /// ⚠ **모르는 것은 '아니오' 로 친다**(코덱스 #733). 새 기기·새 로그인이거나
     /// `GET /billing/subscription` 이 아직 돌고 있거나 실패한 동안에는
-    /// `socialFeatures.subscription` 이 nil 인데, StoreKit 제품은 이미 로드돼 있어 살 수
+    /// `billing.subscription` 이 nil 인데, StoreKit 제품은 이미 로드돼 있어 살 수
     /// 있다. 그 틈에 Play 구독자가 애플 결제를 시작하면 확정이 **우리 DB 의 옛 구독 행만**
     /// 취소하고 Play 자동갱신은 그대로라 **두 곳에서 청구**된다 — 이 게이트가 막으려던
     /// 바로 그 일이다.
@@ -303,7 +303,7 @@ struct BillingPanel: View {
     }
 
     private func purchaseBlockReason() -> PurchaseBlockReason? {
-        Self.purchaseBlockReason(currentTier: currentTier, response: socialFeatures.subscription)
+        Self.purchaseBlockReason(currentTier: currentTier, response: billing.subscription)
     }
 
     /// 시작 버튼을 눌렀을 때. **여기서 한 번, 결제 직전에 한 번** 본다.
@@ -343,7 +343,7 @@ struct BillingPanel: View {
             // 모르는 상태였다면 곧바로 다시 읽어 본다 — 사용자가 아무것도 안 해도
             // 다음 시도에서는 답이 나와 있도록.
             if block == .renewalOwnerUnknown {
-                Task { await socialFeatures.refreshAll(session: auth.session, force: true) }
+                Task { await billing.refreshAll(session: auth.session, force: true) }
             }
             return
         }
@@ -372,7 +372,7 @@ struct BillingPanel: View {
         defer { billingTaskInFlight = false }
         // ⚠ `refreshStoreState` 는 **여기서만** 켠다 — 서버가 애플에 직접 물어보므로
         //   배경 갱신에 켜면 애플이 느릴 때 일상 조회까지 같이 늦어진다.
-        guard let preflight = await socialFeatures.refreshSubscriptionForPurchase(session: auth.session) else {
+        guard let preflight = await billing.refreshSubscriptionForPurchase(session: auth.session) else {
             if !Task.isCancelled, auth.session?.token == requestToken {
                 showLoadFailedToast()
             }
@@ -403,7 +403,7 @@ struct BillingPanel: View {
                 // 사용자 새로고침은 이용권 새로고침이 끝까지 못 갔을 때만 부른다 — 끝까지 갔으면
                 // 그 `/auth/me` 가 plan 을 이미 넣었다(`refreshAllThenUserIfIncomplete`, 스펙 plan-gates §4).
                 await subscriptions.resyncEntitlements()
-                await socialFeatures.refreshAllThenUserIfIncomplete(auth: auth)
+                await billing.refreshAllThenUserIfIncomplete(auth: auth)
                 return
             } catch {
                 // 시트를 못 띄웠다 — 아래 URL 폴백으로 이어진다.
@@ -490,13 +490,13 @@ struct BillingPanel: View {
     /// 없어요" · 즉시 "이용권을 해지했어요" · 실패 "해지에 실패했어요").
     private func startCancel(mode: CancellationMode) {
         Task {
-            let outcome = await socialFeatures.cancelSubscription(mode: mode, session: auth.session)
+            let outcome = await billing.cancelSubscription(mode: mode, session: auth.session)
             switch outcome {
             case .canceled(let message):
                 showToast(message, .success)
                 // 해지 뒤 갱신(`refreshAll(force:)`)이 끝까지 못 갔을 때만 사용자 새로고침을 한 번 더 — `/auth/me` 를
                 // 한 흐름에서 두 번 부르지 않는다(스펙 plan-gates §4, `refreshAllThenUserIfIncomplete` 와 같은 규칙).
-                if !socialFeatures.entitlementSnapshotComplete {
+                if !billing.entitlementSnapshotComplete {
                     await auth.refreshUser()
                 }
             case .failed(let message):
@@ -544,7 +544,7 @@ struct BillingPanel: View {
             }
             if result.isSuccess {
                 // 사용자 새로고침은 해지 시트 닫힘과 같은 규칙이다(`refreshAllThenUserIfIncomplete`).
-                await socialFeatures.refreshAllThenUserIfIncomplete(auth: auth)
+                await billing.refreshAllThenUserIfIncomplete(auth: auth)
             }
         }
     }
@@ -598,7 +598,7 @@ struct BillingPanel: View {
             // 백엔드 plan/구독 row 도 함께 새로고침해 UI 일관성 유지.
             // 사용자 새로고침은 이용권 새로고침이 끝까지 못 갔을 때만 부른다
             // (`refreshAllThenUserIfIncomplete`, 스펙 plan-gates §4).
-            await socialFeatures.refreshAllThenUserIfIncomplete(auth: auth)
+            await billing.refreshAllThenUserIfIncomplete(auth: auth)
         }
     }
 
@@ -609,14 +609,14 @@ struct BillingPanel: View {
     /// 종료일이 있으면 날짜를 박는다 — '언제까지 쓰는지' 가 이 선택의 전부다. 날짜는 "12월 9일" 꼴이다(`formatPassDay` —
     /// 체험 첫 결제일·프로모 날짜와 같은 꼴, 안드로이드 해지 알럿과 같다).
     private var cancelPeriodEndTitle: String {
-        if let end = formatPassDay(socialFeatures.subscription?.subscription?.expiresAt) {
+        if let end = formatPassDay(billing.subscription?.subscription?.expiresAt) {
             return String(localized: "\(end)에 해지")
         }
         return String(localized: "종료일에 해지")
     }
 
     private var cancelDescription: String {
-        if let end = formatPassDay(socialFeatures.subscription?.subscription?.expiresAt) {
+        if let end = formatPassDay(billing.subscription?.subscription?.expiresAt) {
             return String(localized: "종료일 해지는 \(end)까지 그대로 쓰고 끝나요. 지금 해지하면 남은 기간 요금은 비례 환불되고 이용권이 바로 종료돼요.")
         }
         return String(localized: "해지 시점을 선택해 주세요. 종료일 해지는 이번 이용 기간까지 그대로 쓸 수 있어요. 지금 해지하면 남은 기간 요금은 비례 환불돼요.")

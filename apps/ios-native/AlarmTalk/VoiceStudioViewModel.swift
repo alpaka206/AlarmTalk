@@ -156,7 +156,7 @@ final class VoiceStudioViewModel: ObservableObject {
     @Published var isBusy = false
 
     /// **자동 새로고침 전용**(화면 진입·전경 복귀·푸시). 버튼을 잠그지 않는다.
-    /// 이유는 `SocialFeatureViewModel.isRefreshing` 주석 참조 —
+    /// 이유는 `BillingViewModel.isRefreshing` 주석 참조 —
     /// 하나로 합치면 목록을 불러오는 사이에 누른 버튼이 조용히 무시된다.
     @Published private(set) var isRefreshing = false
 
@@ -218,7 +218,7 @@ final class VoiceStudioViewModel: ObservableObject {
     /// ⚠ 이 뷰모델의 목록 갱신에는 세대 가드가 없어서(`force` 는 진행 중인 갱신과 겹쳐 돈다),
     ///   앞서 받아들인 진입 갱신이 뒤에 시작한 `force` 갱신보다 늦게 끝날 수 있다. 그 `force` 가
     ///   실패·반쪽이면 창은 닫혀 있어야 하는데, 늦게 끝난 앞 갱신이 창을 다시 열면 다음 진입이
-    ///   재시도를 건너뛴다. `SocialFeatureViewModel` 은 `refreshGeneration` 으로 같은 일을 막는다.
+    ///   재시도를 건너뛴다. `BillingViewModel` 은 `refreshGeneration` 으로 같은 일을 막는다.
     private var entryFreshnessGeneration = 0
     /// 목록 응답의 순번 — 먼저 떠난 갱신의 답이 늦게 와 새 목록을 덮지 않게 한다(`ListAnswerSequence`).
     private var profileListAnswers = ListAnswerSequence()
@@ -570,7 +570,7 @@ final class VoiceStudioViewModel: ObservableObject {
         guard force || !isRefreshing else { return }
         // 신선도 창은 이 갱신이 끝까지 성공해야 다시 열린다 — 실패하면 다음 진입이 받는다.
         let freshnessGeneration = closeEntryFreshness()
-        // 창에 적을 진입·시각은 보내기 전에 잡는다(코덱스 #823 — `SocialFeatureViewModel.refreshAll` 과 같다).
+        // 창에 적을 진입·시각은 보내기 전에 잡는다(코덱스 #823 — `BillingViewModel.refreshAll` 과 같다).
         let admitted = entryRefreshClock()
         let shouldManageBusy = !isRefreshing
         if shouldManageBusy {

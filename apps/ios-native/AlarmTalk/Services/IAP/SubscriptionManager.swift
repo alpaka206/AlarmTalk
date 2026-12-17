@@ -109,7 +109,7 @@ final class SubscriptionManager: ObservableObject {
     }
 
     /// 백엔드 confirm 이 `success: true` 로 응답한 직후 호출되는 훅.
-    /// AlarmTalkApp 이 기존 구독 fetch 경로(`SocialFeatureViewModel` 의
+    /// AlarmTalkApp 이 기존 구독 fetch 경로(`BillingViewModel` 의
     /// `GET /api/billing/subscription`)를 연결해 서버 구독 상태를 새로고침한다.
     var onServerEntitlementUpdated: (@MainActor () async -> Void)?
 

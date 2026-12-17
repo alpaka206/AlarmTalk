@@ -18,7 +18,7 @@ struct AlarmEditorSheet: View {
     @EnvironmentObject var alarmKit: AlarmKitViewModel
     @EnvironmentObject var voiceStudio: VoiceStudioViewModel
     @EnvironmentObject var prefetcher: StockClipPrefetcher
-    @EnvironmentObject var socialFeatures: SocialFeatureViewModel
+    @EnvironmentObject var billing: BillingViewModel
     @EnvironmentObject var subscriptions: SubscriptionManager
 
     /// 앱 전역 단일 공휴일 설정(`AlarmTalkApp` 이 주입한다). ⚠ **편집기가 따로 만들지 말 것** — 예전에는
@@ -606,7 +606,7 @@ struct AlarmEditorSheet: View {
         } message: {
             Text(String(localized: "기본 목소리로 바꾸면 지금 입력한 문구가 지워져요."))
         }
-        // 플랜이 시트 오픈 후 비동기로 free 로 확정되는 경우(socialFeatures.subscription
+        // 플랜이 시트 오픈 후 비동기로 free 로 확정되는 경우(billing.subscription
         // 가 늦게 채워질 때) freeVoiceTier 가 뒤늦게 flip 된다. Android 가
         // `LaunchedEffect(freeVoiceTier, playMode)` 로 재확정하듯, freeVoiceTier
         // (및 currentPlan) 변화에도 4-값 잠금을 다시 강제해 유료 컨트롤이 잠깐
@@ -2166,7 +2166,7 @@ struct AlarmEditorSheet: View {
 
     var currentPlan: PlanTier {
         PlanTier.bestKnown(
-            serverSubscription: socialFeatures.subscription,
+            serverSubscription: billing.subscription,
             storeTier: subscriptions.currentTier,
             user: auth.session?.user
         )

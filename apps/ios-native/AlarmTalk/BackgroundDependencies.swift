@@ -20,7 +20,7 @@ final class BackgroundDependencies {
     let alarmStore: LocalAlarmStore
     let alarmKit: AlarmKitViewModel
     let auth: AuthViewModel
-    let socialFeatures: SocialFeatureViewModel
+    let billing: BillingViewModel
     /// 푸시 수신. **화면보다 먼저 살아 있어야 한다** — 백그라운드 푸시로 깨어난 콜드
     /// 실행에는 scene 이 없어, 화면에서 꽂으면 그 payload 를 그대로 버린다.
     let push: PushNotificationCoordinator
@@ -176,21 +176,21 @@ final class BackgroundDependencies {
         )
         alarmKit = AlarmKitViewModel()
         auth = AuthViewModel()
-        socialFeatures = SocialFeatureViewModel()
+        billing = BillingViewModel()
         // 배경 `plan_changed` 경로는 `refreshAll` 하나만 돈다 — 거기서 굴러온 토큰을
         // 세션에 반영하지 않으면 그 기기의 토큰이 수명대로 죽는다(위 뷰모델 주석).
-        socialFeatures.onRolledToken = { [weak auth] userID, from, to in
+        billing.onRolledToken = { [weak auth] userID, from, to in
             auth?.applyRolledToken(userID: userID, from: from, to: to)
         }
         // 결제로 서버 plan 이 올라가도 세션이 free 그대로면 게이트가 잠긴 채 남는다.
-        socialFeatures.onFreshPlan = { [weak auth] userID, from, plan, request in
+        billing.onFreshPlan = { [weak auth] userID, from, plan, request in
             auth?.applyFreshPlan(userID: userID, from: from, plan: plan, request: request)
         }
         // 세션 밖의 `/auth/me`·결제 전 조회도 세션과 **한 순번** 위에서 가른다 — 늦게 도착한
         // 옛 답이 방금 반영한 plan 을 되돌리지 않게.
-        socialFeatures.beginAccountRequest = { [weak auth] in auth?.beginAccountRequest() }
+        billing.beginAccountRequest = { [weak auth] in auth?.beginAccountRequest() }
         // 세션이 옛 답으로 거절한 plan 을 권한 스냅샷에만 남기지 않는다(같은 순번).
-        socialFeatures.isPlanAnswerCurrent = { [weak auth] request in auth?.isPlanAnswerCurrent(request) ?? true }
+        billing.isPlanAnswerCurrent = { [weak auth] request in auth?.isPlanAnswerCurrent(request) ?? true }
         push = PushNotificationCoordinator()
         voiceStudio = VoiceStudioViewModel()
     }

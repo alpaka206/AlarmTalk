@@ -43,7 +43,7 @@ final class BillingPreflightTests: XCTestCase {
         config.protocolClasses = [PreflightURLProtocol.self]
         let urlSession = URLSession(configuration: config)
         defer { urlSession.invalidateAndCancel() }
-        let vm = SocialFeatureViewModel(api: AlarmTalkAPI(
+        let vm = BillingViewModel(api: AlarmTalkAPI(
             baseURL: URL(string: "https://\(host)/api/")!, session: urlSession
         ))
         let request = Task { await vm.refreshSubscriptionForPurchase(session: current) }
@@ -116,7 +116,7 @@ final class BillingPreflightTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [PreflightURLProtocol.self]
         let urlSession = URLSession(configuration: config)
-        let vm = SocialFeatureViewModel(api: AlarmTalkAPI(
+        let vm = BillingViewModel(api: AlarmTalkAPI(
             baseURL: URL(string: "https://\(host)/api/")!, session: urlSession
         ))
         defer {
@@ -202,7 +202,7 @@ extension BillingPreflightTests {
             if let previous { try? KeychainStore.saveSession(previous) }
             else { KeychainStore.deleteSession() }
         }
-        let vm = SocialFeatureViewModel(api: AlarmTalkAPI(
+        let vm = BillingViewModel(api: AlarmTalkAPI(
             baseURL: URL(string: "https://\(host)/api/")!, session: urlSession
         ))
         let tickets = AccountTicketLog()
