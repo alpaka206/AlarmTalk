@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { Env, AppEnv } from './types';
+import { jsonError } from './lib/api-error';
 // 타입만 정적으로 가져온다(런타임에는 지워짐) — 구현은 cron 안에서 동적 import 한다.
-import type { DowngradedAlarm } from './lib/paid-voice-cleanup';
 import { authMiddleware } from './middleware/auth';
 import { consentMiddleware } from './middleware/consent';
 import { appPresenceMiddleware } from './middleware/appPresence';
@@ -150,7 +150,7 @@ function canRunInitDb(c: { env: Env; req: { header: (name: string) => string | u
 //   POST /api/init-db?fromId=1&toId=10   → run migrations 1..10 inclusive
 app.post('/api/init-db', async (c) => {
   if (!canRunInitDb(c)) {
-    return c.json({ error: 'Not found', error_code: 'NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'NOT_FOUND', 'Not found');
   }
   try {
     const fromId = c.req.query('fromId');
@@ -172,7 +172,7 @@ app.post('/api/init-db', async (c) => {
   } catch (err) {
     // SQL/Turso 내부 메시지를 클라이언트로 반사하지 않는다 — 서버 로그로만 남긴다.
     logRouteError(c, err);
-    return c.json({ error: 'DB init failed', error_code: 'DB_INIT_FAILED' }, 500);
+    return jsonError(c, 500, 'DB_INIT_FAILED', 'DB init failed');
   }
 });
 
@@ -181,7 +181,7 @@ app.post('/api/init-db', async (c) => {
 // 돌려준다. 호출자가 remaining 이 0 이 될 때까지 반복 호출한다 (멱등).
 app.post('/api/admin/seed-stock-clips', async (c) => {
   if (!canRunInitDb(c)) {
-    return c.json({ error: 'Not found', error_code: 'NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'NOT_FOUND', 'Not found');
   }
   try {
     const max = Math.min(Math.max(parseInt(c.req.query('max') || '2', 10) || 2, 1), 12);
@@ -218,7 +218,7 @@ app.post('/api/admin/seed-stock-clips', async (c) => {
   } catch (err) {
     // 합성/스토리지 내부 오류 메시지를 클라이언트로 반사하지 않는다 — 서버 로그로만 남긴다.
     logRouteError(c, err);
-    return c.json({ error: 'Stock clip seed failed', error_code: 'STOCK_CLIP_SEED_FAILED' }, 500);
+    return jsonError(c, 500, 'STOCK_CLIP_SEED_FAILED', 'Stock clip seed failed');
   }
 });
 
@@ -318,13 +318,13 @@ app.route('/api', api);
 // 없는 경로도 **코드가 있는 404** 다(`docs/spec/error-codes.md` §1 — 모든 4xx 는 코드를 갖는다). Hono 기본은 본문이
 // 글자 하나인 404 라, 강제 업데이트 뒤 지운 옛 앱 호환 경로(2026-10-26 — 가족 그룹·초대 코드·받은 알람)를 옛 기기의
 // 배경 작업이 부르면 코드 없는 실패가 된다.
-app.notFound((c) => c.json({ error: 'Not found', error_code: 'NOT_FOUND' }, 404));
+app.notFound((c) => jsonError(c, 404, 'NOT_FOUND', 'Not found'));
 
 app.onError((err, c) => {
   // ⚠ 여기서 sentry.captureException 을 직접 부르지 말 것 — logRouteError 가 이미 보낸다.
   //    예전에는 둘 다 불러 같은 사고가 Sentry 에 **두 번** 올라왔다(스택 없는 사본이 하나 더).
   logRouteError(c, err);
-  return c.json({ error: 'Internal server error', error_code: 'INTERNAL_ERROR' }, 500);
+  return jsonError(c, 500, 'INTERNAL_ERROR', 'Internal server error');
 });
 
 // Cloudflare Workers Cron Trigger 진입점 — wrangler.toml [triggers] crons = ["*/5 * * * *"](5분 틱 하나).
@@ -580,7 +580,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
             LIMIT 2`,
       args: [now.toISOString()],
     });
-    const revokedTargets: DowngradedAlarm[] = [];
     const voiceAccessRevokedUserIds: string[] = [];
     // **이미 커밋된 파기는 반드시 알린다.** 배치 뒤쪽 계정에서 던져도 앞 계정의 파기는
     // 이미 커밋돼 되돌아가지 않는다 — 그 기기들에 안 알리면 탈퇴자의 목소리를 폴백
@@ -613,7 +612,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
             return purgeUserAccount(tx, userPk, userId);
           });
           if (!purged) continue;
-          revokedTargets.push(...purged.downgradedAlarms);
           voiceAccessRevokedUserIds.push(...purged.voiceAccessRevokedUserIds);
           // 애플 연결을 끊는다 — **파기가 커밋된 뒤에**(코덱스 #904). 예전에는 행을 지우기 전에 끊었는데(파기 뒤에는
           //   토큰을 읽을 곳이 없다), 그 사이 다시 로그인해 철회된 계정은 파기는 건너뛰면서 애플 연결만 잃었다. 토큰은
@@ -655,7 +653,7 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
       // 파기된 계정의 목소리를 쓰던 알람의 주인 기기들에 알린다 — 접근권 재확인으로.
       try {
         const { notifyDowngradedAlarms } = await import('./lib/fcm');
-        await notifyDowngradedAlarms(db, env, revokedTargets, voiceAccessRevokedUserIds);
+        await notifyDowngradedAlarms(db, env, voiceAccessRevokedUserIds);
       } catch (notifyErr) {
         captureCron('scheduled.account_purge_notify', notifyErr);
       }

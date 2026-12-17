@@ -56,6 +56,10 @@ enum AuthSceneColors {
     static let fieldGlass = Color.white.opacity(0x14 / 255.0)
     /// `AuthTextMuted` — 보조 설명.
     static let textMuted = Color.white.opacity(0x99 / 255.0)
+    /// 꺼진 글자 버튼(인증 줄의 '확인'·'다시 받기' 등)의 글자.
+    static let textDisabled = Color.white.opacity(0x8C / 255.0)
+    /// 랜딩 미리듣기의 꺼진 표시 — 지금이 아닌 차례 점·아직 재생하지 않은 파형 칸.
+    static let dotInactive = Color.white.opacity(0.30)
 
     /// `AuthErrorText` — 이 화면은 고정 다크라 테마 error 대신 밝은 고정색을 쓴다.
     /// **성공 안내를 오류색으로 그리지 말 것**(iOS 가 그러고 있었다).

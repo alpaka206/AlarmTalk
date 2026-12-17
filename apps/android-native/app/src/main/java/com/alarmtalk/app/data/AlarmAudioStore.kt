@@ -367,6 +367,27 @@ class AlarmAudioStore(
         }
     }
 
+    /**
+     * 서버에서 받은 메시지 오디오(`GET /tts/messages/:id/audio`)를 [cacheKey] 로 캐시한다 — 스톡 클립·인사말을
+     * 받아 두는 자리가 모두 이 모양이었다(디코드 → [cacheGeneratedAudio], 이름과 키가 같다).
+     *
+     * 같은 바이트를 여러 키로 적는 자리(교체 새로고침·선다운로드)는 [bytes] 를 한 번 디코드해 넘긴다.
+     */
+    fun cacheMessageAudio(
+        response: com.alarmtalk.app.network.TtsMessageAudioResponse,
+        messageId: String,
+        cacheKey: String = stockCacheKey(messageId),
+        bytes: ByteArray = decodeMessageAudio(response),
+    ): CachedAlarmAudio =
+        cacheGeneratedAudio(
+            bytes = bytes,
+            format = response.audioFormat,
+            rawAudioUri = response.audioUrl,
+            displayName = cacheKey,
+            cacheKey = cacheKey,
+            messageId = messageId,
+        )
+
     private fun cacheGeneratedAudioLocked(
         bytes: ByteArray,
         extension: String,
@@ -1141,9 +1162,16 @@ class AlarmAudioStore(
          */
         const val STOCK_CACHE_KEY_PREFIX = "stock_"
 
+        /** 스톡 클립의 캐시 키(`stock_<messageId>`) — 키는 이 한 곳에서만 만든다. */
+        fun stockCacheKey(messageId: String): String = "$STOCK_CACHE_KEY_PREFIX$messageId"
+
+        /** 메시지 오디오 응답의 base64 를 바이트로. */
+        fun decodeMessageAudio(response: com.alarmtalk.app.network.TtsMessageAudioResponse): ByteArray =
+            android.util.Base64.decode(response.audioBase64, android.util.Base64.DEFAULT)
+
         /** 같은 서버 message ID를 담을 수 있는 캐시 네임스페이스. 존재하는 stale 키만 갱신한다. */
         fun messageCacheKeys(messageId: String): List<String> = listOf(
-            "$STOCK_CACHE_KEY_PREFIX$messageId",
+            stockCacheKey(messageId),
             "greeting_$messageId",
         )
 

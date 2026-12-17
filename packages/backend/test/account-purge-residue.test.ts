@@ -409,10 +409,7 @@ describe('탈퇴 파기 뒤 잔존물 (실제 SQLite)', () => {
       // 알람은 기기에만 있어(#147) 서버가 내릴 알람 행이 없다. 그래서 그 목소리를 썼던 B 를 계정 단위로 깨우고(예전에는
       // B 의 알람 행 `al-b-own` 을 내리고 그 주인에게 보냈다), B 의 기기가 제 알람을 기본 목소리로 내린다.
       // 떠나는 사람의 기기는 곧 사라지므로 아무 신호도 받지 않는다.
-      expect(purged).toEqual({
-        downgradedAlarms: [],
-        voiceAccessRevokedUserIds: [B_PK],
-      });
+      expect(purged).toEqual({ voiceAccessRevokedUserIds: [B_PK] });
     });
 
     it('A 가 소유했던 행은 그 id 로 더는 풀리지 않는다', async () => {

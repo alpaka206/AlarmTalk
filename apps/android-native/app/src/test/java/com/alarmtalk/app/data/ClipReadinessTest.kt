@@ -120,6 +120,21 @@ class ClipReadinessTest {
         assertEquals(100, ClipReadiness.percent(done))
     }
 
+    // 받기·교체·목소리 탭·진행률 알림이 함께 쓰는 정수 퍼센트 — iOS `percent(done:total:)` 와 같은 식이다.
+    @Test
+    fun percentFromCountsFloorsAndShows100OnlyWhenDone() {
+        assertEquals(0, ClipReadiness.percent(0, 3))
+        assertEquals(33, ClipReadiness.percent(1, 3))
+        assertEquals(66, ClipReadiness.percent(2, 3))
+        assertEquals(99, ClipReadiness.percent(999, 1000))
+        assertEquals(100, ClipReadiness.percent(3, 3))
+        // 넘쳐도 100 을 넘지 않고, 음수는 0 이다.
+        assertEquals(100, ClipReadiness.percent(5, 3))
+        assertEquals(0, ClipReadiness.percent(-1, 3))
+        // 받아야 할 것이 없으면 다 된 것이다.
+        assertEquals(100, ClipReadiness.percent(0, 0))
+    }
+
     @Test
     fun emptyTargetIsNotReady() {
         // 대상이 없다 = 매니페스트를 아직 못 받았다. 준비됐다고 하면 안 된다.

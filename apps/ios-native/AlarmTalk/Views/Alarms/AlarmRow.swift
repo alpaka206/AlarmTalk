@@ -377,7 +377,7 @@ struct AlarmRow: View {
 private extension LocalAlarmRecord {
     /// Preview 전용 더미 인스턴스. snake_case 필드까지 모두 채워 화면 표시를 확인.
     static var previewSample: LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         return LocalAlarmRecord(
             id: "preview-1",
             label: "아침 알람",
@@ -405,7 +405,7 @@ private extension LocalAlarmRecord {
             remoteAlarmId: nil,
             lastSyncedAtMillis: nil,
             syncState: AlarmSyncState.localOnly.rawValue,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             alarmVolumePercent: 100,
             alarmSoundUri: nil,
             alarmSoundLabel: nil,

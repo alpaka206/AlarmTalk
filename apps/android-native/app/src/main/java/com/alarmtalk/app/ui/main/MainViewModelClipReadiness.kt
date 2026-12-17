@@ -102,10 +102,7 @@ internal suspend fun MainViewModel.refreshClipReadiness() {
             },
             renderState = { renderStates[it] ?: (false to false) },
             isCached = { clip ->
-                !cache.isMissingOrStale(
-                    "${AlarmAudioStore.STOCK_CACHE_KEY_PREFIX}${clip.messageId}",
-                    clip.audioUrl,
-                )
+                !cache.isMissingOrStale(AlarmAudioStore.stockCacheKey(clip.messageId), clip.audioUrl)
             },
         )
     }

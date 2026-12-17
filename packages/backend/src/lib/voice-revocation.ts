@@ -1,18 +1,8 @@
 import { inPlaceholders } from './caller-ids';
 import type { DbExecutor } from './transactions';
 
-/**
- * 목소리가 사라졌을 때 걷어내야 할 알람 하나. 그대로 `notifyDowngradedAlarms` 의 target 이다.
- */
-type RevokedAlarmTarget = {
-  alarmId: string;
-  ownerUserId: string;
-};
-
-/** 커밋 후 보내야 할 알림. 그대로 `notifyDowngradedAlarms` 의 3·4번째 인자다. */
+/** 커밋 후 보내야 할 알림. 그대로 `notifyDowngradedAlarms` 의 3번째 인자다. */
 export type VoiceRevocationNotifications = {
-  /** 서버가 강등한 알람 — 서버 알람 사본을 지운 뒤(#147)로는 언제나 비어 있다. */
-  downgradedAlarms: RevokedAlarmTarget[];
   /**
    * 목소리 접근권을 잃은 계정들.
    *
@@ -49,7 +39,7 @@ export type RevokeDeletedVoicesOptions = {
  * ## 무엇을 하는가
  * **목소리 주인을 깨울 계정 목록을 정한다** — 그뿐이다. 서버 알람 사본은 2026-10-29 에 지웠다(#147): 알람의 원본은 기기이고,
  * 그 목소리로 울던 알람을 기본 목소리로 내리는 것도 기기다(`VoiceAccessSyncWorker` / iOS `onAuthoritativeRefresh`). 그래서
- * `downgradedAlarms` 는 언제나 비어 있다 — 받는 쪽(`notifyDowngradedAlarms`)이 계정 단위로 접어 보내므로 그대로 둔다.
+ * 서버는 알람 목록 없이 계정만 돌려준다 — 받는 쪽(`notifyDowngradedAlarms`)이 계정 단위로 보낸다.
  * 깨우는 계정은 목소리 주인과 **그 목소리로 만든 문구의 주인**이다. 문구를 지우기 **전에** 불러야 그 주인을 찾는다(호출부의
  * 순서 규약 — 철회 판정 → 구독 취소 → 행 삭제).
  */
@@ -58,7 +48,7 @@ export async function revokeDeletedVoices(
   { voiceProfileIds, ownerUserIds, excludeOwnerUserIds = [] }: RevokeDeletedVoicesOptions,
 ): Promise<VoiceRevocationNotifications> {
   if (voiceProfileIds.length === 0) {
-    return { downgradedAlarms: [], voiceAccessRevokedUserIds: [] };
+    return { voiceAccessRevokedUserIds: [] };
   }
   const excluded = new Set(excludeOwnerUserIds);
   // 현재 기기만 로컬 cascade를 했다고 끝이 아니다. 같은 계정의 다른 기기에만 있는 알람도
@@ -78,9 +68,6 @@ export async function revokeDeletedVoices(
   }
 
   // ⚠ **서버에는 알람 행이 없다**(2026-10-29, #147 — 사본을 지웠다). 알람의 원본은 기기이고, 걷어내는 것도 기기다 — 목소리
-  //   주인을 깨우면 각 기기가 접근권을 다시 확인해 그 목소리의 알람을 기본 목소리로 내린다. 그래서 강등 대상 목록은 늘 비어 있다.
-  return {
-    downgradedAlarms: [],
-    voiceAccessRevokedUserIds: Array.from(voiceAccessRevokedUserIds),
-  };
+  //   주인을 깨우면 각 기기가 접근권을 다시 확인해 그 목소리의 알람을 기본 목소리로 내린다.
+  return { voiceAccessRevokedUserIds: Array.from(voiceAccessRevokedUserIds) };
 }

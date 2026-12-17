@@ -50,7 +50,7 @@ export function localeUrl(locale: string, page = ""): string {
  * 사이트맵과 hreflang 에도 넣지 않는다 — noindex 페이지를 사이트맵·hreflang 으로 내밀면 Search Console 이
  * '제출했는데 noindex' 로 보고한다(2026-10-16).
  */
-export const KO_ONLY_PAGES: ReadonlySet<string> = new Set(["privacy", "terms"]);
+const KO_ONLY_PAGES: ReadonlySet<string> = new Set(["privacy", "terms"]);
 
 /** 그 페이지가 실제로 색인을 받는 로케일들. */
 export function indexedLocales(page = ""): readonly string[] {

@@ -3948,6 +3948,15 @@ export const migrations: Migration[] = [
       )`,
     ],
   },
+  {
+    // 운영·dev 에만 남은 `voice_profiles.perso_voice_id` 를 지운다(2026-12-17 DDL 점검). 커밋 6f092a0c 가 #1 의 본문에서
+    // 이 칸을 뺐지만 원장은 id 만 보고 재실행하지 않아, 이미 적용된 DB 에는 칸이 남아 있었다(`test/schema-fresh.test.ts` 머리 주석).
+    // Perso 는 2026-12-07 에 키까지 지웠고 운영 11행 전부 NULL 이다. 새 DB 에는 칸이 없으므로 여기서는 'no such column' 이
+    // 나고, 그건 `isIdempotentDDLError` 가 이미 적용된 것으로 받는다.
+    id: 163,
+    name: 'drop-voice-profiles-perso-voice-id',
+    statements: [`ALTER TABLE voice_profiles DROP COLUMN perso_voice_id`],
+  },
 ];
 // Errors that mean the statement was already applied — safe to ignore so
 // we can recover databases whose `_migrations` ledger is out of sync with

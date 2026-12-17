@@ -28,17 +28,9 @@ enum ClipReadiness {
         var isReady: Bool { expected > 0 && missing == 0 && !isRendering && !renderFailed }
     }
 
-    /// 전체 진행률(0.0~1.0). **생성과 다운로드를 합친다.**
-    ///
-    /// 아직 서버가 만들고 있는 목소리는 그 몫이 통째로 남은 것으로 센다 — 사용자에게는
-    /// '만드는 중' 도 '받는 중' 도 똑같이 기다리는 시간이다.
-    static func progress(_ voices: [VoiceProgress]) -> Double {
-        let (done, expected) = counts(voices)
-        guard expected > 0 else { return 1 }
-        return min(Double(done) / Double(expected), 1)
-    }
-
-    /// 퍼센트 표시용 정수(0~100). 규칙은 `percent(done:total:)` 하나다.
+    /// 전체 진행률의 퍼센트 표시용 정수(0~100). **생성과 다운로드를 합친다** — 아직 서버가 만들고 있는 목소리는
+    /// 그 몫이 통째로 남은 것으로 센다(사용자에게는 '만드는 중' 도 '받는 중' 도 똑같이 기다리는 시간이다).
+    /// 규칙은 `percent(done:total:)` 하나다.
     static func percent(_ voices: [VoiceProgress]) -> Int {
         let (done, expected) = counts(voices)
         return percent(done: done, total: expected)

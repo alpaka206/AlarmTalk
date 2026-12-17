@@ -381,8 +381,8 @@ private fun PlayPurchaseDialog(
 }
 
 /**
- * 이용권 화면의 **'현재 이용권' 카드** — [planScreenCurrentOf] 의 답. iOS `PlanScreenCurrent.resolve`
- * (`Views/Common/PlanTier.swift`)가 같은 입력에 같은 답을 낸다.
+ * 이용권 화면의 **'현재 이용권' 카드** — [planScreenCurrentOf] 의 답. iOS 는 `BillingPanel`
+ * (`Views/Settings/BillingPanel.swift`) 안에서 같은 입력에 같은 답을 바로 낸다.
  */
 internal data class PlanScreenCurrent(
     /** '현재 이용권' 뱃지·강조를 다는 카드의 key(`free`·`personal`). */

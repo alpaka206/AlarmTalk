@@ -53,13 +53,6 @@ function isBillingStubEnabled(env: Partial<AppEnv['Bindings']> | undefined): boo
   return env?.ENVIRONMENT !== 'production';
 }
 
-function checkoutDisabledResponse() {
-  return {
-    error: 'Checkout is disabled for this build.',
-    error_code: 'CHECKOUT_DISABLED',
-  };
-}
-
 function normalizeBillablePlan(row: Record<string, unknown>): BillablePlan {
   return {
     id: String(row.id),
@@ -123,7 +116,7 @@ async function createPaidSubscription(
 
 billingMutation.post('/checkout', async (c) => {
   if (!isBillingStubEnabled(c.env)) {
-    return c.json(checkoutDisabledResponse(), 409);
+    return jsonError(c, 409, 'CHECKOUT_DISABLED', 'Checkout is disabled for this build.');
   }
 
   const db = getDB(c.env);
@@ -136,7 +129,7 @@ billingMutation.post('/checkout', async (c) => {
     }));
 
   // ⚠ **선물 결제(`gift: true`)는 2026-10-14 에 없앴다 — 되살리지 말 것**(App Store 심사 지침 3.1.1,
-  //   두 번째 반려 — `routes/code.ts` 머리말). 받는 사람이 코드를 쳐서 유료 기능을 여는 선물 코드를
+  //   두 번째 반려 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 받는 사람이 코드를 쳐서 유료 기능을 여는 선물 코드를
   //   찍어 내던 갈래다 — dev 스텁이라도 남겨 두면 발급 경로가 하나 살아 있는 셈이라, 아무것도 읽기
   //   전에 거절한다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
   if (body.gift === true) {
@@ -145,7 +138,7 @@ billingMutation.post('/checkout', async (c) => {
 
   const planKey = typeof body.plan_key === 'string' ? body.plan_key.trim() : '';
   if (!planKey) {
-    return c.json({ error: 'plan_key is required', error_code: 'PLAN_KEY_REQUIRED' }, 400);
+    return jsonError(c, 400, 'PLAN_KEY_REQUIRED', 'plan_key is required');
   }
 
   const planRes = await db.execute({
@@ -154,16 +147,16 @@ billingMutation.post('/checkout', async (c) => {
     args: [planKey],
   });
   if (planRes.rows.length === 0) {
-    return c.json({ error: 'Plan not found', error_code: 'PLAN_NOT_FOUND' }, 400);
+    return jsonError(c, 400, 'PLAN_NOT_FOUND', 'Plan not found');
   }
   const plan = planRes.rows[0]!;
   if (Number(plan.is_active) !== 1) {
-    return c.json({ error: 'Plan is inactive', error_code: 'PLAN_INACTIVE' }, 400);
+    return jsonError(c, 400, 'PLAN_INACTIVE', 'Plan is inactive');
   }
 
   const planType = String(plan.plan_type);
   if (!PAID_PLAN_TYPES.has(planType)) {
-    return c.json({ error: 'Free plan is not billable', error_code: 'FREE_NOT_BILLABLE' }, 400);
+    return jsonError(c, 400, 'FREE_NOT_BILLABLE', 'Free plan is not billable');
   }
 
   // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
@@ -191,7 +184,7 @@ billingMutation.post('/checkout', async (c) => {
 
 // ⚠ **운영자가 코드를 찍어 내던 dev 라우트 `POST /billing/test-codes` 는 2026-10-14 에 지웠다 — 되살리지 말 것.**
 //   App Store 심사 지침 3.1.1 이 '코드로 유료 기능을 연다' 를 두 번 반려했다(1.2.11 프로모 코드, 1.2.12 선물
-//   코드 — `routes/code.ts` 머리말). 테스트 계정의 이용권은 `scripts/apply-dev-plan.ts` 로, 할인·무료 이용은
+//   코드 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 테스트 계정의 이용권은 `scripts/apply-dev-plan.ts` 로, 할인·무료 이용은
 //   스토어 오퍼 코드로 준다.
 
 // MARK: - POST /billing/cancel
@@ -210,13 +203,7 @@ billingMutation.post('/cancel', async (c) => {
   // (Android 클라는 항상 명시적으로 "at_period_end" | "immediate" 를 보낸다.)
   const mode = body.mode;
   if (mode !== 'at_period_end' && mode !== 'immediate') {
-    return c.json(
-      {
-        error: 'mode must be "at_period_end" or "immediate"',
-        error_code: 'INVALID_CANCEL_MODE',
-      },
-      400,
-    );
+    return jsonError(c, 400, 'INVALID_CANCEL_MODE', 'mode must be "at_period_end" or "immediate"');
   }
 
   // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
@@ -226,10 +213,7 @@ billingMutation.post('/cancel', async (c) => {
   const activeSubscriptions = await findActiveSubscriptionsByUserPk(db, userPk);
   const active = activeSubscriptions[0] ?? null;
   if (!active) {
-    return c.json(
-      { error: 'No active subscription', error_code: 'NO_ACTIVE_SUBSCRIPTION' },
-      404,
-    );
+    return jsonError(c, 404, 'NO_ACTIVE_SUBSCRIPTION', 'No active subscription');
   }
 
   // 활성 구독들이 어느 스토어 결제에 묶여 있는지 확인. 없으면 dev 스텁/프로모
@@ -253,13 +237,14 @@ billingMutation.post('/cancel', async (c) => {
   // ⚠ 판정은 `storeCancelProviderOf` 하나다 — `GET /billing/subscription` 이 앱에
   // 알려 주는 값이 여기서 나오는 답과 **같아야** 한다(두 곳에 적으면 갈라진다).
   if (storeCancelProviderOf(storeTxns) === 'apple') {
-    return c.json(
+    return jsonError(
+      c,
+      409,
+      'STORE_CANCEL_UNSUPPORTED',
+      'App Store subscriptions must be cancelled in the App Store',
       {
-        error: 'App Store subscriptions must be cancelled in the App Store',
-        error_code: 'STORE_CANCEL_UNSUPPORTED',
         manage_url: APPLE_MANAGE_SUBSCRIPTIONS_URL,
       },
-      409,
     );
   }
 
@@ -282,13 +267,14 @@ billingMutation.post('/cancel', async (c) => {
         await playCancelSubscription(c.env, txn.purchaseToken);
       } catch (err) {
         logStructured('error', { at: 'billing.cancel.play_cancel', error: String(err) });
-        return c.json(
+        return jsonError(
+          c,
+          502,
+          'PLAY_CANCEL_FAILED',
+          'Failed to cancel the Google Play subscription',
           {
-            error: 'Failed to cancel the Google Play subscription',
-            error_code: 'PLAY_CANCEL_FAILED',
             manage_url: playManageUrl(txn.productId, c.env.ANDROID_PACKAGE_NAME),
           },
-          502,
         );
       }
     }
@@ -307,13 +293,14 @@ billingMutation.post('/cancel', async (c) => {
       await playRevokeSubscription(c.env, txn.purchaseToken);
     } catch (err) {
       logStructured('error', { at: 'billing.cancel.play_revoke', error: String(err) });
-      return c.json(
+      return jsonError(
+        c,
+        502,
+        'PLAY_REVOKE_FAILED',
+        'Failed to revoke the Google Play subscription',
         {
-          error: 'Failed to revoke the Google Play subscription',
-          error_code: 'PLAY_REVOKE_FAILED',
           manage_url: playManageUrl(txn.productId, c.env.ANDROID_PACKAGE_NAME),
         },
-        502,
       );
     }
   }

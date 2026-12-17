@@ -51,7 +51,7 @@ final class LocalAlarmStore: ObservableObject {
     /// ⚠ 행 하나를 못 읽었다고 던지게 만들지 말 것 — `LocalAlarmPersistence.load` 는 디코드가 던지면 알람
     /// **전부**를 버린다. 변환은 디코드가 끝난 뒤 여기서 한다.
     private func adoptLoadedAlarms(_ loaded: [LocalAlarmRecord]) {
-        let outcome = ReceivedAlarmConversion.convert(loaded, nowMillis: Int64(Date().timeIntervalSince1970 * 1000))
+        let outcome = ReceivedAlarmConversion.convert(loaded, nowMillis: Date().epochMillis)
         alarms = outcome.alarms
         guard !outcome.converted.isEmpty else { return }
         // 곧바로 디스크에 앉힌다 — 다음 실행이 받은 알람을 다시 읽지 않게. 못 앉혔으면 비동기로 한 번 더 건다
@@ -194,7 +194,7 @@ final class LocalAlarmStore: ObservableObject {
         guard (1...30).contains(record.snoozeMinutes) else {
             throw LocalAlarmValidationError.invalidSnoozeMinutes
         }
-        guard SnoozeRepeatLimit.isValid(record.snoozeRepeatLimit) else {
+        guard SnoozeRepeatLimit(rawValue: record.snoozeRepeatLimit) != nil else {
             throw LocalAlarmValidationError.invalidSnoozeRepeatLimit
         }
         guard (0...100).contains(record.alarmVolumePercent) else {
@@ -251,7 +251,7 @@ final class LocalAlarmStore: ObservableObject {
     @discardableResult
     func upsert(_ record: LocalAlarmRecord) -> LocalAlarmRecord {
         var copy = record
-        copy.updatedAtMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        copy.updatedAtMillis = Date().epochMillis
         if let index = alarms.firstIndex(where: { $0.id == copy.id }) {
             alarms[index] = copy
         } else {
@@ -322,7 +322,7 @@ final class LocalAlarmStore: ObservableObject {
         guard let index = alarms.firstIndex(where: { $0.id == id }) else { return }
         alarms[index].state = AlarmRuntimeState.ringing.rawValue
         alarms[index].enabled = true
-        alarms[index].updatedAtMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        alarms[index].updatedAtMillis = Date().epochMillis
         persist()
     }
 
@@ -388,7 +388,7 @@ final class LocalAlarmStore: ObservableObject {
     /// (무료 강등) 고른 것이 옛 목소리의 것인 경우 — 을 골라 둔다.
     /// 울리는 중·스누즈 중이면 건너뛴다(같은 회차다). 바뀐 알람 id 를 돌려준다 — 호출자가 재조정으로 다시 예약한다.
     @discardableResult
-    func prepareCheerSelections(nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> [String] {
+    func prepareCheerSelections(nowMillis: Int64 = Date().epochMillis) -> [String] {
         var changed: [String] = []
         for index in alarms.indices {
             let record = alarms[index]
@@ -433,7 +433,7 @@ final class LocalAlarmStore: ObservableObject {
         isHoliday: (Date) -> Bool = { LocalHolidayCalendar.isHoliday($0) }
     ) {
         guard let index = alarms.firstIndex(where: { $0.alarmKitID == alarmKitID }) else { return }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         // ⚠ **여기서 회전을 전진시킨다.** 알람이 어떻게 끝나든(정지 버튼·시스템 alert
         // 사라짐) 이 함수로 모이므로, 다음 회차가 다음 문구로 울린다.
         // 안드로이드 `advancedBucketRotationIndex` 와 같은 규칙이다.
@@ -467,7 +467,7 @@ final class LocalAlarmStore: ObservableObject {
         alarms[index].fireAtMillis = newFireAtMillis
         alarms[index].state = AlarmRuntimeState.snoozed.rawValue
         alarms[index].enabled = true
-        alarms[index].updatedAtMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        alarms[index].updatedAtMillis = Date().epochMillis
         persist()
     }
 
@@ -479,7 +479,7 @@ final class LocalAlarmStore: ObservableObject {
         alarms[index].enabled = false
         alarms[index].state = AlarmRuntimeState.failed.rawValue
         alarms[index].alarmKitID = nil
-        alarms[index].updatedAtMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        alarms[index].updatedAtMillis = Date().epochMillis
         persist()
     }
 
@@ -497,7 +497,7 @@ final class LocalAlarmStore: ObservableObject {
         // 사용자에게는 그 자리에서 `actionMessage` 로 이미 알린다.
         guard alarms[index].enabled else { return }
         alarms[index].state = AlarmRuntimeState.failed.rawValue
-        alarms[index].updatedAtMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        alarms[index].updatedAtMillis = Date().epochMillis
         persist()
     }
 
@@ -579,7 +579,7 @@ final class LocalAlarmStore: ObservableObject {
         id: String,
         enabled: Bool,
         keepScheduleHandle: Bool = false,
-        nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        nowMillis: Int64 = Date().epochMillis,
         isHoliday: (Date) -> Bool = { LocalHolidayCalendar.isHoliday($0) }
     ) {
         guard let index = alarms.firstIndex(where: { $0.id == id }) else { return }

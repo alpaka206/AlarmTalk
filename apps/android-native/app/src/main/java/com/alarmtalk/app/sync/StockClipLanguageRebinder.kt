@@ -1,7 +1,6 @@
 package com.alarmtalk.app.sync
 
 import android.content.Context
-import android.util.Base64
 import com.alarmtalk.app.FreeBucketOrder
 import com.alarmtalk.app.clonePrerenderBucketCategoryFor
 import com.alarmtalk.app.data.AlarmAudioStore
@@ -95,7 +94,7 @@ object StockClipLanguageRebinder {
         // 지금 매니페스트에 살아 있는 클립 키. 알람이 들고 있는 키가 여기 없으면 그
         // 클립은 **서버에서 사라진 것**이다(문구 교체·목소리 교체로 프리셋을 새로 구우면
         // message id 가 새로 난다).
-        val liveKeys = clips.map { "stock_${it.messageId}" }.toSet()
+        val liveKeys = clips.map { AlarmAudioStore.stockCacheKey(it.messageId) }.toSet()
 
         val stale = alarmDao.getAllAlarms().filter {
             ownedBy(it, callerUserId) &&
@@ -343,7 +342,7 @@ object StockClipLanguageRebinder {
                     it.category == preferred &&
                     (it.language ?: "ko") == language
             }
-            .map { "stock_${it.messageId}" }
+            .map { AlarmAudioStore.stockCacheKey(it.messageId) }
             .toSet()
         val bound = decodeBucketClipKeys(alarm.bucketClipKeysJson)
         return bound.isEmpty() || !bound.all { it in preferredKeys }
@@ -506,7 +505,7 @@ object StockClipLanguageRebinder {
         //    매니페스트에서 사라졌는지로 판정한다.
         if (bound.isEmpty()) {
             val messageId = alarm.ttsMessageId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-            return "stock_$messageId" !in liveKeys
+            return AlarmAudioStore.stockCacheKey(messageId) !in liveKeys
         }
         return bound.none { it in liveKeys }
     }
@@ -584,7 +583,7 @@ object StockClipLanguageRebinder {
         /** 지금 로그인한 계정. 남의 알람 때문에 이 계정을 가두지 않는다. */
         callerUserId: String? = null,
     ): Boolean = withContext(Dispatchers.IO) {
-        val liveKeys = clips.map { "stock_${it.messageId}" }.toSet()
+        val liveKeys = clips.map { AlarmAudioStore.stockCacheKey(it.messageId) }.toSet()
         AlarmDatabase.getInstance(context).alarmDao().getAllAlarms().any {
             ownedBy(it, callerUserId) &&
                 // ⚠ **이번 교체가 책임지는 알람만 센다**(리뷰 20차) — 클론까지 세면
@@ -631,7 +630,7 @@ object StockClipLanguageRebinder {
         //   안 되고(그 계정은 로그인하지 않는다), 반대로 남의 알람이 물고 있는 클립을
         //   지우면 그 사람이 다시 로그인했을 때 **소리를 잃는다.**
         val mine = alarms.filter { ownedBy(it, callerUserId) }
-        val liveKeys = clips.map { "stock_${it.messageId}" }.toSet()
+        val liveKeys = clips.map { AlarmAudioStore.stockCacheKey(it.messageId) }.toSet()
 
         // ① 아직 갈아탈 것이 남았으면 미룬다.
         val pending = mine.any {
@@ -792,17 +791,9 @@ object StockClipLanguageRebinder {
         val keys = mutableListOf<String>()
         val texts = mutableListOf<String>()
         target.forEach { clip ->
-            val cacheKey = "stock_${clip.messageId}"
+            val cacheKey = AlarmAudioStore.stockCacheKey(clip.messageId)
             val cached = audioStore.getCachedAudio(cacheKey, clip.audioUrl) ?: runCatching {
-                val response = api.getTtsMessageAudio(auth, clip.messageId)
-                audioStore.cacheGeneratedAudio(
-                    bytes = Base64.decode(response.audioBase64, Base64.DEFAULT),
-                    format = response.audioFormat,
-                    rawAudioUri = response.audioUrl,
-                    displayName = cacheKey,
-                    cacheKey = cacheKey,
-                    messageId = clip.messageId,
-                )
+                audioStore.cacheMessageAudio(api.getTtsMessageAudio(auth, clip.messageId), clip.messageId)
             }.getOrNull()
             // ⚠ **하나라도 못 받으면 통째로 포기한다**(2026-09-03 리뷰 4차).
             //   예전에는 실패한 클립만 건너뛰고 나머지로 묶었는데, 그렇게 저장하면 그

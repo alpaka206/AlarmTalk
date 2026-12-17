@@ -239,7 +239,7 @@ enum VoiceRecorderError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .microphoneDenied:
-            // 안드로이드 `voices_mic_permission_required`·`editor_error_mic_permission_required` 와 같은 말.
+            // 안드로이드 `voices_mic_permission_required` 와 같은 말.
             return String(localized: "마이크 권한이 필요해요.")
         }
     }

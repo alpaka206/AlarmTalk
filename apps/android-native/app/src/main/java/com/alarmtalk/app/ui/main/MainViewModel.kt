@@ -305,7 +305,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { authSessionStore.markSessionExpired(session.user.id) }
                 .onFailure { error -> Log.w(TAG, "Failed to mark session expired owner", error) }
             clearSessionKeepingAlarms()
-            message = getApplication<android.app.Application>().getString(R.string.r3misc_session_expired)
+            message = getApplication<android.app.Application>().getString(R.string.api_error_session_expired)
         }
     }
 

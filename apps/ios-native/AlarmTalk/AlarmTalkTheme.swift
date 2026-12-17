@@ -48,6 +48,20 @@ enum AlarmTalkThemeMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// 한 줄에 나란히 놓이는 컨트롤의 **공통 높이** — 입력칸과 버튼이 같이 쓴다.
+///
+/// ⚠ **기본값끼리 두면 높이가 어긋난다.** SwiftUI `TextField`(패딩으로 44 남짓)와
+/// `.borderedProminent` 버튼(34 남짓)은 서로 다르게 앉는다(2026-08-17 지적).
+/// 안드로이드도 같은 문제였다(입력칸 56 / 버튼 40).
+///
+/// **안드로이드 `WakerControlHeight` 와 같은 값(48)이다** — 두 앱의 버튼 크기를 맞춘
+/// 기준점이라 한쪽만 바꾸지 말 것.
+enum AlarmTalkControl {
+    /// ⚠ **맞추는 방향은 '버튼을 키우기' 가 아니라 '입력칸을 줄이기' 다**(2026-08-17 지시).
+    /// 56 짜리 버튼은 한 줄 액션치고 너무 크다.
+    static let height: CGFloat = 48
+}
+
 /// Aggregated design-token bundle exposed via `@Environment(\.voiceAlarmTheme)`.
 ///
 /// This mirrors the Compose `MaterialTheme` setup that runs inside
@@ -60,14 +74,12 @@ struct AlarmTalkThemeValues: Equatable {
     let homeGradient: LinearGradient
     let typography: AlarmTalkTypography
     let shapes: AlarmTalkShapes
-    let spacing: AlarmTalkSpacing
 
     static func == (lhs: AlarmTalkThemeValues, rhs: AlarmTalkThemeValues) -> Bool {
         lhs.palette == rhs.palette &&
-        lhs.shapes == rhs.shapes &&
-        lhs.spacing == rhs.spacing
+        lhs.shapes == rhs.shapes
         // `typography` intentionally omitted: `SwiftUI.Font` does not conform to
-        // Equatable. Palette/shape/spacing changes are sufficient signals for
+        // Equatable. Palette/shape changes are sufficient signals for
         // SwiftUI invalidation.
     }
 }
@@ -78,8 +90,7 @@ extension AlarmTalkThemeValues {
             palette: colorScheme == .dark ? .dark : .light,
             homeGradient: AlarmTalkGradient.home(for: colorScheme),
             typography: .default,
-            shapes: .default,
-            spacing: .default
+            shapes: .default
         )
     }
 
@@ -88,8 +99,7 @@ extension AlarmTalkThemeValues {
         palette: .dynamic,
         homeGradient: AlarmTalkGradient.dynamic,
         typography: .default,
-        shapes: .default,
-        spacing: .default
+        shapes: .default
     )
 }
 
@@ -141,11 +151,16 @@ extension View {
         modifier(HomeGradientBackground())
     }
 
-    /// 카드 표면 — `surface` 채움 + 반경 `radius` + `cardBorder` 1pt 선(안드로이드 `wakerCardBorder()`).
+    /// 카드 표면 — `surface` 채움 + 반경 `radius` + 1pt 선(기본 `cardBorder` — 안드로이드 `wakerCardBorder()`).
     /// 손으로 짜던 같은 세 줄을 한 곳에 모았다 — 반경은 토큰(`theme.shapes.*`)을 넘긴다.
     /// - Parameter clipsContent: 내용까지 그 모양으로 자른다(눌림 강조·행 배경이 모서리 밖으로 나가지 않게).
-    func wakerCardSurface(radius: CGFloat, clipsContent: Bool = false) -> some View {
-        modifier(WakerCardSurface(radius: radius, clipsContent: clipsContent))
+    /// - Parameter border: 선 색(팔레트 안의 자리). 설정 카드는 `outlineVariant` 를 쓴다(`settingsSurface`).
+    func wakerCardSurface(
+        radius: CGFloat,
+        clipsContent: Bool = false,
+        border: KeyPath<AlarmTalkPalette, Color> = \.cardBorder
+    ) -> some View {
+        modifier(WakerCardSurface(radius: radius, clipsContent: clipsContent, border: border))
     }
 }
 
@@ -153,6 +168,7 @@ private struct WakerCardSurface: ViewModifier {
     @Environment(\.voiceAlarmTheme) private var theme
     let radius: CGFloat
     let clipsContent: Bool
+    let border: KeyPath<AlarmTalkPalette, Color>
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -161,11 +177,11 @@ private struct WakerCardSurface: ViewModifier {
             content
                 .background(theme.palette.surface, in: shape)
                 .clipShape(shape)
-                .overlay(shape.stroke(theme.palette.cardBorder, lineWidth: 1))
+                .overlay(shape.stroke(theme.palette[keyPath: border], lineWidth: 1))
         } else {
             content
                 .background(theme.palette.surface, in: shape)
-                .overlay(shape.stroke(theme.palette.cardBorder, lineWidth: 1))
+                .overlay(shape.stroke(theme.palette[keyPath: border], lineWidth: 1))
         }
     }
 }

@@ -8,11 +8,11 @@ import XCTest
 final class AlertTitleTests: XCTestCase {
 
     private func record(label: String, voiceText: String?) -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: "a", label: label, hour: 7, minute: 30,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now, updatedAtMillis: now
         )
         r.voiceText = voiceText

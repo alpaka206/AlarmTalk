@@ -15,7 +15,6 @@ struct AlarmTalkTypography {
     let headlineMedium: Font
     let headlineSmall: Font
 
-    let titleLarge: Font
     let titleMedium: Font
     let titleSmall: Font
 
@@ -117,7 +116,6 @@ extension AlarmTalkTypography {
         headlineMedium: .pretendard(.semibold, size: 28, relativeTo: .title),
         headlineSmall: .pretendard(.semibold, size: 24, relativeTo: .title2),
 
-        titleLarge: .pretendard(.semibold, size: 22, relativeTo: .title2),
         titleMedium: .pretendard(.medium, size: 16, relativeTo: .callout),
         titleSmall: .pretendard(.medium, size: 14, relativeTo: .subheadline),
 

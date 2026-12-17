@@ -8,7 +8,7 @@ import Foundation
 /// 만든 원인이다. 유료 게이트 문구는 `PaidGateCopy` 가 유일 출처다.
 import SwiftUI
 
-/// PlanGate 상태값. View modifier 들이 sheet item 으로 사용.
+/// 요금제 등급 값 — 무료와 플러스(`personal`) 둘이다.
 enum PlanTier: String, CaseIterable, Codable, Equatable {
     case free
     case personal
@@ -106,23 +106,5 @@ enum PlanTier: String, CaseIterable, Codable, Equatable {
         user: AuthUser?
     ) -> PlanTier {
         bestKnown(serverSubscription: serverSubscription, storeTier: storeTier, userPlan: user?.plan)
-    }
-}
-
-/// 이용권 화면의 **'현재 이용권' 카드**와 결제 버튼. 현재 카드는 산 이용권이다(`BillingPanel.currentTier`).
-struct PlanScreenCurrent: Equatable {
-    /// '현재 이용권' 뱃지·강조를 다는 카드.
-    let currentTier: PlanTier
-
-    func isCurrent(_ tier: PlanTier) -> Bool { tier == currentTier }
-
-    /// 결제 버튼 — 무료 카드엔 없고, 현재 이용권 카드에도 없다(다시 살 것이 없다).
-    func showsPurchase(_ tier: PlanTier) -> Bool {
-        tier != .free && !isCurrent(tier)
-    }
-
-    /// - Parameter purchasedTier: 산 이용권(`BillingPanel.currentTier`).
-    static func resolve(purchasedTier: PlanTier) -> PlanScreenCurrent {
-        PlanScreenCurrent(currentTier: purchasedTier)
     }
 }

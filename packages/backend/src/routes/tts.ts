@@ -19,13 +19,13 @@ import { computeTtsCacheKey, generatedTtsObjectKey, manualTtsCacheScope } from '
 import { logicalResultRenders, manualResultLogicalKey, renderStamp, serverRenderSettings } from '../lib/render-fingerprint';
 import { measureSynthesis, speechCharacters, type TtsUsageKind } from '../lib/tts-usage';
 import { holdDevBudget, releaseDevBudget } from '../lib/tts-budget';
-import { loadAudioBytes, uint8ToBase64 } from '../lib/audio-loader';
+import { loadAudioBytes } from '../lib/audio-loader';
+import { base64Encode } from '../lib/jose';
 import {
-  createSynthesisAttempts,
+  createSynthesisAttempt,
   inferSynthesisLanguage,
-  noVoiceProviderError,
   normalizeSynthesisLanguage,
-  UnsupportedVoiceProviderError,
+  type VoiceProviderAttempt,
 } from '../lib/voice-provider';
 import { recloneEvictedVoiceProfile } from '../lib/voice-recover';
 import { voicePitchFromRow } from '../lib/voice-pitch';
@@ -77,7 +77,7 @@ function consentRequired(c: Context<AppEnv>, consent: string) {
     consent === 'voice_biometric'
       ? 'Voice biometric consent is required to use a custom voice for TTS.'
       : 'Overseas transfer consent is required for ElevenLabs TTS generation.';
-  return c.json({ error, error_code: 'CONSENT_REQUIRED', consent }, 403);
+  return jsonError(c, 403, 'CONSENT_REQUIRED', error, { consent });
 }
 
 class ConsentWithdrawnDuringTtsError extends Error {
@@ -181,17 +181,11 @@ tts.post('/generate', async (c) => {
   }>();
 
   if (!body.voice_profile_id) {
-    return c.json(
-      { error: 'voice_profile_id and text are required', error_code: 'VOICE_AND_TEXT_REQUIRED' },
-      400,
-    );
+    return jsonError(c, 400, 'VOICE_AND_TEXT_REQUIRED', 'voice_profile_id and text are required');
   }
 
   if (!UUID_RE.test(body.voice_profile_id)) {
-    return c.json(
-      { error: 'Invalid voice_profile_id format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return jsonError(c, 400, 'INVALID_VOICE_PROFILE_ID', 'Invalid voice_profile_id format');
   }
 
   const draftPreviewRequested = body.draft_preview === true || body.draftPreview === true;
@@ -199,12 +193,11 @@ tts.post('/generate', async (c) => {
     draftPreviewRequested ? 'morning' : (body.category ?? 'custom'),
   );
   if (!category) {
-    return c.json(
-      {
-        error: `Invalid category. Must be one of: ${TTS_CATEGORIES.join(', ')}`,
-        error_code: 'INVALID_CATEGORY',
-      },
+    return jsonError(
+      c,
       400,
+      'INVALID_CATEGORY',
+      `Invalid category. Must be one of: ${TTS_CATEGORIES.join(', ')}`,
     );
   }
   const randomRequested = !draftPreviewRequested && body.random === true;
@@ -230,10 +223,7 @@ tts.post('/generate', async (c) => {
 
   let requestText = draftPreviewRequested ? draftPreviewText('ko') : (body.text ?? '').trim();
   if (!requestText) {
-    return c.json(
-      { error: 'voice_profile_id and text are required', error_code: 'VOICE_AND_TEXT_REQUIRED' },
-      400,
-    );
+    return jsonError(c, 400, 'VOICE_AND_TEXT_REQUIRED', 'voice_profile_id and text are required');
   }
 
   // ⚠ **상한은 '사용자가 친 글자' 에만 건다**(2026-09-03 리뷰 2차).
@@ -243,10 +233,7 @@ tts.post('/generate', async (c) => {
   //   지나게 둔다. 최종 안전망은 아래 합성 직전의 `normalizeAlarmTextWithoutTags(...)  > 200` 하나다.
   const userTypedText = draftPreviewRequested ? '' : requestText;
   if (userTypedText && userTypedText.length > MANUAL_TTS_TEXT_MAX_LENGTH) {
-    return c.json(
-      { error: 'Text must be 200 characters or less', error_code: 'TEXT_TOO_LONG' },
-      400,
-    );
+    return jsonError(c, 400, 'TEXT_TOO_LONG', 'Text must be 200 characters or less');
   }
 
   // ⚠ `SELECT *` 로 두지 말 것. 여기서 쓰는 건 `plan` 하나인데, users 행에는
@@ -259,12 +246,11 @@ tts.post('/generate', async (c) => {
   if (user.rows.length === 0) {
     // 계정 행을 못 찾으면 막는다. 예전에는 `else if (resolvedUserPk)` 라 식별자
     // 미해결 시 사용량 체크를 건너뛰고 그대로 진행했다(fail-open).
-    return c.json(
-      {
-        error: 'Voice features require a paid plan.',
-        error_code: 'VOICE_FEATURE_REQUIRES_PAID_PLAN',
-      },
+    return jsonError(
+      c,
       403,
+      'VOICE_FEATURE_REQUIRES_PAID_PLAN',
+      'Voice features require a paid plan.',
     );
   }
 
@@ -273,36 +259,31 @@ tts.post('/generate', async (c) => {
 
   const vp = await findUsableVoiceProfile(db, userLoginId, userPk, body.voice_profile_id);
   if (!vp) {
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   // 무료 플랜은 시스템 스톡 보이스 + 프리셋(고정) 문구 조합만 허용한다.
   // 보이스 조회 후에 is_system 여부와 함께 최종 판정한다.
   const freePlanRestricted = !hasPersonalVoiceAccess(callerUserPlan);
 
   if (vp.status !== 'ready') {
-    return c.json(
-      { error: 'Voice profile is not ready yet', error_code: 'VOICE_PROFILE_NOT_READY' },
-      400,
-    );
+    return jsonError(c, 400, 'VOICE_PROFILE_NOT_READY', 'Voice profile is not ready yet');
   }
 
   const isDraftVoice = Number(vp.is_draft ?? 0) === 1;
   if (isDraftVoice && !draftPreviewRequested) {
-    return c.json(
-      {
-        error: 'Draft voices can only be used for their confirmation preview.',
-        error_code: 'VOICE_DRAFT_NOT_USABLE',
-      },
+    return jsonError(
+      c,
       403,
+      'VOICE_DRAFT_NOT_USABLE',
+      'Draft voices can only be used for their confirmation preview.',
     );
   }
   if (!isDraftVoice && draftPreviewRequested) {
-    return c.json(
-      {
-        error: 'Only a private draft can use the confirmation preview.',
-        error_code: 'VOICE_PREVIEW_DRAFT_REQUIRED',
-      },
+    return jsonError(
+      c,
       409,
+      'VOICE_PREVIEW_DRAFT_REQUIRED',
+      'Only a private draft can use the confirmation preview.',
     );
   }
   const storedPreviewLanguage = normalizeSynthesisLanguage(
@@ -311,8 +292,7 @@ tts.post('/generate', async (c) => {
   if (draftPreviewRequested) requestText = draftPreviewText(storedPreviewLanguage);
 
   const isSystemVoice = Boolean(Number(vp.is_system ?? 0));
-  // 기본(시스템) 목소리는 원칙적으로 '프리셋(날씨/약)'만 허용한다 — 프리셋은 사전렌더 클립으로 받고,
-  // 번역은 매번 비용이 들어 유료 커스텀 클론 전용이다.
+  // 기본(시스템) 목소리는 원칙적으로 '프리셋(날씨/약)'만 허용한다 — 프리셋은 사전렌더 클립으로 받는다.
   //
   // ⚠ **단 하나 예외: 유료 사용자의 '직접 입력' 은 기본 목소리로도 허용한다**
   // (2026-08-11 결정). 예전에는 유료여도 기본 목소리면 직접 입력이 막혀서, 이용권을 산
@@ -343,12 +323,11 @@ tts.post('/generate', async (c) => {
     (freePlanRestricted || isSystemVoice) && !manualTextOnSystemVoice && !freeDraftPreview;
   // 무료 플랜은 시스템 스톡 보이스만 쓸 수 있다(커스텀 클론 불가). 시스템 보이스면 통과.
   if (freePlanRestricted && !isSystemVoice && !freeDraftPreview) {
-    return c.json(
-      {
-        error: 'Voice features require a paid plan.',
-        error_code: 'VOICE_FEATURE_REQUIRES_PAID_PLAN',
-      },
+    return jsonError(
+      c,
       403,
+      'VOICE_FEATURE_REQUIRES_PAID_PLAN',
+      'Voice features require a paid plan.',
     );
   }
   if (presetOnlyRestricted) {
@@ -356,14 +335,8 @@ tts.post('/generate', async (c) => {
     const presetOnlyCode: ErrorCode = freePlanRestricted
       ? 'FREE_PLAN_PRESET_ONLY'
       : 'BASIC_VOICE_PRESET_ONLY';
-    // 커스텀 텍스트·번역은 매번 생성 비용이 들어 유료 커스텀 클론 전용. 프리셋 문구는 사전렌더 클립으로 받는다.
-    return c.json(
-      {
-        error: 'This voice supports preset phrases only.',
-        error_code: presetOnlyCode,
-      },
-      403,
-    );
+    // 커스텀 텍스트는 매번 생성 비용이 들어 유료 커스텀 클론 전용. 프리셋 문구는 사전렌더 클립으로 받는다.
+    return jsonError(c, 403, presetOnlyCode, 'This voice supports preset phrases only.');
   }
 
   const requiredSensitiveConsents = isSystemVoice
@@ -397,6 +370,16 @@ tts.post('/generate', async (c) => {
     requestClaim = null;
     if (requestAlreadyCharged) await completeManualRequest(db, claim);
     else await releaseManualRequest(db, claim);
+  };
+  /** 결과를 냈다 — 잡은 표식을 끝냄으로 적는다. 못 닫아도 2분 뒤 버려진 것으로 풀리므로 응답을 막지 않는다. */
+  const completeRequestClaim = async (): Promise<void> => {
+    if (!requestClaim) return;
+    try {
+      await completeManualRequest(db, requestClaim);
+    } catch (claimErr) {
+      console.error('[tts/generate] request claim complete failed', claimErr);
+    }
+    requestClaim = null;
   };
   /** dev 월 예산에서 잡아 둔 몫 — 끝나면(성공·실패 모두) 놓는다(`holdDevBudget`). */
   let devBudgetHoldId: string | null = null;
@@ -518,10 +501,7 @@ tts.post('/generate', async (c) => {
     }
 
     if (!requestText) {
-      return c.json(
-        { error: 'voice_profile_id and text are required', error_code: 'VOICE_AND_TEXT_REQUIRED' },
-        400,
-      );
+      return jsonError(c, 400, 'VOICE_AND_TEXT_REQUIRED', 'voice_profile_id and text are required');
     }
     // ⚠ **여기에 길이 검사를 다시 두지 말 것**(2026-09-03 리뷰 12차). 상한은 두 곳에서만
     //   잰다: 위쪽의 `userTypedText`(사용자가 친 글자)와 합성 직전의 최종 안전망
@@ -532,24 +512,18 @@ tts.post('/generate', async (c) => {
     // ⚠ **태그를 붙이지 않고, 옮기지도(번역) 않는다** — 미리듣기는 고정 문구 그대로, 직접 입력은 사용자가 친 글
     //   (글자 웃음 ㅋㅋ·haha·www 만 `[laughs]` 로 — 글자로 읽지 않게) 그대로다. 모델을 부르지 않는다(2026-12-06).
     //   옛 앱이 `translate: true` 를 보내도 친 글 그대로 읽는다.
-    const preparedText = draftPreviewRequested ? requestText : speakTypedLaughter(requestText.trim());
-    const prepared = {
-      text: preparedText,
-      translated: false,
-      tags: draftPreviewRequested ? [] : extractTags(preparedText),
-    };
-    const synthesisText = prepared.text;
-    // 표시/저장 문구(messageText): 실제 음성 텍스트(synthesisText, 번역됐으면 번역본)에서 서버가 넣은 대괄호만
-    // 벗긴 값. requestText 에 사용자가 친 대괄호가 있으면 원문 보존, 없으면 대괄호를 벗긴다(deriveAlarmDisplayText).
-    // → (1) 번역 경로에서도 화면 문구가 음성 언어와 일치하고, (2) '[after lunch]'·'[calm]'만 입력 등
-    //   사용자 대괄호가 안 지워진다.
+    const synthesisText = draftPreviewRequested ? requestText : speakTypedLaughter(requestText.trim());
+    const deliveryTags = draftPreviewRequested ? [] : extractTags(synthesisText);
+    // 표시/저장 문구(messageText): 서버가 넣은 대괄호만 벗긴 값. requestText 에 사용자가 친 대괄호가 있으면 원문
+    // 보존, 없으면 대괄호를 벗긴다(deriveAlarmDisplayText) — '[after lunch]'·'[calm]'만 입력 등 사용자 대괄호가
+    // 안 지워진다.
     //
     // ⚠ **같은 언어의 직접 입력은 사용자가 친 글에서 만든다**(합성 문구가 아니라). 합성 문구의 `[laughs]` 는
     //   사용자가 친 ㅋㅋ·haha 를 소리로 바꾼 것이라, 합성 문구에서 태그를 벗기면 그 웃음이 화면에서 사라진다.
     //   합성 문구는 원문에서 웃음만 바꾼 것이다(태그를 붙이지 않는다).
     const typedSameLanguage = !draftPreviewRequested;
     const messageText = deriveAlarmDisplayText(typedSameLanguage ? requestText : synthesisText, requestText);
-    const deliveryTagsJson = JSON.stringify(prepared.tags);
+    const deliveryTagsJson = JSON.stringify(deliveryTags);
     // synthesisLanguage: 텍스트 스크립트로 추론하되, 라틴 스크립트라 en 으로 떨어지는 지원언어(fr/it)는 요청 언어를
     // 우선한다(en 오판 → 잘못된 발음 방지). 기본 ko/ja 보이스에 영어 텍스트를 넣은 경우(inferred='en')는 그대로
     // en 으로 합성해 정상 발음을 유지한다(과교정 방지).
@@ -562,10 +536,7 @@ tts.post('/generate', async (c) => {
     // 세어서, 태그가 여러 개 붙으면(`[through gritted teeth]` 하나만 24자) 규격대로 만든
     // 문구가 뒤늦게 400 으로 거절됐다.
     if (normalizeAlarmTextWithoutTags(synthesisText).length > MANUAL_TTS_TEXT_MAX_LENGTH) {
-      return c.json(
-        { error: 'Prepared text must be 200 characters or less', error_code: 'TEXT_TOO_LONG' },
-        400,
-      );
+      return jsonError(c, 400, 'TEXT_TOO_LONG', 'Prepared text must be 200 characters or less');
     }
 
     // ⚠ **캐시 키는 화면 문구까지 가린다 — 화면 문구가 합성 문구에서 나오지 않을 때만**(Codex #830).
@@ -584,8 +555,10 @@ tts.post('/generate', async (c) => {
     // 값이 없어 원래 높이다 — 초안 미리듣기는 원래 높이여야 한다(앱이 그 위에서 높이를 고른다). 음량은 높이와 상관없이
     // 모든 합성에 같은 만큼 올린다(§10) — 초안 미리듣기도 올린 크기라, 앱이 그 위에서 구운 미리듣기가 알람과 같은 크기다.
     const voicePitch = voicePitchFromRow(vp);
-    const buildPreparedAttempts = async (voiceIdForSynthesis: string | null | undefined) => {
-      const attempts = createSynthesisAttempts({
+    const buildPreparedAttempt = async (
+      voiceIdForSynthesis: string | null | undefined,
+    ): Promise<{ attempt: VoiceProviderAttempt; cacheKey: string } | null> => {
+      const attempt = createSynthesisAttempt({
         env: c.env,
         profile: {
           elevenlabs_voice_id: voiceIdForSynthesis,
@@ -594,30 +567,27 @@ tts.post('/generate', async (c) => {
         language: synthesisLanguage,
         pitch: voicePitch,
       });
-      return Promise.all(
-        attempts.map(async (attempt) => {
-          const cacheKey = await computeTtsCacheKey({
-            provider: attempt.provider,
-            providerVoiceId: attempt.providerVoiceId,
-            voiceProfileId: body.voice_profile_id,
-            modelId: attempt.modelId,
-            language: synthesisLanguage,
-            languageCode: synthesisLanguage,
-            text: cacheKeyText,
-            outputFormat: attempt.outputFormat,
-            // ⚠ 직접 입력은 **그 사람 범위**로 키를 만든다(Codex #840). 원장 해시는 전역 UNIQUE 인데 오브젝트는
-            //   주인 아래에 놓인다 — 두 사람이 같은 기본 목소리로 같은 글을 치거나 스톡 문장을 그대로 치면 키가 겹쳐
-            //   두 번째 원장 행이 조용히 빠지고, 그 오브젝트는 계정 삭제에도 못 찾는다. 직접 입력 캐시는 원래 남과
-            //   나누지 않으므로(`anyUser` 가 false) 잃는 적중이 없다. 초안 미리듣기는 범위 없이 둔다(초안 목소리는
-            //   그 사람 것뿐이고, 스톡 키는 `STOCK_TTS_CACHE_SCOPE` 로 갈려 있다).
-            scope: isManualGeneration ? manualTtsCacheScope(userPk) : undefined,
-            pitchSemitones: attempt.pitchSemitones,
-            // 올린 음량도 키에 든다 — 올리기 전에 만든 소리를 캐시가 다시 내주지 않는다(스펙 §10).
-            loudnessBoostDb: attempt.loudnessBoostDb,
-          });
-          return { attempt, cacheKey };
-        }),
-      );
+      if (!attempt) return null;
+      const cacheKey = await computeTtsCacheKey({
+        provider: attempt.provider,
+        providerVoiceId: attempt.providerVoiceId,
+        voiceProfileId: body.voice_profile_id,
+        modelId: attempt.modelId,
+        language: synthesisLanguage,
+        languageCode: synthesisLanguage,
+        text: cacheKeyText,
+        outputFormat: attempt.outputFormat,
+        // ⚠ 직접 입력은 **그 사람 범위**로 키를 만든다(Codex #840). 원장 해시는 전역 UNIQUE 인데 오브젝트는
+        //   주인 아래에 놓인다 — 두 사람이 같은 기본 목소리로 같은 글을 치거나 스톡 문장을 그대로 치면 키가 겹쳐
+        //   두 번째 원장 행이 조용히 빠지고, 그 오브젝트는 계정 삭제에도 못 찾는다. 직접 입력 캐시는 원래 남과
+        //   나누지 않으므로(`anyUser` 가 false) 잃는 적중이 없다. 초안 미리듣기는 범위 없이 둔다(초안 목소리는
+        //   그 사람 것뿐이고, 스톡 키는 `STOCK_TTS_CACHE_SCOPE` 로 갈려 있다).
+        scope: isManualGeneration ? manualTtsCacheScope(userPk) : undefined,
+        pitchSemitones: attempt.pitchSemitones,
+        // 올린 음량도 키에 든다 — 올리기 전에 만든 소리를 캐시가 다시 내주지 않는다(스펙 §10).
+        loudnessBoostDb: attempt.loudnessBoostDb,
+      });
+      return { attempt, cacheKey };
     };
 
     // F3: 이 프로필이 슬롯 상한(F1)으로 evict돼 provider 보이스가 없으면(elevenlabs_voice_id NULL
@@ -651,7 +621,7 @@ tts.post('/generate', async (c) => {
     // 그 창에는 제자리 교체 자체가 이 컬럼을 참조해 롤백되므로 지킬 대상이 없다.
     // 전용 쿼리로 읽으면 그 창 동안 **모든 직접 입력 생성이 500** 이 된다.
     const requestVoiceGeneration = String(vp.custom_audio_invalidated_at ?? '');
-    // **직접 입력의 논리 결과** — 사용자가 고른 것(목소리와 그 세대·언어·번역 여부·친 글자)만 담는다. 렌더 설정(모델·음량·
+    // **직접 입력의 논리 결과** — 사용자가 고른 것(목소리와 그 세대·언어·친 글자)만 담는다. 렌더 설정(모델·음량·
     // provider voice·합성 옵션)은 넣지 않는다 — 그게 바뀌어 다시 굽는 것은 서비스 사정이라 세지 않는다
     // (`docs/spec/tts-render-and-budget.md` §2). 직접 입력이 아니면 null.
     const logicalKey = isManualGeneration
@@ -660,9 +630,7 @@ tts.post('/generate', async (c) => {
           voiceProfileId: body.voice_profile_id,
           voiceGeneration: requestVoiceGeneration,
           language: normalizeSynthesisLanguage(body.language),
-          // ⚠ 번역은 2026-12-06 에 없앴다 — 옛 앱이 `translate: true` 를 보내도 같은 글자·같은 소리다. 요청 값을 실으면
-          //   같은 결과가 다른 논리 키를 얻어 '새 제작' 으로 한 번 더 센다. 지금까지의 키(false)에 고정한다.
-          translate: false,
+          // 옛 앱의 `translate` 는 싣지 않는다 — 키는 언제나 translate:false 로 만든다(`manualResultLogicalKey`).
           text: userTypedText,
         })
       : null;
@@ -680,12 +648,9 @@ tts.post('/generate', async (c) => {
       providerVoiceId = await recloneIfEvicted();
     }
 
-    let preparedAttempts = await buildPreparedAttempts(providerVoiceId ?? evictedProbeVoiceId);
-    if (preparedAttempts.length === 0) {
-      return c.json(
-        { error: 'No voice ID available for this profile', error_code: 'NO_VOICE_ID' },
-        400,
-      );
+    let preparedAttempt = await buildPreparedAttempt(providerVoiceId ?? evictedProbeVoiceId);
+    if (!preparedAttempt) {
+      return jsonError(c, 400, 'NO_VOICE_ID', 'No voice ID available for this profile');
     }
 
     if (draftPreviewRequested && !vp.previewed_at) {
@@ -705,12 +670,11 @@ tts.post('/generate', async (c) => {
         ],
       });
       if ((claimed.rowsAffected ?? 0) === 0) {
-        return c.json(
-          {
-            error: 'Voice preview is already being prepared.',
-            error_code: 'VOICE_PREVIEW_IN_PROGRESS',
-          },
+        return jsonError(
+          c,
           409,
+          'VOICE_PREVIEW_IN_PROGRESS',
+          'Voice preview is already being prepared.',
         );
       }
       previewClaimed = true;
@@ -745,149 +709,175 @@ tts.post('/generate', async (c) => {
       }
     }
 
+    /**
+     * 성공 응답 — 캐시 히트(200)와 새 합성(201)이 같은 칸을 싣는다. `translated` 는 언제나 false 다(번역은 2026-12-06 에
+     * 없앴다) — 옛 앱이 읽으므로 칸은 남긴다. 쿼터 칸(`manual_quota`·`charged_source`·`usage_month`)은 부르는 순간의 값이다.
+     */
+    const generatedResponse = (result: {
+      messageId: string;
+      bytes: Uint8Array;
+      audioFormat: string;
+      audioUrl: string | null;
+      audioObjectKey: string | null;
+      synthesisText: string;
+      provider: string;
+      cacheKey: string;
+      cacheHit: boolean;
+      previewPlaybackConfirmed: boolean;
+    }) =>
+      c.json(
+        {
+          message_id: result.messageId,
+          audio_base64: base64Encode(result.bytes),
+          audio_format: result.audioFormat,
+          audio_url: result.audioUrl,
+          audio_object_key: result.audioObjectKey,
+          text: messageText,
+          original_text: messageText,
+          synthesis_text: result.synthesisText,
+          translated: false,
+          tags: deliveryTags,
+          voice_profile_id: body.voice_profile_id,
+          language: synthesisLanguage,
+          provider: result.provider,
+          cache_key: result.cacheKey,
+          cache_hit: result.cacheHit,
+          random_context: null,
+          // 다시 받기(캐시 히트)도 한 번이다 — 새 합성과 같은 칸을 싣는다(셌던 요청의 재시도면 'none' 과 지금 남은 횟수).
+          manual_quota: manualQuotaResult,
+          charged_source: chargedSource,
+          // 기본 제공분에서 실제로 차감한 **원래 사용월**(KST) — 사용 기록 `generation_outcome` 의 `usage_month`
+          // (`docs/spec/usage-events.md` §7.2). 광고 보상·차감 없음은 null(기본분 달에서 빼지 않았다 — 그 갈래는 이 값을 채우지 않는다).
+          usage_month: manualQuotaMonth,
+          preview_playback_token: activePreviewClaimToken,
+          preview_playback_confirmed: result.previewPlaybackConfirmed,
+        },
+        result.cacheHit ? 200 : 201,
+      );
+
     // 캐시 히트면 그 응답이다(서버에 남은 내 결과 다시 받기 — 한 번 센다, 셌던 요청의 재시도면 세지 않는다). 없으면 null.
-    const serveCachedResult = async (): Promise<Response | null> => {
-      for (const { attempt: cacheAttempt, cacheKey } of preparedAttempts) {
-        // 시스템 보이스는 (보이스 × 문구)당 단 한 번만 생성되도록 전체 사용자가
-        // 캐시를 공유한다 — 무료 플랜의 한계 비용을 0에 가깝게 유지.
-        const cached = await findCachedGeneratedAudio(c, ownerIds, cacheKey, {
-          // ⚠ **직접 입력은 사용자끼리 캐시를 공유하지 않는다.**
-          // 공유하면 남의 `messages` 행 id 를 그대로 돌려주는데, 그 행은 `is_preset` 이
-          // 0이라 오디오 라우트(`GET /tts/messages/:id/audio`)가 내 문구로 보지 않는다 — **들리는데
-          // 다시 받을 수 없는** 음성이 된다. 게다가 캐시 히트가
-          // `reserveManualTtsQuota` 보다 앞이라, 남의 문구에 얹히면 **월 한도가 안 깎인다.**
-          // 프리셋(랜덤) 문구는 문구 자체가 우리 것이라 예전처럼 공유한다.
-          anyUser: isSystemVoice && !isManualGeneration,
-        });
-        if (cached) {
-          // ⚠ **캐시 히트도 교체를 통과시키면 안 된다**(Codex #703 P1). 캐시 키는 **요청을
-          // 시작할 때의** provider voice 로 만들어지므로, 그 사이 제자리 교체가 커밋돼도
-          // 히트는 그대로 난다 — 교체가 `messages.audio_url` 을 비웠어도
-          // `generated_audio_assets.audio_url` 은 남아 있어 **회수된 목소리의 바이트와
-          // message id** 가 그대로 반환된다. 교체의 스냅샷 정리는 1회성이라, 클라가 그걸
-          // 저장하면 아무도 다시 훑지 않는다.
-          //
-          // 합성-게시 경로와 **같은 기준**으로 막는다. 여기는 `reserveManualTtsQuota` 보다
-          // 앞이라 월 한도를 태우지 않고, 클라는 다시 저장하면 새 목소리로 받는다.
-          // (`SELECT *` 인 `findUsableVoiceProfile` 로 읽는 이유는 아래 게시 검사와 같다 —
-          // 전용 SELECT 는 마이그레이션이 아직 안 돈 배포 창에서 전부 500 이 된다.)
-          const cacheVoice = await findUsableVoiceProfile(db, userLoginId, userPk, body.voice_profile_id);
-          const cacheProviderVoiceId =
-            typeof cacheVoice?.elevenlabs_voice_id === 'string' ? cacheVoice.elevenlabs_voice_id : null;
-          if (
-            !cacheVoice ||
-            (cacheProviderVoiceId !== null && cacheProviderVoiceId !== cacheAttempt.providerVoiceId) ||
-            String(cacheVoice.custom_audio_invalidated_at ?? '') !== requestVoiceGeneration
-          ) {
-            throw new VoiceAuthorizationChangedDuringTtsError();
-          }
-          // ⚠ **서버에 남은 내 결과를 다시 받는 것도 한 번 센다**(2026-10-27 오너 결정 — 2026-10-26 #942 의 '다시 받기는
-          //   세지 않는다' 를 되돌렸다. 그 앞 2026-09-07 결정과 같다: "이 폰에 없어서 서버를 불렀으면 히트도 한 번").
-          //   세는 자리는 위의 권한 확인 **뒤**다 — 교체로 막힌 히트는 횟수를 태우지 않는다. 남은 횟수가 0 이면 히트여도
-          //   429 `MANUAL_TTS_QUOTA_EXCEEDED` 다(새 합성과 같은 응답). 셌던 요청의 재시도(`requestAlreadyCharged`)는
-          //   세지 않고 지금 남은 횟수만 싣는다. 이 캐시는 **그 사람 범위**다(`manualTtsCacheScope` · `anyUser` false).
-          if (isManualGeneration) {
-            if (requestAlreadyCharged) {
-              await readCurrentManualQuota();
-            } else {
-              const refused = await reserveManualGeneration();
-              if (refused) {
-                await letGoOfRequestClaim();
-                return refused;
-              }
-            }
-            // 지문 이전(#139 전)에 만든 행은 논리 결과 키가 비어 있다 — 다시 쓰이는 이 순간 채워, 나중에 설정이 바뀌어
-            // 이 키가 빗나가도 '이미 낸 결과' 로 알아보게 한다. 못 채워도 그 행은 예전 그대로라(틀린 값이 남지 않는다)
-            // 응답을 막지 않는다.
-            if (logicalKey) {
-              try {
-                await db.execute({
-                  sql: `UPDATE generated_audio_assets SET logical_key = ?
-                        WHERE request_hash = ? AND user_id = ? AND logical_key IS NULL`,
-                  args: [logicalKey, cacheKey, userPk],
-                });
-              } catch (backfillErr) {
-                console.error('[tts/generate] logical key backfill failed', String(backfillErr));
-              }
-            }
-          }
-          // F1: 캐시 히트도 '사용'으로 보고 LRU 신호를 갱신한다(사전렌더/캐시 재생 알람이 자주
-          // 쓰는 커스텀 클론이 오래 안 쓴 것으로 오판돼 evict되지 않게). 시스템 보이스는 no-op.
-          await db.execute({
-            sql: `UPDATE voice_profiles SET last_used_at = datetime('now')
-                  WHERE id = ? AND COALESCE(is_system, 0) = 0`,
-            args: [body.voice_profile_id],
-          });
-          if (draftPreviewRequested && activePreviewClaimToken) {
-            const marked = await db.execute({
-              sql: `UPDATE voice_profiles SET preview_claimed_at = NULL,
-                          updated_at = datetime('now')
-                    WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
-                      AND COALESCE(is_draft, 0) = 1 AND status = 'ready'
-                      AND preview_claim_token = ?`,
-              args: [body.voice_profile_id, userPk, userLoginId, activePreviewClaimToken],
-            });
-            if ((marked.rowsAffected ?? 0) === 0) {
-              return c.json(
-                {
-                  error: 'Voice draft is no longer available.',
-                  error_code: 'VOICE_PROFILE_NOT_FOUND',
-                },
-                409,
-              );
-            }
-          }
-          if (requestClaim) {
-            try {
-              await completeManualRequest(db, requestClaim);
-            } catch (claimErr) {
-              // 결과는 이미 있다 — 표식을 못 닫아도 2분 뒤 버려진 것으로 풀린다. 응답을 막지 않는다.
-              console.error('[tts/generate] request claim complete failed', claimErr);
-            }
-            requestClaim = null;
-          }
-          return c.json(
-            {
-              message_id: cached.messageId,
-              audio_base64: uint8ToBase64(cached.bytes),
-              audio_format: cached.audioFormat,
-              audio_url: cached.audioUrl,
-              audio_object_key: cached.audioObjectKey,
-              text: messageText,
-              original_text: messageText,
-              synthesis_text: cached.synthesisText,
-              translated: prepared.translated,
-              tags: prepared.tags,
-              voice_profile_id: body.voice_profile_id,
-              language: synthesisLanguage,
-              provider: cached.provider,
-              cache_key: cacheKey,
-              cache_hit: true,
-              // 다시 받기도 한 번이다 — 새 합성과 같은 칸을 싣는다(셌던 요청의 재시도면 'none' 과 지금 남은 횟수).
-              manual_quota: manualQuotaResult,
-              charged_source: chargedSource,
-              usage_month: manualQuotaMonth,
-              random_context: null,
-              preview_playback_token: activePreviewClaimToken,
-              preview_playback_confirmed: Boolean(vp.previewed_at),
-            },
-            200,
-          );
+    const serveCachedResult = async ({
+      attempt: cacheAttempt,
+      cacheKey,
+    }: {
+      attempt: VoiceProviderAttempt;
+      cacheKey: string;
+    }): Promise<Response | null> => {
+      // 시스템 보이스는 (보이스 × 문구)당 단 한 번만 생성되도록 전체 사용자가
+      // 캐시를 공유한다 — 무료 플랜의 한계 비용을 0에 가깝게 유지.
+      const cached = await findCachedGeneratedAudio(c, ownerIds, cacheKey, {
+        // ⚠ **직접 입력은 사용자끼리 캐시를 공유하지 않는다.**
+        // 공유하면 남의 `messages` 행 id 를 그대로 돌려주는데, 그 행은 `is_preset` 이
+        // 0이라 오디오 라우트(`GET /tts/messages/:id/audio`)가 내 문구로 보지 않는다 — **들리는데
+        // 다시 받을 수 없는** 음성이 된다. 게다가 캐시 히트가
+        // `reserveManualTtsQuota` 보다 앞이라, 남의 문구에 얹히면 **월 한도가 안 깎인다.**
+        // 프리셋(랜덤) 문구는 문구 자체가 우리 것이라 예전처럼 공유한다.
+        anyUser: isSystemVoice && !isManualGeneration,
+      });
+      if (cached) {
+        // ⚠ **캐시 히트도 교체를 통과시키면 안 된다**(Codex #703 P1). 캐시 키는 **요청을
+        // 시작할 때의** provider voice 로 만들어지므로, 그 사이 제자리 교체가 커밋돼도
+        // 히트는 그대로 난다 — 교체가 `messages.audio_url` 을 비웠어도
+        // `generated_audio_assets.audio_url` 은 남아 있어 **회수된 목소리의 바이트와
+        // message id** 가 그대로 반환된다. 교체의 스냅샷 정리는 1회성이라, 클라가 그걸
+        // 저장하면 아무도 다시 훑지 않는다.
+        //
+        // 합성-게시 경로와 **같은 기준**으로 막는다. 여기는 `reserveManualTtsQuota` 보다
+        // 앞이라 월 한도를 태우지 않고, 클라는 다시 저장하면 새 목소리로 받는다.
+        // (`SELECT *` 인 `findUsableVoiceProfile` 로 읽는 이유는 아래 게시 검사와 같다 —
+        // 전용 SELECT 는 마이그레이션이 아직 안 돈 배포 창에서 전부 500 이 된다.)
+        const cacheVoice = await findUsableVoiceProfile(db, userLoginId, userPk, body.voice_profile_id);
+        const cacheProviderVoiceId =
+          typeof cacheVoice?.elevenlabs_voice_id === 'string' ? cacheVoice.elevenlabs_voice_id : null;
+        if (
+          !cacheVoice ||
+          (cacheProviderVoiceId !== null && cacheProviderVoiceId !== cacheAttempt.providerVoiceId) ||
+          String(cacheVoice.custom_audio_invalidated_at ?? '') !== requestVoiceGeneration
+        ) {
+          throw new VoiceAuthorizationChangedDuringTtsError();
         }
+        // ⚠ **서버에 남은 내 결과를 다시 받는 것도 한 번 센다**(2026-10-27 오너 결정 — 2026-10-26 #942 의 '다시 받기는
+        //   세지 않는다' 를 되돌렸다. 그 앞 2026-09-07 결정과 같다: "이 폰에 없어서 서버를 불렀으면 히트도 한 번").
+        //   세는 자리는 위의 권한 확인 **뒤**다 — 교체로 막힌 히트는 횟수를 태우지 않는다. 남은 횟수가 0 이면 히트여도
+        //   429 `MANUAL_TTS_QUOTA_EXCEEDED` 다(새 합성과 같은 응답). 셌던 요청의 재시도(`requestAlreadyCharged`)는
+        //   세지 않고 지금 남은 횟수만 싣는다. 이 캐시는 **그 사람 범위**다(`manualTtsCacheScope` · `anyUser` false).
+        if (isManualGeneration) {
+          if (requestAlreadyCharged) {
+            await readCurrentManualQuota();
+          } else {
+            const refused = await reserveManualGeneration();
+            if (refused) {
+              await letGoOfRequestClaim();
+              return refused;
+            }
+          }
+          // 지문 이전(#139 전)에 만든 행은 논리 결과 키가 비어 있다 — 다시 쓰이는 이 순간 채워, 나중에 설정이 바뀌어
+          // 이 키가 빗나가도 '이미 낸 결과' 로 알아보게 한다. 못 채워도 그 행은 예전 그대로라(틀린 값이 남지 않는다)
+          // 응답을 막지 않는다.
+          if (logicalKey) {
+            try {
+              await db.execute({
+                sql: `UPDATE generated_audio_assets SET logical_key = ?
+                      WHERE request_hash = ? AND user_id = ? AND logical_key IS NULL`,
+                args: [logicalKey, cacheKey, userPk],
+              });
+            } catch (backfillErr) {
+              console.error('[tts/generate] logical key backfill failed', String(backfillErr));
+            }
+          }
+        }
+        // F1: 캐시 히트도 '사용'으로 보고 LRU 신호를 갱신한다(사전렌더/캐시 재생 알람이 자주
+        // 쓰는 커스텀 클론이 오래 안 쓴 것으로 오판돼 evict되지 않게). 시스템 보이스는 no-op.
+        await db.execute({
+          sql: `UPDATE voice_profiles SET last_used_at = datetime('now')
+                WHERE id = ? AND COALESCE(is_system, 0) = 0`,
+          args: [body.voice_profile_id],
+        });
+        if (draftPreviewRequested && activePreviewClaimToken) {
+          const marked = await db.execute({
+            sql: `UPDATE voice_profiles SET preview_claimed_at = NULL,
+                        updated_at = datetime('now')
+                  WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
+                    AND COALESCE(is_draft, 0) = 1 AND status = 'ready'
+                    AND preview_claim_token = ?`,
+            args: [body.voice_profile_id, userPk, userLoginId, activePreviewClaimToken],
+          });
+          if ((marked.rowsAffected ?? 0) === 0) {
+            return jsonError(
+              c,
+              409,
+              'VOICE_PROFILE_NOT_FOUND',
+              'Voice draft is no longer available.',
+            );
+          }
+        }
+        // 결과는 이미 있다 — 표식을 끝냄으로 적는다.
+        await completeRequestClaim();
+        return generatedResponse({
+          messageId: cached.messageId,
+          bytes: cached.bytes,
+          audioFormat: cached.audioFormat,
+          audioUrl: cached.audioUrl,
+          audioObjectKey: cached.audioObjectKey,
+          synthesisText: cached.synthesisText,
+          provider: cached.provider,
+          cacheKey,
+          cacheHit: true,
+          previewPlaybackConfirmed: Boolean(vp.previewed_at),
+        });
       }
       return null;
     };
-    const cachedResponse = await serveCachedResult();
+    const cachedResponse = await serveCachedResult(preparedAttempt);
     if (cachedResponse) return cachedResponse;
 
     if (draftPreviewRequested && !previewClaimed) {
       if (vp.previewed_at) {
-        return c.json(
-          {
-            error: 'The saved preview audio is no longer available.',
-            error_code: 'VOICE_PREVIEW_UNAVAILABLE',
-          },
+        return jsonError(
+          c,
           409,
+          'VOICE_PREVIEW_UNAVAILABLE',
+          'The saved preview audio is no longer available.',
         );
       }
     }
@@ -899,18 +889,12 @@ tts.post('/generate', async (c) => {
       providerVoiceId = await recloneIfEvicted();
       if (!providerVoiceId) {
         await letGoOfRequestClaim();
-        return c.json(
-          { error: 'No voice ID available for this profile', error_code: 'NO_VOICE_ID' },
-          400,
-        );
+        return jsonError(c, 400, 'NO_VOICE_ID', 'No voice ID available for this profile');
       }
-      preparedAttempts = await buildPreparedAttempts(providerVoiceId);
-      if (preparedAttempts.length === 0) {
+      preparedAttempt = await buildPreparedAttempt(providerVoiceId);
+      if (!preparedAttempt) {
         await letGoOfRequestClaim();
-        return c.json(
-          { error: 'No voice ID available for this profile', error_code: 'NO_VOICE_ID' },
-          400,
-        );
+        return jsonError(c, 400, 'NO_VOICE_ID', 'No voice ID available for this profile');
       }
     }
 
@@ -919,12 +903,11 @@ tts.post('/generate', async (c) => {
     //   빗나간다. 그 사람의 같은 논리 결과가 원장에 남아 있으면 서비스 재렌더다. ⚠ 2026-10-27 부터 **이것도 한 번 센다** —
     //   이 판정은 사용량 장부의 갈래(`manual_rerender` — 합성 비용이 어디서 왔나)로만 쓰고 차감에는 쓰지 않는다.
     //   칸(#139)이 없는 배포 창에서는 던져 500 이다 — 세기 전이라 잃는 것이 없다(fail-closed).
-    //   지금 설정으로 만든 행이 이미 있으면 재렌더가 아니다(원인은 설정이 아니라 합성 글자다 — 번역 등).
+    //   지금 설정으로 만든 행이 이미 있으면 재렌더가 아니다(원인은 설정이 아니라 합성 글자다).
     if (logicalKey) {
-      const firstAttempt = preparedAttempts[0]?.attempt;
-      const currentFingerprint = firstAttempt
-        ? (await renderStamp(serverRenderSettings({ ...firstAttempt, language: synthesisLanguage }))).fingerprint
-        : null;
+      const currentFingerprint = (
+        await renderStamp(serverRenderSettings({ ...preparedAttempt.attempt, language: synthesisLanguage }))
+      ).fingerprint;
       const owned = await logicalResultRenders(db, userPk, logicalKey, currentFingerprint);
       serviceRerender = owned.any && !owned.current;
     }
@@ -960,201 +943,169 @@ tts.post('/generate', async (c) => {
           : 'manual'
         : 'dynamic';
 
-    let lastError: unknown = noVoiceProviderError();
-    for (const { attempt, cacheKey } of preparedAttempts) {
-      try {
-        const generated = await measureSynthesis(
-          db,
-          { kind: usageKind, text: synthesisText, retry: retriedRequest },
-          () => attempt.synthesize(),
-        );
-        const bytes = generated.bytes;
-        const stamp = await renderStamp(serverRenderSettings({ ...attempt, language: synthesisLanguage }));
+    const { attempt, cacheKey } = preparedAttempt;
+    const generated = await measureSynthesis(
+      db,
+      { kind: usageKind, text: synthesisText, retry: retriedRequest },
+      () => attempt.synthesize(),
+    );
+    const bytes = generated.bytes;
+    const stamp = await renderStamp(serverRenderSettings({ ...attempt, language: synthesisLanguage }));
 
-        let audioObjectKey: string | null = null;
-        let audioUrl: string | null = null;
-        if (c.env.VOICE_BUCKET) {
-          const storage = new R2VoiceStorage(c.env.VOICE_BUCKET);
-          audioObjectKey = generatedTtsObjectKey(userPk, cacheKey, generated.outputFormat);
-          await storage.storeAtKey(audioObjectKey, {
-            bytes,
-            userId: userPk,
-            mimeType: generated.mimeType,
-            originalName: `tts_${cacheKey}.${generated.outputFormat}`,
-          });
-          audioUrl = `r2://${audioObjectKey}`;
-        }
-
-        const messageId = crypto.randomUUID();
-        try {
-          await withWriteTransaction(db, async (tx) => {
-            const publicationVoice = await findUsableVoiceProfile(
-              tx,
-              userLoginId,
-              userPk,
-              body.voice_profile_id,
-            );
-            // ⚠ **'같은 프로필이 여전히 ready 인가' 만으로는 부족하다**(Codex #703 P1).
-            // 제자리 교체는 행 id·소유자·status 를 **그대로 둔 채** provider voice 만 갈아
-            // 끼우므로 이 셋은 교체 뒤에도 전부 참이다. 합성에 실제로 쓴 목소리와 지금 행의
-            // 목소리를 맞대 봐야 그 사이 교체가 있었는지 알 수 있다.
-            const publicationProviderVoiceId =
-              typeof publicationVoice?.elevenlabs_voice_id === 'string'
-                ? publicationVoice.elevenlabs_voice_id
-                : null;
-            // NULL 은 교체가 아니라 **LRU eviction** 일 수 있다(그건 음원을 무효로 만들지
-            // 않는다) — 그걸 이유로 멀쩡한 오디오를 버리지 않는다. 재클론은 새 id 를 행에
-            // 커밋하고 그 id 로 합성하므로 값이 일치해 오탐이 없다.
-            const replacedDuringSynthesis =
-              publicationProviderVoiceId !== null &&
-              publicationProviderVoiceId !== generated.providerVoiceId;
-            const generationChanged =
-              String(publicationVoice?.custom_audio_invalidated_at ?? '') !== requestVoiceGeneration;
-            if (
-              !publicationVoice ||
-              publicationVoice.status !== 'ready' ||
-              (Number(publicationVoice.is_draft ?? 0) === 1) !== draftPreviewRequested ||
-              replacedDuringSynthesis ||
-              generationChanged
-            ) {
-              throw new VoiceAuthorizationChangedDuringTtsError();
-            }
-            const missingPublicationConsent = await missingConsentType(
-              tx,
-              userPk,
-              requiredSensitiveConsents,
-            );
-            if (missingPublicationConsent) {
-              throw new ConsentWithdrawnDuringTtsError(missingPublicationConsent);
-            }
-            await tx.execute({
-              sql: `INSERT INTO messages
-                (id, user_id, voice_profile_id, text, synthesis_text, delivery_tags_json, category, audio_url)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-              args: [
-                messageId,
-                userPk,
-                body.voice_profile_id,
-                messageText,
-                synthesisText,
-                deliveryTagsJson,
-                category,
-                audioUrl,
-              ],
-            });
-
-            // F1: 합성 성공을 '사용'으로 보고 LRU 신호를 갱신한다. 시스템 보이스는 no-op.
-            await tx.execute({
-              sql: `UPDATE voice_profiles SET last_used_at = datetime('now')
-                    WHERE id = ? AND COALESCE(is_system, 0) = 0`,
-              args: [body.voice_profile_id],
-            });
-
-            if (audioUrl) {
-              await tx.execute({
-                // 렌더 지문·세대·논리 결과 키(#139)도 함께 — 칸이 없으면 트랜잭션째 롤백된다(배포 창 fail-closed).
-                sql: `INSERT OR IGNORE INTO generated_audio_assets
-                  (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-                   model_id, language, request_hash, text, audio_url,
-                   audio_object_key, audio_format, render_fingerprint, render_revision, logical_key)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                args: [
-                  crypto.randomUUID(),
-                  userPk,
-                  body.voice_profile_id,
-                  messageId,
-                  generated.provider,
-                  generated.providerVoiceId,
-                  generated.modelId,
-                  synthesisLanguage,
-                  cacheKey,
-                  synthesisText,
-                  audioUrl,
-                  audioObjectKey,
-                  generated.outputFormat,
-                  stamp.fingerprint,
-                  stamp.revision,
-                  logicalKey,
-                ],
-              });
-            }
-
-            if (!draftPreviewRequested) {
-              await tx.execute({
-                sql: `INSERT INTO message_library (id, user_id, message_id) VALUES (?, ?, ?)`,
-                args: [crypto.randomUUID(), userPk, messageId],
-              });
-            }
-
-            if (draftPreviewRequested) {
-              const marked = await tx.execute({
-                sql: `UPDATE voice_profiles SET preview_claimed_at = NULL,
-                        updated_at = datetime('now')
-                  WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
-                    AND COALESCE(is_draft, 0) = 1 AND status = 'ready'
-                    AND preview_claim_token = ?`,
-                args: [body.voice_profile_id, userPk, userLoginId, activePreviewClaimToken],
-              });
-              if ((marked.rowsAffected ?? 0) === 0) {
-                throw new Error('Voice draft is no longer available.');
-              }
-            }
-          });
-        } catch (publicationError) {
-          if (audioObjectKey && c.env.VOICE_BUCKET) {
-            try {
-              await new R2VoiceStorage(c.env.VOICE_BUCKET).delete(audioObjectKey);
-            } catch {
-              await enqueueExternalDeletion(db, 'r2_object', audioObjectKey);
-            }
-          }
-          throw publicationError;
-        }
-
-        if (requestClaim) {
-          try {
-            await completeManualRequest(db, requestClaim);
-          } catch (claimErr) {
-            // 결과는 이미 게시됐다 — 표식을 못 닫아도 2분 뒤 버려진 것으로 풀린다. 응답을 막지 않는다.
-            console.error('[tts/generate] request claim complete failed', claimErr);
-          }
-        }
-        return c.json(
-          {
-            message_id: messageId,
-            audio_base64: uint8ToBase64(bytes),
-            audio_format: generated.outputFormat,
-            audio_url: audioUrl,
-            audio_object_key: audioObjectKey,
-            text: messageText,
-            original_text: messageText,
-            synthesis_text: synthesisText,
-            translated: prepared.translated,
-            tags: prepared.tags,
-            voice_profile_id: body.voice_profile_id,
-            language: synthesisLanguage,
-            provider: generated.provider,
-            cache_key: cacheKey,
-            cache_hit: false,
-            random_context: null,
-            manual_quota: manualQuotaResult,
-            charged_source: chargedSource,
-            // 기본 제공분에서 실제로 차감한 **원래 사용월**(KST) — 사용 기록 `generation_outcome` 의 `usage_month`
-            // (`docs/spec/usage-events.md` §7.2). 광고 보상·차감 없음은 null(기본분 달에서 빼지 않았다 — 그 갈래는 이 값을 채우지 않는다).
-            usage_month: manualQuotaMonth,
-            preview_playback_token: activePreviewClaimToken,
-            preview_playback_confirmed: false,
-          },
-          201,
-        );
-      } catch (err) {
-        lastError = err;
-        if (err instanceof UnsupportedVoiceProviderError) continue;
-        if (attempt !== preparedAttempts[preparedAttempts.length - 1]?.attempt) continue;
-      }
+    let audioObjectKey: string | null = null;
+    let audioUrl: string | null = null;
+    if (c.env.VOICE_BUCKET) {
+      const storage = new R2VoiceStorage(c.env.VOICE_BUCKET);
+      audioObjectKey = generatedTtsObjectKey(userPk, cacheKey, generated.outputFormat);
+      await storage.storeAtKey(audioObjectKey, {
+        bytes,
+        userId: userPk,
+        mimeType: generated.mimeType,
+        originalName: `tts_${cacheKey}.${generated.outputFormat}`,
+      });
+      audioUrl = `r2://${audioObjectKey}`;
     }
 
-    throw lastError;
+    const messageId = crypto.randomUUID();
+    try {
+      await withWriteTransaction(db, async (tx) => {
+        const publicationVoice = await findUsableVoiceProfile(
+          tx,
+          userLoginId,
+          userPk,
+          body.voice_profile_id,
+        );
+        // ⚠ **'같은 프로필이 여전히 ready 인가' 만으로는 부족하다**(Codex #703 P1).
+        // 제자리 교체는 행 id·소유자·status 를 **그대로 둔 채** provider voice 만 갈아
+        // 끼우므로 이 셋은 교체 뒤에도 전부 참이다. 합성에 실제로 쓴 목소리와 지금 행의
+        // 목소리를 맞대 봐야 그 사이 교체가 있었는지 알 수 있다.
+        const publicationProviderVoiceId =
+          typeof publicationVoice?.elevenlabs_voice_id === 'string'
+            ? publicationVoice.elevenlabs_voice_id
+            : null;
+        // NULL 은 교체가 아니라 **LRU eviction** 일 수 있다(그건 음원을 무효로 만들지
+        // 않는다) — 그걸 이유로 멀쩡한 오디오를 버리지 않는다. 재클론은 새 id 를 행에
+        // 커밋하고 그 id 로 합성하므로 값이 일치해 오탐이 없다.
+        const replacedDuringSynthesis =
+          publicationProviderVoiceId !== null &&
+          publicationProviderVoiceId !== generated.providerVoiceId;
+        const generationChanged =
+          String(publicationVoice?.custom_audio_invalidated_at ?? '') !== requestVoiceGeneration;
+        if (
+          !publicationVoice ||
+          publicationVoice.status !== 'ready' ||
+          (Number(publicationVoice.is_draft ?? 0) === 1) !== draftPreviewRequested ||
+          replacedDuringSynthesis ||
+          generationChanged
+        ) {
+          throw new VoiceAuthorizationChangedDuringTtsError();
+        }
+        const missingPublicationConsent = await missingConsentType(
+          tx,
+          userPk,
+          requiredSensitiveConsents,
+        );
+        if (missingPublicationConsent) {
+          throw new ConsentWithdrawnDuringTtsError(missingPublicationConsent);
+        }
+        await tx.execute({
+          sql: `INSERT INTO messages
+            (id, user_id, voice_profile_id, text, synthesis_text, delivery_tags_json, category, audio_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [
+            messageId,
+            userPk,
+            body.voice_profile_id,
+            messageText,
+            synthesisText,
+            deliveryTagsJson,
+            category,
+            audioUrl,
+          ],
+        });
+
+        // F1: 합성 성공을 '사용'으로 보고 LRU 신호를 갱신한다. 시스템 보이스는 no-op.
+        await tx.execute({
+          sql: `UPDATE voice_profiles SET last_used_at = datetime('now')
+                WHERE id = ? AND COALESCE(is_system, 0) = 0`,
+          args: [body.voice_profile_id],
+        });
+
+        if (audioUrl) {
+          await tx.execute({
+            // 렌더 지문·세대·논리 결과 키(#139)도 함께 — 칸이 없으면 트랜잭션째 롤백된다(배포 창 fail-closed).
+            sql: `INSERT OR IGNORE INTO generated_audio_assets
+              (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
+               model_id, language, request_hash, text, audio_url,
+               audio_object_key, audio_format, render_fingerprint, render_revision, logical_key)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            args: [
+              crypto.randomUUID(),
+              userPk,
+              body.voice_profile_id,
+              messageId,
+              generated.provider,
+              generated.providerVoiceId,
+              generated.modelId,
+              synthesisLanguage,
+              cacheKey,
+              synthesisText,
+              audioUrl,
+              audioObjectKey,
+              generated.outputFormat,
+              stamp.fingerprint,
+              stamp.revision,
+              logicalKey,
+            ],
+          });
+        }
+
+        if (!draftPreviewRequested) {
+          await tx.execute({
+            sql: `INSERT INTO message_library (id, user_id, message_id) VALUES (?, ?, ?)`,
+            args: [crypto.randomUUID(), userPk, messageId],
+          });
+        }
+
+        if (draftPreviewRequested) {
+          const marked = await tx.execute({
+            sql: `UPDATE voice_profiles SET preview_claimed_at = NULL,
+                    updated_at = datetime('now')
+              WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
+                AND COALESCE(is_draft, 0) = 1 AND status = 'ready'
+                AND preview_claim_token = ?`,
+            args: [body.voice_profile_id, userPk, userLoginId, activePreviewClaimToken],
+          });
+          if ((marked.rowsAffected ?? 0) === 0) {
+            throw new Error('Voice draft is no longer available.');
+          }
+        }
+      });
+    } catch (publicationError) {
+      if (audioObjectKey && c.env.VOICE_BUCKET) {
+        try {
+          await new R2VoiceStorage(c.env.VOICE_BUCKET).delete(audioObjectKey);
+        } catch {
+          await enqueueExternalDeletion(db, 'r2_object', audioObjectKey);
+        }
+      }
+      throw publicationError;
+    }
+
+    // 결과는 이미 게시됐다 — 표식을 끝냄으로 적는다.
+    await completeRequestClaim();
+    return generatedResponse({
+      messageId,
+      bytes,
+      audioFormat: generated.outputFormat,
+      audioUrl,
+      audioObjectKey,
+      synthesisText,
+      provider: generated.provider,
+      cacheKey,
+      cacheHit: false,
+      previewPlaybackConfirmed: false,
+    });
   } catch (err) {
     // 쿼터를 예약했는데 합성이 끝내 실패했으면 카운터를 되돌린다(실패는 소비 안 함).
     // ⚠ **표식은 돌려준 뒤에 놓는다**(아래). 먼저 놓으면 그 사이 닿은 같은 id 의 재시도가 새 요청으로 잡혀, 아직 안 돌려준
@@ -1206,23 +1157,21 @@ tts.post('/generate', async (c) => {
       return jsonError(c, 503, 'TTS_BUDGET_EXHAUSTED', 'The development synthesis budget for this month is used up.');
     }
     if (err instanceof VoiceAuthorizationChangedDuringTtsError) {
-      return c.json(
-        {
-          error: 'Voice authorization changed while generating audio.',
-          error_code: 'VOICE_AUTHORIZATION_CHANGED',
-        },
+      return jsonError(
+        c,
         409,
+        'VOICE_AUTHORIZATION_CHANGED',
+        'Voice authorization changed while generating audio.',
       );
     }
     // K1: 제공자(ElevenLabs) 응답 원문을 detail 로 반사하지 않는다. 원문은 위
     // console.error 로만 남기고, 응답에는 안정 에러코드만 노출한다.
-    return c.json(
-      {
-        error: 'TTS generation failed',
-        error_code: 'TTS_GENERATION_FAILED',
-        detail: 'TTS_GENERATION_FAILED',
-      },
+    return jsonError(
+      c,
       500,
+      'TTS_GENERATION_FAILED',
+      'TTS generation failed',
+      { detail: 'TTS_GENERATION_FAILED' },
     );
   } finally {
     await releaseDevBudget(db, devBudgetHoldId);
@@ -1297,10 +1246,7 @@ tts.get('/messages', async (c) => {
 
   if (voiceProfileId) {
     if (!UUID_RE.test(voiceProfileId)) {
-      return c.json(
-        { error: 'Invalid voice_profile_id format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-        400,
-      );
+      return jsonError(c, 400, 'INVALID_VOICE_PROFILE_ID', 'Invalid voice_profile_id format');
     }
     whereClause += ' AND m.voice_profile_id = ?';
     filterArgs.push(voiceProfileId);
@@ -1334,7 +1280,7 @@ tts.get('/messages/:id/audio', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json({ error: 'Invalid message ID format', error_code: 'INVALID_MESSAGE_ID' }, 400);
+    return jsonError(c, 400, 'INVALID_MESSAGE_ID', 'Invalid message ID format');
   }
 
   // 받는 갈래는 둘이다 — 내 문구(그 목소리가 내 목소리이거나 시스템 목소리) / 시스템 스톡 프리셋. 초안 목소리의 문구는
@@ -1369,7 +1315,7 @@ tts.get('/messages/:id/audio', async (c) => {
   });
 
   if (result.rows.length === 0) {
-    return c.json({ error: 'Message not found', error_code: 'MESSAGE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'MESSAGE_NOT_FOUND', 'Message not found');
   }
 
   const message = typedRow<{
@@ -1392,34 +1338,22 @@ tts.get('/messages/:id/audio', async (c) => {
   const ownerIsCaller = message.owner_id != null && ownerIds.includes(message.owner_id);
   const ownerHasVoiceAccess = ownerIsCaller && hasPersonalVoiceAccess(message.owner_plan);
   if (!isSystemVoice && !ownerHasVoiceAccess) {
-    return c.json(
-      {
-        error: 'This voice is locked on the free plan.',
-        error_code: 'VOICE_LOCKED_FREE_PLAN',
-      },
-      403,
-    );
+    return jsonError(c, 403, 'VOICE_LOCKED_FREE_PLAN', 'This voice is locked on the free plan.');
   }
 
   const audioUrl = message.audio_url;
   if (!audioUrl) {
-    return c.json(
-      { error: 'Message has no stored audio', error_code: 'MESSAGE_AUDIO_MISSING' },
-      404,
-    );
+    return jsonError(c, 404, 'MESSAGE_AUDIO_MISSING', 'Message has no stored audio');
   }
 
   const loaded = await loadAudioBytes(c, audioUrl);
   if (!loaded) {
-    return c.json(
-      { error: 'Stored audio object not found', error_code: 'MESSAGE_AUDIO_NOT_FOUND' },
-      404,
-    );
+    return jsonError(c, 404, 'MESSAGE_AUDIO_NOT_FOUND', 'Stored audio object not found');
   }
 
   return c.json({
     message_id: message.id,
-    audio_base64: uint8ToBase64(loaded.bytes),
+    audio_base64: base64Encode(loaded.bytes),
     audio_format: loaded.format,
     audio_url: audioUrl,
     text: message.text ?? '',

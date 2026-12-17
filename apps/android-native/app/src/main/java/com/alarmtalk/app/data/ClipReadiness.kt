@@ -48,14 +48,23 @@ object ClipReadiness {
         return (done.toDouble() / expected).coerceAtMost(1.0)
     }
 
-    /**
-     * 퍼센트 표시용 정수(0~100). **100% 는 진짜 다 됐을 때만** 나오게 내림한다 —
-     * 99.6% 가 100% 로 보이면 사용자는 끝난 줄 알고 나간다.
-     */
+    /** 퍼센트 표시용 정수(0~100). 규칙은 [percent] `(done, total)` 하나다. */
     fun percent(voices: List<VoiceProgress>): Int {
-        val ratio = progress(voices)
-        if (ratio >= 1.0) return 100
-        return (ratio * 100).toInt().coerceAtMost(99)
+        val expected = voices.sumOf { it.expected }
+        // 렌더 중이면 아직 받을 수 있는 것이 없다 — [progress] 와 같은 셈.
+        val done = voices.sumOf { if (it.isRendering) 0 else it.cached }
+        return percent(done, expected)
+    }
+
+    /**
+     * 받은 개수 / 받아야 할 개수 → 퍼센트(0~100). **100% 는 진짜 다 됐을 때만** 나오게 내림한다 —
+     * 99.6% 가 100% 로 보이면 사용자는 끝난 줄 알고 나간다. 받아야 할 것이 없으면(0) 다 된 것이다.
+     * 정수로 센다(부동소수 오차로 99 가 100 이 되지 않는다). 진행률을 퍼센트로 보여 주는 화면(받기·교체·첫 실행 받기·
+     * 목소리 탭·진행률 알림)은 모두 이걸 쓴다. iOS `ClipReadiness.percent(done:total:)` 와 같은 식이다.
+     */
+    fun percent(done: Int, total: Int): Int {
+        if (total <= 0 || done >= total) return 100
+        return (done.coerceAtLeast(0) * 100 / total).coerceAtMost(99)
     }
 
     fun isReady(voices: List<VoiceProgress>): Boolean =

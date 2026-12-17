@@ -12,21 +12,21 @@ import org.junit.Test
  * 읽혀 문의가 반복됐다. 램프를 지웠으므로 그 테스트들도 함께 지운다 —
  * **정책이 바뀐 것이지 테스트가 깨진 게 아니다.**
  *
- * 램프를 다시 넣으려면 VoiceVolumeRamp 주석의 이력을 먼저 읽을 것.
+ * 램프를 다시 넣으려면 `volumeGain`(VolumeGain.kt) 주석의 이력을 먼저 읽을 것.
  */
-class VoiceVolumeRampTest {
+class VolumeGainTest {
 
     @Test
     fun targetVolumeMapsPercentToGain() {
-        assertEquals(1f, VoiceVolumeRamp.targetVolume(100), 0.001f)
-        assertEquals(0.30f, VoiceVolumeRamp.targetVolume(30), 0.001f)
-        assertEquals(0f, VoiceVolumeRamp.targetVolume(0), 0.001f)
+        assertEquals(1f, volumeGain(100), 0.001f)
+        assertEquals(0.30f, volumeGain(30), 0.001f)
+        assertEquals(0f, volumeGain(0), 0.001f)
     }
 
     /** 저장값이 범위를 벗어나도 게인은 0..1 을 넘지 않는다. */
     @Test
     fun targetVolumeClampsOutOfRangePercent() {
-        assertEquals(1f, VoiceVolumeRamp.targetVolume(140), 0.001f)
-        assertEquals(0f, VoiceVolumeRamp.targetVolume(-20), 0.001f)
+        assertEquals(1f, volumeGain(140), 0.001f)
+        assertEquals(0f, volumeGain(-20), 0.001f)
     }
 }

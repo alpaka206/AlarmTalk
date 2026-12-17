@@ -18,7 +18,7 @@ struct AlarmEditorSheet: View {
     @EnvironmentObject var alarmKit: AlarmKitViewModel
     @EnvironmentObject var voiceStudio: VoiceStudioViewModel
     @EnvironmentObject var prefetcher: StockClipPrefetcher
-    @EnvironmentObject var socialFeatures: SocialFeatureViewModel
+    @EnvironmentObject var billing: BillingViewModel
     @EnvironmentObject var subscriptions: SubscriptionManager
 
     /// 앱 전역 단일 공휴일 설정(`AlarmTalkApp` 이 주입한다). ⚠ **편집기가 따로 만들지 말 것** — 예전에는
@@ -606,7 +606,7 @@ struct AlarmEditorSheet: View {
         } message: {
             Text(String(localized: "기본 목소리로 바꾸면 지금 입력한 문구가 지워져요."))
         }
-        // 플랜이 시트 오픈 후 비동기로 free 로 확정되는 경우(socialFeatures.subscription
+        // 플랜이 시트 오픈 후 비동기로 free 로 확정되는 경우(billing.subscription
         // 가 늦게 채워질 때) freeVoiceTier 가 뒤늦게 flip 된다. Android 가
         // `LaunchedEffect(freeVoiceTier, playMode)` 로 재확정하듯, freeVoiceTier
         // (및 currentPlan) 변화에도 4-값 잠금을 다시 강제해 유료 컨트롤이 잠깐
@@ -996,7 +996,7 @@ struct AlarmEditorSheet: View {
             return String(localized: "매주 \(days)")
         }
         // mask == 0 : 한 번만 — 다음 발화 날짜를 보여준다(공휴일 OFF 는 의미 없지만 계산은 동일).
-        let fireAt = draftFireAtMillis(now: Int64(Date().timeIntervalSince1970 * 1000))
+        let fireAt = draftFireAtMillis(now: Date().epochMillis)
         // ⚠ **'오늘'/'내일' 을 앞에 붙인다**(안드로이드 `editor2_repeat_today/tomorrow`).
         // 날짜만 있으면 "8월 7일" 이 오늘인지 내일인지 머릿속으로 계산해야 한다 —
         // 알람은 '언제 울리나' 가 전부라 그 한 단어가 실제로 정보를 준다.
@@ -1155,7 +1155,7 @@ struct AlarmEditorSheet: View {
         )
     }
 
-    /// 랜덤 문구가 켜졌을 때 컨텍스트별 필수 정보가 채워졌는지 — `VoiceStudioViewModel.generateTTS` 검증 미러.
+    /// 랜덤 문구가 켜졌을 때 컨텍스트별 필수 정보(날씨 지역·운세 사주)가 채워졌는지.
     var randomPromptSettingsComplete: Bool {
         guard voiceStudio.randomPrompt else { return true }
         let context = activePromptContext
@@ -1189,7 +1189,7 @@ struct AlarmEditorSheet: View {
     /// editorSaveBlockReason 전용 — 현재 선택으로 기존 알람의 TTS 음원을 그대로 재사용할 수
     /// 있는지. saveFlow 와 같은 방식으로 다음 발화 시각을 계산해 넘긴다(랜덤 문구일 때만 의미).
     private var reuseExistingTtsForCurrentSelection: Bool {
-        let fireAt = draftFireAtMillis(now: Int64(Date().timeIntervalSince1970 * 1000))
+        let fireAt = draftFireAtMillis(now: Date().epochMillis)
         return AlarmEditDraft.canReuseExistingTtsAudio(
             existing: editingAlarm,
             selectedProfileID: voiceStudio.selectedProfileID,
@@ -2051,7 +2051,7 @@ struct AlarmEditorSheet: View {
             userId: userID,
             profileId: profileID,
             text: text,
-            // 랜덤이 아닌 경로의 카테고리·언어는 `VoiceStudioViewModel.generateTTS` 와 같다.
+            // 카테고리·언어는 `VoiceStudioViewModel.generateTTS`(직접 입력만 만든다)와 같다.
             category: "custom",
             // 번역을 없앴으므로 직접 입력 캐시 키 언어는 언제나 원문(ko)이다(2026-08-12).
             language: "ko",
@@ -2166,7 +2166,7 @@ struct AlarmEditorSheet: View {
 
     var currentPlan: PlanTier {
         PlanTier.bestKnown(
-            serverSubscription: socialFeatures.subscription,
+            serverSubscription: billing.subscription,
             storeTier: subscriptions.currentTier,
             user: auth.session?.user
         )
@@ -2346,8 +2346,8 @@ struct AlarmEditorSheet: View {
     }
 
     /// 무료 등급 음성 제약을 강제한다 (Android `AlarmEditorScreen.kt:817-836` 미러).
-    /// `freeVoiceTier && playMode != .alarmOnly` 일 때 음성을 다음 4-값으로 고정한다:
-    /// tts_profile 소스 + randomPrompt=true + randomContext='preset' + translate=false.
+    /// `usesStockClips && playMode != .alarmOnly` 일 때 음성을 다음 4-값으로 고정한다:
+    /// tts_profile 소스 + randomPrompt=true + randomContext='preset' + ttsLanguage='ko'.
     /// 값이 실제로 달라질 때만 재할당하고 preparedAlarm 을 무효화한다(무한 무효화 방지).
     @discardableResult
     func coerceFreeVoiceTierConstraints() -> Bool {
@@ -2398,10 +2398,9 @@ struct AlarmEditorSheet: View {
             voiceStudio.randomContext = presetContext
             changed = true
         }
-        // 언어를 비번역 기본값 "ko"(source)로 고정한다. randomPrompt 분기에서
-        // activeLanguage = ttsLanguage 이므로(VoiceStudioViewModel generateTTS:756) translate=false
-        // 라도 stale en/ja 가 그대로 전송돼 서버가 번역 경로로 흐른다. source 로 맞춰 무료
-        // 프리셋 요청이 번역을 유발하지 못하게 막는다(서버가 source of truth, 이는 클라 차단).
+        // 언어를 원문 기본값 "ko" 로 고정한다. 번역은 없앴고(2026-08-12) 서버도 `translate` 를 버리지만,
+        // `ttsLanguage` 는 기존 음원 재사용 판정(`AlarmEditDraft.canReuseExistingTtsAudio`)과 저장 입력
+        // (`currentSaveInputs`)에 실린다 — 옛 알람에서 물려받은 en/ja 가 남으면 같은 선택인데 다른 입력으로 읽힌다.
         if voiceStudio.ttsLanguage != "ko" {
             voiceStudio.ttsLanguage = "ko"
             changed = true
@@ -2701,7 +2700,7 @@ struct AlarmEditorSheet: View {
 
         let existing = editingAlarm
 
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let fireAt = draftFireAtMillis(now: now)
 
         // 단일 저장 버튼 게이트(Android saveEditor 미러). 음성 알람인데 준비된 음원이 없고
@@ -2821,15 +2820,11 @@ struct AlarmEditorSheet: View {
             // 재사용 키는 **보내기 전 값으로** 만든다(`rememberTtsInputAlias` 주석) — 기다리는 사이 바꾼 입력이 이 음성에 묶이지 않게.
             let listenerTitleAtRequest = currentListenerTitle
             let inputKeyAtRequest = ttsInputKeyForReuse(listenerTitle: listenerTitleAtRequest)
+            // 성공 햅틱은 이어지는 finishScheduling 이 울린다 — `generateTTS` 는 울리지 않는다.
             let prepared = await voiceStudio.generateTTS(
                 session: auth.session,
-                alarmHour: draft.hour,
-                alarmMinute: draft.minute,
                 listenerTitleOverride: currentListenerTitle,
-                useListenerTitleOverride: shouldPreserveExistingListenerTitle,
-                // 저장 흐름의 인라인 생성: 성공 햅틱은 이어지는 finishScheduling 이
-                // 울린다. 여기서도 울리면 두 번 진동하므로 억제한다.
-                triggerSuccessHaptic: false
+                useListenerTitleOverride: shouldPreserveExistingListenerTitle
             )
             // 실패 게이트: nil 이면 statusMessage 에 사유가 남고, 레코드를 만들거나
             // finishScheduling 하기 전에 중단한다. draft(시간/이름/반복)는 @State 라 그대로다.

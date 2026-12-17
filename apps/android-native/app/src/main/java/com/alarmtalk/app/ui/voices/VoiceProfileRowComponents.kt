@@ -82,18 +82,6 @@ internal fun VoiceFieldLabel(text: String) {
     )
 }
 
-/** 유료 클론 목소리의 알람 음성 준비 상태(서버 사전렌더 + 로컬 다운로드) 표시용. */
-internal sealed interface CloneVoiceReadiness {
-    /**
-     * 알람 음성이 준비되는 **하나의 진행률**(0~100).
-     *
-     * 서버 생성과 로컬 다운로드는 사용자에게 두 가지 일이 아니라 "알람 음성이 준비되는 중"
-     * 하나다. 단계별로 n/21 을 따로 세면 생성이 끝나는 순간 100% 에서 0% 로 되돌아가
-     * 진행이 후퇴한 것처럼 보인다. 그래서 생성 0~50%, 다운로드 50~100% 로 이어 붙인다.
-     */
-    data class Progress(val percent: Int) : CloneVoiceReadiness
-}
-
 /**
  * **실패를 보이지 않고 다시 건다**(2026-11-09 오너: "생성에 실패했어요를 하지 말고 실패했으면 그냥 생성되고 재시도해야지").
  * 사전렌더가 `failed`(서버 cron 이 5번 시도하고 멈춤)면 목소리 탭이 재시도 라우트를 **스스로** 부른다 — 한 목소리에
@@ -300,7 +288,14 @@ internal fun VoiceProfileRow(
     onDelete: () -> Unit,
     /** 메뉴의 '이 목소리로 새 알람 만들기' — null 이면 그 행을 그리지 않는다. */
     onCreateAlarm: (() -> Unit)? = null,
-    readiness: CloneVoiceReadiness? = null,
+    /**
+     * 유료 클론 목소리의 알람 음성 준비 진행률(0~100, 서버 사전렌더 + 로컬 다운로드). null 이면 그리지 않는다(다 됐거나 모른다).
+     *
+     * 서버 생성과 로컬 다운로드는 사용자에게 두 가지 일이 아니라 "알람 음성이 준비되는 중" 하나다. 단계별로 n/21 을 따로
+     * 세면 생성이 끝나는 순간 100% 에서 0% 로 되돌아가 진행이 후퇴한 것처럼 보인다. 그래서 생성 0~50%, 다운로드 50~100% 로
+     * 이어 붙인다.
+     */
+    readinessPercent: Int? = null,
 ) {
     val isProcessing = profile.status == "processing"
     val isDeleting = profile.status == "deleting"
@@ -341,11 +336,7 @@ internal fun VoiceProfileRow(
         belowContent = {
             // 알람 음성(사전렌더 클립) 준비 상태 — 서버·로컬 둘 다 끝났으면 아무것도 표시하지 않는다.
             // 실패는 그리지 않는다 — 목소리 탭이 스스로 다시 걸고(`VoiceAutoRetry`) 그동안 '준비 중' 으로 보인다.
-            when (readiness) {
-                is CloneVoiceReadiness.Progress -> VoicePrerenderProgressLine(readiness.percent)
-
-                null -> Unit
-            }
+            readinessPercent?.let { VoicePrerenderProgressLine(it) }
         },
     )
     if (menuExpanded) {
@@ -392,7 +383,7 @@ private fun VoiceProfileMenuSheet(
                 )
             }
             WakerSheetOptionRow(
-                title = stringResource(R.string.voicesr_edit_name),
+                title = stringResource(R.string.voices_edit_name_title),
                 selected = false,
                 onClick = {
                     dismiss()

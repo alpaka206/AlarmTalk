@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// 인증된 상태에서 보여주는 본 메인 화면. 3개 탭 라우팅 + 보조 화면 호스트.
 ///
@@ -10,7 +11,7 @@ struct MainTabsView: View {
     @EnvironmentObject private var auth: AuthViewModel
     @EnvironmentObject private var alarmKit: AlarmKitViewModel
     @EnvironmentObject private var voiceStudio: VoiceStudioViewModel
-    @EnvironmentObject private var socialFeatures: SocialFeatureViewModel
+    @EnvironmentObject private var billing: BillingViewModel
     @EnvironmentObject private var store: LocalAlarmStore
     @EnvironmentObject private var stockClipPrefetcher: StockClipPrefetcher
     @EnvironmentObject private var subscriptions: SubscriptionManager
@@ -83,7 +84,7 @@ struct MainTabsView: View {
         }
         let readyOwn = AlarmEditorSheet.readySelectableVoices(in: voiceStudio)
         let plan = PlanTier.bestKnown(
-            serverSubscription: socialFeatures.subscription,
+            serverSubscription: billing.subscription,
             storeTier: subscriptions.currentTier,
             user: auth.session?.user
         )
@@ -181,8 +182,13 @@ struct MainTabsView: View {
                 // (2026-09-17 실기기: 로그인 직후 동의 화면보다 먼저 떴다). 이미 답했으면 no-op.
                 // ⚠ **끝났다고 알린다** — 루트의 안내 판정(`RootView.overlayKey`)이 이 신호로 다시 돈다
                 // (`SystemPermissionPrompts` 주석).
+                // 결제 실패 안내(`billing_hold`)는 서버가 alert 로 보내므로 권한이 있어야 보인다.
+                // 화면 확인 모드에서는 권한 팝업이 화면을 가린다(시뮬레이터엔 탭할 방법이 없다).
                 await SystemPermissionPrompts.shared.track {
-                    await SocialNotificationTracker.requestAuthorizationIfNeeded()
+                    guard !UIPreviewSeed.isEnabled else { return }
+                    let center = UNUserNotificationCenter.current()
+                    guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
+                    _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
                 }
                 SystemPermissionPrompts.shared.markNotificationRequestSettled()
             }
@@ -351,7 +357,7 @@ struct MainTabsView: View {
     /// (알람을 서버로 올리는 동기화는 2026-10-29 에 없앴다 — 서버 알람 사본을 지웠다.)
     private func refreshAll() async {
         await voiceStudio.refreshOnEntry(session: auth.session)
-        await socialFeatures.refreshOnEntry(session: auth.session)
+        await billing.refreshOnEntry(session: auth.session)
         alarmKit.refreshAuthorizationState()
     }
 
@@ -366,20 +372,20 @@ struct MainTabsView: View {
         //   다시 들어와도 재시도가 막힌다(목소리 패널의 중복 `.task` 가 있을 때는 그게 대신
         //   다시 받았지만 이제 없다).
         case .menu:
-            await socialFeatures.refreshOnEntry(session: auth.session)
+            await billing.refreshOnEntry(session: auth.session)
         case .voices:
             // ⚠ **목소리 탭의 이용권 갱신은 빼지 말 것**(2026-08-24 실기기, 스펙 plan-gates §4).
             //   목소리 탭이 앱 시작의 캐시 스냅샷에만 기대면, 다른 기기에서 플랜이 바뀐
             //   사용자가 '추가' 를 눌렀는데 이용권 안내 모달이 뜬다. 목소리 패널이 같은
             //   갱신을 한 번 더 부르던 것은 걷어냈다 — 이 자리가 그 진입의 한 번이다.
             await voiceStudio.refreshOnEntry(session: auth.session)
-            await socialFeatures.refreshOnEntry(session: auth.session)
+            await billing.refreshOnEntry(session: auth.session)
         case .alarms:
             // 권한 상태 새로고침은 로컬-only 라 저렴하다.
             alarmKit.refreshAuthorizationState()
             // 알람 홈의 머리 카드가 이용권을 쓴다 — 안드로이드 알람 탭 진입의 `refreshBilling` 짝. 건너뛸지는 신선도 창이
             // 가른다(목소리·더보기 탭과 같다). 예전에는 여기서 알람을 서버로 올렸다 — 그 사본을 2026-10-29 에 지웠다.
-            await socialFeatures.refreshOnEntry(session: auth.session)
+            await billing.refreshOnEntry(session: auth.session)
         }
     }
 }

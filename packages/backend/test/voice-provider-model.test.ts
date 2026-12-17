@@ -11,19 +11,19 @@ vi.mock('../src/lib/elevenlabs', () => ({
   }),
 }));
 
-import { createSynthesisAttempts } from '../src/lib/voice-provider';
+import { createSynthesisAttempt } from '../src/lib/voice-provider';
 import { SYNTHESIS_PCM_OUTPUT_FORMAT } from '../src/lib/voice-pitch';
 import { tonePcm } from './support/provider-pcm';
 
 function attemptFor(env: Record<string, string | undefined>) {
-  const attempts = createSynthesisAttempts({
+  const attempt = createSynthesisAttempt({
     env: { ELEVENLABS_API_KEY: 'test-key', ...env } as never,
     profile: { elevenlabs_voice_id: 'voice-1' },
     text: '일어나',
     language: 'ko',
   });
-  expect(attempts).toHaveLength(1);
-  return attempts[0]!;
+  expect(attempt).not.toBeNull();
+  return attempt!;
 }
 
 describe('합성 모델 id — 코드 상수 eleven_v4_turbo', () => {

@@ -178,9 +178,13 @@ struct DynamicPromptPreferences: Codable, Equatable {
         )
     }
 
-    var weatherReady: Bool {
-        (weatherCountry).nilIfBlank != nil && (weatherCity).nilIfBlank != nil
+    /// 날씨 지역이 정해졌는가 — 나라·도시 둘 다 있어야 한다. 설정 화면과 편집기(`VoiceStudioViewModel.hasWeatherInfo`)가
+    /// 같은 판정을 쓴다.
+    static func weatherReady(country: String?, city: String?) -> Bool {
+        country.nilIfBlank != nil && city.nilIfBlank != nil
     }
+
+    var weatherReady: Bool { Self.weatherReady(country: weatherCountry, city: weatherCity) }
 
     /// 저장된 글자가 가리키는 지역. 되짚지 못한 옛 글자면 nil(그래도 `weatherReady` 일 수 있다 —
     /// 그 값은 서버의 엄격한 옛 경로로 계속 돈다).
@@ -188,10 +192,10 @@ struct DynamicPromptPreferences: Codable, Equatable {
         WeatherRegions.resolveAlias(country: weatherCountry, city: weatherCity)
     }
 
+    /// 운세 정보가 다 찼는가 — 편집기(`VoiceStudioViewModel.hasFortuneInfo`)·문구 화면과 같은 판정
+    /// (`FortunePromptInputFormat.isComplete`)이다. 형식이 틀린 옛 값은 '미설정' 으로 읽힌다.
     var fortuneReady: Bool {
-        (fortuneGender).nilIfBlank != nil &&
-            (fortuneBirthDate).nilIfBlank != nil &&
-            (fortuneBirthTime).nilIfBlank != nil
+        FortunePromptInputFormat.isComplete(gender: fortuneGender, birthDate: fortuneBirthDate, birthTime: fortuneBirthTime)
     }
 
     private func normalized() -> DynamicPromptPreferences {
@@ -371,21 +375,8 @@ struct TtsGenerateRequest: Encodable {
     var text: String
     var category: String
     var language: String
-    var translate: Bool
+    /// 라이브 랜덤 생성은 서버가 거절한다(`RANDOM_TTS_RETIRED`) — 직접 입력은 false, 등록 미리듣기만 `draftPreview` 와 함께 true.
     var random: Bool
-    /// 랜덤 프롬프트 컨텍스트 (preset / wake_weather / wake_fortune / meal /
-    /// sleep / exercise / love). Android `TtsApi.kt:17` 참고.
-    var randomContext: String?
-    /// 알람이 울릴 시각 (랜덤 프롬프트에 시간 컨텍스트 제공).
-    var alarmHour: Int?
-    var alarmMinute: Int?
-    /// 날씨 랜덤 프롬프트용 위치.
-    var weatherCountry: String?
-    var weatherCity: String?
-    /// 운세 랜덤 프롬프트용 사주.
-    var fortuneGender: String?
-    var fortuneBirthDate: String?
-    var fortuneBirthTime: String?
     /// 목소리가 나를 부를 호칭.
     var listenerTitle: String?
     /// 등록 확인 스텝의 미리듣기 합성인가. 서버가 이때만 `preview_playback_token` 을
@@ -596,7 +587,7 @@ struct BillingSubscription: Codable, Identifiable, Equatable {
     /// `nil` 은 두 가지다: 스토어 결제가 아니거나(프로모), **서버가 아직 이
     /// 필드를 안 주는 구버전**이거나. 어느 쪽이든 안전하다 — 해지를 서버에 물어보고
     /// `STORE_CANCEL_UNSUPPORTED` 를 받으면 관리 시트로 보내는 길이 그대로 있다
-    /// (`SocialFeatureViewModel.cancelSubscription`). 안드로이드가 원래 그 하나만 쓴다.
+    /// (`BillingViewModel.cancelSubscription`). 안드로이드가 원래 그 하나만 쓴다.
     var storeProvider: String?
     /// 기간 끝에 해지하도록 예약됐는가(`cancel_at_period_end`) — 이용권 카드의 상태 줄이 "…까지 사용 후 종료돼요" 를 고른다
     /// (안드로이드 `BillingSubscription.cancelAtPeriodEnd`). 없으면 nil(옛 스냅샷·구버전 서버) — 예약 없음으로 읽는다.
@@ -616,9 +607,16 @@ struct BillingPlan: Codable, Identifiable, Equatable {
 // (`CheckoutVoucher` 도 같은 묶음이다 — 그걸 물던 마지막 응답 필드가 8c15bd81 에서
 // 사라진 뒤 어떤 응답도 쓰지 않아 2026-09-06 에 지웠다.)
 
-/// Backend/Android billing mode contract: `immediate` or `at_period_end`.
+/// 해지 방식 — 서버가 받는 값은 이 둘뿐이다(그 밖은 400 `INVALID_CANCEL_MODE`). 안드로이드와 같은 글자다.
+enum CancellationMode: String, Encodable {
+    /// 이번 이용 기간이 끝날 때 해지.
+    case atPeriodEnd = "at_period_end"
+    /// 지금 해지.
+    case immediate
+}
+
 struct CancelSubscriptionRequest: Encodable {
-    var mode: String
+    var mode: CancellationMode
 }
 
 struct CancelSubscriptionResponse: Decodable, Equatable {

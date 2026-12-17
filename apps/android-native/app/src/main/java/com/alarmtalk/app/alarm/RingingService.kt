@@ -4,7 +4,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -416,7 +415,8 @@ class RingingService : Service() {
             if (forced) {
                 val percent = forcedTonePercent(alarm)
                 Log.w(TAG, "Forcing an audible alarm tone volume=$percent id=${alarm?.id}")
-                setVolume(percent / 100f, percent / 100f)
+                val gain = volumeGain(percent)
+                setVolume(gain, gain)
             } else {
                 applyAlarmVolume(alarm)
             }
@@ -478,7 +478,7 @@ class RingingService : Service() {
             if (!voiceLoopActive || mediaPlayer !== player) return@launch
             val alarmId = alarm?.id
             if (alarmId != null && currentAlarm?.id != alarmId) return@launch
-            val targetVolume = VoiceVolumeRamp.targetVolume(alarm?.voiceVolumePercent ?: 100)
+            val targetVolume = volumeGain(alarm?.voiceVolumePercent ?: 100)
             runCatching {
                 Log.i(TAG, "Repeating voice playback on existing player volume=$targetVolume")
                 player.setVolume(targetVolume, targetVolume)
@@ -499,10 +499,7 @@ class RingingService : Service() {
 
     /** 알람음 플레이어 — 끌 때까지 반복한다. */
     private fun createAlarmTonePlayer(alarm: AlarmEntity?): MediaPlayer? {
-        val alarmAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        val alarmAttributes = alarmToneAttributes()
         val alarmUris = buildList {
             alarm?.alarmSoundUri?.takeIf { it.isNotBlank() }?.let { add(Uri.parse(it)) }
             add(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
@@ -540,17 +537,17 @@ class RingingService : Service() {
         }.getOrNull()
 
     private fun MediaPlayer.applyAlarmVolume(alarm: AlarmEntity?) {
-        val volume = ((alarm?.alarmVolumePercent ?: 100).coerceIn(0, 100)) / 100f
+        val volume = volumeGain(alarm?.alarmVolumePercent ?: 100)
         setVolume(volume, volume)
     }
 
     /**
-     * 목소리 게인을 **첫 샘플부터 target 으로** 건다. 램프 없음(VoiceVolumeRamp 주석 참조).
+     * 목소리 게인을 **첫 샘플부터 target 으로** 건다. 램프 없음(`volumeGain` 주석 참조).
      *
      * `start()` 보다 먼저 불려야 한다 — 그래야 첫 샘플부터 제 크기이고 진폭 점프가 없다.
      */
     private fun applyVoiceVolume(player: MediaPlayer, alarm: AlarmEntity?) {
-        val target = VoiceVolumeRamp.targetVolume(alarm?.voiceVolumePercent ?: 100)
+        val target = volumeGain(alarm?.voiceVolumePercent ?: 100)
         Log.i(TAG, "Applying voice volume target=$target")
         player.setVolume(target, target)
     }
@@ -561,10 +558,7 @@ class RingingService : Service() {
             return
         }
 
-        val alarmAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        val alarmAttributes = alarmToneAttributes()
 
         vibrator?.vibrate(VibrationPatternLibrary.effect(patternName, repeat = true), alarmAttributes)
     }
@@ -746,10 +740,7 @@ class RingingService : Service() {
 
     private fun requestAlarmAudioFocus() {
         val manager = audioManager ?: return
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        val attributes = alarmToneAttributes()
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
             .setAudioAttributes(attributes)
             .setWillPauseWhenDucked(false)

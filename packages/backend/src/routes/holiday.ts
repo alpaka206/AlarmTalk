@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
+import { jsonError } from '../lib/api-error';
 import { computeHolidays, HolidayInputError, sortByDate, type HolidayItem } from '../lib/holidays';
 import { fetchKasiHolidays, mergeKasiOverlay } from '../lib/holidays-kasi';
 import { DATE_RE } from '../lib/validate';
@@ -23,7 +24,7 @@ holiday.get('/', async (c) => {
   const countryRaw = c.req.query('country');
   const country = typeof countryRaw === 'string' ? countryRaw.trim().toUpperCase() : '';
   if (!country) {
-    return c.json({ error: 'country is required', error_code: 'COUNTRY_REQUIRED' }, 400);
+    return jsonError(c, 400, 'COUNTRY_REQUIRED', 'country is required');
   }
 
   // from/to 기본값: 현재 연도 1/1 ~ 12/31 (new Date() 기준).
@@ -35,21 +36,20 @@ holiday.get('/', async (c) => {
   const to = (c.req.query('to') || `${currentYear}-12-31`).trim();
 
   if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
-    return c.json({ error: 'from/to must be YYYY-MM-DD', error_code: 'INVALID_DATE' }, 400);
+    return jsonError(c, 400, 'INVALID_DATE', 'from/to must be YYYY-MM-DD');
   }
   if (from > to) {
-    return c.json({ error: 'from must be <= to', error_code: 'INVALID_RANGE' }, 400);
+    return jsonError(c, 400, 'INVALID_RANGE', 'from must be <= to');
   }
 
   const fromYear = Number(from.slice(0, 4));
   const toYear = Number(to.slice(0, 4));
   if (toYear - fromYear + 1 > MAX_YEARS_SPAN) {
-    return c.json(
-      {
-        error: `Date range too large (max ${MAX_YEARS_SPAN} years)`,
-        error_code: 'RANGE_TOO_LARGE',
-      },
+    return jsonError(
+      c,
       400,
+      'RANGE_TOO_LARGE',
+      `Date range too large (max ${MAX_YEARS_SPAN} years)`,
     );
   }
 

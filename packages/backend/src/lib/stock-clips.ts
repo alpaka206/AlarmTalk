@@ -4,7 +4,7 @@ import type { Env } from '../types';
 import { R2VoiceStorage } from './r2-storage';
 import { sendVoiceShareChangedPush } from './fcm';
 import { computeTtsCacheKey, generatedTtsObjectKey, STOCK_TTS_CACHE_SCOPE } from './audio-cache';
-import { createSynthesisAttempts, normalizeSynthesisLanguage } from './voice-provider';
+import { createSynthesisAttempt, normalizeSynthesisLanguage } from './voice-provider';
 import { appliedPitchSemitones, voicePitchFromRow, type VoicePitch } from './voice-pitch';
 import { CLIP_TAIL_SILENCE_MS, TTS_MODEL_ID } from './tts-model';
 import { withWriteTransaction, type DbExecutor } from './transactions';
@@ -21,6 +21,7 @@ import { measureSynthesis, speechCharacters } from './tts-usage';
 import { holdDevBudget, releaseDevBudget } from './tts-budget';
 import {
   STOCK_CONTENT_BASELINE_SET_IDS,
+  STOCK_CONTENT_LANGUAGES,
   STOCK_CONTENT_SETS,
   stockContentSet,
   stockContentSetForCategory,
@@ -30,8 +31,11 @@ import {
 /** 시스템 스톡 보이스의 소유자(로그인 불가, 발급 전용). migrations.ts #43 과 동일. */
 export const SYSTEM_VOICE_LIBRARY_USER_ID = '70000000-0000-4000-9000-000000000001';
 
-/** 스톡 클립 언어. 세 언어 모두 STOCK_CLIP_PRESETS 에 확정 리터럴로 들어 있다(번역 없음). */
-export const STOCK_CLIP_LANGUAGES = ['ko', 'en', 'ja'] as const;
+/**
+ * 스톡 클립 언어 — 카탈로그(`@alarmtalk/shared` 의 `STOCK_CONTENT_LANGUAGES`)와 같은 목록이다. 세 언어 모두
+ * STOCK_CLIP_PRESETS 에 확정 리터럴로 들어 있다(번역 없음).
+ */
+type StockClipLanguage = (typeof STOCK_CONTENT_LANGUAGES)[number];
 
 /** 목소리 미리듣기(샘플 인사말) 카테고리 — 알람 클립과 구분해 앱에서 따로 쓴다. */
 export const STOCK_GREETING_CATEGORY = 'greeting';
@@ -39,7 +43,7 @@ export const STOCK_GREETING_CATEGORY = 'greeting';
 /** 스톡 프리셋 한 카테고리 — 언어별 확정 리터럴(자리 = variant). */
 export interface StockClipPreset {
   readonly category: string;
-  readonly texts: Readonly<Record<(typeof STOCK_CLIP_LANGUAGES)[number], readonly string[]>>;
+  readonly texts: Readonly<Record<StockClipLanguage, readonly string[]>>;
 }
 
 /** 문구 원본(`stock-content.json`)의 한 묶음을 스톡 프리셋으로. 묶음이 없으면 시작할 때 멈춘다(원본과 코드가 갈라졌다). */
@@ -243,14 +247,14 @@ export function stockReferenceLine(category: string, index: number, language: st
   const preset =
     (reference ? STOCK_CLIP_PRESETS.find((p) => p.category === reference) : undefined) ??
     STOCK_CLIP_PRESETS.find((p) => p.category === key);
-  const texts = preset?.texts[language as (typeof STOCK_CLIP_LANGUAGES)[number]] as readonly string[] | undefined;
+  const texts = preset?.texts[language as StockClipLanguage] as readonly string[] | undefined;
   return texts?.[index] ?? null;
 }
 
 /** 클론 대사에 기본 목소리 대사가 없는 언어는 한국어로 굽는다(등록 화면이 고르게 하는 언어는 ko·en·ja 다). */
-function cloneLineLanguage(language: string): (typeof STOCK_CLIP_LANGUAGES)[number] {
-  return (STOCK_CLIP_LANGUAGES as readonly string[]).includes(language)
-    ? (language as (typeof STOCK_CLIP_LANGUAGES)[number])
+function cloneLineLanguage(language: string): StockClipLanguage {
+  return (STOCK_CONTENT_LANGUAGES as readonly string[]).includes(language)
+    ? (language as StockClipLanguage)
     : 'ko';
 }
 
@@ -534,9 +538,9 @@ export interface StockClipTarget {
   variantIndex: number;
   /**
    * 유료 클론의 클립인가. 낭독 글자는 클론도 시스템도 baseText 리터럴 그대로다(클론은 `cloneFixedLine`) —
-   * 이 값은 클론만의 처리(임대·동의 재확인, 끝 무음, 등록 높이)를 가른다. 이름은 Gemini 가 문구를 만들던 때의 것이다.
+   * 이 값은 클론만의 처리(임대·동의 재확인, 끝 무음, 등록 높이)를 가른다. 저장하지 않는 값이다(대상 목록을 만들 때마다 정한다).
    */
-  toneAdapt: boolean;
+  isClone: boolean;
   /** 그 목소리의 등록 높이(클론만, `PrerenderVoice.pitch`). */
   pitch?: VoicePitch | null;
   claimToken?: string;
@@ -824,7 +828,7 @@ export async function findMissingStockTargets(
             baseText: entry,
             language: lang,
             variantIndex,
-            toneAdapt: Boolean(voice.isClone),
+            isClone: Boolean(voice.isClone),
             pitch: voice.pitch ?? null,
             refreshExisting,
             claimToken: voice.claimToken,
@@ -1522,7 +1526,7 @@ export async function generateStockClip(
     throw new Error('VOICE_BUCKET (R2) is not configured.');
   }
   const assertCloneAuthorization = async () => {
-    if (!target.toneAdapt) return;
+    if (!target.isClone) return;
     if (!target.claimToken) throw new Error('Voice prerender claim token is missing.');
     const authorized = await db.execute({
       sql: `SELECT vp.id FROM voice_profiles vp
@@ -1548,7 +1552,7 @@ export async function generateStockClip(
   //   같은 글자다. v3 시절에는 여기서 문장 끝에 ` ...`(여운 꼬리)를 붙이고 mp3 뒤에 무음을 덧댔는데, v3 가
   //   말끝을 뚝 끊었기 때문이다. v4 Turbo 는 꼬리 없이도 말끝을 스스로 놓아 둘 다 뺐다(2026-09-30 A/B —
   //   `docs/spec/voice-and-message.md` §10). 되살리면 이 글자와 시청본 지문·게시 스크립트의 키가 갈라진다.
-  const attempts = createSynthesisAttempts({
+  const attempt = createSynthesisAttempt({
     env,
     profile: { elevenlabs_voice_id: target.elevenlabsVoiceId },
     text: synthesisText,
@@ -1557,12 +1561,11 @@ export async function generateStockClip(
     // 실패하면 던진다 — 받은 소리로 게시하면 '완료' 로 남아 다시 굽지 않는다(`bakeVoiceMp3`).
     pitch: target.pitch ?? null,
     // 새로 굽는 클립 끝의 무음(`clipTailSilenceMs` — 게시 스크립트와 같은 판정).
-    tailSilenceMs: clipTailSilenceMs(target.category, { clone: target.toneAdapt }),
+    tailSilenceMs: clipTailSilenceMs(target.category, { clone: target.isClone }),
   });
-  if (attempts.length === 0) {
+  if (!attempt) {
     throw new Error('No synthesis provider available (ELEVENLABS_API_KEY missing?)');
   }
-  const attempt = attempts[0]!;
 
   const cacheKey = await computeTtsCacheKey({
     provider: attempt.provider,
@@ -1650,7 +1653,7 @@ export async function generateStockClip(
   const publish = () =>
     withWriteTransaction(db, async (tx) => {
       if (
-        target.toneAdapt &&
+        target.isClone &&
         (await missingConsentType(tx, target.ownerUserId, SENSITIVE_REQUIRED_CONSENTS))
       ) {
         throw new Error('Voice prerender consent was withdrawn.');
@@ -1704,7 +1707,7 @@ export async function generateStockClip(
         target.category,
         language,
         target.variantIndex,
-        target.toneAdapt ? 1 : 0,
+        target.isClone ? 1 : 0,
         target.voiceProfileId,
         // 클레임 토큰만으로는 부족하다 — LRU 회수 뒤 복구(`voice-recover.ts`)는 큐를
         // 건드리지 않고 provider 보이스만 갈아 끼우므로, 유효한 토큰과 바뀐 세대가 공존한다.
@@ -1712,7 +1715,7 @@ export async function generateStockClip(
         target.ownerUserId,
         target.claimToken ?? '',
         // 시스템 갈래 전용 provider 확인(클론은 위 갈래가 이미 본다).
-        target.toneAdapt ? 1 : 0,
+        target.isClone ? 1 : 0,
         target.voiceProfileId,
         target.elevenlabsVoiceId,
       ],

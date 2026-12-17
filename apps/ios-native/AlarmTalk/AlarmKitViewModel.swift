@@ -787,7 +787,7 @@ final class AlarmKitViewModel: ObservableObject {
     ) async -> (recovered: Int, completed: Bool) {
         statusMessage = nil
         let forceHolidayOffRecompute = mode != .normal
-        let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMillis = Date().epochMillis
         let holidayPredicate = holidayStore.holidayPredicate()
         // ⚠ **계정이 없다고 재무장을 통째로 건너뛰지도, 아무나 되살리지도 말 것**
         // (Codex #699 P1 — 두 번에 걸쳐 양쪽 극단을 다 밟았다).
@@ -1530,9 +1530,9 @@ final class AlarmKitViewModel: ObservableObject {
             presentation: presentation,
             metadata: metadata,
             // GROUP 3 (3): alert tint 를 LA 와 동일한 단일 브랜드 토큰으로 둔다.
-            // AlarmTalkTheme.primary 는 AlarmTalkBrand.primaryLight 에서 파생되고,
+            // AlarmTalkPalette.dynamic.primary 는 AlarmTalkBrand.primaryLight/Dark 에서 파생되고,
             // LA 위젯도 AlarmTalkBrand 를 참조하므로 alert tint 와 LA tint 가 동기된다.
-            tintColor: AlarmTalkTheme.primary
+            tintColor: AlarmTalkPalette.dynamic.primary
         )
         let snoozeDuration = Alarm.CountdownDuration(preAlert: nil, postAlert: TimeInterval(record.snoozeMinutes * 60))
         let alertSound = AlarmSoundResolver.makeAlertSound(resolution)

@@ -9,6 +9,7 @@ import SwiftUI
 /// 판정과 기본값은 `StockReplacementStatus` 주석 참조 — **기본값은 막지 않는 쪽**이다.
 /// Android `ui/app/StockReplacementScreen.kt` 의 1:1 포팅.
 struct StockReplacementView: View {
+    @Environment(\.voiceAlarmTheme) private var theme
     let working: Bool
     let onRetry: () -> Void
 
@@ -24,7 +25,7 @@ struct StockReplacementView: View {
     var body: some View {
         BlockingScreen(
             systemImage: "arrow.down.circle",
-            tint: AlarmTalkTheme.primary,
+            tint: theme.palette.primary,
             title: "목소리를 새로 받고 있어요",
             message: "기본 목소리가 바뀌어서 알람에 쓸 음성을 다시 받는 중이에요. 다 받아야 알람이 새 목소리로 울려요.\n\n네트워크가 불안정하면 멈출 수 있어요. 그럴 때는 아래 버튼을 눌러 주세요."
         ) {
@@ -32,7 +33,7 @@ struct StockReplacementView: View {
                 Spacer().frame(height: 12)
                 Text(percentLabel)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(AlarmTalkTheme.primary)
+                    .foregroundStyle(theme.palette.primary)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(.easeInOut(duration: 0.2), value: percentLabel)
@@ -51,7 +52,7 @@ struct StockReplacementView: View {
                 .frame(maxWidth: .infinity, minHeight: 50)
             }
             .buttonStyle(.borderedProminent)
-            .tint(AlarmTalkTheme.primary)
+            .tint(theme.palette.primary)
             .disabled(working)
         }
         // 받는 동안 값이 움직인다(`ClipPreparationView` 와 같은 주기).

@@ -76,7 +76,7 @@ fun cheerCandidatesFrom(
     isCached: (cacheKey: String, audioUrl: String?) -> Boolean,
 ): List<CheerCandidate> =
     cheerPhrasesFrom(clips, voiceProfileId, language)
-        .filter { (clip, _) -> isCached("stock_${clip.messageId}", clip.audioUrl) }
+        .filter { (clip, _) -> isCached(AlarmAudioStore.stockCacheKey(clip.messageId), clip.audioUrl) }
         .map { (_, candidate) -> candidate }
 
 /**
@@ -98,7 +98,7 @@ fun cheerPhrasesFrom(
         }
         .sortedWith(compareBy({ it.category.orEmpty() }, { it.variant }))
         .distinctBy { it.contentId }
-        .map { clip -> clip to CheerCandidate(clip.contentId!!, "stock_${clip.messageId}", clip.text) }
+        .map { clip -> clip to CheerCandidate(clip.contentId!!, AlarmAudioStore.stockCacheKey(clip.messageId), clip.text) }
         .toList()
 
 /**
@@ -285,7 +285,3 @@ internal fun cloneContentSupplementTheme(saved: AlarmEntity, previous: AlarmEnti
     val changed = previous == null || previous.bucketId != theme || previous.voiceProfileId != voiceId
     return theme.takeIf { changed }
 }
-
-/** 응원 보충만 묻는 옛 이름 — [cloneContentSupplementTheme] 이 응원을 돌려줄 때. */
-internal fun needsCloneCheerSupplement(saved: AlarmEntity, previous: AlarmEntity?): Boolean =
-    cloneContentSupplementTheme(saved, previous) == CHEER_BUCKET_ID

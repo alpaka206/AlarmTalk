@@ -39,7 +39,7 @@ struct VoicePreviewConfirmView: View {
     let onMonthlyLimitRejected: () -> Void
 
     /// 이용권 판정에 쓴다(`paidVoiceEntitledNow`).
-    @EnvironmentObject private var socialFeatures: SocialFeatureViewModel
+    @EnvironmentObject private var billing: BillingViewModel
     @EnvironmentObject private var subscriptions: SubscriptionManager
     /// 저장을 이용권 없이 눌렀다 — 이용권 안내 알럿.
     @State private var saveGateOpen = false
@@ -50,7 +50,7 @@ struct VoicePreviewConfirmView: View {
     /// 확정을 다시 판정한다).
     private var paidVoiceEntitledNow: Bool {
         PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(
-            subscriptionResponse: socialFeatures.subscription,
+            subscriptionResponse: billing.subscription,
             storeTier: subscriptions.currentTier,
             user: auth.session?.user
         ))

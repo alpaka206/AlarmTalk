@@ -24,7 +24,7 @@ beforeEach(() => {
 
 describe('billing checkout test-build guard', () => {
   // ⚠ **선물 결제는 2026-10-14 에 없앴다 — 되살리지 말 것**(App Store 심사 지침 3.1.1, 두 번째 반려 —
-  //   `routes/code.ts` 머리말). 스텁이 켜진 빌드라도 `gift: true` 는 아무것도 읽거나 쓰기 전에 거절한다.
+  //   `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 스텁이 켜진 빌드라도 `gift: true` 는 아무것도 읽거나 쓰기 전에 거절한다.
   it.each(['personal', 'family'])(
     'rejects gift checkout (plan %s) with INVALID_REQUEST before touching the DB',
     async (planKey) => {

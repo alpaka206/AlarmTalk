@@ -13,15 +13,6 @@ data class TtsGenerateRequest(
     val text: String = "",
     val category: String,
     val language: String,
-    val translate: Boolean = false,
-    val random: Boolean = false,
-    @SerializedName("random_context") val randomContext: String? = null,
-    @SerializedName("weather_country") val weatherCountry: String? = null,
-    @SerializedName("weather_city") val weatherCity: String? = null,
-    @SerializedName("fortune_gender") val fortuneGender: String? = null,
-    @SerializedName("fortune_birth_date") val fortuneBirthDate: String? = null,
-    @SerializedName("fortune_birth_time") val fortuneBirthTime: String? = null,
-    @SerializedName("listener_title") val listenerTitle: String? = null,
     @SerializedName("draft_preview") val draftPreview: Boolean = false,
     /** 직접 입력 '음성 만들기' 한 번의 id — 같은 입력의 재시도는 같은 값(`ManualRequestIds`). 옛 서버는 무시한다. */
     @SerializedName("request_id") val requestId: String? = null,
@@ -46,7 +37,11 @@ data class TtsGenerateResponse(
     @SerializedName("charged_source") val chargedSource: String? = null,
     /** 기본 제공분에서 차감한 원래 사용월(KST `YYYY-MM`). 기본분이 아니거나 옛 서버면 null. 사용 기록 전용. */
     @SerializedName("usage_month") val usageMonth: String? = null,
-)
+) {
+    /** 캐시에 적을 원본 주소 — 서버 주소가 없으면 R2 객체 키(`r2://<key>`). */
+    val rawAudioUri: String?
+        get() = audioUrl ?: audioObjectKey?.let { "r2://$it" }
+}
 
 /** 직접 입력 문구 만들기 월 한도 사용 현황(선택기 '직접 입력 (남은/총)' 표시용). */
 data class ManualQuotaResponse(

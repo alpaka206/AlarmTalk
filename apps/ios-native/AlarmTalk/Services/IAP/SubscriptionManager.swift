@@ -109,7 +109,7 @@ final class SubscriptionManager: ObservableObject {
     }
 
     /// 백엔드 confirm 이 `success: true` 로 응답한 직후 호출되는 훅.
-    /// AlarmTalkApp 이 기존 구독 fetch 경로(`SocialFeatureViewModel` 의
+    /// AlarmTalkApp 이 기존 구독 fetch 경로(`BillingViewModel` 의
     /// `GET /api/billing/subscription`)를 연결해 서버 구독 상태를 새로고침한다.
     var onServerEntitlementUpdated: (@MainActor () async -> Void)?
 
@@ -525,7 +525,7 @@ final class SubscriptionManager: ObservableObject {
         _ = EntitlementWriter().writeNow("storekit tier") {
             $0.storePlanKey = entitled ? currentTier.rawValue : nil
             $0.storeEntitlementUntilMillis =
-                entitled ? until.map { Int64($0.timeIntervalSince1970 * 1000) } : nil
+                entitled ? until.map { $0.epochMillis } : nil
         }
     }
 
@@ -636,7 +636,7 @@ final class SubscriptionManager: ObservableObject {
         _ = writer.write(accessTicket, "storekit revalidate") {
             $0.storePlanKey = entitled ? scan.tier.rawValue : nil
             $0.storeEntitlementUntilMillis =
-                entitled ? scan.latestExpiry.map { Int64($0.timeIntervalSince1970 * 1000) } : nil
+                entitled ? scan.latestExpiry.map { $0.epochMillis } : nil
         }
     }
 

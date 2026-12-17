@@ -492,7 +492,7 @@ final class AudioCacheStore {
             source: source,
             mimeType: mimeType,
             durationMs: durationMs,
-            createdAtMillis: Int64(Date().timeIntervalSince1970 * 1000),
+            createdAtMillis: Date().epochMillis,
             messageId: messageId,
             rawAudioUri: rawAudioUri
         )
@@ -647,7 +647,7 @@ final class AudioCacheStore {
               let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         else { return nil }
         let date = (attributes[.creationDate] as? Date) ?? (attributes[.modificationDate] as? Date)
-        return date.map { Int64($0.timeIntervalSince1970 * 1000) }
+        return date.map { $0.epochMillis }
     }
 
     /// ⚠ **디렉터리 순서에 기대지 말 것.** 한 키에 본체가 둘 남아 있을 수 있다(확장자가
@@ -749,7 +749,7 @@ final class AudioCacheStore {
             source: "tts_input_alias",
             mimeType: "",
             durationMs: nil,
-            createdAtMillis: Int64(Date().timeIntervalSince1970 * 1000),
+            createdAtMillis: Date().epochMillis,
             messageId: nil,
             rawAudioUri: nil,
             aliasOf: serverCacheKey,
@@ -930,7 +930,7 @@ final class AudioCacheStore {
 
     nonisolated func sweepStaleCache(
         activeCacheKeys: Set<String>,
-        nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        nowMillis: Int64 = Date().epochMillis
     ) {
         guard let directory = try? Self.audioDirectory() else { return }
         let fileManager = FileManager.default
@@ -1007,7 +1007,7 @@ final class AudioCacheStore {
         let attributes = try? FileManager.default.attributesOfItem(atPath: audioURL.path)
         let date = (attributes?[.creationDate] as? Date) ?? (attributes?[.modificationDate] as? Date)
         guard let date else { return nil }
-        return Int64(date.timeIntervalSince1970 * 1000)
+        return date.epochMillis
     }
 
     // MARK: Helpers

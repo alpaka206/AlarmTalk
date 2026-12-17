@@ -21,7 +21,7 @@ vi.mock('../src/lib/r2-storage', () => ({
 
 vi.mock('../src/lib/voice-provider', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/voice-provider')>()),
-  createSynthesisAttempts: ({
+  createSynthesisAttempt: ({
     profile,
     pitch,
   }: {
@@ -29,23 +29,21 @@ vi.mock('../src/lib/voice-provider', async (importOriginal) => ({
     pitch?: VoicePitch | null;
   }) => {
     pitchesSeen.push(pitch);
-    return [
-      {
+    return {
+      provider: 'elevenlabs',
+      providerVoiceId: profile.elevenlabs_voice_id,
+      modelId: 'eleven_v4_turbo',
+      outputFormat: 'mp3',
+      pitchSemitones: pitch?.semitones ?? 0,
+      synthesize: async () => ({
+        bytes: new Uint8Array([1, 2, 3]),
+        mimeType: 'audio/mpeg',
+        outputFormat: 'mp3',
         provider: 'elevenlabs',
         providerVoiceId: profile.elevenlabs_voice_id,
         modelId: 'eleven_v4_turbo',
-        outputFormat: 'mp3',
-        pitchSemitones: pitch?.semitones ?? 0,
-        synthesize: async () => ({
-          bytes: new Uint8Array([1, 2, 3]),
-          mimeType: 'audio/mpeg',
-          outputFormat: 'mp3',
-          provider: 'elevenlabs',
-          providerVoiceId: profile.elevenlabs_voice_id,
-          modelId: 'eleven_v4_turbo',
-        }),
-      },
-    ];
+      }),
+    };
   },
 }));
 

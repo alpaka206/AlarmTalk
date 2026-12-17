@@ -7,6 +7,7 @@ import UIKit
 /// 기본 목소리 교체(`StockReplacementView`)가 함께 쓴다. 화면마다 다른 것은 아이콘·문구·
 /// 버튼뿐이다.
 struct BlockingScreen<Detail: View, Actions: View>: View {
+    @Environment(\.voiceAlarmTheme) private var theme
     let systemImage: String
     let tint: Color
     let title: LocalizedStringKey
@@ -40,7 +41,7 @@ struct BlockingScreen<Detail: View, Actions: View>: View {
 
             Text(title)
                 .font(.title2.weight(.bold))
-                .foregroundStyle(AlarmTalkTheme.text)
+                .foregroundStyle(theme.palette.onBackground)
                 .multilineTextAlignment(.center)
 
             detail()
@@ -49,7 +50,7 @@ struct BlockingScreen<Detail: View, Actions: View>: View {
 
             Text(message)
                 .font(.body)
-                .foregroundStyle(AlarmTalkTheme.textSecondary)
+                .foregroundStyle(theme.palette.onSurfaceVariant)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -64,7 +65,7 @@ struct BlockingScreen<Detail: View, Actions: View>: View {
           .frame(maxWidth: .infinity, minHeight: scrollMinHeight)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AlarmTalkTheme.background)
+        .background(theme.palette.background)
     }
 }
 

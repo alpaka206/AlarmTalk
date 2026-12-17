@@ -1,6 +1,7 @@
 package com.alarmtalk.app.network
 
 import com.alarmtalk.app.BuildConfig
+import com.alarmtalk.app.core.AlarmTalkLog
 import java.util.concurrent.TimeUnit
 import okhttp3.Authenticator
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -105,10 +106,10 @@ object AlarmTalkApiClient {
                     body.takeIf { it.isNotBlank() }?.let { org.json.JSONObject(it) }
                 }.getOrNull()
                 val errorCode = parsed?.optString("error_code")?.takeIf { it.isNotBlank() }
-                if (errorCode == "CONSENT_REQUIRED") {
+                if (errorCode == AlarmTalkLog.CONSENT_REQUIRED_CODE) {
                     val consent = parsed?.optString("consent")?.takeIf { it.isNotBlank() }
                     runCatching { unauthorizedHandler.onConsentRequired(consent) }
-                } else if (errorCode == "ACCOUNT_PENDING_DELETION") {
+                } else if (errorCode == AlarmTalkLog.ACCOUNT_PENDING_DELETION_CODE) {
                     val failedToken = response.request.header("Authorization")
                         ?.removePrefix("Bearer ")
                         ?.trim()

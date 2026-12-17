@@ -4,10 +4,8 @@ import { withRetryableWriteTransaction, type DbExecutor } from './transactions';
 import type { DeletedPushTarget } from './fcm';
 import { cancelActiveSubscriptionsForUser } from './billing-cancel';
 import { enqueueUserVoiceArtifacts } from './audio-retention';
-import type { DowngradedAlarm } from './paid-voice-cleanup';
-import { revokeDeletedVoices } from './voice-revocation';
-
-const TEXT_ENCODER = new TextEncoder();
+import { revokeDeletedVoices, type VoiceRevocationNotifications } from './voice-revocation';
+import { sha256Hex } from './jose';
 
 /** 탈퇴 유예 기간(일). 신청하고 이만큼 지나면 크론이 파기한다(`index.ts` 의 유예 파기). */
 export const DELETION_GRACE_DAYS = 30;
@@ -168,14 +166,8 @@ export function billingRetentionUntil(now: Date): Date {
  * user_id 를 비가역 가명 키로 변환한다 (개인정보보호법 제2조 가명처리).
  * pseudonym = SHA-256(user_id + salt). salt(=PASSWORD_PEPPER) 없이는 원본을 복원할 수 없다.
  */
-async function pseudonymizeUserId(userId: string, salt: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    TEXT_ENCODER.encode(`${userId}:${salt ?? ''}`),
-  );
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+export function pseudonymizeUserId(userId: string, salt: string): Promise<string> {
+  return sha256Hex(`${userId}:${salt ?? ''}`);
 }
 
 /**
@@ -280,7 +272,7 @@ export async function pseudonymizeBillingForRetention(
   //   **선물 구매는 구독 행을 만들지 않았다** — `store_transactions` 에 `subscription_id`
   //   가 NULL 인 행으로만 남는다. 그런데 `purgeUserAccount` 는 그 표를 통째로 지우므로,
   //   선물을 산 사람이 탈퇴하면 **대금결제 기록이 사라진다** — 전자상거래법상 5년 보존이 깨진다.
-  //   선물은 2026-10-14 에 없앴지만(App Store 심사 지침 3.1.1 — `routes/code.ts` 머리말, 되살리지
+  //   선물은 2026-10-14 에 없앴지만(App Store 심사 지침 3.1.1 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」, 되살리지
   //   말 것) 그 전에 쓰인 행은 이력으로 남으므로 이 갈래는 **지우지 않는다.**
   const oneTime = await tx.execute({
     sql: `SELECT st.id, st.plan_key, st.created_at, st.last_paid_at, st.provider, st.provider_transaction_id,
@@ -326,16 +318,11 @@ export async function pseudonymizeBillingForRetention(
 }
 
 /**
- * 탈퇴 커밋 후 보내야 할 알림. 둘 다 그대로 `notifyDowngradedAlarms` 의 3·4번째 인자다
+ * 탈퇴 커밋 후 보내야 할 알림. 그대로 `notifyDowngradedAlarms` 의 3번째 인자다
  * (파기는 유예 크론 하나다 — 즉시 삭제 `DELETE /user/me` 는 2026-10-15 에 지웠다).
  * 탈퇴하는 계정 자신은 빠진다 — 그 기기는 곧 사라진다(`revokeDeletedVoices` 의 `excludeOwnerUserIds`).
  */
-export type AccountPurgeNotifications = {
-  /** 서버가 강등한 알람 — 서버 알람 사본을 지운 뒤(#147)로는 언제나 비어 있다(`revokeDeletedVoices`). */
-  downgradedAlarms: DowngradedAlarm[];
-  /** 목소리 접근권을 잃은 계정들 — 그 기기가 제 알람을 내린다(`VoiceRevocationNotifications`). */
-  voiceAccessRevokedUserIds: string[];
-};
+export type AccountPurgeNotifications = VoiceRevocationNotifications;
 
 /**
  * 사용자 계정과 모든 관련 데이터를 영구 삭제한다. DELETE /user/me 핸들러와 탈퇴 유예
@@ -365,7 +352,6 @@ export async function purgeUserAccount(
       );
     }
   }
-  const revokedTargets: DowngradedAlarm[] = [];
   const voiceAccessRevokedUserIds: string[] = [];
   // 결과를 읽지 않는 쓰기를 모아 두는 자리(아래 `tx.batch` 한 번으로 나간다).
   const writes: InStatement[] = [];
@@ -400,7 +386,6 @@ export async function purgeUserAccount(
       // 내 기기는 곧 사라진다 — 나에게 보내는 철회 푸시는 받을 사람이 없다.
       excludeOwnerUserIds: userIds,
     });
-    revokedTargets.push(...revocation.downgradedAlarms);
     voiceAccessRevokedUserIds.push(...revocation.voiceAccessRevokedUserIds);
 
     // 철회를 기록한 **뒤에** 구독을 끊는다(위 ⚠ — 순서를 뒤집지 말 것).
@@ -557,5 +542,5 @@ export async function purgeUserAccount(
   // 모아 둔 쓰기를 **한 번의 요청**으로 보낸다(위 주석 참조).
   await tx.batch(writes);
 
-  return { downgradedAlarms: revokedTargets, voiceAccessRevokedUserIds };
+  return { voiceAccessRevokedUserIds };
 }

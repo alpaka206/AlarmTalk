@@ -46,48 +46,25 @@ import { planBulkRerender, readTtsBudgetConfig, runWithConcurrency } from '../sr
 import { speechCharacters } from '../src/lib/tts-usage.ts';
 import { argValue, hasFlag, readEnvVar } from './env-file.ts';
 import {
+  findRepoRoot,
+  STOCK_LANGUAGES,
+  stockClipFileName,
+  SYSTEM_VOICES,
+  type StockLanguage,
+} from './stock-voices.ts';
+import {
   computeFingerprint,
   fingerprintKey,
   loadFingerprints,
   saveFingerprints,
 } from './stock-preview-fingerprint.ts';
 
-/**
- * ⚠ `import.meta.url` 로 저장소 뿌리를 잡지 않는다. 이 스크립트는 extensionless import 를
- *   쓰는 서버 소스를 그대로 가져오므로 **esbuild 로 번들해서** 돌리는데, 그러면
- *   `import.meta.url` 이 번들 위치(임시 폴더)를 가리켜 `voice-preview/` 를 못 찾는다.
- *   실제로 그렇게 "240개 전부 없음" 으로 읽었다. cwd 에서 위로 올라가며 찾는다.
- */
-function findRepoRoot(): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 8; i += 1) {
-    if (existsSync(resolve(dir, 'packages/backend')) && existsSync(resolve(dir, 'apps'))) {
-      return dir;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  throw new Error(`저장소 뿌리를 못 찾았다(cwd=${process.cwd()}). packages/backend 에서 실행할 것.`);
-}
-
+// 저장소 뿌리는 cwd 에서 찾는다 — 번들해서 돌리므로 `import.meta.url` 을 못 쓴다(`findRepoRoot`).
 const REPO_ROOT = findRepoRoot();
 const BACKEND_DIR = resolve(REPO_ROOT, 'packages/backend');
 const OUT_ROOT = resolve(REPO_ROOT, 'voice-preview');
 
-/**
- * 교체 후의 시스템 목소리 4종. `migrations.ts` #111 과 **같은 값**이어야 한다 —
- * 다르면 시청본과 실제 알람이 다른 목소리가 된다.
- */
-const VOICES: { name: string; providerVoiceId: string }[] = [
-  { name: '시우', providerVoiceId: '1W00IGEmNmwmsDeYy7ag' },
-  { name: '미나', providerVoiceId: 'aiUUgjHa4mpHf6UenZuf' }, // #111 이 안 건드리는 유일한 목소리
-  { name: '도현', providerVoiceId: 'MFZUKuGQUsGJPQjTS4wC' },
-  { name: '애니', providerVoiceId: 'OSwaPSNdfituxkWcjlkR' },
-];
-
-const LANGUAGES = ['ko', 'en', 'ja'] as const;
-type Language = (typeof LANGUAGES)[number];
+type Language = StockLanguage;
 
 /**
  * 제공자에게 실제로 보내는 글자. 서버(`generateStockClip`)와 **같은 함수**(`systemStockTexts`)로 만든다 —
@@ -138,9 +115,9 @@ function collectTargets(): Target[] {
   const onlyVoice = argValue('--voice');
   const onlyCategory = argValue('--category');
   const targets: Target[] = [];
-  for (const language of LANGUAGES) {
+  for (const language of STOCK_LANGUAGES) {
     if (onlyLang && onlyLang !== language) continue;
-    for (const voice of VOICES) {
+    for (const voice of SYSTEM_VOICES) {
       if (onlyVoice && onlyVoice !== voice.name) continue;
       const dir = outputDir(language, voice.name);
       for (const preset of STOCK_CLIP_PRESETS) {
@@ -148,7 +125,7 @@ function collectTargets(): Target[] {
         const texts = preset.texts[language] as readonly string[] | undefined;
         if (!texts) continue;
         texts.forEach((text, variant) => {
-          const fileName = `${preset.category}_${String(variant).padStart(2, '0')}.mp3`;
+          const fileName = stockClipFileName(preset.category, variant);
           targets.push({
             language,
             voiceName: voice.name,

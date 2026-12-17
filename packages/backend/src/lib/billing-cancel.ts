@@ -5,7 +5,6 @@ import {
   clonedVoiceReleaseStatements,
   deletePaidVoiceDataForUser,
   deleteSensitiveVoiceDataForUser,
-  type DowngradedAlarm,
 } from './paid-voice-cleanup';
 import { logStructured } from './logger';
 import type { PlayEnv } from './play-subscriptions';
@@ -318,12 +317,9 @@ export async function sweepPaidVoiceRetention(
   db: Client,
   now: Date,
 ): Promise<{
-  targets: DowngradedAlarm[];
   cleanedUserPks: string[];
   voiceAccessRevokedUserIds: string[];
 }> {
-  // 이 정리로 강등된 알람들 — 호출자가 커밋 후 신호를 보낸다.
-  const downgraded = new Map<string, DowngradedAlarm>();
   // 실제로 음성 데이터를 정리한 사용자들 — 이 계정에 접근권 상실을 알린다(알람은 기기에만 있다, #147).
   const cleanedUserPks: string[] = [];
   const voiceAccessRevokedUserIds = new Set<string>();
@@ -365,7 +361,6 @@ export async function sweepPaidVoiceRetention(
         return result;
       });
       if (!revocation) continue;
-      for (const target of revocation.downgradedAlarms) downgraded.set(target.alarmId, target);
       for (const id of revocation.voiceAccessRevokedUserIds) voiceAccessRevokedUserIds.add(id);
       cleanedUserPks.push(userPk);
     } catch (err) {
@@ -377,7 +372,6 @@ export async function sweepPaidVoiceRetention(
     }
   }
   return {
-    targets: Array.from(downgraded.values()),
     cleanedUserPks,
     voiceAccessRevokedUserIds: Array.from(voiceAccessRevokedUserIds),
   };
@@ -771,10 +765,5 @@ export async function processSubscriptionExpiry(
 
   // 보관 정리로 목소리를 잃은 계정은 plan_changed 로는 기기 알람이 안 내려간다 — 이유는
   // buildDowngradeSignals 참고. 계정마다 voice_access_revoked 를 보낸다.
-  await notifyDowngradedAlarms(
-    db,
-    env,
-    sweptVoiceData.targets,
-    sweptVoiceData.voiceAccessRevokedUserIds,
-  );
+  await notifyDowngradedAlarms(db, env, sweptVoiceData.voiceAccessRevokedUserIds);
 }

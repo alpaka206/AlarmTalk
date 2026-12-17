@@ -821,7 +821,7 @@ struct AuthEmailVerifyButton: View {
             }
             .font(theme.typography.labelLarge)
             // 인증됨은 눌리지 않지만 '꺼진 버튼' 이 아니라 '마친 상태' 로 읽혀야 한다 — 강조색.
-            .foregroundStyle(verified ? AuthSceneColors.accent : (enabled ? AuthSceneColors.text : Color.white.opacity(0x8C / 255.0)))
+            .foregroundStyle(verified ? AuthSceneColors.accent : (enabled ? AuthSceneColors.text : AuthSceneColors.textDisabled))
             .frame(minWidth: 56)
             .frame(minHeight: AuthControlHeight)
             .padding(.horizontal, 16)
@@ -892,7 +892,7 @@ struct AuthCodeConfirmRow: View {
                     .font(theme.typography.labelLarge)
                     // 꺼진 글자는 55% — 다른 인증 버튼(`AuthEmailVerifyButton`)·안드로이드 `authOutlinedButtonColors` 와 같다.
                     // 35% 는 대비 3.15:1 로 읽기 어려워 2026-08-17 에 올렸는데 이 버튼만 빠져 있었다(2026-11-22).
-                    .foregroundStyle(confirmEnabled ? AuthSceneColors.text : Color.white.opacity(0x8C / 255.0))
+                    .foregroundStyle(confirmEnabled ? AuthSceneColors.text : AuthSceneColors.textDisabled)
                     .frame(minHeight: AuthControlHeight)
                     // 좌우 24 — 안드로이드 `OutlinedButton` 기본 여백과 같다(예전 iOS 만 18).
                     .padding(.horizontal, 24)

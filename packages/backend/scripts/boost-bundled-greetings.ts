@@ -20,12 +20,13 @@
  */
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 
 import { TTS_LOUDNESS_BOOST_DB } from '../src/lib/tts-model.ts';
 import { clipTailSilenceMs, STOCK_GREETING_CATEGORY } from '../src/lib/stock-clips.ts';
 import { SYNTHESIS_PCM_SAMPLE_RATE } from '../src/lib/voice-pitch.ts';
 import { type BundledClip, bundledVoiceClips, LANDING_AUDIO_DIR, RAW_DIR } from './bundled-voice-clips.ts';
+import { findRepoRoot } from './stock-voices.ts';
 import {
   afconvertDecoder,
   boostMp3,
@@ -33,18 +34,6 @@ import {
   readLoudnessBoostMarker,
   readMp3Layout,
 } from './mp3-loudness-boost.ts';
-
-/** 번들해서 돌리므로 `import.meta.url` 은 임시 폴더를 가리킨다 — cwd 에서 위로 찾는다(다른 스톡 스크립트와 같다). */
-function findRepoRoot(): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 8; i += 1) {
-    if (existsSync(resolve(dir, 'packages/backend')) && existsSync(resolve(dir, 'apps'))) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  throw new Error(`저장소 뿌리를 못 찾았다(cwd=${process.cwd()}). packages/backend 에서 실행할 것.`);
-}
 
 const REPO_ROOT = findRepoRoot();
 /** afconvert 가 쓰는 중간 파일 자리(곧바로 지운다). */

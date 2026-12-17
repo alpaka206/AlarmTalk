@@ -47,7 +47,7 @@ struct AlarmsListView: View {
                         if let displayedMessage {
                             Text(displayedMessage)
                                 .font(.footnote)
-                                .foregroundStyle(AlarmTalkTheme.textSecondary)
+                                .foregroundStyle(theme.palette.onSurfaceVariant)
                                 .padding(.horizontal, 4)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())

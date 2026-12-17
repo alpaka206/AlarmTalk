@@ -9,8 +9,9 @@ object AlarmContract {
 
     /**
      * 사용자가 울림 알림을 **스와이프로 치웠을 때** 발송된다(setDeleteIntent).
-     * ACTION_DISMISS 와 결과는 같지만 끝맺음 목소리를 재생하지 않는다 — 배너를 치웠는데
-     * 목소리가 몇 초 더 나오면 "안 꺼졌다"로 느껴지기 때문.
+     * 결과는 ACTION_DISMISS 와 **같다** — 예전에는 '알람 + 목소리' 의 끝맺음 목소리를 건너뛰는 갈래였는데, 그 재생 방식이
+     * 사라져(CLAUDE.md 「재생 방식은 둘뿐」) 건너뛸 것이 없다. 로그에서 해제 경로(알림 치움)를 가르려고, 그리고 이미 올라 있는
+     * 알림의 delete intent 가 이 액션을 가리키므로 남겨 둔다.
      */
     const val ACTION_DISMISS_SILENT = "com.alarmtalk.app.action.DISMISS_SILENT"
 

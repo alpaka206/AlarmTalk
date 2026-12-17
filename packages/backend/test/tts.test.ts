@@ -1928,7 +1928,6 @@ describe('POST /tts/generate — 렌더 지문과 서비스 재렌더', () => {
         voiceProfileId: V1,
         voiceGeneration: '',
         language: 'ko',
-        translate: false,
         text: TEXT,
       }),
     ]);
@@ -2004,7 +2003,6 @@ describe('POST /tts/generate — 렌더 지문과 서비스 재렌더', () => {
       voiceProfileId: V1,
       voiceGeneration: '',
       language: 'ko',
-      translate: false,
       text: TEXT,
     });
     const lookup = mockDB.sideCalls.find((c) => c.sql.includes('AND logical_key = ?'));

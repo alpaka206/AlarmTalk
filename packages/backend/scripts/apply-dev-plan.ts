@@ -10,10 +10,10 @@
  *   옵션: --days <n> (기본 30), --env-file <파일> (기본 .dev.vars.dev)
  */
 
-import { createClient } from '@libsql/client';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { argValue, loadEnvFile } from './env-file.ts';
+import { argValue } from './env-file.ts';
+import { openTursoFromEnvFile } from './turso-env.ts';
 import { PERSONAL_PLAN_ID } from './plan-seeds.ts';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -29,13 +29,7 @@ async function main(): Promise<void> {
   if (!email) throw new Error('--email 이 필요합니다.');
   const days = Number(argValue('--days') ?? '30');
 
-  const vars = loadEnvFile(DEV_VARS);
-  const url = vars.TURSO_DATABASE_URL;
-  const authToken = vars.TURSO_AUTH_TOKEN;
-  if (!url || !authToken) {
-    throw new Error(`TURSO_DATABASE_URL / TURSO_AUTH_TOKEN 이 ${DEV_VARS} 에 없음`);
-  }
-  const db = createClient({ url, authToken });
+  const { db } = openTursoFromEnvFile(DEV_VARS);
 
   const userRes = await db.execute({
     sql: 'SELECT id, email, plan FROM users WHERE email = ? LIMIT 1',

@@ -13,7 +13,7 @@ final class PaidVoiceGateTests: XCTestCase {
     // MARK: - 헬퍼
 
     private func paidVoiceAlarm() -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var record = LocalAlarmRecord(
             id: UUID().uuidString,
             label: "아침",
@@ -287,14 +287,14 @@ extension PaidVoiceGateTests {
     /// 알람이 유료로 분류돼 잠겼다. 실계정 `ronald@estsoft.com`(구독 이력 0건)의 07:30
     /// 알람이 서버에 `mode=sound-only` 로 박혀 있었다.
     func test_말할_자원이_없으면_유료_목소리가_아니다() {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var record = LocalAlarmRecord(
             id: UUID().uuidString,
             label: "아침",
             hour: 7,
             minute: 30,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now,
             updatedAtMillis: now
         )
@@ -310,14 +310,14 @@ extension PaidVoiceGateTests {
 
     /// 반대 방향 — 자원이 있으면 그대로 대상이다(위 수정이 게이트를 뚫지 않았는지).
     func test_클론_목소리_알람은_여전히_강등_대상이다() {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var record = LocalAlarmRecord(
             id: UUID().uuidString,
             label: "아침",
             hour: 7,
             minute: 30,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now,
             updatedAtMillis: now
         )

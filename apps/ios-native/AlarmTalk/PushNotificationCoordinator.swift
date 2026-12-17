@@ -579,7 +579,7 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate {
             let promoted = deps.voiceStudio.promoteConvertedReceivedAlarms(
                 alarmStore: deps.alarmStore,
                 ownerUserId: ownerID,
-                entitlementConfirmed: deps.socialFeatures.entitlementSnapshotComplete
+                entitlementConfirmed: deps.billing.entitlementSnapshotComplete
             )
             // ⚠ **제자리 교체는 위 대조로 절대 안 걸린다** — 프로필 id 가 그대로 살아 있다.
             // 서버가 준 `custom_audio_invalidated_at` 이 지난번과 다르면 그 목소리의 직접
@@ -705,7 +705,7 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate {
             await auth?.refreshUser()
         }
         deps.push.onPlanChanged = {
-            await deps.socialFeatures.refreshAll(session: deps.auth.session, force: true)
+            await deps.billing.refreshAll(session: deps.auth.session, force: true)
             // ⚠ **StoreKit 도 다시 읽는다**(2026-09-01 리뷰). 기간 중 환불·회수는 캐시에
             // 남은 **원래 만료 시각**을 무효로 만드는데, 그 신호는 판정 1단이라 서버가
             // 무엇을 말하든 이깁니다 — 다시 읽지 않으면 그 시각까지 클론이 예약된 채 남는다.
@@ -730,7 +730,7 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate {
             // ⚠ **스냅샷이 반쪽이면 돌리지 않는다.** `refreshAll` 은 갈래마다 따로 실패를
             // 삼켜서, 새 구독 응답과 옛 `users.plan` 이 섞일 수 있다 — 그 상태로 돌리면
             // 지금 유료인 사용자의 목소리 알람이 기본 목소리가 된다.
-            guard deps.socialFeatures.entitlementSnapshotComplete else { return }
+            guard deps.billing.entitlementSnapshotComplete else { return }
             _ = await AlarmScheduleReconciler.reconcile(
                 store: deps.alarmStore,
                 alarmKit: deps.alarmKit,
@@ -768,7 +768,7 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate {
         }
 
         BackgroundSyncTask.register(
-            socialFeatures: deps.socialFeatures,
+            billing: deps.billing,
             store: deps.alarmStore,
             alarmKit: deps.alarmKit,
             // 주기 사이클이 목소리 접근권을 다시 받아야 한다(푸시를 놓쳤을 때의 그물).

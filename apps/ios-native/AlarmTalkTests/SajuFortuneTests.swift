@@ -145,7 +145,7 @@ final class SajuFortuneBindingTests: XCTestCase {
     func test_twentyBoundClipsPickByDayPillar_fiveKeepTheOldHash() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
-        let fireAt = Int64(calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 7))!.timeIntervalSince1970 * 1000)
+        let fireAt = calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 7))!.epochMillis
         let saju = fortuneAlarm(keys: (0..<20).map { "stock_s\($0)" }, fireAtMillis: fireAt)
         XCTAssertEqual(
             BucketVariantResolver.variantIndex(for: saju, calendar: calendar),
@@ -171,7 +171,7 @@ final class SajuFortuneBindingTests: XCTestCase {
         japanese.timeZone = TimeZone(identifier: "Asia/Tokyo")!
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        let fireAt = Int64(gregorian.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 7))!.timeIntervalSince1970 * 1000)
+        let fireAt = gregorian.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 7))!.epochMillis
         XCTAssertEqual(SajuFortune.epochDay(millis: fireAt, calendar: japanese), SajuFortune.parseBirthDate("2026-11-30")!)
         XCTAssertEqual(BucketVariantResolver.localDateString(millis: fireAt, calendar: japanese), "2026-11-30")
     }
@@ -219,8 +219,8 @@ final class SajuFortuneBindingTests: XCTestCase {
         var cheer = cloneAlarm
         cheer.bucketId = CheerVariety.bucketID
         XCTAssertEqual(CheerVariety.cloneSupplementTheme(saved: cheer, previous: nil), "cheer")
-        XCTAssertTrue(CheerVariety.needsCloneSupplement(saved: cheer, previous: nil))
-        XCTAssertFalse(CheerVariety.needsCloneSupplement(saved: cloneAlarm, previous: nil))
+        XCTAssertTrue(CheerVariety.cloneSupplementTheme(saved: cheer, previous: nil) == CheerVariety.bucketID)
+        XCTAssertFalse(CheerVariety.cloneSupplementTheme(saved: cloneAlarm, previous: nil) == CheerVariety.bucketID)
         XCTAssertNil(CheerVariety.cloneSupplementTheme(saved: cloneAlarm, previous: cloneAlarm))
         XCTAssertNil(CheerVariety.cloneSupplementTheme(saved: fortuneAlarm(keys: []), previous: nil))
     }

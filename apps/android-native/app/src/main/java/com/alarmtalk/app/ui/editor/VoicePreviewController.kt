@@ -1,6 +1,8 @@
 package com.alarmtalk.app
 
 import com.alarmtalk.app.alarm.AlarmStreamVolume
+import com.alarmtalk.app.core.AlarmTalkLog
+import com.alarmtalk.app.alarm.alarmSpeechAttributes
 import com.alarmtalk.app.alarm.openAlarmPreviewPlayer
 import android.content.Context
 import android.media.MediaPlayer
@@ -25,7 +27,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 알람 편집기의 목소리 미리듣기 — 목소리 고르기 시트의 인사말 '듣기' 와 '목소리 크기' 화면의 알람 크기 미리듣기.
+ * 알람 편집기의 미리듣기 — 목소리 고르기 시트의 인사말 '듣기', '목소리 크기' 화면의 알람 크기 미리듣기,
+ * 직접 녹음 카드의 녹음 ▶([playUri]).
+ *
+ * ⚠ **편집기에서 기기 알람 볼륨(`AlarmStreamVolume.Owner.PREVIEW`)을 올리는 주인은 이것 하나다.** 예전에는 편집기가
+ * 녹음 ▶ 용 `MediaPlayer` 를 따로 들고 같은 PREVIEW 슬롯을 올리고 되돌렸다. 슬롯에는 '누가' 가 PREVIEW 하나뿐이라,
+ * 한쪽이 이미 가득 올려 둔 위에서 다른 쪽이 올리면(가득이라 아무것도 적지 않는다) 그 다른 쪽의 정리가 **먼저 올린 쪽의
+ * 원래 값으로 되돌려** 아직 울리는 미리듣기를 작게 만들 수 있었다. 플레이어도 하나라 두 미리듣기가 겹쳐 나지 않는다.
  *
  * 둘 다 **울림과 같은 스트림**(`alarmSpeechAttributes` — USAGE_ALARM)으로 낸다(CLAUDE.md 「미리듣기는 울림과 같은
  * 스트림이어야 한다」). 다른 것은 크기다 — 인사말은 목소리 탭의 인사말 '듣기'(`VoiceProfileManagementPanel.playGreeting`)
@@ -51,13 +59,21 @@ internal class VoicePreviewController(
     private var alarmVolumePreview = false
     private var previewRequestId by mutableIntStateOf(0)
 
+    /** 녹음 ▶([playUri])이 재생(준비 포함) 중인가. */
+    var uriPreviewActive by mutableStateOf(false)
+        private set
+
+    /** 녹음 ▶ 이 아직 준비 중인가(prepare 가 끝나기 전). */
+    var uriPreviewPreparing by mutableStateOf(false)
+        private set
+
     /**
      * 재생 중인 알람 크기 미리듣기의 **게인만** 바꾼다(다시 틀지 않는다).
      * 슬라이더를 끄는 동안 소리가 그 자리에서 커지고 작아진다.
      */
     fun updateAlarmVolume(volumePercent: Int) {
         if (!alarmVolumePreview) return
-        val gain = com.alarmtalk.app.alarm.VoiceVolumeRamp.targetVolume(volumePercent)
+        val gain = com.alarmtalk.app.alarm.volumeGain(volumePercent)
         runCatching { mediaPlayer?.setVolume(gain, gain) }
     }
 
@@ -95,7 +111,74 @@ internal class VoicePreviewController(
         mediaPlayer = null
         playingVoiceId = null
         preparingVoiceId = null
+        uriPreviewActive = false
+        uriPreviewPreparing = false
         restoreAlarmStreamIfRaised()
+    }
+
+    /** 녹음 ▶ 만 멈춘다 — 목소리 미리듣기가 나는 중이면 그대로 둔다. */
+    fun stopUriPreview() {
+        if (uriPreviewActive) stopPreview()
+    }
+
+    /** 목소리 미리듣기(인사말·알람 크기)만 멈춘다 — 녹음 ▶ 이 나는 중이면 그대로 둔다. */
+    fun stopVoicePreview() {
+        if (!uriPreviewActive) stopPreview()
+    }
+
+    /**
+     * 녹음 ▶ — [uri] 의 오디오를 울릴 때와 같은 크기로 튼다. **토글이다** — 이미 틀고 있으면 멈춘다.
+     *
+     * 울림과 같은 게인([volumePercent])을 걸고 기기 알람 볼륨을 울림처럼 가득 올린다(2026-09-09 실기기 제보:
+     * "예시로 들려준 것과 울리는 것의 크기가 달랐다"). `MediaPlayer.setVolume` 은 **스트림 볼륨에 곱해지는 상대값**이라,
+     * 울림은 스트림을 가득 올려 놓고 나는데 미리듣기는 기기에 설정된 값 위에서 났다 — 알람 볼륨이 7/15 인 폰에서는 울림이
+     * 두 배 컸다. 되돌리는 것은 [stopPreview] 다(프로세스가 죽어도 다음 실행의 `restoreIfLeftOver` 가 되돌린다).
+     *
+     * prepare 는 비동기다 — 그동안 [uriPreviewPreparing] 이 켜진다.
+     */
+    fun playUri(uri: Uri, volumePercent: Int) {
+        if (uriPreviewActive) {
+            stopPreview()
+            return
+        }
+        stopPreview()
+        uriPreviewActive = true
+        uriPreviewPreparing = true
+        val player = MediaPlayer()
+        // 울림과 같은 스트림(USAGE_ALARM) — 기본값(USAGE_MEDIA)이면 미리듣기는 미디어 볼륨으로 나 크기 설정을 검증할 수 없다.
+        runCatching { player.setAudioAttributes(alarmSpeechAttributes()) }
+        mediaPlayer = player
+        runCatching {
+            player.setDataSource(context, uri)
+            player.setOnPreparedListener { prepared ->
+                if (mediaPlayer !== prepared) {
+                    prepared.release()
+                    return@setOnPreparedListener
+                }
+                runCatching {
+                    uriPreviewPreparing = false
+                    raiseAlarmStreamForPreview()
+                    val gain = com.alarmtalk.app.alarm.volumeGain(volumePercent)
+                    prepared.setVolume(gain, gain)
+                    prepared.start()
+                }.onFailure { error ->
+                    AlarmTalkLog.reportError("Failed to start alarm audio preview", error)
+                    stopPreview()
+                }
+            }
+            player.setOnCompletionListener { completed ->
+                if (mediaPlayer === completed) stopPreview() else completed.release()
+            }
+            player.setOnErrorListener { failed, what, extra ->
+                AlarmTalkLog.reportError("Alarm audio preview error what=$what extra=$extra")
+                if (mediaPlayer === failed) stopPreview() else failed.release()
+                true
+            }
+            player.prepareAsync()
+        }.onFailure { error ->
+            AlarmTalkLog.reportError("Failed to prepare alarm audio preview", error)
+            stopPreview()
+        }
     }
 
     /**
@@ -231,7 +314,7 @@ internal class VoicePreviewController(
         val player = openAlarmPreviewPlayer { setDataSource(context, uri) }
         alarmVolumePercent?.let {
             // 울릴 때와 같은 매핑을 쓴다 — 여기만 다른 식으로 계산하면 미리듣기와 알람이 어긋난다.
-            val gain = com.alarmtalk.app.alarm.VoiceVolumeRamp.targetVolume(it)
+            val gain = com.alarmtalk.app.alarm.volumeGain(it)
             player.setVolume(gain, gain)
         }
         // ⚠ **여기서 스트림을 올리지 않는다.** 이 함수는 실패하거나 버려질 수 있고

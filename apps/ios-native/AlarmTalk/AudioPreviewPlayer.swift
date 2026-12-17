@@ -40,14 +40,14 @@ final class AudioPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegat
 
     /// 미리듣기. 언제나 처음부터 재생하고, `stopAfterMs` 가 주어지면 그 길이만큼 재생 후
     /// 자동 정지한다(편집기의 직접 녹음 미리듣기가 알람 구간만 들려주려고 넘긴다).
-    /// (안드로이드 `startPreparedPreview` 는 끝 시각을 받지 않는다.)
+    /// (안드로이드 `VoicePreviewController.playUri` 는 끝 시각을 받지 않는다.)
     /// - Parameter volumePercent: `nil` 이면 게인을 건드리지 않는다(목소리 고르는 자리의
     ///   미리듣기는 기본 크기다). 값이 있으면 **`play()` 전에** 걸어 첫 샘플부터 그 크기로
     ///   나가게 한다. 울림 경로(AlarmVoicePlayer.swift)가 이미 그렇게 하고,
     ///   안드로이드 미리듣기도 `createPlayer` 에서 `setVolume` 을 먼저 건다.
     ///   목소리 크기 화면의 '이 크기로 들어보기' 가 이 값을 넘긴다 — 저장될 게인 그대로다.
     ///   (iOS 에는 안드로이드의 알람 스트림 같은 구분이 없어 카테고리는 그대로 두고
-    ///   플레이어 게인만 맞춘다. 값 매핑은 안드로이드 `VoiceVolumeRamp` 와 같은 선형이다.)
+    ///   플레이어 게인만 맞춘다. 값 매핑은 안드로이드 `volumeGain` 과 같은 선형이다.)
     ///   ⚠ **뒤에 걸지 말 것**(2026-09-07 리뷰 34차). 「소리는 첫 샘플부터 제 크기다」는
     ///   이 앱의 규약이고(CLAUDE.md), 크기를 재려고 만든 화면이 100%로 시작하면 안 된다.
     func play(url: URL, stopAfterMs: Int? = nil, volumePercent: Int? = nil) throws {

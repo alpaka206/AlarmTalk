@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import type { AppEnv } from '../src/types';
-import { ownAlarmIdentity } from '../src/lib/alarm-identity';
+import { ownAlarmIdentity } from '../src/routes/alarm-mutation';
 import { fakeAuthMiddleware, jsonReq } from './helpers';
 
 /**

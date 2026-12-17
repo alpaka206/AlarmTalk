@@ -147,7 +147,7 @@ Room/로컬 JSON의 첫 방출을 실제 데이터와 구분하는 규칙이다.
 마이그레이션 #147(`drop-alarms`)이 서버 알람 표를 지웠다(`DROP TABLE IF EXISTS alarms` — 그 표를 가리키는 외래 키·트리거는
 없다). 1.3 두 앱은 알람을 올리지 않는다 — 안드로이드 `syncNow`·`AlarmSyncService`·`RemoteAlarmApi`·`RemoteAlarmMapper`, iOS
 `RemoteAlarmSyncViewModel`·`RemoteAlarmPushSync`·`RemoteAlarmMapper`·알람 API 메서드를 지웠다. 알람 탭에 들어오면 두 앱 모두
-**이용권만** 다시 받는다(안드로이드 `refreshBilling`, iOS `socialFeatures.refreshOnEntry` — [plan-gates.md](plan-gates.md) §4).
+**이용권만** 다시 받는다(안드로이드 `refreshBilling`, iOS `billing.refreshOnEntry` — [plan-gates.md](plan-gates.md) §4).
 
 **옛 앱(1.2.16)은 그대로 올린다** — 알람을 저장·켜고 끄고·지울 때마다 `POST/PATCH/DELETE /alarm`. 서버
 (`routes/alarm-mutation.ts`)는 **형식만 예전처럼 보고 아무것도 저장하지 않는다** — DB 를 부르지 않는다.
@@ -479,15 +479,15 @@ v1.3 W06(#950)이 홈 알람 목록 위에 다음 알람의 상태 카드(권한
 | 규칙 | 백엔드 | 안드로이드 | iOS |
 | --- | --- | --- | --- |
 | 서버에는 알람이 없다 — 표 삭제 · 지운 표를 부르는 SQL 없음(2026-10-29) | `lib/migrations.ts` #147 `drop-alarms` · 회귀 `test/insert-columns-exist.test.ts` 「소스의 SQL 이 마이그레이션이 지운 표를 부르지 않는다」 | 올리기 경로 없음 — 회귀 `ServerCopyRemovalTest`(「알람을 서버로 올리는 길이 없다」) · 동기 칸 `data/AlarmConstants.kt` 의 `AlarmSyncStates`(읽는 곳 없음) | 올리기 경로 없음 · 동기 칸 `LocalAlarmStore.nextLocalSyncState`(읽는 곳 없음) |
-| 옛 앱의 올리기 — 저장 없이 되돌려 준다(형식 400 · 같은 기기 id 면 같은 서버 id · DB 를 부르지 않는다) | `routes/alarm-mutation.ts`(`POST /`·`PATCH /:id`·`DELETE /:id`) · `lib/alarm-identity.ts` 의 `ownAlarmIdentity` · 칸 검사 `routes/alarm-helpers.ts` 의 `validateAlarmFields` — 회귀 `test/alarm-compat.test.ts` | 보내지 않는다(1.3) | 보내지 않는다(1.3) |
+| 옛 앱의 올리기 — 저장 없이 되돌려 준다(형식 400 · 같은 기기 id 면 같은 서버 id · DB 를 부르지 않는다) | `routes/alarm-mutation.ts`(`POST /`·`PATCH /:id`·`DELETE /:id`) · 같은 파일의 `ownAlarmIdentity` · 칸 검사 `routes/alarm-helpers.ts` 의 `validateAlarmFields` — 회귀 `test/alarm-compat.test.ts` | 보내지 않는다(1.3) | 보내지 않는다(1.3) |
 | 남을 가리키는 `target_user_id` 는 403 `NOT_CONNECTED`, 그 밖은 무시 | `routes/alarm-mutation.ts` 의 `POST /` | 보내지 않는다 | 보내지 않는다 |
-| 알람 탭 진입 = 이용권만 다시 받기(알람 올리기 없음) | — | `ui/app/AlarmTalkApp.kt` 의 탭 효과 `NativeTab.Alarms` → `refreshBilling` | `MainTabsView.refreshForSelectedTab` 의 `.alarms` → `socialFeatures.refreshOnEntry` |
+| 알람 탭 진입 = 이용권만 다시 받기(알람 올리기 없음) | — | `ui/app/AlarmTalkApp.kt` 의 탭 효과 `NativeTab.Alarms` → `refreshBilling` | `MainTabsView.refreshForSelectedTab` 의 `.alarms` → `billing.refreshOnEntry` |
 | 한국 음력 공휴일 폴백 | 서버 공휴일 동기화는 기존 경로 유지 | `IcuLunarConverter`의 ICU dangi | `KoreanLunarHolidayEngine.seoulLunar`의 ICU dangi |
 | 공휴일 국가 = 지역의 나라(설정의 '공휴일 달력' 행 없음) | — | 고를 때 `WeatherRegionHolidaySync.onRegionSaved`(설정 `SettingsScreen`·편집기 `AlarmEditorScreen`), 받을 때 `adoptAccountPromptSettings` → `WeatherRegionHolidaySync.onAccountRegionReceived`(`data/WeatherRegionSettings.kt`) ← `MainViewModel.onAccountPromptSettingsReceived` ← `AlarmTalkApp` 의 `LaunchedEffect` — 회귀 `WeatherRegionPickerTest`·`AccountPromptSettingsAdoptionTest` | 고를 때 `HolidayStore.adoptCountry(ofWeatherRegion:)` ← `SettingsView`·`AlarmEditorSheet.syncOwnPromptPreferences`, 받을 때 `DynamicPromptPreferences.adoptAccount` 가 `.accepted` 면 `HolidayStore.adoptCountry(ofAccountWeatherRegion:userID:)`(판정 `countryForAccountRegion`) ← `AlarmTalkApp` 의 계정 설정 관찰 — 회귀 `WeatherRegionCatalogTests`·`AccountPromptSettingsAdoptionTests`·`EditorPromptPreferenceUpdateTests` |
 | 나라(달력)가 바뀌면 공휴일off 반복 알람 다시 잡기(멱등 · 앱 시작마다 한 번 · 스누즈·울림·일회성 제외 · 수정 시각 그대로) | — | `HolidayCountryPreferenceStore.countryCode` 수집(`MainViewModel` init) → `AlarmRepository.refreshHolidayOffAlarms`(`ensureHolidaysSynced` 먼저, `reschedulePendingAlarmsLocked` 의 `recomputeHolidayOff`) — 회귀 `HolidayCountryRescheduleTest` | 달력 표지 `HolidayStore.holidayCalendarMarker`(`:pending`) → `HolidayOffRescheduler.runIfNeeded` → `AlarmKitViewModel.recoverScheduledAlarms(forceHolidayOffRecompute: true)` → `LocalAlarmStore.recomputeHolidayOffFireTime`(바뀐 게 없거나 스누즈·울림이면 건너뜀, 수정 시각 그대로) ← `AlarmTalkApp` 의 `holidayOffRescheduleKey` — 회귀 `HolidayOffReschedulerTests` |
 | 1-1 계정 떠날 때 끄기 | — | `data/AlarmRepository.detachAlarmsOnSignOut` | `AlarmKitViewModel.stopAllScheduledAlarms(store:ownerUserId:)` ← `AuthViewModel.onLeaveAccountStopAlarms` |
 | 1-1 탈퇴가 지울 서버 알람 행이 없다(#147 — 예전 `DELETE FROM alarms` 를 지웠다) | `lib/account-deletion.ts` 의 `purgeUserAccount` | — | — |
-| 1-1 목소리가 사라질 때 걷어내기 — 서버는 깨울 계정만(목소리 주인 + 그 목소리로 만든 문구의 주인, 떠나는 계정 제외), 알람은 기기가 내린다 | `lib/voice-revocation.ts` 의 `revokeDeletedVoices`(탈퇴·목소리 삭제·플랜 강등 공용 — `downgradedAlarms` 는 언제나 빈 목록) → `lib/fcm.ts` 의 `notifyDowngradedAlarms`(계정 단위 `voice_access_revoked`) · 회귀 `test/account-purge-residue.test.ts` 「철회 신호는 A 의 목소리로 문구를 만든 B 가 받고…」 | `VoiceAccessSyncWorker` | `PushNotificationCoordinator.onAuthoritativeRefresh` |
+| 1-1 목소리가 사라질 때 걷어내기 — 서버는 깨울 계정만(목소리 주인 + 그 목소리로 만든 문구의 주인, 떠나는 계정 제외), 알람은 기기가 내린다 | `lib/voice-revocation.ts` 의 `revokeDeletedVoices`(탈퇴·목소리 삭제·플랜 강등 공용 — 계정 목록만 돌려준다) → `lib/fcm.ts` 의 `notifyDowngradedAlarms`(계정 단위 `voice_access_revoked`) · 회귀 `test/account-purge-residue.test.ts` 「철회 신호는 A 의 목소리로 문구를 만든 B 가 받고…」 | `VoiceAccessSyncWorker` | `PushNotificationCoordinator.onAuthoritativeRefresh` |
 | 1-1 자동 401 은 제외 | — | `AuthSessionStore` 주석의 자동/명시 구분 | `signOut(revokeOnServer:)` 는 훅을 부르지 않음 |
 | 1-2 목록 소유자 필터 | — | `data/AlarmDao` 의 `(ownerUserId IS NULL OR ownerUserId = :callerUserId)` | `LocalAlarmStore.alarms(visibleTo:)` |
 | 1-2 서버 전송 소유자 필터 — **없다**(2026-10-29, 알람을 올리지 않는다. 레거시 귀속 `settlePendingAlarmOwnership` 은 로그인·로그아웃 정리와 예약 직전에 그대로 돈다) | — | — | — |

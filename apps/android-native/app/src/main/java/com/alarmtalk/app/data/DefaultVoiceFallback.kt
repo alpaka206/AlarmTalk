@@ -122,7 +122,7 @@ fun defaultVoiceClipSet(
     val complete = completeDefaultVoiceClips(clips, voiceProfileId, bucket, language, expectedVariants)
         ?: return null
     return complete.map { clip ->
-        val key = AlarmAudioStore.STOCK_CACHE_KEY_PREFIX + clip.messageId
+        val key = AlarmAudioStore.stockCacheKey(clip.messageId)
         val audio = cached(key, clip.audioUrl) ?: return null
         DefaultVoiceClip(
             messageId = clip.messageId,

@@ -121,7 +121,6 @@ describe('에러 코드 목록', () => {
 const KNOWN_INDIRECTIONS = [
   /^errorBody\(/, //                        auth.ts — 상태만 갈래별로 다른 자리
   /^fieldError\s*,/, //                     alarm-mutation.ts — validateAlarmFields 의 결과
-  /^checkoutDisabledResponse\(\)\s*,/, //    billing-mutation.ts
   /^\{\s*\.\.\./, //                       voice-profile.ts — 공용 거절 상수를 편 것
 ];
 

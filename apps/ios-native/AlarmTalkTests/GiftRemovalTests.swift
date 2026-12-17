@@ -10,7 +10,7 @@ import XCTest
 /// 선물 상품·구매·코드 등록·공유 문구를 서버와 두 앱에서 전부 없앴다 — **되살리지 말 것.**
 /// 할인·무료 이용은 스토어의 오퍼 코드(App Store 오퍼 코드·Play 프로모션 코드)로 준다.
 ///
-/// 상품 목록은 `SubscriptionManagerTests` 가, 오류 문구 표는 `SocialFeatureViewModelBillingTests` 가 고정한다.
+/// 상품 목록은 `SubscriptionManagerTests` 가, 오류 문구 표는 `BillingViewModelTests` 가 고정한다.
 /// 여기서는 **사용자에게 보이는 글자**를 본다 — 앱 번들에 실린 번역(ko·en·ja)의 원문 키와 값 어디에도 선물이라는
 /// 말이 없어야 한다.
 final class GiftRemovalTests: XCTestCase {

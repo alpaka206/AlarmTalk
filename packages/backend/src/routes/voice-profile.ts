@@ -9,7 +9,7 @@ import { parsePageParams, UUID_RE } from '../lib/validate';
 import { errorName, logRouteError, logStructured } from '../lib/logger';
 import { jsonError } from '../lib/api-error';
 import { R2VoiceStorage, MAX_VOICE_UPLOAD_BYTES } from '../lib/r2-storage';
-import { createEnrollmentAttempts, UnsupportedVoiceProviderError } from '../lib/voice-provider';
+import { createEnrollmentAttempt } from '../lib/voice-provider';
 import { hasPersonalVoiceAccess, loadHasPersonalVoiceAccess, paidUserPlanSql } from '../lib/billing-helpers';
 import { missingConsentType, SENSITIVE_REQUIRED_CONSENTS } from '../lib/consent';
 import { withWriteTransaction, type DbExecutor } from '../lib/transactions';
@@ -992,16 +992,10 @@ voiceProfile.patch('/:id', async (c) => {
       }
       await schedulePostCommitFanout(
         c,
-        notifyDowngradedAlarms(
-          db,
-          c.env,
-          [],
-          replaced.voiceAccessRevokedUserIds,
-          {
-            replacedVoiceProfileId: String(replaced.profile.id ?? '') || undefined,
-            replacedGeneration: replaced.customAudioInvalidatedAt ?? undefined,
-          },
-        ),
+        notifyDowngradedAlarms(db, c.env, replaced.voiceAccessRevokedUserIds, {
+          replacedVoiceProfileId: String(replaced.profile.id ?? '') || undefined,
+          replacedGeneration: replaced.customAudioInvalidatedAt ?? undefined,
+        }),
       );
       // 새 목소리 클립으로 갈아타라는 신호는 모든 preset 게시가 끝난 뒤 notifyVoicePrerenderComplete 가 보낸다.
       // `replaced: true` 는 등록 기기가 **자기 직접 입력 알람을 곧바로 내리는** 신호다
@@ -1428,31 +1422,20 @@ voiceProfile.post('/clone', async (c) => {
     monthlyLedgerId = insertResult.ledgerId;
     insertedProfileId = profileId;
 
-    const attempts = createEnrollmentAttempts({
+    const attempt = createEnrollmentAttempt({
       env: c.env,
       audioData: audioBuffer,
       name,
       audioMimeType,
       audioFileName: audioFile.name || undefined,
     });
-    let lastError: unknown = new Error('No voice provider is configured.');
-    let provider = '';
-    let voiceId = '';
-    for (const attempt of attempts) {
-      try {
-        const result = await attempt.enroll();
-        provider = result.provider;
-        voiceId = result.providerVoiceId;
-        providerVoiceCreated = true;
-        createdProviderVoiceId = voiceId;
-        break;
-      } catch (err) {
-        lastError = err;
-        if (err instanceof UnsupportedVoiceProviderError) continue;
-        if (attempt !== attempts[attempts.length - 1]) continue;
-      }
-    }
-    if (!voiceId) throw lastError;
+    if (!attempt) throw new Error('No voice provider is configured.');
+    const enrolled = await attempt.enroll();
+    const provider = enrolled.provider;
+    const voiceId = enrolled.providerVoiceId;
+    providerVoiceCreated = true;
+    createdProviderVoiceId = voiceId;
+    if (!voiceId) throw new Error('No voice provider is configured.');
 
     const completion = await withWriteTransaction(db, async (tx) => {
       const missingConsent = await missingConsentType(tx, userPk, SENSITIVE_REQUIRED_CONSENTS);
@@ -2215,7 +2198,7 @@ voiceProfile.delete('/:id', async (c) => {
 
   const ph = inPlaceholders(ids);
   const draftOnly = c.req.query('draftOnly') === 'true';
-  const noRevocation = { downgradedAlarms: [], voiceAccessRevokedUserIds: [] };
+  const noRevocation = { voiceAccessRevokedUserIds: [] };
 
   const deletionState = await withWriteTransaction(db, async (tx) => {
     const current = await tx.execute({
@@ -2326,12 +2309,7 @@ voiceProfile.delete('/:id', async (c) => {
   // ⚠ 맨 `await` 로 되돌리지 말 것 — 응답 뒤 완료를 보장하는 것은 waitUntil 뿐이다.
   await schedulePostCommitFanout(
     c,
-    notifyDowngradedAlarms(
-      db,
-      c.env,
-      deletionState.revocation.downgradedAlarms,
-      deletionState.revocation.voiceAccessRevokedUserIds,
-    ),
+    notifyDowngradedAlarms(db, c.env, deletionState.revocation.voiceAccessRevokedUserIds),
   );
 
   const profile = deletionState.profile;

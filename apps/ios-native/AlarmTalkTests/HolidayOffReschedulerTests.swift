@@ -246,7 +246,7 @@ final class HolidayOffReschedulerTests: XCTestCase {
     func test_새_달력의_공휴일을_건너뛰고_수정_시각은_그대로다() throws {
         let (store, url) = makeStore()
         defer { try? FileManager.default.removeItem(at: url) }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let before = try holidayOffAlarm(store: store, nowMillis: now)
         let oldFireDay = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(before.fireAtMillis) / 1000))
         // 새 나라의 달력에서는 그날이 공휴일이다.
@@ -264,7 +264,7 @@ final class HolidayOffReschedulerTests: XCTestCase {
     func test_달력이_그대로면_다시_걸지_않는다() throws {
         let (store, url) = makeStore()
         defer { try? FileManager.default.removeItem(at: url) }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let record = try holidayOffAlarm(store: store, nowMillis: now)
 
         XCTAssertNil(store.recomputeHolidayOffFireTime(id: record.id, nowMillis: now, isHoliday: { _ in false }))
@@ -273,7 +273,7 @@ final class HolidayOffReschedulerTests: XCTestCase {
     func test_스누즈_울리는_중_일회성은_건드리지_않는다() throws {
         let (store, url) = makeStore()
         defer { try? FileManager.default.removeItem(at: url) }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let snoozed = try holidayOffAlarm(store: store, nowMillis: now, state: .snoozed)
         let ringing = try holidayOffAlarm(store: store, nowMillis: now, state: .ringing)
         let oneShot = try holidayOffAlarm(store: store, nowMillis: now, repeatDaysMask: 0)

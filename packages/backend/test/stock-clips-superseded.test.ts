@@ -37,24 +37,22 @@ vi.mock('../src/lib/r2-storage', () => ({
 
 vi.mock('../src/lib/voice-provider', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/voice-provider')>()),
-  createSynthesisAttempts: ({ profile }: { profile: { elevenlabs_voice_id: string } }) => [
-    {
-      provider: 'elevenlabs',
-      providerVoiceId: profile.elevenlabs_voice_id,
-      modelId: 'test-model',
-      outputFormat: 'mp3',
-      synthesize: async () => {
-        return {
-          bytes: new Uint8Array([1, 2, 3]),
-          mimeType: 'audio/mpeg',
-          outputFormat: 'mp3',
-          provider: 'elevenlabs',
-          providerVoiceId: profile.elevenlabs_voice_id,
-          modelId: 'test-model',
-        };
-      },
+  createSynthesisAttempt: ({ profile }: { profile: { elevenlabs_voice_id: string } }) => ({
+    provider: 'elevenlabs',
+    providerVoiceId: profile.elevenlabs_voice_id,
+    modelId: 'test-model',
+    outputFormat: 'mp3',
+    synthesize: async () => {
+      return {
+        bytes: new Uint8Array([1, 2, 3]),
+        mimeType: 'audio/mpeg',
+        outputFormat: 'mp3',
+        provider: 'elevenlabs',
+        providerVoiceId: profile.elevenlabs_voice_id,
+        modelId: 'test-model',
+      };
     },
-  ],
+  }),
 }));
 
 import { generateStockClip, PrerenderSupersededError } from '../src/lib/stock-clips';
@@ -128,7 +126,7 @@ const inFlightTarget = {
   language: 'ko',
   variantIndex: 0,
   baseText: '좋은 아침',
-  toneAdapt: true,
+  isClone: true,
   claimToken: 'TOKEN-1',
   refreshExisting: true,
 } as never;

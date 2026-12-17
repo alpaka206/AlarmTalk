@@ -80,7 +80,7 @@ final class ReceivedAlarmConversionTests: XCTestCase {
         XCTAssertNil(converted.bucketId)
         XCTAssertNil(converted.bucketClipKeys)
         // 서버의 받은 알람 행과 끊고, 아직 서버에 없는 새 내 알람으로 둔다.
-        XCTAssertEqual(converted.origin, AlarmOrigin.localOwned.rawValue)
+        XCTAssertEqual(converted.origin, AlarmOrigin.localOwned)
         XCTAssertNil(converted.remoteAlarmId)
         XCTAssertNil(converted.lastSyncedAtMillis)
         XCTAssertEqual(converted.syncState, AlarmSyncState.localOnly.rawValue)
@@ -123,11 +123,11 @@ final class ReceivedAlarmConversionTests: XCTestCase {
         let store = LocalAlarmStore(storageURL: url)
         await store.waitUntilLoadedFromDisk(timeout: 5)
         XCTAssertTrue(store.hasLoadedFromDisk)
-        XCTAssertEqual(store.record(id: "recv-1")?.origin, AlarmOrigin.localOwned.rawValue)
+        XCTAssertEqual(store.record(id: "recv-1")?.origin, AlarmOrigin.localOwned)
         XCTAssertFalse(store.alarms.contains { $0.origin == ReceivedAlarmConversion.legacyReceivedOrigin })
 
         let onDisk = try JSONDecoder().decode([LocalAlarmRecord].self, from: Data(contentsOf: url))
-        XCTAssertEqual(onDisk.first { $0.id == "recv-1" }?.origin, AlarmOrigin.localOwned.rawValue)
+        XCTAssertEqual(onDisk.first { $0.id == "recv-1" }?.origin, AlarmOrigin.localOwned)
         XCTAssertEqual(onDisk.first { $0.id == "recv-1" }?.voiceProfileId, substituteSystemVoiceID)
         // 2단계가 볼 행으로 계정별로 적었다.
         XCTAssertEqual(ReceivedAlarmPromotionStore().pendingIDs(for: owner), ["recv-1"])

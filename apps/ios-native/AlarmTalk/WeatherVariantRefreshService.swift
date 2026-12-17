@@ -56,7 +56,7 @@ final class WeatherVariantRefreshService {
     func refreshDue(
         token: String,
         ownerUserId: String?,
-        nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        nowMillis: Int64 = Date().epochMillis
     ) async -> Int {
         guard let owner = ownerUserId?.nilIfBlank else { return 0 }
         let due = store.alarms(visibleTo: owner)
@@ -121,7 +121,7 @@ final class WeatherVariantRefreshService {
                 store.applyWeatherVariant(
                     id: current.id,
                     index: index,
-                    resolvedAtMillis: Int64(Date().timeIntervalSince1970 * 1000)
+                    resolvedAtMillis: Date().epochMillis
                 )
                 if didChange {
                     changed += 1

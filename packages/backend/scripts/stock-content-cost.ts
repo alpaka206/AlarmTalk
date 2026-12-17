@@ -18,9 +18,10 @@
 import { STOCK_CONTENT_LANGUAGES, STOCK_CONTENT_SETS, type StockContentSet } from '@alarmtalk/shared';
 import { CLONE_CONTENT_SUPPLEMENTS, systemStockTexts } from '../src/lib/stock-clips.ts';
 import { argValue } from './env-file.ts';
+import { SYSTEM_VOICES } from './stock-voices.ts';
 
-/** 기본 목소리 4종 — `publish-stock-clips.ts`·`prerender-stock-preview.ts` 의 `VOICES` 와 같은 목록이다(이름만 쓴다). */
-export const SYSTEM_VOICE_NAMES = ['시우', '미나', '도현', '애니'] as const;
+/** 기본 목소리 4종의 이름 — 시청본·게시와 같은 목록(`stock-voices.ts` 의 `SYSTEM_VOICES`)이다. */
+export const SYSTEM_VOICE_NAMES = SYSTEM_VOICES.map((voice) => voice.name);
 
 export interface LanguageCost {
   language: string;

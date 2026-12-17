@@ -19,19 +19,15 @@
  * 이 스크립트는 **파일을 쓰지 않는다.** 만들어진 코드를 표준출력으로 내보내니, 눈으로
  * 확인한 뒤 `src/lib/migrations.ts` 에 붙인다.
  */
-import { createClient } from '@libsql/client';
-import { loadEnvFile } from './env-file.ts';
+import { argValue } from './env-file.ts';
+import { openTursoFromEnvFile } from './turso-env.ts';
 
-const envFileIndex = process.argv.indexOf('--env-file');
-if (envFileIndex < 0 || !process.argv[envFileIndex + 1]) {
+const envFile = argValue('--env-file');
+if (!envFile) {
   console.error('사용법: --env-file .dev.vars.prod');
   process.exit(1);
 }
-const vars = loadEnvFile(process.argv[envFileIndex + 1]!);
-const db = createClient({
-  url: vars.TURSO_DATABASE_URL!,
-  authToken: vars.TURSO_AUTH_TOKEN,
-});
+const { db } = openTursoFromEnvFile(envFile);
 
 // `_migrations` 는 러너가 직접 만든다(마이그레이션이 아니다). sqlite 내부 객체도 제외.
 const EXCLUDED = new Set(['_migrations']);

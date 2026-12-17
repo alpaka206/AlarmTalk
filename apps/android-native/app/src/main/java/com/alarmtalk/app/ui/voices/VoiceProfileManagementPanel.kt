@@ -671,18 +671,8 @@ internal fun VoiceProfileManagementPanel(
             audioStore.getCachedAudio(cacheKey, clip.audioUrl)
         }?.let { return it }
         val response = onDownloadStockAudio(clip.messageId)
-        return withContext(Dispatchers.IO) {
-            // base64 디코딩도 메인 스레드가 아닌 IO 디스패처에서 수행한다.
-            val bytes = Base64.decode(response.audioBase64, Base64.DEFAULT)
-            audioStore.cacheGeneratedAudio(
-                bytes = bytes,
-                format = response.audioFormat,
-                rawAudioUri = response.audioUrl,
-                displayName = cacheKey,
-                cacheKey = cacheKey,
-                messageId = clip.messageId,
-            )
-        }
+        // base64 디코딩도 메인 스레드가 아닌 IO 디스패처에서 수행한다.
+        return withContext(Dispatchers.IO) { audioStore.cacheMessageAudio(response, clip.messageId, cacheKey) }
     }
 
     // 기본 목소리 시트를 여는 순간 인사말 클립을 미리 받아 둔다 — 행 탭 시 지연 없이 재생되게.
@@ -708,7 +698,7 @@ internal fun VoiceProfileManagementPanel(
     }
 
     // ⚠ **미리듣기는 울림과 같은 스트림(USAGE_ALARM·CONTENT_TYPE_SPEECH)으로 낸다** — 그래야 여기서 듣는 크기가
-    // 실제 알람과 같은 볼륨 축에 선다(편집기 미리듣기와 같은 규약, `AlarmEditorScreen.startPreparedPreview`).
+    // 실제 알람과 같은 볼륨 축에 선다(편집기 미리듣기와 같은 규약, `VoicePreviewController.playUri`).
     // 등록 미리듣기와 인사말 '듣기'(기본 목소리·내 목소리 — `playGreeting`·`playGreetingClip`)가 이 플레이어로 연다.
     // 인사말은 예전에 `MediaPlayer.create` 로 만들어 미디어 볼륨으로 났다(2026-11-09 실기기). `MediaPlayer.create` 는
     // prepare 까지 끝낸 플레이어를 돌려주므로 그 뒤에 속성을 걸어도 먹지 않는다 — 그 차례는 `openAlarmPreviewPlayer` 가 지킨다.
@@ -1129,7 +1119,7 @@ internal fun VoiceProfileManagementPanel(
                     audioStore.cacheGeneratedAudio(
                         bytes = bytes,
                         format = response.audioFormat,
-                        rawAudioUri = response.audioUrl ?: response.audioObjectKey?.let { "r2://$it" },
+                        rawAudioUri = response.rawAudioUri,
                         displayName = "confirm_${voice.id}",
                         cacheKey = "confirm_${response.messageId}",
                         messageId = response.messageId,
@@ -1310,7 +1300,7 @@ internal fun VoiceProfileManagementPanel(
                 recordingElapsedMillis = 0L
                 AlarmTalkLog.reportError("Failed to stop voice profile recording", error)
                 // 실패한 파일은 녹음기가 지웠다 — 업로드할 것이 없다. 이유는 녹음 카드 바로 아래에 쓴다(다시 녹음할 자리).
-                rerecordReason = userFacingError(error, context.getString(R.string.voices_recording_stop_failed))
+                rerecordReason = userFacingError(error, context.getString(R.string.editor_error_recording_failed))
             }
         }
     }
@@ -1336,7 +1326,7 @@ internal fun VoiceProfileManagementPanel(
             recordTooShort = false
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to start voice profile recording", error)
-            localMessage = userFacingError(error, context.getString(R.string.voices_recording_start_failed))
+            localMessage = userFacingError(error, context.getString(R.string.editor_error_recording_start_failed))
         }
     }
 
@@ -1717,7 +1707,7 @@ internal fun VoiceProfileManagementPanel(
     // 매니페스트의 알람 버킷 클립이 전부 로컬 캐시에 있는지 — 다운로드 없이 캐시만 본다.
     suspend fun cloneBucketsFullyCached(profileId: String): Boolean = withContext(Dispatchers.IO) {
         cloneManifestComplete(profileId) && cloneBucketClips(profileId).all {
-            audioStore.hasCachedAudio("stock_${it.messageId}", it.audioUrl)
+            audioStore.hasCachedAudio(AlarmAudioStore.stockCacheKey(it.messageId), it.audioUrl)
         }
     }
 
@@ -1997,13 +1987,11 @@ internal fun VoiceProfileManagementPanel(
                     // 다운로드 중 "다운로드 중" → 둘 다 완료면 표시 없음.
                     val prerenderStatus = prerenderStatuses[profile.id]
                     val drive = prerenderDrive?.takeIf { it.voiceId == profile.id }
-                    val readiness = when {
+                    val readinessPercent = when {
                         // 드라이브가 도는 동안은 그 진행이 곧 이 행의 값이다 — 등록 마지막
                         // 단계와 **같은 값**(`PrerenderDriveState.overallFraction`). 전체
                         // 개수를 아직 모르면 표시하지 않는다(아래 pending·total 0 과 같다).
-                        drive != null -> drive.overallFraction()?.let {
-                            CloneVoiceReadiness.Progress((it * 100).toInt().coerceIn(0, 100))
-                        }
+                        drive != null -> drive.overallFraction()?.let { (it * 100).toInt().coerceIn(0, 100) }
                         profile.id in cloneLocalReadyIds -> null
                         prerenderStatus == null -> null
                         // **진행 중인 상태에서만** 진행률을 만든다. 서버는 `none`(큐 행이
@@ -2034,9 +2022,7 @@ internal fun VoiceProfileManagementPanel(
                             } else {
                                 0
                             }
-                            CloneVoiceReadiness.Progress(
-                                (generatedPart + downloadPart).coerceIn(0, 100),
-                            )
+                            (generatedPart + downloadPart).coerceIn(0, 100)
                         }
                     }
                     VoiceProfileRow(
@@ -2052,7 +2038,7 @@ internal fun VoiceProfileManagementPanel(
                         },
                         onDelete = { deleteTarget = profile },
                         onCreateAlarm = onCreateAlarmWithVoice?.let { create -> { create(profile.id) } },
-                        readiness = readiness,
+                        readinessPercent = readinessPercent,
                     )
                 }
             },
@@ -2078,7 +2064,7 @@ internal fun VoiceProfileManagementPanel(
                         Text(
                             text = stringResource(
                                 R.string.voices_default_download_progress,
-                                (done.coerceIn(0, total) * 100 / total).coerceAtMost(99),
+                                com.alarmtalk.app.data.ClipReadiness.percent(done, total),
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

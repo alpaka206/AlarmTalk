@@ -889,7 +889,7 @@ internal fun AlarmTalkApp(
             busy = authBusy,
             errorText = viewModel.actionErrorFor(SignedInAction.ACCOUNT_DELETION),
             onDismiss = viewModel::dismissDeleteAccount,
-            onConfirm = ::deleteAccount,
+            onConfirm = { deleteAccount() },
         )
     }
 
@@ -1403,7 +1403,7 @@ internal fun AlarmTalkApp(
               lastFreeBucket = lastFreeBucket,
               lastManualText = lastManualText,
               legacyNicknameFallback = remember(alarms) { com.alarmtalk.app.data.legacyNicknameFromAlarms(alarms) },
-              onCancel = ::goBackInApp,
+              onCancel = { goBackInApp() },
               onOpenBilling = { navController.navigateTopLevelTab(NativeTab.Billing) },
               onCreateVoiceProfile = { navController.navigateTopLevelTab(NativeTab.Voices) },
               onGenerateTts = viewModel::generateTtsAudio,
@@ -1413,7 +1413,7 @@ internal fun AlarmTalkApp(
               onDownloadStockAudio = { messageId -> viewModel.downloadTtsMessageAudio(messageId) },
               onPrefetchRestrictedVoiceClips = viewModel::prefetchFreeBucketClips,
               onUpdateDynamicPromptSettings = viewModel::updateDynamicPromptSettings,
-              onMissingAlarmPermission = ::requestFirstMissingAlarmPermission,
+              onMissingAlarmPermission = { requestFirstMissingAlarmPermission() },
               saving = viewModel.alarmSaving,
               onSave = { draft ->
                   if (!permissions.alarmReady) {
@@ -1456,7 +1456,7 @@ internal fun AlarmTalkApp(
                           selectedTab = tab,
                           onSelectTab = { navigateToTab(it) },
                           // 하위 화면 뒤로가기는 설정·라이선스와 **같은 한 가지**다.
-                          onNavigateBack = ::goBackInApp,
+                          onNavigateBack = { goBackInApp() },
                           alarms = alarms,
                           alarmsLoaded = viewModel.alarmsLoaded,
                           authSession = authSession,
@@ -1610,24 +1610,24 @@ internal fun AlarmTalkApp(
                   SettingsScreen(
                       contentPadding = padding,
                       authSession = authSession,
-                      onBack = ::goBackInApp,
+                      onBack = { goBackInApp() },
                       onUpdateDynamicPromptSettings = viewModel::updateDynamicPromptSettings,
                       onOpenConsentHistory = { navController.navigate(AppRoute.ConsentHistory) },
                       onOpenOssLicenses = { navController.navigate(AppRoute.OssLicenses) },
-                      onLogout = ::logout,
+                      onLogout = { logout() },
                       onDeleteAccount = { viewModel.requestDeleteAccount() },
                   )
               }
               composable(AppRoute.OssLicenses) {
                   OssLicensesScreen(
                       contentPadding = padding,
-                      onBack = ::goBackInApp,
+                      onBack = { goBackInApp() },
                   )
               }
               composable(AppRoute.ConsentHistory) {
                   ConsentHistoryScreen(
                       contentPadding = padding,
-                      onBack = ::goBackInApp,
+                      onBack = { goBackInApp() },
                       onLoadConsents = { viewModel.loadConsentRecords() },
                       onOpenTerms = { navController.navigate(AppRoute.legalDoc("terms")) },
                       onOpenPrivacy = { navController.navigate(AppRoute.legalDoc("privacy")) },
@@ -1655,7 +1655,7 @@ internal fun AlarmTalkApp(
                       } else {
                           context.getString(R.string.legal_terms_url)
                       },
-                      onBack = ::goBackInApp,
+                      onBack = { goBackInApp() },
                   )
               }
           }

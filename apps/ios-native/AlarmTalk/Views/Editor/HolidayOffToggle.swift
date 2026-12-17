@@ -11,7 +11,7 @@ struct HolidayOffToggle: View {
     @Environment(\.voiceAlarmTheme) private var theme
 
     var body: some View {
-        HStack(alignment: .center, spacing: theme.spacing.sm) {
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("공휴일에는 끄기")
                     // 편집기의 다른 줄 제목(`AlarmSettingRow`)·안드로이드와 같은 16 SemiBold(2026-11-22 전 iOS 만 14 였다).

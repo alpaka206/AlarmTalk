@@ -14,8 +14,10 @@ import {
 import {
   ANDROID_PUBLISHER_SCOPE,
   ENTITLED_STATES,
+  fetchPlaySubscriptionV2,
   type SubscriptionV2Response,
   googlePaymentAnchor,
+  playApiBase,
   googlePlanKeyFromProductId,
   selectAuthoritativeLineItem,
 } from '../lib/play-subscriptions';
@@ -115,7 +117,7 @@ billingGoogle.post('/google/confirm', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = parseConfirmRequest(body);
   if ('error' in parsed) {
-    return c.json({ error: parsed.error, error_code: 'INVALID_REQUEST' }, 400);
+    return jsonError(c, 400, 'INVALID_REQUEST', parsed.error);
   }
 
   if (parsed.package_name && parsed.package_name !== expectedPackage) {
@@ -123,7 +125,7 @@ billingGoogle.post('/google/confirm', async (c) => {
   }
 
   // ⚠ **선물 상품(1회성 `personal_gift_1m`)은 2026-10-14 에 없앴다 — 되살리지 말 것**(App Store
-  //   심사 지침 3.1.1, 두 번째 반려 — `routes/code.ts` 머리말). 받는 사람이 코드를 쳐서 여는 선물
+  //   심사 지침 3.1.1, 두 번째 반려 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 받는 사람이 코드를 쳐서 여는 선물
   //   코드를 만들던 상품이다. 상품 목록(`googlePlanKeyFromProductId`)에서 빠졌으므로 다른 모르는 상품과
   //   똑같이 **여기서**, 구글 호출(OAuth 토큰·구매 조회·확인)을 하나도 하기 전에 400 으로 끝난다.
   //   확인(acknowledge)도 소비도 하지 않으니 Play 가 3일 뒤 자동 환불한다 — 코드는 나가지 않는다.
@@ -131,10 +133,7 @@ billingGoogle.post('/google/confirm', async (c) => {
   //   할인·무료 이용은 스토어 오퍼 코드(Play 프로모션 코드)로 준다.
   const planKey = googlePlanKeyFromProductId(parsed.product_id);
   if (!planKey) {
-    return c.json(
-      { error: `Unknown Google product id: ${parsed.product_id}`, error_code: 'UNKNOWN_PRODUCT' },
-      400,
-    );
+    return jsonError(c, 400, 'UNKNOWN_PRODUCT', `Unknown Google product id: ${parsed.product_id}`);
   }
 
   // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
@@ -149,33 +148,28 @@ billingGoogle.post('/google/confirm', async (c) => {
     return jsonError(c, 502, 'GOOGLE_VERIFICATION_FAILED', 'Google verification failed');
   }
 
-  const baseUrl = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(expectedPackage)}`;
+  const baseUrl = playApiBase(expectedPackage);
 
-  const lookupRes = await fetch(
-    `${baseUrl}/purchases/subscriptionsv2/tokens/${encodeURIComponent(parsed.purchase_token)}`,
-    { headers: { Authorization: `Bearer ${accessToken}` } },
-  );
+  const lookupRes = await fetchPlaySubscriptionV2(accessToken, expectedPackage, parsed.purchase_token);
   if (!lookupRes.ok) {
     const detail = (await lookupRes.text()).slice(0, 300);
     logStructured('warn', { at: 'billing.google.confirm', status: lookupRes.status, detail });
     const status = lookupRes.status === 404 || lookupRes.status === 400 ? 404 : 502;
-    return c.json(
-      {
-        error: 'Google purchase not found or verification failed',
-        error_code: status === 404 ? 'GOOGLE_PURCHASE_NOT_FOUND' : 'GOOGLE_VERIFICATION_FAILED',
-      },
+    return jsonError(
+      c,
       status,
+      status === 404 ? 'GOOGLE_PURCHASE_NOT_FOUND' : 'GOOGLE_VERIFICATION_FAILED',
+      'Google purchase not found or verification failed',
     );
   }
 
   const subscription = (await lookupRes.json()) as SubscriptionV2Response;
   if (!ENTITLED_STATES.has(subscription.subscriptionState ?? '')) {
-    return c.json(
-      {
-        error: `Subscription is not active: ${subscription.subscriptionState ?? 'UNKNOWN'}`,
-        error_code: 'SUBSCRIPTION_NOT_ACTIVE',
-      },
+    return jsonError(
+      c,
       400,
+      'SUBSCRIPTION_NOT_ACTIVE',
+      `Subscription is not active: ${subscription.subscriptionState ?? 'UNKNOWN'}`,
     );
   }
 

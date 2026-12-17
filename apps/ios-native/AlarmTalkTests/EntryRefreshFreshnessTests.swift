@@ -366,7 +366,7 @@ final class EntryRefreshFreshnessTests: XCTestCase {
         subscriptionFails: LockedFlag = LockedFlag(),
         onMe: @escaping @Sendable () -> Void = {},
         holdSubscription: ResponseGate? = nil,
-        _ body: (SocialFeatureViewModel, AuthSession, @escaping @Sendable () -> Int, AlarmTalkAPI) async throws -> Void
+        _ body: (BillingViewModel, AuthSession, @escaping @Sendable () -> Int, AlarmTalkAPI) async throws -> Void
     ) async throws {
         let userID = UUID().uuidString
         let current = AuthSession(token: UUID().uuidString, user: AuthUser(id: userID, email: "entry@example.test"))
@@ -400,7 +400,7 @@ final class EntryRefreshFreshnessTests: XCTestCase {
             if let previous { try? KeychainStore.saveSession(previous) } else { KeychainStore.deleteSession() }
         }
         let api = AlarmTalkAPI(baseURL: URL(string: "https://\(host)/api/")!, session: urlSession)
-        let vm = SocialFeatureViewModel(api: api)
+        let vm = BillingViewModel(api: api)
         vm.entryRefreshClock = { (clock.entry, clock.now) }
         try await body(vm, current, { EntryRefreshURLProtocol.count(host: host, path: "auth/me") }, api)
     }

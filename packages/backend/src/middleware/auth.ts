@@ -15,6 +15,7 @@
 import type { Context, Next } from 'hono';
 import type { ErrorCode } from '@alarmtalk/shared';
 import type { AppEnv } from '../types';
+import { jsonError } from '../lib/api-error';
 import { verifyAppJwt } from '../lib/jwt';
 
 interface TokenPayload {
@@ -33,24 +34,18 @@ interface TokenPayload {
 export async function authMiddleware(c: Context<AppEnv>, next: Next) {
   const authHeader = c.req.header('Authorization');
   if (!authHeader) {
-    return c.json({ error: 'Authorization header required', error_code: 'AUTH_MISSING' }, 401);
+    return jsonError(c, 401, 'AUTH_MISSING', 'Authorization header required');
   }
   if (!authHeader.startsWith('Bearer ')) {
-    return c.json(
-      { error: 'Authorization header must use Bearer scheme', error_code: 'AUTH_INVALID_SCHEME' },
-      401,
-    );
+    return jsonError(c, 401, 'AUTH_INVALID_SCHEME', 'Authorization header must use Bearer scheme');
   }
 
   const token = authHeader.slice(7);
   if (!token) {
-    return c.json({ error: 'Token is empty', error_code: 'AUTH_EMPTY_TOKEN' }, 401);
+    return jsonError(c, 401, 'AUTH_EMPTY_TOKEN', 'Token is empty');
   }
   if (!c.env?.JWT_SECRET) {
-    return c.json(
-      { error: 'Authentication is temporarily unavailable', error_code: 'INTERNAL_ERROR' },
-      503,
-    );
+    return jsonError(c, 503, 'INTERNAL_ERROR', 'Authentication is temporarily unavailable');
   }
 
   try {
@@ -103,7 +98,7 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
         // (a) 계정이 파기됐거나 (b) 토큰이 우리 DB 와 무관하다는 뜻이다. 자동 생성은
         // 탈퇴한 계정을 남은 토큰으로 되살리고, google_id = id = sub 인 행을 만들어
         // 식별자 규약(google_id 는 구글 계정 식별자 전용)을 다시 깨뜨렸다.
-        return c.json({ error: 'User not found', error_code: 'AUTH_USER_NOT_FOUND' }, 401);
+        return jsonError(c, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
       }
       c.set('userIdPK', pk);
       // 호환 식별자는 토큰의 sub 이 아니라 DB 의 google_id 다. sub 은 이제 항상 users.id 라,
@@ -128,19 +123,13 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
       //   만료는 같은 사람이 다시 로그인할 것으로 보고 알람 예약을 남기므로, 로그인 화면 뒤에서 보이지도 끌 수도 없는
       //   알람이 운다. 유예 코드를 받아야 그 기기도 알람까지 정리하고 떠난다.
       if (deletionStatus === 'pending_deletion') {
-        return c.json(
-          {
-            error: 'Account is scheduled for deletion',
-            error_code: 'ACCOUNT_PENDING_DELETION',
-          },
-          403,
-        );
+        return jsonError(c, 403, 'ACCOUNT_PENDING_DELETION', 'Account is scheduled for deletion');
       }
 
       // 토큰 폐기 검사(B5): JWT epoch 가 현재 users.token_epoch 보다 낮으면, 로그아웃
       // (전 기기) 또는 비밀번호 재설정으로 무효화된 구(舊) 토큰이다. 만료 전이라도 거부.
       if (verified.epoch < tokenEpoch) {
-        return c.json({ error: 'Token has been revoked', error_code: 'TOKEN_REVOKED' }, 401);
+        return jsonError(c, 401, 'TOKEN_REVOKED', 'Token has been revoked');
       }
       c.set('tokenEpoch', verified.epoch);
     } catch (err) {
@@ -152,10 +141,7 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
         at: 'auth.user_resolve',
         error: err instanceof Error ? err.message : String(err),
       });
-      return c.json(
-        { error: 'Unable to verify account status', error_code: 'ACCOUNT_STATUS_UNVERIFIED' },
-        503,
-      );
+      return jsonError(c, 503, 'ACCOUNT_STATUS_UNVERIFIED', 'Unable to verify account status');
     }
 
     await next();
@@ -174,6 +160,6 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
     // 평문 콘솔에 남기면 토큰 위조 탐색에 악용될 수 있어, 코드만 구조화 로그로 남긴다.
     const { logStructured } = await import('../lib/logger');
     logStructured('warn', { at: 'auth.verify_failed', code });
-    return c.json({ error: message, error_code: code }, 401);
+    return jsonError(c, 401, code, message);
   }
 }

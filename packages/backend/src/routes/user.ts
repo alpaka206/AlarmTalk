@@ -5,7 +5,7 @@ import { jsonError } from '../lib/api-error';
 import { DELETION_GRACE_DAYS, requestAccountDeletion } from '../lib/account-deletion';
 import { logRouteError } from '../lib/logger';
 import { resumePrerenderAfterReconsent } from '../lib/stock-clips';
-import { deleteSensitiveVoiceDataForUser, type DowngradedAlarm } from '../lib/paid-voice-cleanup';
+import { deleteSensitiveVoiceDataForUser } from '../lib/paid-voice-cleanup';
 import {
   notifyDowngradedAlarms,
   sendAccountDeletionRequestedPush,
@@ -200,7 +200,6 @@ user.post('/consents', async (c) => {
       (type) => finalAgreedByType.get(type) === false && !reAskedTypes.has(type),
     );
 
-    let downgradedAlarms: DowngradedAlarm[] = [];
     let voiceAccessRevokedUserIds: string[] = [];
     await withWriteTransaction(db, async (tx) => {
       for (const r of rows) {
@@ -218,13 +217,12 @@ user.post('/consents', async (c) => {
       }
       if (withdrewSensitiveConsent) {
         const revocation = await deleteSensitiveVoiceDataForUser(tx, userPk, c.get('userLoginId'));
-        downgradedAlarms = revocation.downgradedAlarms;
         voiceAccessRevokedUserIds = revocation.voiceAccessRevokedUserIds;
       }
     });
     // 철회했으면 이 계정에 목소리 접근권 상실을 알린다 — 알람은 기기에만 있고(#147) 발사는 로컬이며 울림 시점 동의
     // 게이트도 없어, 알리지 않으면 그 기기는 지워진 녹음으로 계속 울린다.
-    await notifyDowngradedAlarms(db, c.env, downgradedAlarms, voiceAccessRevokedUserIds);
+    await notifyDowngradedAlarms(db, c.env, voiceAccessRevokedUserIds);
     return c.json({ success: true, recorded: rows.length });
   } catch (err) {
     logRouteError(c, err);

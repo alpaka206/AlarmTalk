@@ -26,3 +26,7 @@ internal fun Context.notificationsAllowed(): Boolean {
         PackageManager.PERMISSION_GRANTED
     return runtimeGranted && NotificationManagerCompat.from(this).areNotificationsEnabled()
 }
+
+/** 마이크(녹음) 권한이 있는가. 녹음 버튼(`RecordingSession`)과 녹음기(`AlarmVoiceRecorder`)가 같은 판정을 쓴다. */
+internal fun Context.micPermissionGranted(): Boolean =
+    checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

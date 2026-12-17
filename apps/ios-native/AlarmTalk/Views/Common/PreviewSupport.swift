@@ -19,8 +19,8 @@ extension VoiceStudioViewModel {
     static var preview: VoiceStudioViewModel { VoiceStudioViewModel() }
 }
 
-extension SocialFeatureViewModel {
-    static var preview: SocialFeatureViewModel { SocialFeatureViewModel() }
+extension BillingViewModel {
+    static var preview: BillingViewModel { BillingViewModel() }
 }
 
 extension LocalAlarmStore {
@@ -48,7 +48,7 @@ struct PreviewEnvironment: ViewModifier {
             .environmentObject(AuthViewModel.preview)
             .environmentObject(AlarmKitViewModel.preview)
             .environmentObject(VoiceStudioViewModel.preview)
-            .environmentObject(SocialFeatureViewModel.preview)
+            .environmentObject(BillingViewModel.preview)
             .environmentObject(LocalAlarmStore.preview)
             .environmentObject(SubscriptionManager.preview)
             .environmentObject(AppVersionGate.preview)

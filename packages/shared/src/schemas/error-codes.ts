@@ -270,9 +270,9 @@ export const ERROR_CODES = [
   // 답한다(옛 앱 호환 — minSupported 가 현재 빌드를 넘으면 지운다).
   // 프로모 코드 갈래(ACTIVE_SUBSCRIPTION_EXISTS·CODE_EXHAUSTED·CODE_GROUP_ALREADY_REDEEMED·
   // CODE_INACTIVE·CODE_MISCONFIGURED·CODE_NOT_IN_WINDOW·PROMO_REDEEM_FAILED)는 프로모 코드와 함께
-  // 2026-10-12 에 지웠다(App Store 3.1.1 — routes/code.ts 머리말). 옛 앱은 그 코드를 받을 일이 없다.
+  // 2026-10-12 에 지웠다(App Store 3.1.1 — `docs/spec/plan-gates.md` 「프로모 코드 — 폐지」). 옛 앱은 그 코드를 받을 일이 없다.
   // ⚠ **선물 갈래(INVALID_GIFT_PLAN — 그리고 위의 GIFT_PERSONAL_ONLY·PURCHASE_NOT_COMPLETED)는 선물 코드와
-  //   함께 2026-10-14 에 지웠다 — 되살리지 말 것**(App Store 3.1.1 두 번째 반려 — routes/code.ts 머리말).
+  //   함께 2026-10-14 에 지웠다 — 되살리지 말 것**(App Store 3.1.1 두 번째 반려 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」).
   //   서버가 더는 내지 않으니 옛 앱도 받을 일이 없다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
   // 초대 코드 갈래(CODE_REQUIRED·CODE_TOO_LONG·CODE_EXPIRED·CODE_ALREADY_USED·CODE_ALREADY_REDEEMED_BY_YOU·
   // INVALID_FORMAT·INVALID_INVITE_PLAN·OWNS_ACTIVE_GROUP·SELF_ISSUED)는 2026-10-20 커플·가족 이용권과 함께 지웠다.

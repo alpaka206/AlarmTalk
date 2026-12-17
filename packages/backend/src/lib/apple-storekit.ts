@@ -301,7 +301,7 @@ const APPLE_PRODUCT_TO_PLAN_KEY: Record<string, 'personal'> = {
   // ⚠ **커플·가족(`com.alarmtalk.app.couple_monthly`·`family_monthly`)은 2026-10-20 에 없앴다**(이용권
   //   폐지 — 운영 배포 전에 App Store Connect 에서 판매를 내린다). 선물 상품(소모성
   //   `com.alarmtalk.app.personal_gift_1m`)도 2026-10-14 에 없앴다 — 되살리지 말 것(App Store 심사 지침
-  //   3.1.1, `routes/code.ts` 머리말). 목록에 없는 결제는 확정 라우트가 모르는 상품(400
+  //   3.1.1, `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 목록에 없는 결제는 확정 라우트가 모르는 상품(400
   //   `UNKNOWN_PRODUCT`)으로 돌려준다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
 };
 

@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { createSynthesisAttempts } from '../src/lib/voice-provider';
+import { createSynthesisAttempt } from '../src/lib/voice-provider';
 import { TTS_LOUDNESS_BOOST_DB, TTS_MODEL_ID } from '../src/lib/tts-model';
 import {
   computeTtsCacheKey,
@@ -28,14 +28,12 @@ const SCRIPT_OUTPUT_FORMAT = 'mp3';
 
 describe('publish-stock-clips 가 의존하는 서버 계약', () => {
   it('provider·modelId·outputFormat 이 실제 합성 경로와 같다', () => {
-    const attempts = createSynthesisAttempts({
+    const attempt = createSynthesisAttempt({
       env: { ELEVENLABS_API_KEY: 'test-key' } as never,
       profile: { elevenlabs_voice_id: 'voice-1' } as never,
       text: '테스트',
       language: 'ko',
-    });
-    expect(attempts).toHaveLength(1);
-    const attempt = attempts[0]!;
+    })!;
     // 이 셋이 캐시 키에 그대로 들어간다 — 스크립트가 다른 값을 쓰면 키가 갈라진다.
     expect(attempt.provider).toBe(SCRIPT_PROVIDER);
     expect(attempt.modelId).toBe(SCRIPT_MODEL_ID);
@@ -111,12 +109,12 @@ describe('publish-stock-clips 가 의존하는 서버 계약', () => {
   // (0 이 아닐 때만). 게시 스크립트가 같은 값을 안 넣으면 같은 클립의 키가 갈려, 게시본을 '옛 소리' 로 읽고 다시 교체하거나
   // 서버가 구운 클립과 원장 해시가 어긋난다.
   it('게시 스크립트는 서버 합성 갈래와 같은 음량 값을 키에 넣는다', () => {
-    const attempt = createSynthesisAttempts({
+    const attempt = createSynthesisAttempt({
       env: { ELEVENLABS_API_KEY: 'test-key' } as never,
       profile: { elevenlabs_voice_id: 'voice-1' } as never,
       text: '테스트',
       language: 'ko',
-    })[0]!;
+    })!;
     expect(attempt.loudnessBoostDb).toBe(TTS_LOUDNESS_BOOST_DB);
 
     const server = readFileSync(join(__dirname, '..', 'src', 'lib', 'stock-clips.ts'), 'utf-8');

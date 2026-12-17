@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor
-final class SocialFeatureViewModel: ObservableObject {
+final class BillingViewModel: ObservableObject {
     @Published var subscription: BillingSubscriptionResponse?
     /// **사용자가 시작한 쓰기**(해지) 전용.
     /// 화면이 이 값으로 버튼을 잠근다.
@@ -62,7 +62,7 @@ final class SocialFeatureViewModel: ObservableObject {
      * 그 기기는 전경에서 `AuthViewModel.refreshUser` 를 돌 때까지 옛 토큰을 들고 있다가
      * **수명이 다하는 날 조용히 만료된다** — 그 뒤 푸시 정합화는 401 만 받는다.
      *
-     * **토큰만 넘긴다.** 프로필까지 넘기면 그 사이 전경에서 바꾼 닉네임을 옛 값으로
+     * **토큰만 넘긴다.** 프로필까지 넘기면 그 사이 전경에서 바꾼 계정 설정(지역·사주)을 옛 값으로
      * 되돌린다(안드로이드 `PlanChangeSyncWorker` 가 같은 이유로 토큰만 쓴다).
      * 계정이 바뀌었을 수 있으므로 **누구의 토큰인지**, 그리고 **어느 토큰에서 굴러왔는지**
      * (`from`)를 함께 넘겨 받는 쪽이 대조한다. 같은 계정으로 로그아웃→재로그인하면 토큰
@@ -79,7 +79,7 @@ final class SocialFeatureViewModel: ObservableObject {
      * '아는 free 우선' 규칙이 방금 받은 활성 구독을 덮어 목소리·편집기가 잠긴 채 남는다.
      * (그 규칙 자체는 보류를 잡기 위해 필요하다 — 고칠 것은 **plan 의 신선도**다.)
      *
-     * **plan 만 넘긴다.** 프로필 전체를 넘기면 전경에서 방금 바꾼 닉네임이 되돌아간다.
+     * **plan 만 넘긴다.** 프로필 전체를 넘기면 전경에서 방금 바꾼 계정 설정(지역·사주)이 되돌아간다.
      *
      * 마지막 인자는 그 요청을 보내기 **직전에** `beginAccountRequest` 로 받은 표다 — 받는 쪽이
      * 다른 계정 응답과 순번으로 갈라, 늦게 도착한 옛 답이 새 답을 덮지 않게 한다.
@@ -442,7 +442,7 @@ final class SocialFeatureViewModel: ObservableObject {
     /// 이용권을 해지한다. 결과는 돌려주는 값으로 화면이 그린다(`CancelOutcome`) — 문장은 안드로이드
     /// `MainViewModelBillingActions.cancelSubscription` 과 같다.
     @discardableResult
-    func cancelSubscription(mode: String = "at_period_end", session: AuthSession?) async -> CancelOutcome {
+    func cancelSubscription(mode: CancellationMode = .atPeriodEnd, session: AuthSession?) async -> CancelOutcome {
         guard let token = session?.token else {
             return .failed(String(localized: "로그인 후 사용할 수 있어요"))
         }
@@ -451,10 +451,9 @@ final class SocialFeatureViewModel: ObservableObject {
         defer { isBusy = false }
 
         do {
-            let normalizedMode = Self.normalizedCancellationMode(mode)
-            _ = try await api.cancelSubscription(mode: normalizedMode, token: token)
+            _ = try await api.cancelSubscription(mode: mode, token: token)
             // 해지해도 만든 목소리는 지우지 않는다 — 문장은 언제까지 쓰는지와 다음 결제가 없다는 것만 말한다(안드로이드와 같다).
-            let successMessage = normalizedMode == "immediate"
+            let successMessage = mode == .immediate
                 ? String(localized: "이용권을 해지했어요")
                 : String(localized: "이번 이용 기간까지 그대로 쓸 수 있어요. 다음 결제는 없어요")
             await refreshAll(session: session, force: true)
@@ -478,12 +477,6 @@ final class SocialFeatureViewModel: ObservableObject {
         }
     }
 
-    static func normalizedCancellationMode(_ mode: String) -> String {
-        let normalized = mode.trimmingCharacters(in: .whitespacesAndNewlines)
-        if normalized == "at_period_end" { return "at_period_end" }
-        return "immediate"
-    }
-
     /// 해지 실패의 문구 — 결제 문구 표 → 공용 표(`APIErrorMessages`) → 화면 폴백. 안드로이드 `billingFailureMessage` 의
     /// `apiErrorMessage(context, errorCode) ?: fallback` 와 같은 층이다(2026-11-22 두 앱 통일 — 그전 iOS 는 공용 표를 건너뛰어,
     /// 같은 `RATE_LIMITED` 가 안드로이드는 "요청이 너무 많아요…", iOS 는 "해지에 실패했어요" 였다).
@@ -495,21 +488,15 @@ final class SocialFeatureViewModel: ObservableObject {
     }
 
     static func billingFailureMessage(errorCode: String?, fallback: String) -> String {
-        switch errorCode {
-        case "SAME_PLAN":
-            return String(localized: "이미 사용 중인 이용권이에요")
-        case "NO_ACTIVE_SUBSCRIPTION":
-            return String(localized: "현재 적용된 이용권이 없어 새 이용권으로 적용할게요")
-        case "PLAN_NOT_FOUND":
-            return String(localized: "이용권 정보를 찾지 못했어요")
-        case "PLAN_INACTIVE":
-            return String(localized: "지금은 선택할 수 없는 이용권이에요")
-        case "FREE_NOT_BILLABLE":
-            return String(localized: "무료 이용권은 여기에서 적용할 수 없어요")
+        // iOS 에서 이 표를 부르는 곳은 해지(`POST /billing/cancel`) 하나다 — 해지가 내는 코드만 둔다. 결제 시작 전용 코드
+        // (`PLAN_NOT_FOUND`·`PLAN_INACTIVE`·`FREE_NOT_BILLABLE`), 서버가 더는 내지 않는 `SAME_PLAN`, 결제 라우트가 내지 않는
+        // `USER_NOT_FOUND`(로그인은 `AUTH_USER_NOT_FOUND` — 공용 표가 맡는다)는 이 경로에 오지 않는다.
+        // (애플 결제 확인은 `SubscriptionManager.syncWithBackend` 가 공용 표로 읽는다.)
         // ⚠ `GIFT_PERSONAL_ONLY` 갈래를 되살리지 말 것(2026-10-14, App Store 지침 3.1.1 두 번째 반려 —
         //   선물하기 폐지). 서버도 더는 내지 않는다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
-        case "USER_NOT_FOUND":
-            return String(localized: "로그인 정보를 다시 확인해 주세요")
+        switch errorCode {
+        case "NO_ACTIVE_SUBSCRIPTION":
+            return String(localized: "현재 적용된 이용권이 없어 새 이용권으로 적용할게요")
         default:
             return fallback
         }
@@ -547,7 +534,7 @@ final class SocialFeatureViewModel: ObservableObject {
         // 안드로이드 `lockPaidAlarmTalks` 는 `needsLock` 일 때만 센다.
         let selection = FreePlanLockSelection(alarms: alarmStore.alarms, expectedOwnerUserId: expectedOwnerUserId)
         let targets = selection.toLock
-        let releaseMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let releaseMillis = Date().epochMillis
         for record in selection.toRelease {
             if Task.isCancelled { return 0 }
             let released = FreePlanLockSelection.released(record, nowMillis: releaseMillis)
@@ -567,7 +554,7 @@ final class SocialFeatureViewModel: ObservableObject {
         let manifest = loadedManifest?.clips
         let expectedVariants = loadedManifest?.expectedVariants
         let deviceLanguage = AppLanguage.current
-        let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMillis = Date().epochMillis
         for record in targets {
             // ⚠ **밀려난 잠금은 여기서 멈춘다**(2026-09-01 리뷰). 이 함수는 `.task(id:)` 에서
             // 도는데, 도는 도중 StoreKit 이 유료를 알려 오면 그 태스크가 **취소되고 복원
@@ -633,7 +620,7 @@ final class SocialFeatureViewModel: ObservableObject {
             // **뒤에** 남은 알람을 되살려 **무료 계정에 클론 오디오가 예약된 채로 남는다.**
             if Task.isCancelled { return restored }
             // 보관본이 있으면 원래 유료 목소리 필드까지 되돌린다(`DefaultVoiceSubstitute.restored`).
-            var updated = DefaultVoiceSubstitute.restored(record, nowMillis: Int64(Date().timeIntervalSince1970 * 1000))
+            var updated = DefaultVoiceSubstitute.restored(record, nowMillis: Date().epochMillis)
             if record.preLockVoice != nil {
                 // 잠긴 동안 켜기·끄기가 기본 목소리를 서버에 올렸을 수 있다 — 되돌린 것을 다시 올린다.
                 updated.syncState = alarmStore.nextLocalSyncState(for: updated).rawValue
@@ -673,7 +660,7 @@ final class SocialFeatureViewModel: ObservableObject {
     }
 }
 
-/// 무료 잠금 한 번이 **건드릴 행**(순수) — `SocialFeatureViewModel.applyFreePlanVoiceLock` 이 이 결과대로만
+/// 무료 잠금 한 번이 **건드릴 행**(순수) — `BillingViewModel.applyFreePlanVoiceLock` 이 이 결과대로만
 /// 움직인다. 안드로이드는 `AlarmRepository.lockPaidAlarmTalks` 의 한 루프 안에서 같은 갈래를 가른다.
 /// 규칙: `docs/spec/billing-lifecycle.md` 「목소리를 못 쓰게 되면」. 회귀 테스트 `FreePlanVoiceLockTests`.
 struct FreePlanLockSelection {
@@ -741,7 +728,7 @@ struct FreePlanLockSelection {
         return restored
     }
 
-    /// 잠금·복원이 고친 행을 **다시 예약하는가** — 켜진 알람만(`SocialFeatureViewModel.rescheduleIfEnabled`).
+    /// 잠금·복원이 고친 행을 **다시 예약하는가** — 켜진 알람만(`BillingViewModel.rescheduleIfEnabled`).
     /// 꺼진 알람을 예약하면 `markScheduled` 가 `enabled = true` 를 박아 사용자가 끈 알람이 되살아난다.
     static func reschedules(_ record: LocalAlarmRecord) -> Bool { record.enabled }
 

@@ -393,7 +393,7 @@ internal fun VoiceOutputSettingsPane(
             // 상단바는 공용 `WakerTopBar` 하나다 — 화면마다 손으로 그리지 말 것
             // (알람 목록·설정·문구 pane 이 모두 이걸 쓴다).
             WakerTopBar(
-                title = stringResource(R.string.editor_voice_output_title),
+                title = stringResource(R.string.editor_voice_volume),
                 onBack = onDismiss,
                 modifier = Modifier.padding(top = 24.dp),
             )
@@ -493,7 +493,7 @@ private fun VoiceProfileSelector(
         options.firstOrNull { it.id == selectedId }
     }
     // 알람음 행과 대칭: 제목 '목소리' + 값(선택된 목소리 / 꺼짐).
-    // ⚠ **`editor_voice_output_title` 을 쓰지 말 것**(2026-08-16). 그건 '목소리 크기'
+    // ⚠ **`editor_voice_volume` 을 쓰지 말 것**(2026-08-16). 그건 '목소리 크기'
     // 상세 화면의 제목이고, 하나로 묶어 뒀더니 그 화면 이름을 고치는 순간 이 행이
     // "목소리 크기 · 미나" 가 됐다 — 두 자리는 서로 다른 것을 가리킨다.
     // ⚠ **스위치를 다시 넣지 말 것.** 목소리를 쓸지는 위 '재생 방식' 세그먼트가

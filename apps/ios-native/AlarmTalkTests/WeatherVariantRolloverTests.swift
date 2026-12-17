@@ -34,7 +34,7 @@ final class WeatherVariantRolloverTests: XCTestCase {
         kitID: String = UUID().uuidString,
         repeatDaysMask: Int = WeatherVariantRolloverTests.everyDay
     ) -> LocalAlarmRecord {
-        let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMillis = Date().epochMillis
         let firedAt = nowMillis - 60_000
         let parts = Calendar.current.dateComponents(
             [.hour, .minute],
@@ -77,7 +77,7 @@ final class WeatherVariantRolloverTests: XCTestCase {
         XCTAssertNil(after.contextVariantIndex, "어제 날씨 인덱스가 다음 날로 넘어갔다")
         XCTAssertNil(after.contextResolvedAtMillis)
         // 지운 뒤에는 준비창 갱신이 새 날짜로 다시 받는다 — 건너뛰면 지운 의미가 없다.
-        let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMillis = Date().epochMillis
         XCTAssertTrue(BucketVariantResolver.weatherVariantNeedsRefresh(after, nowMillis: nowMillis))
         // 그 사이 울리면 '맑음(0)' 이 아니라 '못 봤어요' 안내(마지막 클립)다.
         XCTAssertEqual(BucketVariantResolver.variantIndex(for: after), BucketVariantResolver.weatherClipCount - 1)
@@ -119,7 +119,7 @@ final class WeatherVariantRolloverTests: XCTestCase {
     /// 날짜가 그대로면 지우지 않는다 — 받아 둔 조건이 그 날짜 것이므로 다시 받을 이유가 없다.
     func test_다시_켜도_날짜가_같으면_조건을_지킨다() throws {
         let store = makeStore()
-        let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMillis = Date().epochMillis
         let fireAt = nowMillis + 2 * 3_600_000
         let parts = Calendar.current.dateComponents(
             [.hour, .minute], from: Date(timeIntervalSince1970: TimeInterval(fireAt) / 1000)
@@ -151,7 +151,7 @@ final class WeatherVariantRolloverTests: XCTestCase {
         record.state = AlarmRuntimeState.armed.rawValue
         store.upsert(record)
 
-        let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMillis = Date().epochMillis
         let prepared = try XCTUnwrap(
             store.prepareForScheduleRecovery(id: record.id, nowMillis: nowMillis, isHoliday: { _ in false })
         )

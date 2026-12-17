@@ -22,7 +22,7 @@ import {
   SYNTHESIS_PCM_SAMPLE_RATE,
   voicePitchFromRow,
 } from '../src/lib/voice-pitch';
-import { createSynthesisAttempts } from '../src/lib/voice-provider';
+import { createSynthesisAttempt } from '../src/lib/voice-provider';
 import { computeTtsCacheKey } from '../src/lib/audio-cache';
 import { TTS_LOUDNESS_BOOST_DB, TTS_MODEL_ID } from '../src/lib/tts-model';
 import { looksLikeMp3, tonePcm } from './support/provider-pcm';
@@ -145,13 +145,13 @@ describe('PCM → MP3', () => {
   });
 });
 
-describe('합성 갈래(createSynthesisAttempts)', () => {
+describe('합성 갈래(createSynthesisAttempt)', () => {
   beforeEach(() => {
     mockTextToSpeech.mockReset();
   });
 
-  function attemptWith(pitch: Parameters<typeof createSynthesisAttempts>[0]['pitch'], bake = vi.fn()) {
-    const attempts = createSynthesisAttempts({
+  function attemptWith(pitch: Parameters<typeof createSynthesisAttempt>[0]['pitch'], bake = vi.fn()) {
+    const attempt = createSynthesisAttempt({
       env: { ELEVENLABS_API_KEY: 'k' } as never,
       profile: { elevenlabs_voice_id: 'el-1' },
       text: '일어날 시간이야',
@@ -159,8 +159,8 @@ describe('합성 갈래(createSynthesisAttempts)', () => {
       pitch,
       bake,
     });
-    expect(attempts).toHaveLength(1);
-    return { attempt: attempts[0]!, bake };
+    expect(attempt).not.toBeNull();
+    return { attempt: attempt!, bake };
   }
 
   it('높이가 있으면 PCM 을 받아 높이와 음량을 굽고, 결과는 MP3 다', async () => {

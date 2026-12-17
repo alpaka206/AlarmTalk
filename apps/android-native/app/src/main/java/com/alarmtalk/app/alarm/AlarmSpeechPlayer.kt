@@ -17,6 +17,16 @@ internal fun alarmSpeechAttributes(): AudioAttributes =
         .build()
 
 /**
+ * 알람음·진동·오디오 포커스·알람 채널 소리의 속성 — `USAGE_ALARM`·`CONTENT_TYPE_SONIFICATION`(말이 아니라 소리).
+ * 목소리는 [alarmSpeechAttributes] 다.
+ */
+internal fun alarmToneAttributes(): AudioAttributes =
+    AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+/**
  * 울림과 같은 스트림의 미리듣기 플레이어를 열어 **prepare 까지 끝내** 돌려준다. 실패하면 플레이어를 놓고 던진다.
  *
  * ⚠ `MediaPlayer.create` 로 바꾸지 말 것 — prepare 까지 끝낸 플레이어를 돌려주므로 그 뒤에 건 속성은 먹지 않는다.

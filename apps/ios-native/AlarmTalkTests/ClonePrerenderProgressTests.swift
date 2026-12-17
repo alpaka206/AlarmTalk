@@ -4,7 +4,7 @@ import XCTest
 /// **등록한 목소리의 진행률은 하나다** — 서버 생성 0~50%, 기기 다운로드 50~100%.
 ///
 /// 단계마다 따로 세면 생성이 끝나는 순간 100% 에서 0% 로 되돌아가 **진행이 후퇴한 것처럼**
-/// 보인다(안드로이드 `CloneVoiceReadiness` 주석이 같은 이유를 적고 있다). 이 테스트가
+/// 보인다(안드로이드 `VoiceProfileRow` 의 `readinessPercent` 주석이 같은 이유를 적고 있다). 이 테스트가
 /// 그 이어 붙임을 고정한다.
 final class ClonePrerenderProgressTests: XCTestCase {
 

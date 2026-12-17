@@ -133,7 +133,7 @@ final class AlarmTalkAPI: @unchecked Sendable {
         let _: EmptyResponse = try await request("auth/logout", method: "POST", token: token)
     }
 
-    /// 클론 응원 보충 요청 — 그 클론으로 응원 알람을 저장한 뒤 부른다(`CheerVariety.needsCloneSupplement`). 답을 기다리지
+    /// 클론 보충 요청 — 그 클론으로 보충 테마 알람을 저장한 뒤 부른다(`CheerVariety.cloneSupplementTheme`). 답을 기다리지
     /// 않는다. 예전에는 서버 알람 사본의 쓰기가 이 일을 함께 했다 — 사본을 없앤 뒤(2026-10-29)로는 앱이 직접 알린다.
     func requestVoiceContentSupplement(id: String, theme: String, token: String) async throws {
         let _: VoiceContentSupplementResponse = try await request(
@@ -568,7 +568,7 @@ final class AlarmTalkAPI: @unchecked Sendable {
         )
     }
 
-    func cancelSubscription(mode: String, token: String) async throws -> CancelSubscriptionResponse {
+    func cancelSubscription(mode: CancellationMode, token: String) async throws -> CancelSubscriptionResponse {
         try await request(
             "billing/cancel",
             method: "POST",
