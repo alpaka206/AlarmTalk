@@ -212,7 +212,7 @@ export const RegisterRequestSchema = z.object({
  * 여기서 `z.string().email()` 만 보고 정규화는 라우트(`routes/auth.ts`)가 **검증 뒤에**
  * 했다 — 그래서 자동완성·복사붙여넣기가 붙인 공백이나 대문자로 친 주소가 DB 까지
  * 가 보지도 못하고 `AUTH_VALIDATION_FAILED` 로 잘렸다. 가입(`RegisterRequestSchema`)도
- * 라우트에서 `normalizeAuthEmail` 로 같은 값을 만들므로, 저장된 행과 여기서 조회하는
+ * 라우트에서 `normalizeEmail` 로 같은 값을 만들므로, 저장된 행과 여기서 조회하는
  * 키는 계속 일치한다. 정규화·형식 판정은 이제 [EmailSchema] 한 곳에 있다.
  *
  * 비밀번호는 **존재만 확인한다**(정책 재검증 금지). 로그인에 `PasswordSchema` 를 걸면

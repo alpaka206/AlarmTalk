@@ -2339,7 +2339,7 @@ internal fun VoiceProfileManagementPanel(
                                         recordedDurationMillis = selectedAudio?.durationMillis
                                             ?.takeIf { it >= VoiceProfileAudioLimits.MIN_DURATION_MILLIS },
                                         isRecordedPreviewActive = recordPreviewPlaying,
-                                        onPreviewRecording = ::playRecordedPreview,
+                                        onPreviewRecording = { playRecordedPreview() },
                                         onRedoRecording = { discardRecordedAudio() },
                                     )
                                     rerecordReason?.let { reason -> RerecordReasonLine(reason) }

@@ -35,7 +35,7 @@ IOS_CASES = {"en": r'case "en":', "ja": r'case "ja":', "ko": r"default:"}
 
 
 def letters(text: str) -> str:
-    """서버 `enrollment-script.ts` 의 `lettersOnly` 와 같다 — 글자·숫자만(NFKC·소문자)."""
+    """글자·숫자만 남긴다(NFKC·소문자) — 문장부호·띄어쓰기만 다른 것은 같은 글로 본다."""
     normalized = unicodedata.normalize("NFKC", text).lower()
     return "".join(ch for ch in normalized if unicodedata.category(ch)[0] in ("L", "N"))
 

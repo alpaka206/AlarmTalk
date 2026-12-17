@@ -122,7 +122,7 @@ fun apiErrorMessage(context: Context, code: String?): String? =
  * `userFacingError`(화면이 만든 문장 또는 [fallback]).
  *
  * 인증 코드를 확인하는 세 자리(인증 확인·가입·비밀번호 재설정 확정)도 이걸 쓴다(`docs/spec/error-codes.md` §4,
- * iOS `AuthViewModel.emailCodeErrorMessage(for:fallback:)`). ⚠ 거기서 '인증 코드가 맞지 않아요' 를 [fallback] 으로
+ * iOS 는 `APIErrorMessages.message(for:fallback:)` 를 직접 부른다). ⚠ 거기서 '인증 코드가 맞지 않아요' 를 [fallback] 으로
  * 넘기지 말 것 — 그 문장은 `AUTH_EMAIL_CODE_INVALID` 일 때만 표가 말한다. 예전에는 인증 확인의 폴백이 그 문장이라
  * 시도 상한(429)도 네트워크 실패도 "틀렸다" 로 읽혔다(2026-10-09 prod).
  */
