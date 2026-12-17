@@ -1,6 +1,6 @@
 import type { DbExecutor } from './transactions';
 import type { Env } from '../types';
-import { hasPersonalVoiceAccess } from '../routes/billing-helpers';
+import { hasPersonalVoiceAccess } from './billing-helpers';
 import { nextManualQuotaResetAt } from './manual-tts-quota';
 import { UUID_RE } from './validate';
 import {

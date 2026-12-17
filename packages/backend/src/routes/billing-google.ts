@@ -19,7 +19,7 @@ import {
   googlePlanKeyFromProductId,
   selectAuthoritativeLineItem,
 } from '../lib/play-subscriptions';
-import { resolveUserPk } from './billing-helpers';
+import { resolveUserPk } from '../lib/billing-helpers';
 
 // MARK: - POST /billing/google/confirm
 //

@@ -1,6 +1,6 @@
 import type { AppEnv } from '../types';
 import type { Context } from 'hono';
-import { getDB } from '../lib/db';
+import { getDB } from './db';
 import {
   PAID_PLAN_TYPES as SHARED_PAID_PLAN_TYPES,
   PAID_USER_PLANS as SHARED_PAID_USER_PLANS,

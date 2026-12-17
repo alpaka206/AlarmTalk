@@ -32,7 +32,7 @@ import {
   AppleTransactionNotFoundError,
   type AppleTransactionInfo,
 } from '../lib/apple-storekit';
-import { resolveUserPk } from './billing-helpers';
+import { resolveUserPk } from '../lib/billing-helpers';
 
 const billingApple = new Hono<AppEnv>();
 

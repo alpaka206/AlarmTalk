@@ -17,7 +17,7 @@ import { logStructured } from '../lib/logger';
 import { nextManualQuotaResetAt } from '../lib/manual-tts-quota';
 import { isConfiguredRewardedAdUnit } from '../lib/ad-reward-credits';
 import { UUID_RE } from '../lib/validate';
-import { hasPersonalVoiceAccess } from './billing-helpers';
+import { hasPersonalVoiceAccess } from '../lib/billing-helpers';
 import {
   adRewardViewingEnabled,
   closeAdRewardSession,

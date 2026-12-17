@@ -13,7 +13,7 @@ import {
   expireSubscriptionIfDue,
   reconcileStoreSubscription,
 } from './billing-reconciliation';
-import { PAID_PLAN_TYPES, planTypeToUserPlan } from '../routes/billing-helpers';
+import { PAID_PLAN_TYPES, planTypeToUserPlan } from './billing-helpers';
 import { notifyDowngradedAlarms, sendBillingStateSignals } from './fcm';
 import type { Env } from '../types';
 

@@ -56,7 +56,7 @@ import {
 } from '../lib/manual-tts-quota';
 import { consumeAdRewardCredit, refundAdRewardCredit } from '../lib/ad-reward-credits';
 import { adRewardView, readAdRewardStatus } from '../lib/ad-reward-sessions';
-import { hasPersonalVoiceAccess } from './billing-helpers';
+import { hasPersonalVoiceAccess } from '../lib/billing-helpers';
 import { missingConsentType, SENSITIVE_REQUIRED_CONSENTS } from '../lib/consent';
 import { withWriteTransaction, type DbExecutor } from '../lib/transactions';
 import { enqueueExternalDeletion } from '../lib/audio-retention';

@@ -13,7 +13,7 @@ import {
   planTypeToUserPlan,
   PAID_PLAN_TYPES,
   resolveUserPk,
-} from '../src/routes/billing-helpers';
+} from '../src/lib/billing-helpers';
 
 const ENV: Env = {
   ELEVENLABS_API_KEY: 'x',

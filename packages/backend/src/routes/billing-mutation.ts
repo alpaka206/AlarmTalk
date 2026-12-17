@@ -21,7 +21,7 @@ import {
 } from '../lib/play-subscriptions';
 import type { DbExecutor } from '../lib/transactions';
 import { withWriteTransaction } from '../lib/transactions';
-import { PAID_PLAN_TYPES, planTypeToUserPlan, resolveUserPk } from './billing-helpers';
+import { PAID_PLAN_TYPES, planTypeToUserPlan, resolveUserPk } from '../lib/billing-helpers';
 import { jsonError } from '../lib/api-error';
 
 const billingMutation = new Hono<AppEnv>();
