@@ -115,7 +115,7 @@ internal fun SubscriptionPanel(
     // '현재 이용권' 카드 — 산 이용권(구독 응답의 `plan.key`)으로 가른다([planScreenCurrentOf]). 해지 버튼도 그 값으로만 가른다.
     val planScreen = planScreenCurrentOf(purchasedPlanKey = currentPlan?.key)
     val statusContext = LocalContext.current
-    val currentExpiresAt = formatPass(subscription?.expiresAt, PassDateFormatter)
+    val currentExpiresAt = formatPassDate(subscription?.expiresAt)
     val currentStatusText = when {
         cancelScheduled && nextPlan != null -> {
             val nextName = passPlanName(statusContext, nextPlan.key, nextPlan.name)
@@ -728,9 +728,7 @@ internal fun trialDisclosureText(context: Context, iso: String, rawPrice: String
     val period = runCatching { java.time.Period.parse(iso.trim().uppercase()) }.getOrNull() ?: return null
     if (period.isZero || period.isNegative) return null
     val firstCharge = today.plus(period)
-    val locale = context.resources.configuration.locales[0]
-    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMMd")
-    val date = java.time.format.DateTimeFormatter.ofPattern(pattern, locale).format(firstCharge)
+    val date = formatMonthDay(firstCharge, context.resources.configuration.locales[0])
     return context.getString(R.string.billing_plan_trial_disclosure, date, rawPrice)
 }
 

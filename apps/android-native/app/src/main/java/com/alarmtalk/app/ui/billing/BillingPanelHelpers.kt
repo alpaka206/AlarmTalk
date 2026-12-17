@@ -18,16 +18,15 @@ internal fun passPlanName(
     else -> fallback?.takeIf { it.isNotBlank() } ?: context.getString(R.string.misc2_pass_plan_default)
 }
 
-internal fun formatPass(value: String?, formatter: DateTimeFormatter): String? =
+/** 이용권 상태 줄의 날짜("2026.11.22") — 끝 시각의 기기 날짜. 못 읽으면 null. */
+internal fun formatPassDate(value: String?): String? =
     value?.let {
         runCatching {
-            val dateTime = Instant.parse(it).atZone(ZoneId.systemDefault())
-            formatter.format(dateTime)
+            PassDateFormatter.format(Instant.parse(it).atZone(ZoneId.systemDefault()))
         }.getOrNull()
     }
 
-internal val PassDateFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy.MM.dd")
+private val PassDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 
 /**
  * 해지 알럿의 날짜 — 기기 언어의 "월 일"("11월 22일"·"November 22"·"11月22日"). 체험 안내의 날짜와 같은 꼴이다
