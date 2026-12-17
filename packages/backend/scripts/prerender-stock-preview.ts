@@ -36,7 +36,7 @@
  *   그래서 `preview:stock` 이 esbuild 로 먼저 번들한다.
  */
 
-import { mkdirSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 
 import { STOCK_CLIP_PRESETS, systemStockTexts } from '../src/lib/stock-clips.ts';
@@ -44,6 +44,7 @@ import { ELEVENLABS_TTS_OUTPUT_FORMAT } from '../src/lib/elevenlabs.ts';
 import { TTS_MODEL_ID, TTS_VOICE_SETTINGS } from '../src/lib/tts-model.ts';
 import { planBulkRerender, readTtsBudgetConfig, runWithConcurrency } from '../src/lib/tts-budget.ts';
 import { speechCharacters } from '../src/lib/tts-usage.ts';
+import { argValue, hasFlag, readEnvVar } from './env-file.ts';
 import {
   computeFingerprint,
   fingerprintKey,
@@ -96,19 +97,6 @@ function providerTextFor(text: string): string {
   return systemStockTexts(text).synthesisText;
 }
 
-function argValue(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    if (arg === name) return argv[i + 1];
-    if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
-  }
-  return undefined;
-}
-function hasFlag(name: string): boolean {
-  return process.argv.slice(2).includes(name);
-}
-
 function loadApiKey(): string {
   const fromEnv = process.env.ELEVENLABS_API_KEY;
   if (fromEnv) return fromEnv;
@@ -116,21 +104,8 @@ function loadApiKey(): string {
   if (!existsSync(path)) {
     throw new Error('ELEVENLABS_API_KEY 가 없다 — 환경변수나 .dev.vars.dev 에 넣을 것.');
   }
-  for (const raw of readFileSync(path, 'utf-8').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq < 0) continue;
-    if (line.slice(0, eq).trim() !== 'ELEVENLABS_API_KEY') continue;
-    let value = line.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    if (value) return value;
-  }
+  const value = readEnvVar(path, 'ELEVENLABS_API_KEY');
+  if (value) return value;
   throw new Error('.dev.vars.dev 에 ELEVENLABS_API_KEY 가 비어 있다.');
 }
 
