@@ -90,8 +90,8 @@ describe('appVersionPolicy', () => {
 
   it('android minSupported 는 8판을 실은 1.3.0(39)이다 — 8판 재동의와 한 회차', () => {
     expect(appVersionPolicy('android').minSupported).toBe(39);
-    // 권장 기준은 게재본을 따라간다 — 1.4.1(41) 게재 뒤 올렸다(하한은 그대로).
-    expect(appVersionPolicy('android').latest).toBe(41);
+    // 권장 기준은 게재본을 따라간다 — 1.4.2(42) 게재 뒤 올렸다(하한은 그대로).
+    expect(appVersionPolicy('android').latest).toBe(42);
   });
 
   // iOS 클라는 `latest` 를 읽지 않는다 — `AppVersionGate.checkAppVersion()` 이
