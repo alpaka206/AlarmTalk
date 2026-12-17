@@ -14,7 +14,7 @@ import UIKit
 ///   - free 플랜 카드는 정보 표시만 (구매 버튼 없음).
 ///
 /// 유료 플랜은 개인 하나다. 현재 이용권 카드에는 **결제 버튼이 아예 없다**(안드로이드와 같다 —
-/// `PlanScreenCurrent.showsPurchase`). (해지는 우리 백엔드가 처리하므로 '지금/종료일' 두 갈래가 그대로 있다.)
+/// `body` 의 `showsPurchase`). (해지는 우리 백엔드가 처리하므로 '지금/종료일' 두 갈래가 그대로 있다.)
 struct BillingPanel: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @EnvironmentObject private var auth: AuthViewModel
@@ -60,18 +60,13 @@ struct BillingPanel: View {
         billingTaskInFlight || socialFeatures.isBusy || subscriptions.isPurchasing
     }
 
-    /// **산 이용권**의 등급 — 결제 차단 판정(`purchaseBlockReason`)과 '현재 이용권' 카드(`planScreen`)가 쓴다.
+    /// **산 이용권**의 등급 — 결제 차단 판정(`purchaseBlockReason`)과 '현재 이용권' 카드가 쓴다.
     private var currentTier: PlanTier {
         PlanTier.bestKnown(
             serverSubscription: socialFeatures.subscription,
             storeTier: subscriptions.currentTier,
             userPlan: auth.session?.user.plan
         )
-    }
-
-    /// '현재 이용권' 카드와 결제 버튼 — 규칙은 `PlanScreenCurrent.resolve` 한 곳이다.
-    private var planScreen: PlanScreenCurrent {
-        PlanScreenCurrent.resolve(purchasedTier: currentTier)
     }
 
     /// 해지 버튼을 그리는가 — **산** 이용권(구독 응답의 구독과 플랜)이 있을 때만. 안드로이드 `SubscriptionPanel` 의 `hasActive`.
@@ -87,16 +82,18 @@ struct BillingPanel: View {
         // ⚠ **상단 '현재 이용권' 요약 카드를 되살리지 말 것**(2026-08-11 요청) — 카드의 '현재 이용권' 배지가 이미 말한다.
         // ⚠ '이용권 선택' 머리말도 뺐다 — 화면 제목이 이미 '이용권' 이다.
         // 카드는 상품을 받기 전·못 받았을 때도 언제나 그린다(가격은 폴백 — 안드로이드와 같다).
-        let screen = planScreen
+        let tier = currentTier
+        // 결제(시작) 버튼은 플러스 카드에만 있고, 이미 플러스면 없다 — 다시 살 것이 없다(안드로이드와 같다).
+        let showsPurchase = tier != .personal
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     PlusPlanHeroCard(
-                        isCurrent: screen.isCurrent(.personal),
-                        showsPurchase: screen.showsPurchase(.personal),
+                        isCurrent: tier == .personal,
+                        showsPurchase: showsPurchase,
                         statusText: currentStatusText
                     )
-                    FreePlanSummaryCard(isCurrent: screen.isCurrent(.free))
+                    FreePlanSummaryCard(isCurrent: tier == .free)
 
                     SubscriptionTermsFootnote()
                 }
@@ -105,7 +102,7 @@ struct BillingPanel: View {
                 .padding(.top, 24)
                 .padding(.bottom, 16)
             }
-            bottomBar(showsPurchase: screen.showsPurchase(.personal))
+            bottomBar(showsPurchase: showsPurchase)
         }
         .authToast(message: toast?.message, style: toast?.style ?? .success) { toast = nil }
         // ⚠ **`.sectionSurface()` 로 되돌리지 말 것**(2026-08-11 요청). 플랜 카드들이 이미

@@ -124,7 +124,7 @@ struct PlusPlanHeroCard: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @EnvironmentObject private var subscriptions: SubscriptionManager
     let isCurrent: Bool
-    /// 시작 버튼을 그리는가(`PlanScreenCurrent.showsPurchase`) — 체험 표기도 이때만 한다.
+    /// 시작 버튼을 그리는가(`BillingPanel` 이 정한다 — 이미 플러스면 없다) — 체험 표기도 이때만 한다.
     let showsPurchase: Bool
     let statusText: String?
 
