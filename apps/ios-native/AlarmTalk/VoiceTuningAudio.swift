@@ -221,21 +221,4 @@ enum VoiceTonePreview {
     static func canSave(rendering: Bool) -> Bool {
         !rendering
     }
-
-    /// 한 클립으로 **끝까지 들은 높이들**. 클립이 바뀌면(문구를 고쳐 새로 받으면) 새로 센다.
-    ///
-    /// 하나가 아니라 모아 두는 까닭: 두 버튼은 번갈아 들으라고 둔 것이다(2026-10-08 사용자). 마지막 하나만 기억하면
-    /// `현재 톤 듣기` 를 끝까지 들은 뒤 `원본 듣기` 로 비교하는 순간 그 값을 안 들은 것으로 센다 — 막대 값은 이미 들었는데도.
-    struct Hearing: Equatable, Sendable {
-        private(set) var pitches: Set<Double> = []
-
-        /// 재생 하나가 끝까지 갔다 — `applied` 는 그 재생에 실제로 걸린 높이다(`VoiceTonePreview.applied`).
-        mutating func record(_ applied: VoiceTuning) {
-            pitches.insert(applied.normalized().pitchSt)
-        }
-
-        func hasHeard(_ tuning: VoiceTuning) -> Bool {
-            pitches.contains(tuning.normalized().pitchSt)
-        }
-    }
 }

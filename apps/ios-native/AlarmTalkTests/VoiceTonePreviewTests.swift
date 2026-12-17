@@ -61,19 +61,6 @@ final class VoiceTonePreviewTests: XCTestCase {
         )
     }
 
-    /// 두 버튼을 번갈아 들어도 들은 기록이 지워지지 않는다 — 막대 값은 이미 끝까지 들었다(2026-10-08 사용자: 번갈아 듣기).
-    func test_hearing_keepsEveryPitchHeardToTheEnd() {
-        var hearing = VoiceTonePreview.Hearing()
-        XCTAssertFalse(hearing.hasHeard(tone(-3)))
-
-        hearing.record(tone(-3))
-        hearing.record(.neutral)  // 원본 듣기를 끝까지
-        XCTAssertTrue(hearing.hasHeard(tone(-3)))
-        XCTAssertTrue(hearing.hasHeard(tone(0)))
-        XCTAssertTrue(hearing.hasHeard(tone(-3.1)), "눈금에 맞춘 뒤 비교한다")
-        XCTAssertFalse(hearing.hasHeard(tone(-2.5)))
-    }
-
     // MARK: - 저장
 
     /// 저장은 듣지 않아도 열린다(2026-12-14 오너) — 새 높이를 굽는 동안만 잠근다.

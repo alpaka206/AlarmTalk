@@ -97,8 +97,6 @@ struct VoicePreviewConfirmView: View {
     /// 지금 막대 값(톤) — 손을 떼면 그 높이로 구워 다시 들려주고, 저장하면 등록 확정 요청에 실린다(서버가 그 목소리로
     /// 만드는 모든 알람 소리에 굽는다).
     @State private var tuning: VoiceTuning = .neutral
-    /// 이 클립으로 **끝까지 들은** 높이들. 저장은 이걸 보지 않는다(2026-12-14 — 듣지 않아도 저장한다).
-    @State private var hearing = VoiceTonePreview.Hearing()
     /// 첫 재생(청취 확인 전)이 소리 나는 동안 막대를 놓았다 — 그 재생이 끝난 직후 새 높이로 다시 튼다.
     @State private var replayAfterPlayback = false
     /// 등록 녹음 측정(원래 목소리 높이). 업로드하는 동안 잰 숫자다(`VoiceStudioViewModel.pendingDraftSourceMeasurement`).
@@ -558,7 +556,6 @@ struct VoicePreviewConfirmView: View {
             }
             listened = true
         }
-        hearing.record(applied)
         // 첫 재생 도중(끊지 않는다) 막대를 놓았으면 이제 새 높이로 들려준다 — 바꾼 값을 한 번은
         // 들려주려는 것이다(Codex #870, 저장 조건은 아니다). 확인을 기다리는 사이 화면을 떠났으면 다시 틀지 않는다.
         if replayAfterPlayback {
@@ -596,11 +593,10 @@ struct VoicePreviewConfirmView: View {
         }
     }
 
-    /// 받은 클립을 이 화면의 클립으로 둔다 — 들은 높이는 새로 센다.
+    /// 받은 클립을 이 화면의 클립으로 둔다.
     private func install(_ clip: VoiceStudioViewModel.DraftPreviewClip) {
         clipGeneration += 1
         previewClip = clip
-        hearing = VoiceTonePreview.Hearing()
         replayAfterPlayback = false
         // 새 재생 토큰이 왔으면 서버의 청취 기록이 비어 있다 — 첫 재생이 끝나면 다시 확인을 보낸다.
         if clip.playbackToken != nil { listened = false }
@@ -611,7 +607,6 @@ struct VoicePreviewConfirmView: View {
         stopPreview()
         clipGeneration += 1
         previewClip = nil
-        hearing = VoiceTonePreview.Hearing()
         replayAfterPlayback = false
     }
 
@@ -891,26 +886,5 @@ struct VoicePreviewConfirmView: View {
         try? await AlarmTalkAPI.shared.deleteVoiceDraft(id: draft.id, token: token)
         await voice.refresh(session: auth.session, force: true)
         next()
-    }
-}
-
-private struct PreviewEditCancelButtonBody: View {
-    @Environment(\.voiceAlarmTheme) private var theme
-    @Environment(\.isEnabled) private var isEnabled
-    let label: ButtonStyleConfiguration.Label
-    let isPressed: Bool
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-        label
-            .font(theme.typography.labelLarge)
-            // 잠겨도 글자는 읽히게 한 단계만 낮춘다(안드로이드 `wakerOutlinedButtonColors` 의 비활성 색).
-            .foregroundStyle(isEnabled ? theme.palette.onSurface : theme.palette.onSurfaceVariant)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 40)
-            .overlay(shape.strokeBorder(theme.palette.cardBorder, lineWidth: 1))
-            .opacity(isPressed ? 0.8 : 1)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
     }
 }
