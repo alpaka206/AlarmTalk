@@ -198,7 +198,7 @@ export const CONSENT_MIN_POLICY_VERSION: Record<ConsentType, number> = {
   //   ⚠ 순서: 재동의를 낼 수 있는 앱은 문서 6 이상을 실은 앱뿐이다(`ACCEPTED_POLICY_VERSIONS`). 안드로이드는 34 미만을
   //   `minSupported` 로 막았고(#911). iOS 기기의 기록은 전부 5 이상이지만(첫 게재 2026-09-22) 기록 3·4 인 안드로이드
   //   계정이 옛 iOS 앱(문서 5)으로 로그인할 수는 있다 — 그래서 이 값은 iOS `minSupported` 를 문서 6 빌드(12)로 올린 뒤에
-  //   prod 에 낸다(`docs/qa/dev-test-handoff.md` 「다음 할 일」).
+  //   prod 에 냈다(2026-10-19, #918).
   privacy: 8,
   age14: 3,
   marketing: 3,

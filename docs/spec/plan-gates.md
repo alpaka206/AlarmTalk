@@ -414,8 +414,7 @@ iOS 1.2.11(빌드 8)이 App Store 심사 지침 **3.1.1**("인앱 결제가 아�
     ⚠ 관계 라벨의 '가족'(목소리 등록의 관계·호칭)은 막지 않는다 — 막는 것은 이용권 이름이다.
   - **두 앱의 단위 테스트**: Android `GiftCodeRemovalTest`(`android-build.yml`), iOS `GiftRemovalTests`(`ios-build.yml`).
     둘 다 필수 체크가 아니다.
-  - 못 보는 것: 심사 노트와 App Store '이 버전의 새로운 기능' 의 실제 입력값(저장소 밖) — 제출 전에 사람이 읽는다
-    (`docs/qa/dev-test-handoff.md`).
+  - 못 보는 것: 심사 노트와 App Store '이 버전의 새로운 기능' 의 실제 입력값(저장소 밖) — 제출 전에 사람이 읽는다.
 
 ## 커플·가족 이용권 — **폐지** (2026-10-20)
 

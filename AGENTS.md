@@ -19,7 +19,7 @@ AlarmTalk은 OS 네이티브 **목소리 알람 앱**이다. 네이티브 리라
   어디에 사는지 알려 준다 — **한 곳만 고치는 사고**를 막는 장치다.
 - [`CLAUDE.md`](CLAUDE.md) — 빌드·배포·보안 규약, 디자인 토큰, UI·입력 규약 **전문**
 - [`docs/README.md`](docs/README.md) — 문서 인덱스 (코딩·git 컨벤션은 `docs/standards/README.md`)
-- [`docs/qa/dev-test-handoff.md`](docs/qa/dev-test-handoff.md) — 진행 중 작업·테스트 체크리스트 (세션 재개 시 먼저)
+- [`docs/qa/dev-test-handoff.md`](docs/qa/dev-test-handoff.md) — 확인할 것: 스토어 상태·실기기 확인·오너 할 일 (세션 재개 시 먼저)
 
 ## 모노레포 구조
 
