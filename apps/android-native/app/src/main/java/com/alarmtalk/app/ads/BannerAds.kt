@@ -1,6 +1,7 @@
 package com.alarmtalk.app.ads
 
 import android.util.Log
+import com.alarmtalk.app.findHostActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth

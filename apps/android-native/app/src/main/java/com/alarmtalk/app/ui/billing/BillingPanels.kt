@@ -2,7 +2,6 @@ package com.alarmtalk.app
 
 import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -262,7 +261,7 @@ internal fun SubscriptionPanel(
             onPurchase = {
                 val productId = PlayBillingProducts.productIdFor(option.key)
                 purchaseTarget = null
-                val activity = context.findActivity()
+                val activity = context.findHostActivity()
                 if (productId != null && activity != null) {
                     onPurchasePlay(activity, productId)
                 }
@@ -411,13 +410,6 @@ internal data class PlanScreenCurrent(
  */
 internal fun planScreenCurrentOf(purchasedPlanKey: String?): PlanScreenCurrent =
     PlanScreenCurrent(currentKey = purchasedPlanKey ?: PlanScreenCurrent.FREE_PLAN_KEY)
-
-/** Compose Context 에서 결제 시트 호출에 필요한 Activity 를 찾는다. */
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
 
 /** 플러스 혜택 한 줄 — 강조색 체크 + 글자(A안). */
 @Composable

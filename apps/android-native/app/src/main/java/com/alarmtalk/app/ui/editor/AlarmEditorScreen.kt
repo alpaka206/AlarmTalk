@@ -57,7 +57,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alarmtalk.app.ads.RewardedAdFlow
 import com.alarmtalk.app.ads.RewardedAds
 import com.alarmtalk.app.ads.RewardedWatchResult
-import com.alarmtalk.app.ads.findHostActivity
 import com.alarmtalk.app.alarm.AlarmStreamVolume
 import com.alarmtalk.app.alarm.VoiceVolumeRamp
 import com.alarmtalk.app.core.AlarmTalkLog
