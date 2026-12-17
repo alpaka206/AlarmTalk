@@ -1,7 +1,6 @@
 package com.alarmtalk.app
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,7 +34,7 @@ internal fun SettingsCard(
     Surface(
         shape = WakerPanelShape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = wakerCardBorder(),
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             if (title != null) {
