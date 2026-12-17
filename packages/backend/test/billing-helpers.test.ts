@@ -13,7 +13,9 @@ import {
   planTypeToUserPlan,
   PAID_PLAN_TYPES,
   resolveUserPk,
+  paidUserPlanSql,
 } from '../src/lib/billing-helpers';
+import { hasActivePaidEntitlement } from '../src/lib/billing-cancel';
 
 const ENV: Env = {
   ELEVENLABS_API_KEY: 'x',
@@ -137,5 +139,30 @@ describe('resolveUserPk', () => {
     const body = await res.json();
 
     expect(body.pk).toBe('first');
+  });
+});
+
+describe('paidUserPlanSql', () => {
+  it('정규화한 비교 조각과 shared 의 유료 목록을 바인딩 값으로 돌려준다', () => {
+    const frag = paidUserPlanSql('u.plan');
+    expect(frag.sql).toBe("lower(trim(COALESCE(u.plan, ''))) IN (?, ?)");
+    expect(frag.args).toEqual(['personal', 'plus']);
+  });
+});
+
+describe('hasActivePaidEntitlement', () => {
+  function dbWith(row: Record<string, unknown>) {
+    return { execute: async () => ({ rows: [row] }) } as never;
+  }
+
+  it('활성 구독이 없으면 users.plan 을 hasPersonalVoiceAccess 로 본다 — family·빈 값은 유료가 아니다', async () => {
+    expect(await hasActivePaidEntitlement(dbWith({ active_subs: 0, plan: 'family' }), 'u')).toBe(false);
+    expect(await hasActivePaidEntitlement(dbWith({ active_subs: 0, plan: '' }), 'u')).toBe(false);
+    expect(await hasActivePaidEntitlement(dbWith({ active_subs: 0, plan: null }), 'u')).toBe(false);
+    expect(await hasActivePaidEntitlement(dbWith({ active_subs: 0, plan: 'plus' }), 'u')).toBe(true);
+  });
+
+  it('활성 구독이 있으면 플랜과 상관없이 유료다', async () => {
+    expect(await hasActivePaidEntitlement(dbWith({ active_subs: 1, plan: 'free' }), 'u')).toBe(true);
   });
 });

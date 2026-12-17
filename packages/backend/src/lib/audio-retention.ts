@@ -23,7 +23,7 @@ import type { Env } from '../types';
 import type { DbExecutor } from './transactions';
 import { ElevenLabsClient } from './elevenlabs';
 import { logStructured } from './logger';
-import { PAID_USER_PLANS } from '@alarmtalk/shared';
+import { paidUserPlanSql } from './billing-helpers';
 
 const VOICE_UPLOAD_TTL_DAYS = 7;
 const GENERATED_TTS_TTL_DAYS = 30;
@@ -351,7 +351,7 @@ export async function cleanupStaleDraftVoices(db: Client, now: Date): Promise<vo
   const paidCutoff = new Date(
     now.getTime() - PAID_DRAFT_VOICE_TTL_HOURS * 60 * 60 * 1000,
   ).toISOString();
-  const paidPlans = [...PAID_USER_PLANS];
+  const ownerPaid = paidUserPlanSql('u.plan');
   // 고르는 조건과 쓰는 조건은 **같은 조각**이다 — 쓰기 문장이 다시 본다(아래).
   const staleDraft = {
     sql: `COALESCE(is_draft, 0) = 1
@@ -362,10 +362,10 @@ export async function cleanupStaleDraftVoices(db: Client, now: Date): Promise<vo
             OR NOT EXISTS (
               SELECT 1 FROM users u
                WHERE (u.id = voice_profiles.user_id OR u.google_id = voice_profiles.user_id)
-                 AND u.plan IN (${paidPlans.map(() => '?').join(', ')})
+                 AND ${ownerPaid.sql}
             )
           )`,
-    args: [cutoff, paidCutoff, ...paidPlans],
+    args: [cutoff, paidCutoff, ...ownerPaid.args],
   };
   const stale = await db.execute({
     sql: `SELECT id FROM voice_profiles

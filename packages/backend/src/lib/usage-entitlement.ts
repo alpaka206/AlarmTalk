@@ -15,6 +15,7 @@
  */
 import type { EntitlementSource } from '@alarmtalk/shared';
 import type { DbExecutor } from './transactions';
+import { hasPersonalVoiceAccess } from './billing-helpers';
 
 /**
  * 결제 보류(ON_HOLD·PAUSED — 행은 `active` 인데 `entitlement_state` 가 막힘)는 결제 권한이 아니다. 그 사람은 plan 도
@@ -30,8 +31,9 @@ export function entitlementSourceFrom(input: {
   hasSubscription: boolean;
 }): EntitlementSource {
   if (input.hasSubscription) return 'paid';
-  // 유료 등급인데 권한 있는 구독 행이 없는 옛 계정도 결제로 본다(`users.plan` 은 스토어 흐름만 올린다).
-  if (input.plan && input.plan !== 'free') return 'paid';
+  // 유료 등급인데 권한 있는 구독 행이 없는 옛 계정도 결제로 본다(`users.plan` 은 스토어 흐름만 올린다). 판정은
+  // `hasPersonalVoiceAccess` 하나 — 'free' 가 아니라고 유료가 아니다(DB CHECK 에 남은 `family` 는 쓰는 코드가 없는 글자다).
+  if (hasPersonalVoiceAccess(input.plan)) return 'paid';
   return 'free';
 }
 

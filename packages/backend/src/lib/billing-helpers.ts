@@ -1,6 +1,7 @@
 import type { AppEnv } from '../types';
 import type { Context } from 'hono';
 import { getDB } from './db';
+import { inPlaceholders } from './caller-ids';
 import {
   PAID_PLAN_TYPES as SHARED_PAID_PLAN_TYPES,
   PAID_USER_PLANS as SHARED_PAID_USER_PLANS,
@@ -25,6 +26,18 @@ export function planTypeToUserPlan(planType: string): 'free' | 'plus' {
  */
 export function hasPersonalVoiceAccess(plan: unknown): boolean {
   return typeof plan === 'string' && PAID_USER_PLANS.has(plan);
+}
+
+/**
+ * **SQL 에서 "이 `users.plan` 은 유료인가"** — `hasPersonalVoiceAccess` 의 SQL 짝이다. 값은 `lower(trim(COALESCE(…)))` 로
+ * 정규화해 비교한다. 목록은 shared 의 `PAID_USER_PLANS` 하나 — 조각을 쿼리마다 손으로 쓰지 말고 이걸 가져다 쓴다
+ * (예전에는 두 쿼리가 정규화 여부부터 갈라져 있었다).
+ *
+ * `column` 은 **개발자 고정 조각**(예 `'u.plan'`)만 넘긴다 — 사용자 값에서 만들지 않는다.
+ */
+export function paidUserPlanSql(column: string): { sql: string; args: string[] } {
+  const plans = [...SHARED_PAID_USER_PLANS];
+  return { sql: `lower(trim(COALESCE(${column}, ''))) IN (${inPlaceholders(plans)})`, args: plans };
 }
 
 export async function resolveUserPk(c: Context<AppEnv>): Promise<string | null> {

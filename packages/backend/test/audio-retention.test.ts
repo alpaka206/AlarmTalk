@@ -166,6 +166,21 @@ describe('cleanupStaleDraftVoices', () => {
     expect(queued.rows.map((r) => String(r.ref))).toEqual(['elv-free', 'elv-orphan', 'elv-paid-old']);
   });
 
+  it('주인의 유료 판정은 정규화한다 — 대소문자·공백이 섞인 plus 는 유료, 남은 family 는 무료다', async () => {
+    const db = await setupDb();
+    await db.executeMultiple(`
+      INSERT INTO users VALUES ('mixed-case', NULL, ' Plus ');
+      INSERT INTO users VALUES ('family-1', NULL, 'family');
+    `);
+    await insertProfile(db, { id: 'mixed-2h', isDraft: true, voiceId: 'elv-mixed', ageModifier: '-2 hours', userId: 'mixed-case' });
+    await insertProfile(db, { id: 'family-2h', isDraft: true, voiceId: 'elv-family', ageModifier: '-2 hours', userId: 'family-1' });
+
+    await cleanupStaleDraftVoices(db, new Date());
+
+    const remaining = await db.execute(`SELECT id FROM voice_profiles WHERE deleted_at IS NULL ORDER BY id`);
+    expect(remaining.rows.map((r) => String(r.id))).toEqual(['mixed-2h']);
+  });
+
   it('멱등 — 두 번 실행해도 큐가 중복 적재되지 않는다', async () => {
     const db = await setupDb();
     await insertProfile(db, { id: 'stale', isDraft: true, voiceId: 'elv-1', ageModifier: '-2 hours' });

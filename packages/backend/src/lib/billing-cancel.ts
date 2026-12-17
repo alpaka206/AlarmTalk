@@ -13,7 +13,7 @@ import {
   expireSubscriptionIfDue,
   reconcileStoreSubscription,
 } from './billing-reconciliation';
-import { PAID_PLAN_TYPES, planTypeToUserPlan } from './billing-helpers';
+import { hasPersonalVoiceAccess, PAID_PLAN_TYPES, planTypeToUserPlan } from './billing-helpers';
 import { notifyDowngradedAlarms, sendBillingStateSignals } from './fcm';
 import type { Env } from '../types';
 
@@ -256,7 +256,7 @@ function paidVoiceRetentionUpsertStatement(
 
 /**
  * 지금 유료 권한이 살아 있는가 — 보관 만료 삭제 직전의 마지막 안전장치.
- * 활성 구독(만료 전) 또는 users.plan 이 무료가 아니면 유료로 본다. 둘 중 하나만 봐도
+ * 활성 구독(만료 전) 또는 users.plan 이 유료(`hasPersonalVoiceAccess`)면 유료로 본다. 둘 중 하나만 봐도
  * 대부분 맞지만, 어느 한쪽만 갱신하고 다른 쪽을 놓친 경로가 있어 둘 다 확인한다(행이 없으면 무료).
  */
 export async function hasActivePaidEntitlement(db: DbExecutor, userPk: string): Promise<boolean> {
@@ -270,8 +270,7 @@ export async function hasActivePaidEntitlement(db: DbExecutor, userPk: string): 
   });
   const row = res.rows[0];
   if (!row) return false;
-  const plan = (row.plan as string | null) ?? 'free';
-  return Number(row.active_subs ?? 0) > 0 || (plan !== 'free' && plan.trim() !== '');
+  return Number(row.active_subs ?? 0) > 0 || hasPersonalVoiceAccess(row.plan);
 }
 
 export async function clearPaidVoiceRetention(db: DbExecutor, userPk: string): Promise<void> {
