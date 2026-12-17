@@ -14,6 +14,7 @@ import {
   PAID_PLAN_TYPES,
   resolveUserPk,
   paidUserPlanSql,
+  loadHasPersonalVoiceAccess,
 } from '../src/lib/billing-helpers';
 import { hasActivePaidEntitlement } from '../src/lib/billing-cancel';
 
@@ -164,5 +165,32 @@ describe('hasActivePaidEntitlement', () => {
 
   it('활성 구독이 있으면 플랜과 상관없이 유료다', async () => {
     expect(await hasActivePaidEntitlement(dbWith({ active_subs: 1, plan: 'free' }), 'u')).toBe(true);
+  });
+});
+
+describe('loadHasPersonalVoiceAccess', () => {
+  function dbWith(rows: Record<string, unknown>[]) {
+    const calls: { sql: string; args: unknown[] }[] = [];
+    return {
+      calls,
+      db: { execute: async (stmt: { sql: string; args: unknown[] }) => (calls.push(stmt), { rows }) } as never,
+    };
+  }
+
+  it('행이 없으면 false — 유료 등급만 true', async () => {
+    expect(await loadHasPersonalVoiceAccess(dbWith([]).db, 'u')).toBe(false);
+    expect(await loadHasPersonalVoiceAccess(dbWith([{ plan: 'free' }]).db, 'u')).toBe(false);
+    expect(await loadHasPersonalVoiceAccess(dbWith([{ plan: 'family' }]).db, 'u')).toBe(false);
+    expect(await loadHasPersonalVoiceAccess(dbWith([{ plan: 'plus' }]).db, 'u')).toBe(true);
+  });
+
+  it('로그인 식별자를 넘기면 옛 google_id 행까지 맞춘다', async () => {
+    const one = dbWith([{ plan: 'plus' }]);
+    await loadHasPersonalVoiceAccess(one.db, 'pk');
+    expect(one.calls[0]).toEqual({ sql: 'SELECT plan FROM users WHERE id = ? LIMIT 1', args: ['pk'] });
+    const two = dbWith([{ plan: 'plus' }]);
+    await loadHasPersonalVoiceAccess(two.db, 'pk', 'google-sub');
+    expect(two.calls[0]!.sql).toContain('OR google_id = ?');
+    expect(two.calls[0]!.args).toEqual(['pk', 'google-sub']);
   });
 });

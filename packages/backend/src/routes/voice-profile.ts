@@ -9,7 +9,7 @@ import { logRouteError, logStructured } from '../lib/logger';
 import { jsonError } from '../lib/api-error';
 import { R2VoiceStorage, MAX_VOICE_UPLOAD_BYTES } from '../lib/r2-storage';
 import { createEnrollmentAttempts, UnsupportedVoiceProviderError } from '../lib/voice-provider';
-import { hasPersonalVoiceAccess, paidUserPlanSql } from '../lib/billing-helpers';
+import { hasPersonalVoiceAccess, loadHasPersonalVoiceAccess, paidUserPlanSql } from '../lib/billing-helpers';
 import { missingConsentType, SENSITIVE_REQUIRED_CONSENTS } from '../lib/consent';
 import { withWriteTransaction, type DbExecutor } from '../lib/transactions';
 import {
@@ -631,11 +631,7 @@ export async function replaceVoiceInPlace(
     // 보류되거나(`ON_HOLD/PAUSED` → `users.plan` 회수) 생체정보 동의가 철회될 수 있고,
     // **월 1회 등록 한도는 교체로 풀리지 않는다** — 앱이 보여 주는 `등록 n/1` 이 그 숫자다.
     // 예전에는 이 갈래가 승격 트랜잭션(아래)에 닿기 전에 return 해서 셋 다 건너뛰었다.
-    const plan = await tx.execute({
-      sql: `SELECT plan FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
-      args: [ownerPk, loginId ?? ownerPk],
-    });
-    if (plan.rows.length === 0 || !hasPersonalVoiceAccess(plan.rows[0]!.plan)) {
+    if (!(await loadHasPersonalVoiceAccess(tx, ownerPk, loginId ?? ownerPk))) {
       return { status: 'paid_required' as const };
     }
     const missingConsent = await missingConsentType(tx, ownerPk, SENSITIVE_REQUIRED_CONSENTS);
@@ -1124,11 +1120,7 @@ voiceProfile.patch('/:id', async (c) => {
     });
   const updateRes = promotesDraftToOfficial
     ? await withWriteTransaction(db, async (tx) => {
-        const plan = await tx.execute({
-          sql: `SELECT plan FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
-          args: [userPk, userId],
-        });
-        if (plan.rows.length === 0 || !hasPersonalVoiceAccess(plan.rows[0]!.plan)) {
+        if (!(await loadHasPersonalVoiceAccess(tx, userPk, userId))) {
           return { status: 'paid_required' as const, rowsAffected: 0 };
         }
         const missingConsent = await missingConsentType(tx, userPk, SENSITIVE_REQUIRED_CONSENTS);
@@ -2102,11 +2094,7 @@ voiceProfile.post('/:id/content-supplement', async (c) => {
     return c.json({ error: 'Unsupported theme', error_code: 'INVALID_BUCKET_ID' }, 400);
   }
 
-  const plan = await db.execute({
-    sql: `SELECT plan FROM users WHERE id = ? LIMIT 1`,
-    args: [userPk],
-  });
-  if (plan.rows.length === 0 || !hasPersonalVoiceAccess(plan.rows[0]!.plan)) {
+  if (!(await loadHasPersonalVoiceAccess(db, userPk))) {
     return c.json(
       { error: 'Voice alarms require a paid plan.', error_code: 'VOICE_FEATURE_REQUIRES_PAID_PLAN' },
       403,
