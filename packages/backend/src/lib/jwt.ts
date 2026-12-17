@@ -1,3 +1,5 @@
+import { base64UrlDecode, base64UrlEncode } from './jose';
+
 export interface AppJwtPayload {
   sub: string;
   email: string;
@@ -35,26 +37,6 @@ const ALG = 'HS256';
 // 끊을 수 있다.
 const DEFAULT_TTL_SECONDS = 60 * 60 * 24 * 365;
 
-function base64UrlEncode(bytes: ArrayBuffer | Uint8Array): string {
-  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  let bin = '';
-  for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]!);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
-function base64UrlEncodeString(s: string): string {
-  return base64UrlEncode(new TextEncoder().encode(s));
-}
-
-function base64UrlDecode(s: string): Uint8Array {
-  const pad = s.length % 4 === 0 ? '' : '='.repeat(4 - (s.length % 4));
-  const b64 = (s + pad).replace(/-/g, '+').replace(/_/g, '/');
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
 async function getKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
   return crypto.subtle.importKey(
     'raw',
@@ -84,8 +66,8 @@ export async function signAppJwt(
     exp: now + ttlSeconds,
   };
 
-  const headerPart = base64UrlEncodeString(JSON.stringify(header));
-  const payloadPart = base64UrlEncodeString(JSON.stringify(body));
+  const headerPart = base64UrlEncode(JSON.stringify(header));
+  const payloadPart = base64UrlEncode(JSON.stringify(body));
   const data = `${headerPart}.${payloadPart}`;
   const key = await getKey(secret, 'sign');
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));

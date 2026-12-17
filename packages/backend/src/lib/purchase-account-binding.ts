@@ -1,3 +1,4 @@
+import { sha256Hex } from './jose';
 import type { DbExecutor } from './transactions';
 
 /**
@@ -15,14 +16,6 @@ import type { DbExecutor } from './transactions';
  * 보장이 없다** — 돈 낸 사람이 영구 409 로 막히고 안 낸 계정이 이용권을 받았다.
  * 검증 규칙이 경로마다 갈리면 **가장 느슨한 경로가 실질 규칙**이 된다.
  */
-
-/** Workers 런타임(crypto.subtle) SHA-256 → 소문자 hex 64자. 계정 바인딩 대조용. */
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
 
 /**
  * 식별자가 후보 id 중 하나의 해시와 같은가.

@@ -1,3 +1,4 @@
+import { sha256Hex } from './jose';
 import { normalizeEmail } from '@alarmtalk/shared';
 
 import type { Env } from '../types';
@@ -35,10 +36,7 @@ export async function hashEmailVerificationCode(
   pepper: string,
 ): Promise<string> {
   const input = `${normalizeAuthEmail(email)}:${code}:${pepper ?? ''}`;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
+  return sha256Hex(input);
 }
 
 export function emailVerificationExpiresAt(now = Date.now()): string {

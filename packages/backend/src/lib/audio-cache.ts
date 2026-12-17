@@ -1,3 +1,4 @@
+import { sha256Hex } from './jose';
 import { currentRenderExtras, renderExtrasCacheKeyPart, type RenderExtras } from './render-fingerprint';
 
 export interface TtsCacheInput {
@@ -96,10 +97,3 @@ export function generatedTtsObjectKey(userId: string, cacheKey: string, format =
   return `generated-tts/${encodeURIComponent(userId)}/${cacheKey}.${safeFormat}`;
 }
 
-async function sha256Hex(input: string | Uint8Array): Promise<string> {
-  const data = typeof input === 'string' ? new TextEncoder().encode(input) : input;
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
-}

@@ -20,6 +20,7 @@
 //
 // WebCrypto 만 쓴다(Workers 런타임). X.509 는 필요한 만큼만 DER 로 읽는다 — 확장·이름의 뜻을 해석하지 않고,
 // 필요한 필드(서명 대상 바이트·공개키·유효기간·확장 OID·CA 여부)만 꺼낸다.
+import { sha256Hex } from './jose';
 
 /**
  * **Apple Root CA - G3** 인증서(DER)의 SHA-256 지문. https://www.apple.com/certificateauthority/ 의
@@ -277,11 +278,6 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
-}
-
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function base64ToBytes(value: string): Uint8Array {

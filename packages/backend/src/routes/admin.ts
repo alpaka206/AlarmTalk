@@ -1,3 +1,4 @@
+import { base64UrlEncode } from '../lib/jose';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../types';
 import { getDB } from '../lib/db';
@@ -74,12 +75,6 @@ function readCookie(header: string | undefined, name: string): string | null {
   return null;
 }
 
-function toBase64Url(bytes: Uint8Array): string {
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 // ADMIN_SECRET 를 키로 한 HMAC-SHA256 서명 — 세션 쿠키 위조를 막는다(키 없이는 서명 불가).
 async function hmacSign(message: string, secret: string): Promise<string> {
   const enc = new TextEncoder();
@@ -91,7 +86,7 @@ async function hmacSign(message: string, secret: string): Promise<string> {
     ['sign'],
   );
   const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message));
-  return toBase64Url(new Uint8Array(sig));
+  return base64UrlEncode(new Uint8Array(sig));
 }
 
 // 세션 토큰 = `v1.<만료epoch>.<HMAC(v1.만료epoch)>`. 만료시각을 서명에 포함해 위·변조와

@@ -8,6 +8,7 @@
 // 서명만 확인하면 된다. `.p8` 개인키(Service ID / client_secret)는 **웹·서버 대 서버
 // 플로우**(authorization code 교환, 토큰 폐기)에서만 쓴다 — 둘을 헷갈리지 말 것.
 // 그래서 이 파일은 유료 개발자 계정 없이도 단위 테스트가 가능하다.
+import { base64UrlDecode, sha256Hex } from './jose';
 
 export interface AppleTokenPayload {
   sub: string;
@@ -81,23 +82,6 @@ async function fetchAppleJwks(fetchImpl: typeof fetch, force = false): Promise<A
       jwksRefreshAllowedAt = Date.now() + JWKS_REFRESH_COOLDOWN_MS;
     }
   }
-}
-
-function base64UrlDecode(s: string): Uint8Array {
-  const pad = s.length % 4 === 0 ? '' : '='.repeat(4 - (s.length % 4));
-  const b64 = (s + pad).replace(/-/g, '+').replace(/_/g, '/');
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-/** raw nonce → SHA-256 hex. 앱이 `ASAuthorizationAppleIDRequest.nonce` 에 넣은 값과 같은 형식. */
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
 }
 
 function decodeJsonSegment<T>(segment: string): T {
