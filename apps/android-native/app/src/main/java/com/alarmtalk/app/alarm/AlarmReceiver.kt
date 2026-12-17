@@ -54,10 +54,13 @@ class AlarmReceiver : BroadcastReceiver() {
         try {
             RingingService.start(context, alarmId)
         } catch (error: Exception) {
+            // 로그에 넘길 값은 따로 받아 둔다 — 아래 `is` 검사가 `error` 를 API 31 타입으로 스마트 캐스트해
+            // lint(NewApi)가 Throwable 로의 암시적 변환을 막는다.
+            val failure: Throwable = error
             val isFgsBlocked = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 error is ForegroundServiceStartNotAllowedException
             if (!isFgsBlocked) throw error
-            Log.w(TAG, "FGS start blocked; falling back to full-screen ringing notification id=$alarmId", error)
+            Log.w(TAG, "FGS start blocked; falling back to full-screen ringing notification id=$alarmId", failure)
             postRingingNotificationFallback(context, alarmId)
         }
     }

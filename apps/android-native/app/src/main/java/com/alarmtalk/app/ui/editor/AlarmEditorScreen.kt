@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -333,6 +334,7 @@ internal fun AlarmEditorScreen(
         voiceProfiles.any { it.id == editor.voiceProfileId && it.isSystem == true }
     val usesStockClips = freeVoiceTier || isSystemVoiceSelected
     val context = LocalContext.current
+    val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     val appVoiceLanguage = remember(configuration) {
         val lang = configuration.locales.get(0)?.language
@@ -577,7 +579,7 @@ internal fun AlarmEditorScreen(
             runCatching { bindStockBucketClips(bucket, profileId) }
                 .onFailure { error ->
                     AlarmTalkLog.reportError("Failed to select free bucket in alarm editor bucket=$bucket", error)
-                    audioMessage = userFacingError(error, context.getString(R.string.editor_error_stock_clip_select_failed))
+                    audioMessage = userFacingError(error, resources.getString(R.string.editor_error_stock_clip_select_failed))
                 }
         }
     }
@@ -593,15 +595,15 @@ internal fun AlarmEditorScreen(
                 applyCachedAudio(audio)
                 // 끼어들어 멈췄거나 멈춤 실패 뒤 살린 녹음이면 그 사실을 말한다 — 들어 보고 다시 녹음할 수 있다.
                 audioMessage = when {
-                    result.recoveredAfterStopFailure -> context.getString(R.string.recording_quality_recovered)
-                    result.interruption != null -> context.getString(R.string.recording_interrupted_kept)
+                    result.recoveredAfterStopFailure -> resources.getString(R.string.recording_quality_recovered)
+                    result.interruption != null -> resources.getString(R.string.recording_interrupted_kept)
                     else -> audioMessage
                 }
             }.onFailure { error ->
                 isRecording = false
                 recordingElapsedMillis = 0L
                 AlarmTalkLog.reportError("Failed to stop recording", error)
-                audioMessage = userFacingError(error, context.getString(R.string.editor_error_recording_failed))
+                audioMessage = userFacingError(error, resources.getString(R.string.editor_error_recording_failed))
             }
         }
     }
@@ -617,7 +619,7 @@ internal fun AlarmEditorScreen(
             audioMessage = null
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to start recording", error)
-            audioMessage = userFacingError(error, context.getString(R.string.editor_error_recording_start_failed))
+            audioMessage = userFacingError(error, resources.getString(R.string.editor_error_recording_start_failed))
         }
     }
 
@@ -672,29 +674,29 @@ internal fun AlarmEditorScreen(
                         if (credited) com.alarmtalk.app.data.AdRewardAttempts.granted(context)
                         if (credited) {
                             selectManualRequest += 1
-                            blockAlert = context.getString(R.string.editor_ad_reward_granted_title) to
-                                context.getString(R.string.editor_ad_reward_granted_message)
+                            blockAlert = resources.getString(R.string.editor_ad_reward_granted_title) to
+                                resources.getString(R.string.editor_ad_reward_granted_message)
                         } else {
                             // 보상은 서버에 늦게라도 들어온다 — 다시 저장하면 광고 없이 쓴다. 닫아도 된다.
-                            blockAlert = context.getString(R.string.editor_ad_reward_pending_title) to
-                                context.getString(R.string.editor_ad_reward_pending_message)
+                            blockAlert = resources.getString(R.string.editor_ad_reward_pending_title) to
+                                resources.getString(R.string.editor_ad_reward_pending_message)
                         }
                     }
                     RewardedWatchResult.Dismissed -> Unit
                     RewardedWatchResult.NoFill -> {
-                        blockAlert = context.getString(R.string.editor_ad_reward_unavailable_title) to
-                            context.getString(R.string.editor_ad_reward_no_fill_message)
+                        blockAlert = resources.getString(R.string.editor_ad_reward_unavailable_title) to
+                            resources.getString(R.string.editor_ad_reward_no_fill_message)
                     }
                     is RewardedWatchResult.Refused -> {
-                        blockAlert = context.getString(R.string.editor_ad_reward_unavailable_title) to
+                        blockAlert = resources.getString(R.string.editor_ad_reward_unavailable_title) to
                             (
                                 com.alarmtalk.app.network.apiErrorMessage(context, result.code)
-                                    ?: context.getString(R.string.editor_ad_reward_unavailable_message)
+                                    ?: resources.getString(R.string.editor_ad_reward_unavailable_message)
                                 )
                     }
                     RewardedWatchResult.Unavailable -> {
-                        blockAlert = context.getString(R.string.editor_ad_reward_unavailable_title) to
-                            context.getString(R.string.editor_ad_reward_unavailable_message)
+                        blockAlert = resources.getString(R.string.editor_ad_reward_unavailable_title) to
+                            resources.getString(R.string.editor_ad_reward_unavailable_message)
                     }
                 }
                 // 무엇으로 끝났든 현황을 다시 읽는다 — 예약이 풀렸거나 대기가 생겼다.
@@ -743,7 +745,7 @@ internal fun AlarmEditorScreen(
         // 요청 전에 막혔다(`alarm_save_blocked`) — 사유는 그 이름의 소문자 코드다.
         com.alarmtalk.app.data.AlarmSaveAttempts.blocked(context, reason.name.lowercase())
         val (titleRes, messageRes) = saveBlockAlertStrings(reason)
-        blockAlert = context.getString(titleRes) to context.getString(messageRes)
+        blockAlert = resources.getString(titleRes) to resources.getString(messageRes)
     }
 
     fun saveEditor() {
@@ -768,20 +770,20 @@ internal fun AlarmEditorScreen(
         }
         if (editor.voiceSource == VoiceSources.LOCAL_AUDIO) {
             if (editor.localAudioUri.isNullOrBlank()) {
-                audioMessage = context.getString(R.string.editor_error_record_or_select_file)
+                audioMessage = resources.getString(R.string.editor_error_record_or_select_file)
                 return
             }
             onSave(editor.toDraft())
             return
         }
         if (authSession == null) {
-            audioMessage = context.getString(R.string.editor_error_voice_alarm_login_required)
+            audioMessage = resources.getString(R.string.editor_error_voice_alarm_login_required)
             return
         }
         val profileId = editor.voiceProfileId
             ?: visibleVoiceProfiles.firstOrNull { it.status == null || it.status == "ready" }?.id
         if (profileId.isNullOrBlank()) {
-            audioMessage = context.getString(R.string.editor_error_select_voice)
+            audioMessage = resources.getString(R.string.editor_error_select_voice)
             return
         }
         // 랜덤 문구를 클론(내/공유)으로 저장할 땐 '등록 때 고른 언어'로 생성·캐시한다 — 뷰어 앱
@@ -798,7 +800,7 @@ internal fun AlarmEditorScreen(
         }
         val text = editor.ttsTextForSave()
         if (text.isBlank() && !editor.voiceRandomPrompt) {
-            audioMessage = context.getString(R.string.editor_error_enter_message_or_random)
+            audioMessage = resources.getString(R.string.editor_error_enter_message_or_random)
             return
         }
         if (
@@ -806,7 +808,7 @@ internal fun AlarmEditorScreen(
             randomContextUsesWeather(editor.voiceRandomContext) &&
             editor.voiceWeatherCity.isBlank()
         ) {
-            audioMessage = context.getString(R.string.editor_error_weather_location_required)
+            audioMessage = resources.getString(R.string.editor_error_weather_location_required)
             return
         }
         if (
@@ -818,7 +820,7 @@ internal fun AlarmEditorScreen(
                     editor.voiceFortuneBirthTime.isBlank()
                 )
         ) {
-            audioMessage = context.getString(R.string.editor_error_fortune_info_required)
+            audioMessage = resources.getString(R.string.editor_error_fortune_info_required)
             return
         }
         val listenerTitleForSave = resolvedVoiceListenerTitle(profileId, text)
@@ -827,7 +829,7 @@ internal fun AlarmEditorScreen(
             .map { it.id }
             .toSet()
         if (profileId !in usableProfileIds && !editor.hasFreshTtsAudio(profileId, text, listenerTitleForSave)) {
-            audioMessage = context.getString(R.string.editor_error_deleted_voice_cannot_edit)
+            audioMessage = resources.getString(R.string.editor_error_deleted_voice_cannot_edit)
             return
         }
         if (editor.hasFreshTtsAudio(profileId, text, listenerTitleForSave)) {
@@ -1089,8 +1091,8 @@ internal fun AlarmEditorScreen(
                             }
                             ManualCreationRoute.REWARD_PENDING -> {
                                 quotaAlertShown = true
-                                blockAlert = context.getString(R.string.editor_ad_reward_pending_title) to
-                                    context.getString(R.string.editor_ad_reward_pending_message)
+                                blockAlert = resources.getString(R.string.editor_ad_reward_pending_title) to
+                                    resources.getString(R.string.editor_ad_reward_pending_message)
                             }
                             ManualCreationRoute.NEXT_DATE -> {
                                 // 더 만들 길이 없다 — 아래 두 알럿(다음 제공일·한도 문구) 어느 쪽이 뜨든 이용권 화면으로 가는 버튼을 붙인다.
@@ -1098,8 +1100,8 @@ internal fun AlarmEditorScreen(
                                 val next = formatAdRewardNextDate(manualQuota?.adReward?.nextGrantAt)
                                 if (next != null) {
                                     quotaAlertShown = true
-                                    blockAlert = context.getString(R.string.editor_ad_reward_next_date_title) to
-                                        context.getString(R.string.editor_ad_reward_next_date_message, next)
+                                    blockAlert = resources.getString(R.string.editor_ad_reward_next_date_title) to
+                                        resources.getString(R.string.editor_ad_reward_next_date_message, next)
                                 }
                             }
                             // 그 사이 다른 기기가 바꿨다(기본분·보상이 생겼다) — 다시 저장하면 된다. 아래 문구로 말한다.
@@ -1113,8 +1115,8 @@ internal fun AlarmEditorScreen(
                     // 여기 오는 것은 그 사이 다른 기기가 다 썼거나, 폰에 음성이 없어 다시 받기가 막힌 경우다.
                     if (ttsErrorCode == "MANUAL_TTS_QUOTA_EXCEEDED") {
                         if (!quotaAlertShown) {
-                            blockAlert = context.getString(R.string.editor_save_failed_title) to
-                                context.getString(
+                            blockAlert = resources.getString(R.string.editor_save_failed_title) to
+                                resources.getString(
                                     if (blockAlertOffersPlus) {
                                         R.string.editor_error_manual_tts_quota_free
                                     } else {
@@ -1127,11 +1129,11 @@ internal fun AlarmEditorScreen(
                         // 통일). 예전에는 목소리 카드 안의 글자(`audioMessage`)였다 — 저장 버튼은 하단 고정이라 스크롤한 채 누르면 그 글자가
                         // 화면 밖이었다(위 `blockAlert` 주석). 사유는 공용 표(ApiErrorMessages)가 받는다 — 프리셋 전용 목소리·합성 실패처럼
                         // "잠시 후 다시" 로 뭉개면 영영 눌러 보게 되는 코드들이 거기 있다. 새 생성이 옛 생성을 끊은 것(취소)은 실패가 아니다.
-                        blockAlert = context.getString(R.string.editor_save_failed_title) to
+                        blockAlert = resources.getString(R.string.editor_save_failed_title) to
                             com.alarmtalk.app.network.apiFailureText(
                                 context,
                                 error,
-                                context.getString(R.string.editor_error_voice_generation_failed),
+                                resources.getString(R.string.editor_error_voice_generation_failed),
                             )
                     }
                     audioMessage = null
@@ -1170,7 +1172,7 @@ internal fun AlarmEditorScreen(
                     rawAudioUri = reusable.audio.rawAudioUri,
                     listenerTitle = listenerTitleForSave,
                 )
-                audioMessage = context.getString(R.string.editor_existing_voice_cache_used)
+                audioMessage = resources.getString(R.string.editor_existing_voice_cache_used)
                 editor.voiceListenerTitleOverride = listenerTitleForSave.orEmpty()
                 // 이미 만든 결과를 기기에서 다시 썼다(`manual_result_reused`, local) — 서버도 한도도 안 탄다. 원문 대신 길이만.
                 com.alarmtalk.app.data.UsageSignals.record(
@@ -1213,7 +1215,7 @@ internal fun AlarmEditorScreen(
         isRecording = { isRecording },
         onStart = { startRecording() },
         onStop = { stopRecording() },
-        onPermissionDenied = { audioMessage = context.getString(R.string.voices_mic_permission_required) },
+        onPermissionDenied = { audioMessage = resources.getString(R.string.voices_mic_permission_required) },
     )
 
     RecordingProgressEffect(
@@ -1239,7 +1241,7 @@ internal fun AlarmEditorScreen(
             stopPreview()
             editor.playMode = AlarmPlayModes.ALARM_ONLY
             editor.clearAudio()
-            audioMessage = context.getString(R.string.editor_error_voice_alarm_login_required)
+            audioMessage = resources.getString(R.string.editor_error_voice_alarm_login_required)
         }
     }
 
@@ -1966,7 +1968,7 @@ internal fun AlarmEditorScreen(
                             putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
                             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
                             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(R.string.editor_ringtone_picker_title))
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, resources.getString(R.string.editor_ringtone_picker_title))
                             val current = editor.alarmSoundUri?.let(Uri::parse)
                                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current)

@@ -208,7 +208,10 @@ android {
 
         // 지원 로케일을 한국어(기본)·영어·일본어로 선언한다. 기기 언어가 en/ja 면
         // values-en/values-ja 가, 그 외에는 기본 values(한국어)가 적용된다.
-        resourceConfigurations += listOf("ko", "en", "ja")
+    }
+
+    androidResources {
+        localeFilters += listOf("ko", "en", "ja")
     }
 
     sourceSets["main"].res.srcDir(layout.buildDirectory.dir("generated/res/alarmTone"))
@@ -382,10 +385,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     testOptions {
         unitTests {
             // Robolectric 단위 테스트가 앱 리소스(strings.xml 등)에 접근할 수 있도록 한다.
@@ -395,11 +394,18 @@ android {
 }
 
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 composeCompiler {
     // 리스트·응답 모델을 stable 로 취급해 불필요한 리컴포지션을 막는다.
     // 무엇을·왜 넣었는지는 그 파일 주석에 있다. **거짓말을 적으면 화면이 안 갱신된다.**
-    stabilityConfigurationFile =
-        rootProject.layout.projectDirectory.file("compose-stability.conf")
+    stabilityConfigurationFiles.add(
+        rootProject.layout.projectDirectory.file("compose-stability.conf"),
+    )
     // 리컴포지션 상태를 다시 재려면 아래 두 줄을 켜고 빌드한 뒤
     // `app/build/compose-reports/app_devDebug-composables.txt` 를 본다.
     // metricsDestination = layout.buildDirectory.dir("compose-metrics")
@@ -444,27 +450,27 @@ tasks.named("preBuild").configure {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
 
     implementation(composeBom)
 
-    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.core:core-ktx:1.18.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     // 앱 프로세스 포그라운드 복귀 감지(ProcessLifecycleOwner) — 복귀 시 계정 확인 워커를 건다.
-    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     // FCM(플랜·목소리·계정 신호) — 앱이 백그라운드/종료여도 data push 를 받는다. BoM 으로 버전 통일.
-    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
     implementation("com.google.firebase:firebase-messaging")
-    implementation("androidx.navigation:navigation-compose:2.8.5")
-    implementation("androidx.room:room-ktx:2.6.1")
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.navigation:navigation-compose:2.9.8")
+    implementation("androidx.room:room-ktx:2.8.5")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.security:security-crypto:1.1.0")
     // ⚠ **2.10 아래로 내리지 말 것**(2026-10-11, ALARMTALK-ANDROID-Y). 기본 목소리 받기 워커가
     // `dataSync` 포그라운드 서비스를 올리는데(`sync/StockClipPrefetchWorker.kt`), Android 15 부터
     // 시스템은 그 서비스를 `Service.onTimeout` 으로 끝내라고 할 수 있다. 2.9.x 의
@@ -476,41 +482,41 @@ dependencies {
     // 둔다(2.10.5 는 지금 풀리는 버전 그대로다 — `:app:dependencies` 전후 비교로 확인).
     // 매니페스트의 `SystemForegroundService` 타입 합치기(`dataSync`)는 그대로 필요하다 — 2.10.5 의
     // 라이브러리 매니페스트에도 타입이 없다.
-    implementation("androidx.work:work-runtime-ktx:2.10.5")
-    implementation("com.android.billingclient:billing-ktx:8.0.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation("com.android.billingclient:billing-ktx:8.3.0")
     // Google Play In-App Updates(신 Play SDK). Play 설치본에서만 실제 트리거되고
     // debug/사이드로드에선 no-op(콜백에서 예외 방어). 구 com.google.android.play:core 미사용.
     implementation("com.google.android.play:app-update:2.1.0")
-    implementation("com.google.android.gms:play-services-auth:21.2.0")
+    implementation("com.google.android.gms:play-services-auth:21.6.0")
     // 카카오 로그인(카카오톡 앱 → 없으면 카카오계정). 저장소는 settings.gradle.kts 의 카카오 저장소.
     implementation("com.kakao.sdk:v2-user:2.26.0")
     // ⚠ 앱 코드는 위치 API 를 쓰지 않지만 지우지 말 것 — billing 8.0.0 이 이걸 19.0.0 으로
     // 끌어온다. 이 줄이 그 전이 의존을 21.3.0 으로 올려 두고 있어, 지우면 APK 에서 빠지는 게
     // 아니라 19.0.0 으로 내려간다(2026-09-29 `:app:dependencies` 전후 비교로 확인).
-    implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("com.google.android.gms:play-services-location:21.4.0")
     // 보상형 광고 — 무료 사용자의 직접 입력 한 번(`docs/spec/ad-rewards.md`).
     // ⚠ 24.9.0 부터는 Kotlin 2.3 메타데이터로 빌드돼 이 프로젝트의 Kotlin 2.0.21 컴파일러가 못 읽는다(2026-10-19 확인).
     //   올리려면 Kotlin 플러그인부터 올린다.
-    implementation("com.google.android.gms:play-services-ads:24.8.0")
+    implementation("com.google.android.gms:play-services-ads:24.9.0")
     // 광고 동의(UMP) — 광고 SDK 가 이미 끌어오는 판(3.2.0)을 직접 쓰므로 명시한다(`ads/RewardedAds.kt`).
     implementation("com.google.android.ump:user-messaging-platform:3.2.0")
-    implementation("io.sentry:sentry-android-core:8.43.0")
+    implementation("io.sentry:sentry-android-core:8.69.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
-    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.12.0")
+    implementation("com.squareup.retrofit2:retrofit:2.12.0")
 
-    ksp("androidx.room:room-compiler:2.6.1")
+    ksp("androidx.room:room-compiler:2.8.5")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
     // runTest 의 가상 시계 — 저장이 날씨 응답을 기다리는 상한(WeatherResolveTimeoutTest)을 8초
-    // 실제로 기다리지 않고 검증한다. 버전은 앱이 실제로 쓰는 coroutines-core(1.7.3 — lifecycle 2.8.7
-    // 이 요구하는 값)와 맞춘다. core 와 test 가 어긋나면 내부 API 가 갈려 테스트 러너가 깨진다.
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
+    // 실제로 기다리지 않고 검증한다. 버전은 앱이 실제로 쓰는 coroutines-core(1.9.0 — lifecycle 2.11 등이
+    // 끌어오는 값, `:app:dependencies` 로 확인)와 맞춘다. core 와 test 가 어긋나면 내부 API 가 갈려 테스트 러너가 깨진다.
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     // Context/리소스가 필요한 라벨 함수의 단위 테스트용(앱 기본 로케일 = 한국어 리소스 로드).
-    testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation("androidx.test:core-ktx:1.6.1")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
+    testImplementation("org.robolectric:robolectric:4.15.1")
+    testImplementation("androidx.test:core-ktx:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 }

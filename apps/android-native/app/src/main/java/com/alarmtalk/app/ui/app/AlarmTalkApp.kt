@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -91,6 +92,7 @@ internal fun AlarmTalkApp(
     onCheckInAppUpdate: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     // 빌드 산출물이라 실행 중에 바뀌지 않는다 — 한 번만 본다.
     val legalDocumentsReadable = remember(context) { context.legalDocumentsReadable() }
     val alarms by viewModel.alarms.collectAsStateWithLifecycle()
@@ -626,7 +628,7 @@ internal fun AlarmTalkApp(
             } else {
                 AlarmTalkLog.reportError("Google sign-in failed resultCode=${result.resultCode}", error)
                 viewModel.showGoogleSignInFailed(
-                    userFacingError(error, context.getString(R.string.r3app_google_signin_failed)),
+                    userFacingError(error, resources.getString(R.string.r3app_google_signin_failed)),
                 )
             }
         }.getOrNull()
@@ -634,7 +636,7 @@ internal fun AlarmTalkApp(
 
         val idToken = account?.idToken
         if (idToken.isNullOrBlank()) {
-            viewModel.showGoogleSignInFailed(context.getString(R.string.r3app_google_signin_no_info))
+            viewModel.showGoogleSignInFailed(resources.getString(R.string.r3app_google_signin_no_info))
         } else {
             viewModel.finishGoogleLogin(idToken)
         }
@@ -1651,9 +1653,9 @@ internal fun AlarmTalkApp(
                           stringResource(R.string.hs_settings_terms_of_service)
                       },
                       url = if (docType == "privacy") {
-                          context.getString(R.string.legal_privacy_url)
+                          resources.getString(R.string.legal_privacy_url)
                       } else {
-                          context.getString(R.string.legal_terms_url)
+                          resources.getString(R.string.legal_terms_url)
                       },
                       onBack = { goBackInApp() },
                   )
