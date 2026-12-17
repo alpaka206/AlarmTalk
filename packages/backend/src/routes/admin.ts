@@ -117,7 +117,7 @@ function clearedCookieHeader(): string {
 // 1) 설정 게이트 — ADMIN_SECRET 미설정이면 로그인 포함 모든 /admin/* 이 503.
 admin.use('*', async (c, next) => {
   if (!c.env.ADMIN_SECRET) {
-    return c.json({ error: 'Admin console is not configured', error_code: 'ADMIN_UNCONFIGURED' }, 503);
+    return jsonError(c, 503, 'ADMIN_UNCONFIGURED', 'Admin console is not configured');
   }
   return next();
 });

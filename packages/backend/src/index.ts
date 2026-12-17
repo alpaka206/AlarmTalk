@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { Env, AppEnv } from './types';
+import { jsonError } from './lib/api-error';
 // 타입만 정적으로 가져온다(런타임에는 지워짐) — 구현은 cron 안에서 동적 import 한다.
 import { authMiddleware } from './middleware/auth';
 import { consentMiddleware } from './middleware/consent';
@@ -149,7 +150,7 @@ function canRunInitDb(c: { env: Env; req: { header: (name: string) => string | u
 //   POST /api/init-db?fromId=1&toId=10   → run migrations 1..10 inclusive
 app.post('/api/init-db', async (c) => {
   if (!canRunInitDb(c)) {
-    return c.json({ error: 'Not found', error_code: 'NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'NOT_FOUND', 'Not found');
   }
   try {
     const fromId = c.req.query('fromId');
@@ -171,7 +172,7 @@ app.post('/api/init-db', async (c) => {
   } catch (err) {
     // SQL/Turso 내부 메시지를 클라이언트로 반사하지 않는다 — 서버 로그로만 남긴다.
     logRouteError(c, err);
-    return c.json({ error: 'DB init failed', error_code: 'DB_INIT_FAILED' }, 500);
+    return jsonError(c, 500, 'DB_INIT_FAILED', 'DB init failed');
   }
 });
 
@@ -180,7 +181,7 @@ app.post('/api/init-db', async (c) => {
 // 돌려준다. 호출자가 remaining 이 0 이 될 때까지 반복 호출한다 (멱등).
 app.post('/api/admin/seed-stock-clips', async (c) => {
   if (!canRunInitDb(c)) {
-    return c.json({ error: 'Not found', error_code: 'NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'NOT_FOUND', 'Not found');
   }
   try {
     const max = Math.min(Math.max(parseInt(c.req.query('max') || '2', 10) || 2, 1), 12);
@@ -217,7 +218,7 @@ app.post('/api/admin/seed-stock-clips', async (c) => {
   } catch (err) {
     // 합성/스토리지 내부 오류 메시지를 클라이언트로 반사하지 않는다 — 서버 로그로만 남긴다.
     logRouteError(c, err);
-    return c.json({ error: 'Stock clip seed failed', error_code: 'STOCK_CLIP_SEED_FAILED' }, 500);
+    return jsonError(c, 500, 'STOCK_CLIP_SEED_FAILED', 'Stock clip seed failed');
   }
 });
 
@@ -317,13 +318,13 @@ app.route('/api', api);
 // 없는 경로도 **코드가 있는 404** 다(`docs/spec/error-codes.md` §1 — 모든 4xx 는 코드를 갖는다). Hono 기본은 본문이
 // 글자 하나인 404 라, 강제 업데이트 뒤 지운 옛 앱 호환 경로(2026-10-26 — 가족 그룹·초대 코드·받은 알람)를 옛 기기의
 // 배경 작업이 부르면 코드 없는 실패가 된다.
-app.notFound((c) => c.json({ error: 'Not found', error_code: 'NOT_FOUND' }, 404));
+app.notFound((c) => jsonError(c, 404, 'NOT_FOUND', 'Not found'));
 
 app.onError((err, c) => {
   // ⚠ 여기서 sentry.captureException 을 직접 부르지 말 것 — logRouteError 가 이미 보낸다.
   //    예전에는 둘 다 불러 같은 사고가 Sentry 에 **두 번** 올라왔다(스택 없는 사본이 하나 더).
   logRouteError(c, err);
-  return c.json({ error: 'Internal server error', error_code: 'INTERNAL_ERROR' }, 500);
+  return jsonError(c, 500, 'INTERNAL_ERROR', 'Internal server error');
 });
 
 // Cloudflare Workers Cron Trigger 진입점 — wrangler.toml [triggers] crons = ["*/5 * * * *"](5분 틱 하나).

@@ -77,7 +77,7 @@ function consentRequired(c: Context<AppEnv>, consent: string) {
     consent === 'voice_biometric'
       ? 'Voice biometric consent is required to use a custom voice for TTS.'
       : 'Overseas transfer consent is required for ElevenLabs TTS generation.';
-  return c.json({ error, error_code: 'CONSENT_REQUIRED', consent }, 403);
+  return jsonError(c, 403, 'CONSENT_REQUIRED', error, { consent });
 }
 
 class ConsentWithdrawnDuringTtsError extends Error {
@@ -181,17 +181,11 @@ tts.post('/generate', async (c) => {
   }>();
 
   if (!body.voice_profile_id) {
-    return c.json(
-      { error: 'voice_profile_id and text are required', error_code: 'VOICE_AND_TEXT_REQUIRED' },
-      400,
-    );
+    return jsonError(c, 400, 'VOICE_AND_TEXT_REQUIRED', 'voice_profile_id and text are required');
   }
 
   if (!UUID_RE.test(body.voice_profile_id)) {
-    return c.json(
-      { error: 'Invalid voice_profile_id format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-      400,
-    );
+    return jsonError(c, 400, 'INVALID_VOICE_PROFILE_ID', 'Invalid voice_profile_id format');
   }
 
   const draftPreviewRequested = body.draft_preview === true || body.draftPreview === true;
@@ -199,12 +193,11 @@ tts.post('/generate', async (c) => {
     draftPreviewRequested ? 'morning' : (body.category ?? 'custom'),
   );
   if (!category) {
-    return c.json(
-      {
-        error: `Invalid category. Must be one of: ${TTS_CATEGORIES.join(', ')}`,
-        error_code: 'INVALID_CATEGORY',
-      },
+    return jsonError(
+      c,
       400,
+      'INVALID_CATEGORY',
+      `Invalid category. Must be one of: ${TTS_CATEGORIES.join(', ')}`,
     );
   }
   const randomRequested = !draftPreviewRequested && body.random === true;
@@ -230,10 +223,7 @@ tts.post('/generate', async (c) => {
 
   let requestText = draftPreviewRequested ? draftPreviewText('ko') : (body.text ?? '').trim();
   if (!requestText) {
-    return c.json(
-      { error: 'voice_profile_id and text are required', error_code: 'VOICE_AND_TEXT_REQUIRED' },
-      400,
-    );
+    return jsonError(c, 400, 'VOICE_AND_TEXT_REQUIRED', 'voice_profile_id and text are required');
   }
 
   // ⚠ **상한은 '사용자가 친 글자' 에만 건다**(2026-09-03 리뷰 2차).
@@ -243,10 +233,7 @@ tts.post('/generate', async (c) => {
   //   지나게 둔다. 최종 안전망은 아래 합성 직전의 `normalizeAlarmTextWithoutTags(...)  > 200` 하나다.
   const userTypedText = draftPreviewRequested ? '' : requestText;
   if (userTypedText && userTypedText.length > MANUAL_TTS_TEXT_MAX_LENGTH) {
-    return c.json(
-      { error: 'Text must be 200 characters or less', error_code: 'TEXT_TOO_LONG' },
-      400,
-    );
+    return jsonError(c, 400, 'TEXT_TOO_LONG', 'Text must be 200 characters or less');
   }
 
   // ⚠ `SELECT *` 로 두지 말 것. 여기서 쓰는 건 `plan` 하나인데, users 행에는
@@ -259,12 +246,11 @@ tts.post('/generate', async (c) => {
   if (user.rows.length === 0) {
     // 계정 행을 못 찾으면 막는다. 예전에는 `else if (resolvedUserPk)` 라 식별자
     // 미해결 시 사용량 체크를 건너뛰고 그대로 진행했다(fail-open).
-    return c.json(
-      {
-        error: 'Voice features require a paid plan.',
-        error_code: 'VOICE_FEATURE_REQUIRES_PAID_PLAN',
-      },
+    return jsonError(
+      c,
       403,
+      'VOICE_FEATURE_REQUIRES_PAID_PLAN',
+      'Voice features require a paid plan.',
     );
   }
 
@@ -273,36 +259,31 @@ tts.post('/generate', async (c) => {
 
   const vp = await findUsableVoiceProfile(db, userLoginId, userPk, body.voice_profile_id);
   if (!vp) {
-    return c.json({ error: 'Voice profile not found', error_code: 'VOICE_PROFILE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   // 무료 플랜은 시스템 스톡 보이스 + 프리셋(고정) 문구 조합만 허용한다.
   // 보이스 조회 후에 is_system 여부와 함께 최종 판정한다.
   const freePlanRestricted = !hasPersonalVoiceAccess(callerUserPlan);
 
   if (vp.status !== 'ready') {
-    return c.json(
-      { error: 'Voice profile is not ready yet', error_code: 'VOICE_PROFILE_NOT_READY' },
-      400,
-    );
+    return jsonError(c, 400, 'VOICE_PROFILE_NOT_READY', 'Voice profile is not ready yet');
   }
 
   const isDraftVoice = Number(vp.is_draft ?? 0) === 1;
   if (isDraftVoice && !draftPreviewRequested) {
-    return c.json(
-      {
-        error: 'Draft voices can only be used for their confirmation preview.',
-        error_code: 'VOICE_DRAFT_NOT_USABLE',
-      },
+    return jsonError(
+      c,
       403,
+      'VOICE_DRAFT_NOT_USABLE',
+      'Draft voices can only be used for their confirmation preview.',
     );
   }
   if (!isDraftVoice && draftPreviewRequested) {
-    return c.json(
-      {
-        error: 'Only a private draft can use the confirmation preview.',
-        error_code: 'VOICE_PREVIEW_DRAFT_REQUIRED',
-      },
+    return jsonError(
+      c,
       409,
+      'VOICE_PREVIEW_DRAFT_REQUIRED',
+      'Only a private draft can use the confirmation preview.',
     );
   }
   const storedPreviewLanguage = normalizeSynthesisLanguage(
@@ -342,12 +323,11 @@ tts.post('/generate', async (c) => {
     (freePlanRestricted || isSystemVoice) && !manualTextOnSystemVoice && !freeDraftPreview;
   // 무료 플랜은 시스템 스톡 보이스만 쓸 수 있다(커스텀 클론 불가). 시스템 보이스면 통과.
   if (freePlanRestricted && !isSystemVoice && !freeDraftPreview) {
-    return c.json(
-      {
-        error: 'Voice features require a paid plan.',
-        error_code: 'VOICE_FEATURE_REQUIRES_PAID_PLAN',
-      },
+    return jsonError(
+      c,
       403,
+      'VOICE_FEATURE_REQUIRES_PAID_PLAN',
+      'Voice features require a paid plan.',
     );
   }
   if (presetOnlyRestricted) {
@@ -356,13 +336,7 @@ tts.post('/generate', async (c) => {
       ? 'FREE_PLAN_PRESET_ONLY'
       : 'BASIC_VOICE_PRESET_ONLY';
     // 커스텀 텍스트는 매번 생성 비용이 들어 유료 커스텀 클론 전용. 프리셋 문구는 사전렌더 클립으로 받는다.
-    return c.json(
-      {
-        error: 'This voice supports preset phrases only.',
-        error_code: presetOnlyCode,
-      },
-      403,
-    );
+    return jsonError(c, 403, presetOnlyCode, 'This voice supports preset phrases only.');
   }
 
   const requiredSensitiveConsents = isSystemVoice
@@ -527,10 +501,7 @@ tts.post('/generate', async (c) => {
     }
 
     if (!requestText) {
-      return c.json(
-        { error: 'voice_profile_id and text are required', error_code: 'VOICE_AND_TEXT_REQUIRED' },
-        400,
-      );
+      return jsonError(c, 400, 'VOICE_AND_TEXT_REQUIRED', 'voice_profile_id and text are required');
     }
     // ⚠ **여기에 길이 검사를 다시 두지 말 것**(2026-09-03 리뷰 12차). 상한은 두 곳에서만
     //   잰다: 위쪽의 `userTypedText`(사용자가 친 글자)와 합성 직전의 최종 안전망
@@ -565,10 +536,7 @@ tts.post('/generate', async (c) => {
     // 세어서, 태그가 여러 개 붙으면(`[through gritted teeth]` 하나만 24자) 규격대로 만든
     // 문구가 뒤늦게 400 으로 거절됐다.
     if (normalizeAlarmTextWithoutTags(synthesisText).length > MANUAL_TTS_TEXT_MAX_LENGTH) {
-      return c.json(
-        { error: 'Prepared text must be 200 characters or less', error_code: 'TEXT_TOO_LONG' },
-        400,
-      );
+      return jsonError(c, 400, 'TEXT_TOO_LONG', 'Prepared text must be 200 characters or less');
     }
 
     // ⚠ **캐시 키는 화면 문구까지 가린다 — 화면 문구가 합성 문구에서 나오지 않을 때만**(Codex #830).
@@ -684,10 +652,7 @@ tts.post('/generate', async (c) => {
 
     let preparedAttempt = await buildPreparedAttempt(providerVoiceId ?? evictedProbeVoiceId);
     if (!preparedAttempt) {
-      return c.json(
-        { error: 'No voice ID available for this profile', error_code: 'NO_VOICE_ID' },
-        400,
-      );
+      return jsonError(c, 400, 'NO_VOICE_ID', 'No voice ID available for this profile');
     }
 
     if (draftPreviewRequested && !vp.previewed_at) {
@@ -707,12 +672,11 @@ tts.post('/generate', async (c) => {
         ],
       });
       if ((claimed.rowsAffected ?? 0) === 0) {
-        return c.json(
-          {
-            error: 'Voice preview is already being prepared.',
-            error_code: 'VOICE_PREVIEW_IN_PROGRESS',
-          },
+        return jsonError(
+          c,
           409,
+          'VOICE_PREVIEW_IN_PROGRESS',
+          'Voice preview is already being prepared.',
         );
       }
       previewClaimed = true;
@@ -881,12 +845,11 @@ tts.post('/generate', async (c) => {
             args: [body.voice_profile_id, userPk, userLoginId, activePreviewClaimToken],
           });
           if ((marked.rowsAffected ?? 0) === 0) {
-            return c.json(
-              {
-                error: 'Voice draft is no longer available.',
-                error_code: 'VOICE_PROFILE_NOT_FOUND',
-              },
+            return jsonError(
+              c,
               409,
+              'VOICE_PROFILE_NOT_FOUND',
+              'Voice draft is no longer available.',
             );
           }
         }
@@ -912,12 +875,11 @@ tts.post('/generate', async (c) => {
 
     if (draftPreviewRequested && !previewClaimed) {
       if (vp.previewed_at) {
-        return c.json(
-          {
-            error: 'The saved preview audio is no longer available.',
-            error_code: 'VOICE_PREVIEW_UNAVAILABLE',
-          },
+        return jsonError(
+          c,
           409,
+          'VOICE_PREVIEW_UNAVAILABLE',
+          'The saved preview audio is no longer available.',
         );
       }
     }
@@ -929,18 +891,12 @@ tts.post('/generate', async (c) => {
       providerVoiceId = await recloneIfEvicted();
       if (!providerVoiceId) {
         await letGoOfRequestClaim();
-        return c.json(
-          { error: 'No voice ID available for this profile', error_code: 'NO_VOICE_ID' },
-          400,
-        );
+        return jsonError(c, 400, 'NO_VOICE_ID', 'No voice ID available for this profile');
       }
       preparedAttempt = await buildPreparedAttempt(providerVoiceId);
       if (!preparedAttempt) {
         await letGoOfRequestClaim();
-        return c.json(
-          { error: 'No voice ID available for this profile', error_code: 'NO_VOICE_ID' },
-          400,
-        );
+        return jsonError(c, 400, 'NO_VOICE_ID', 'No voice ID available for this profile');
       }
     }
 
@@ -1203,23 +1159,21 @@ tts.post('/generate', async (c) => {
       return jsonError(c, 503, 'TTS_BUDGET_EXHAUSTED', 'The development synthesis budget for this month is used up.');
     }
     if (err instanceof VoiceAuthorizationChangedDuringTtsError) {
-      return c.json(
-        {
-          error: 'Voice authorization changed while generating audio.',
-          error_code: 'VOICE_AUTHORIZATION_CHANGED',
-        },
+      return jsonError(
+        c,
         409,
+        'VOICE_AUTHORIZATION_CHANGED',
+        'Voice authorization changed while generating audio.',
       );
     }
     // K1: 제공자(ElevenLabs) 응답 원문을 detail 로 반사하지 않는다. 원문은 위
     // console.error 로만 남기고, 응답에는 안정 에러코드만 노출한다.
-    return c.json(
-      {
-        error: 'TTS generation failed',
-        error_code: 'TTS_GENERATION_FAILED',
-        detail: 'TTS_GENERATION_FAILED',
-      },
+    return jsonError(
+      c,
       500,
+      'TTS_GENERATION_FAILED',
+      'TTS generation failed',
+      { detail: 'TTS_GENERATION_FAILED' },
     );
   } finally {
     await releaseDevBudget(db, devBudgetHoldId);
@@ -1294,10 +1248,7 @@ tts.get('/messages', async (c) => {
 
   if (voiceProfileId) {
     if (!UUID_RE.test(voiceProfileId)) {
-      return c.json(
-        { error: 'Invalid voice_profile_id format', error_code: 'INVALID_VOICE_PROFILE_ID' },
-        400,
-      );
+      return jsonError(c, 400, 'INVALID_VOICE_PROFILE_ID', 'Invalid voice_profile_id format');
     }
     whereClause += ' AND m.voice_profile_id = ?';
     filterArgs.push(voiceProfileId);
@@ -1331,7 +1282,7 @@ tts.get('/messages/:id/audio', async (c) => {
   const id = c.req.param('id');
 
   if (!UUID_RE.test(id)) {
-    return c.json({ error: 'Invalid message ID format', error_code: 'INVALID_MESSAGE_ID' }, 400);
+    return jsonError(c, 400, 'INVALID_MESSAGE_ID', 'Invalid message ID format');
   }
 
   // 받는 갈래는 둘이다 — 내 문구(그 목소리가 내 목소리이거나 시스템 목소리) / 시스템 스톡 프리셋. 초안 목소리의 문구는
@@ -1366,7 +1317,7 @@ tts.get('/messages/:id/audio', async (c) => {
   });
 
   if (result.rows.length === 0) {
-    return c.json({ error: 'Message not found', error_code: 'MESSAGE_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'MESSAGE_NOT_FOUND', 'Message not found');
   }
 
   const message = typedRow<{
@@ -1389,29 +1340,17 @@ tts.get('/messages/:id/audio', async (c) => {
   const ownerIsCaller = message.owner_id != null && ownerIds.includes(message.owner_id);
   const ownerHasVoiceAccess = ownerIsCaller && hasPersonalVoiceAccess(message.owner_plan);
   if (!isSystemVoice && !ownerHasVoiceAccess) {
-    return c.json(
-      {
-        error: 'This voice is locked on the free plan.',
-        error_code: 'VOICE_LOCKED_FREE_PLAN',
-      },
-      403,
-    );
+    return jsonError(c, 403, 'VOICE_LOCKED_FREE_PLAN', 'This voice is locked on the free plan.');
   }
 
   const audioUrl = message.audio_url;
   if (!audioUrl) {
-    return c.json(
-      { error: 'Message has no stored audio', error_code: 'MESSAGE_AUDIO_MISSING' },
-      404,
-    );
+    return jsonError(c, 404, 'MESSAGE_AUDIO_MISSING', 'Message has no stored audio');
   }
 
   const loaded = await loadAudioBytes(c, audioUrl);
   if (!loaded) {
-    return c.json(
-      { error: 'Stored audio object not found', error_code: 'MESSAGE_AUDIO_NOT_FOUND' },
-      404,
-    );
+    return jsonError(c, 404, 'MESSAGE_AUDIO_NOT_FOUND', 'Stored audio object not found');
   }
 
   return c.json({

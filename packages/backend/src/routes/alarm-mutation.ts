@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
+import { jsonError } from '../lib/api-error';
 import { UUID_RE } from '../lib/validate';
 import { validateAlarmFields, normalizeTimezone, type AlarmMode, type VibrationPattern } from './alarm-helpers';
 import { callerOwnerIds } from '../lib/caller-ids';
@@ -38,10 +39,10 @@ alarmMutation.post('/', async (c) => {
   const body = await c.req.json<AlarmWriteBody>();
 
   if (!body.time) {
-    return c.json({ error: 'time is required', error_code: 'REQUIRED_FIELDS_MISSING' }, 400);
+    return jsonError(c, 400, 'REQUIRED_FIELDS_MISSING', 'time is required');
   }
   if (body.client_alarm_id != null && (typeof body.client_alarm_id !== 'string' || !UUID_RE.test(body.client_alarm_id))) {
-    return c.json({ error: 'Invalid client alarm ID', error_code: 'INVALID_ALARM_ID' }, 400);
+    return jsonError(c, 400, 'INVALID_ALARM_ID', 'Invalid client alarm ID');
   }
   const fieldError = validateAlarmFields(body);
   if (fieldError) return c.json(fieldError, 400);
@@ -49,7 +50,7 @@ alarmMutation.post('/', async (c) => {
   // 남에게 보내는 알람은 없다(가족 알람은 2026-10-20 에 지웠다). 다른 계정을 가리키면 예전 답(403 `NOT_CONNECTED`)으로 끊는다.
   const requestedTargetUserId = typeof body.target_user_id === 'string' ? body.target_user_id.trim() : '';
   if (requestedTargetUserId && !callerOwnerIds(c).includes(requestedTargetUserId)) {
-    return c.json({ error: 'Alarms can only be set for your own account.', error_code: 'NOT_CONNECTED' }, 403);
+    return jsonError(c, 403, 'NOT_CONNECTED', 'Alarms can only be set for your own account.');
   }
 
   // 같은 기기 id 면 같은 서버 id 다(예전 사본의 id 규칙 그대로) — 옛 앱이 다시 보내도 id 가 갈라지지 않는다.
@@ -75,7 +76,7 @@ alarmMutation.post('/', async (c) => {
 alarmMutation.patch('/:id', async (c) => {
   const id = c.req.param('id');
   if (!UUID_RE.test(id)) {
-    return c.json({ error: 'Invalid alarm ID format', error_code: 'INVALID_ALARM_ID' }, 400);
+    return jsonError(c, 400, 'INVALID_ALARM_ID', 'Invalid alarm ID format');
   }
   const body = await c.req.json<AlarmWriteBody>();
   const fieldError = validateAlarmFields(body);
@@ -88,7 +89,7 @@ alarmMutation.patch('/:id', async (c) => {
 alarmMutation.delete('/:id', async (c) => {
   const id = c.req.param('id');
   if (!UUID_RE.test(id)) {
-    return c.json({ error: 'Invalid alarm ID format', error_code: 'INVALID_ALARM_ID' }, 400);
+    return jsonError(c, 400, 'INVALID_ALARM_ID', 'Invalid alarm ID format');
   }
   return c.json({ success: true });
 });
