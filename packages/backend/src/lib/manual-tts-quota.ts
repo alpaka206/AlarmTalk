@@ -26,11 +26,6 @@ const USER_PLAN_TO_KEY: Record<string, string> = {
   free: 'free',
 };
 
-export function manualTtsLimitForUserPlan(userPlan: string | null | undefined): number {
-  const key = userPlan ? USER_PLAN_TO_KEY[userPlan] : undefined;
-  return manualTtsMonthlyLimit(key ?? null);
-}
-
 // 월 경계는 KST(UTC+9) 기준(`KST_MONTH_SQL`). voice_profile_change_ledger 와 동일 규약.
 
 export interface ManualTtsPool {

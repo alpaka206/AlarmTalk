@@ -3,10 +3,6 @@ export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function isValidUUID(value: string): boolean {
-  return UUID_RE.test(value);
-}
-
 /** 목록 한 쪽의 상한(CLAUDE.md 「페이지네이션 상한」 — 신규 리스트 엔드포인트 필수). */
 export const PAGE_LIMIT_MAX = 100;
 
