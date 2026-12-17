@@ -312,6 +312,6 @@ xcodebuild ... DEVELOPMENT_TEAM=<Team ID> -destination 'platform=iOS,name=<기�
 cd packages/backend && npx vitest run
 ```
 
-**실기기에서만 확인 가능한 것** — `docs/spec/alarm-ringing.md` 「검증 방법」 참고. 가장 중요한 것은
+**실기기에서만 확인 가능한 것** — 원칙은 `docs/spec/alarm-ringing.md` 「검증 방법」, 예전 단계별 절차(번들·`Library/Sounds` `.caf` 재생, 강제 종료·잠금 상태)는 지운 문서 `git show 4652ba780:docs/ios/DEVICE-SPIKE.md`. 가장 중요한 것은
 **번들 동봉 `.caf` 가 알람음으로 재생되는가**다. 이게 안 되면 무료 티어의 약속
 ("그 사람 목소리로 깨어난다")이 성립하지 않아 제품 정의부터 다시 봐야 한다.
