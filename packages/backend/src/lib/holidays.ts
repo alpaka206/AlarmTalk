@@ -7,6 +7,7 @@
 // 깔끔히 번들한다. 반드시 default import(`import Holidays from 'date-holidays'`)를 써서
 // esbuild 가 CJS(lib/index.cjs) 대신 번들 친화적 ESM 진입점을 고르게 한다.
 import Holidays from 'date-holidays';
+import { DATE_RE } from './validate';
 
 type HolidayType = 'public' | 'bank' | 'school' | 'optional' | 'observance';
 
@@ -30,8 +31,6 @@ export class HolidayInputError extends Error {
     this.errorCode = errorCode;
   }
 }
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** country 기본 언어. date-holidays 는 ISO 639-1 코드를 쓴다. */
 function defaultLanguageFor(country: string): string {

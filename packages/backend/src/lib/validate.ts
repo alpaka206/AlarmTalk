@@ -1,5 +1,10 @@
-/** 달력 날짜 `YYYY-MM-DD`(형식만 — 있는 날인지는 보지 않는다). */
-export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+import { FORTUNE_BIRTH_DATE_RE } from '@alarmtalk/shared';
+
+/**
+ * 달력 날짜 `YYYY-MM-DD`(형식만 — 있는 날인지는 보지 않는다). shared 의 생년월일 정규식과 같은 형식이라 그것을 쓴다 —
+ * 두 벌로 두면 한쪽만 고쳐진다.
+ */
+export const DATE_RE = FORTUNE_BIRTH_DATE_RE;
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
