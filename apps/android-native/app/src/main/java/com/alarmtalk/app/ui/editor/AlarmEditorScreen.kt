@@ -2,7 +2,6 @@ package com.alarmtalk.app
 
 import android.app.Activity
 import android.content.Intent
-import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.util.Base64
@@ -55,9 +54,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alarmtalk.app.ads.RewardedAdFlow
 import com.alarmtalk.app.ads.RewardedAds
 import com.alarmtalk.app.ads.RewardedWatchResult
-import com.alarmtalk.app.alarm.AlarmStreamVolume
-import com.alarmtalk.app.alarm.alarmSpeechAttributes
-import com.alarmtalk.app.alarm.VoiceVolumeRamp
 import com.alarmtalk.app.core.AlarmTalkLog
 import com.alarmtalk.app.data.AlarmAudioLimits
 import com.alarmtalk.app.data.AlarmAudioStore
@@ -103,10 +99,6 @@ internal fun formatAdRewardNextDate(nextGrantAt: String?, locale: java.util.Loca
     // 다음 달 1일 0시 KST — 기기 시간대가 아니라 그 날짜(KST)로 말한다(서버의 월 경계가 KST 다).
     val date = instant.atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate()
     return java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG).withLocale(locale).format(date)
-}
-
-private enum class AudioPreviewTarget {
-    CachedAudio,
 }
 
 // 세부 설정 pane 슬라이드용 emphasized 이징(타임휠 세틀과 같은 계열의 감속 곡선).
@@ -407,9 +399,6 @@ internal fun AlarmEditorScreen(
     var recordingElapsedMillis by remember { mutableStateOf(0L) }
     // 실제 마이크 입력 진폭(0~1) — 녹음 카드의 미니 레벨 바가 소비한다.
     var recordingLevel by remember { mutableStateOf(0f) }
-    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-    var previewTarget by remember { mutableStateOf<AudioPreviewTarget?>(null) }
-    var previewPreparing by remember { mutableStateOf(false) }
 
     /** 아직 못 받은 목소리를 골랐을 때 띄우는 준비 화면 — 그 목소리 id(닫혀 있으면 null). */
     var preparationVoiceId by remember { mutableStateOf<String?>(null) }
@@ -486,89 +475,13 @@ internal fun AlarmEditorScreen(
         audioMessage = null
     }
 
-    fun stopPreview() {
-        val wasPlaying = mediaPlayer != null
-        mediaPlayer?.release()
-        mediaPlayer = null
-        previewTarget = null
-        previewPreparing = false
-        // 올렸으면 반드시 되돌린다. `restore` 는 적어 둔 값이 없으면 아무 일도 하지 않으므로
-        // 미리듣기를 하지 않았을 때 불러도 안전하다.
-        if (wasPlaying) AlarmStreamVolume.restore(context, AlarmStreamVolume.Owner.PREVIEW)
-    }
-
-    fun startPreparedPreview(
-        uri: Uri,
-        target: AudioPreviewTarget,
-    ) {
-        if (previewTarget == target && mediaPlayer != null) {
-            stopPreview()
-            return
-        }
-        stopPreview()
-        previewTarget = target
-        previewPreparing = true
-
-        val player = MediaPlayer()
-        // ⚠ **울림과 같은 스트림으로 낸다(USAGE_ALARM).** 기본값(USAGE_MEDIA)으로 두면
-        // 미리듣기는 미디어 볼륨, 실제 알람은 알람 볼륨으로 나가 **같은 설정인데 크기가 다르게**
-        // 들린다. 그러면 목소리 크기 설정을 미리듣기로 검증할 수 없다 — 크게 들어보고 저장했는데
-        // 알람은 작은 상황이 생긴다. 속성은 울림과 같은 하나(`alarmSpeechAttributes`)를 쓴다.
-        runCatching { player.setAudioAttributes(alarmSpeechAttributes()) }
-        mediaPlayer = player
-        runCatching {
-            player.setDataSource(context, uri)
-            player.setOnPreparedListener { preparedPlayer ->
-                if (mediaPlayer !== preparedPlayer) {
-                    preparedPlayer.release()
-                    return@setOnPreparedListener
-                }
-                runCatching {
-                    fun startFromPreparedPosition() {
-                        if (mediaPlayer !== preparedPlayer) return
-                        previewPreparing = false
-                        // ⚠ **기기 알람 볼륨도 울림과 같게 맞춘다**(2026-09-09 실기기 제보:
-                        //   "예시로 들려준 것과 울리는 것의 크기가 달랐다").
-                        //   스트림과 게인만 맞춰서는 부족했다 — `MediaPlayer.setVolume` 은
-                        //   **스트림 볼륨에 곱해지는 상대값**이라, 울림은
-                        //   `AlarmStreamVolume.applyForRinging` 으로 스트림을 가득
-                        //   올려 놓고 나는데 미리듣기는 기기에 설정된 값 위에서 났다.
-                        //   알람 볼륨이 7/15 인 폰에서는 울림이 두 배 컸다.
-                        //   `stopPreview` 가 되돌린다(프로세스가 죽어도 다음 실행의
-                        //   `restoreIfLeftOver` 가 되돌린다 — 그게 이 클래스의 존재 이유다).
-                        AlarmStreamVolume.applyForRinging(context, AlarmStreamVolume.Owner.PREVIEW)
-                        val previewVolume = VoiceVolumeRamp.targetVolume(editor.voiceVolumePercent)
-                        preparedPlayer.setVolume(previewVolume, previewVolume)
-                        preparedPlayer.start()
-                    }
-
-                    startFromPreparedPosition()
-                }.onFailure { error ->
-                    AlarmTalkLog.reportError("Failed to start alarm audio preview", error)
-                    stopPreview()
-                }
-            }
-            player.setOnCompletionListener { completedPlayer ->
-                if (mediaPlayer === completedPlayer) stopPreview() else completedPlayer.release()
-            }
-            player.setOnErrorListener { errorPlayer, what, extra ->
-                AlarmTalkLog.reportError("Alarm audio preview error what=$what extra=$extra")
-                if (mediaPlayer === errorPlayer) stopPreview() else errorPlayer.release()
-                true
-            }
-            player.prepareAsync()
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Failed to prepare alarm audio preview", error)
-            stopPreview()
-        }
-    }
+    // 녹음 ▶ 은 목소리 미리듣기와 같은 재생기(`VoicePreviewController.playUri`)로 낸다 — 기기 알람 볼륨을 올리는
+    // 주인이 하나여야 한쪽의 정리가 다른 쪽이 올린 볼륨을 되돌리지 않는다.
+    fun stopPreview() = voicePreview.stopUriPreview()
 
     fun playCachedAudio() {
         val audioUri = editor.localAudioUri ?: return
-        startPreparedPreview(
-            uri = Uri.parse(audioUri),
-            target = AudioPreviewTarget.CachedAudio,
-        )
+        voicePreview.playUri(Uri.parse(audioUri), editor.voiceVolumePercent)
     }
 
     // ⚠ **클립 판정은 여기 없다** — 전부 `ClipPreparationGate.kt` 의 [ClipGate] 에 있다.
@@ -667,7 +580,7 @@ internal fun AlarmEditorScreen(
     }
 
     fun selectBucket(bucket: String) {
-        if (busy || previewPreparing) return
+        if (busy || voicePreview.uriPreviewPreparing) return
         val profileId = editor.voiceProfileId ?: return
         scope.launch {
             runCatching { bindStockBucketClips(bucket, profileId) }
@@ -1754,12 +1667,11 @@ internal fun AlarmEditorScreen(
     // 다시 돌지 않아 끊기지 않는다.
     // iOS 짝은 `VoiceOutputSettingsPane` 의 `onLeave`.
     LaunchedEffect(settingsDetailPanel) {
-        if (settingsDetailPanel != "voice_output") voicePreview.stopPreview()
-        // ⚠ **편집기에는 재생기가 둘이다.** 위는 목소리 행·목소리 크기용이고, 아래는
-        //   본문 문구 ▶(생성된 TTS·재사용 오디오)다. 2026-09-08 수정이 위 하나만 꺼서
-        //   **문구 페이지에서 나가도 문장이 계속 들렸다**(2026-09-09 지적). 나가는 판정은
-        //   같으므로 같은 자리에서 둘 다 끈다.
-        if (settingsDetailPanel != "random_prompt") stopPreview()
+        if (settingsDetailPanel != "voice_output") voicePreview.stopVoicePreview()
+        // ⚠ **미리듣기가 둘이다**(재생기는 하나 — `VoicePreviewController`). 위는 목소리 행·목소리 크기용이고, 아래는
+        //   본문 ▶(녹음·재사용 오디오)다. 2026-09-08 수정이 위 하나만 꺼서 **문구 페이지에서 나가도 문장이 계속
+        //   들렸다**(2026-09-09 지적). 나가는 판정은 같으므로 같은 자리에서 둘 다 끈다.
+        if (settingsDetailPanel != "random_prompt") voicePreview.stopUriPreview()
     }
 
     // 앱이 뒤로 가는 것도 '나가는 것' 이다 — `MediaPlayer` 는 화면을 떠나도 계속 운다.
@@ -1768,10 +1680,8 @@ internal fun AlarmEditorScreen(
     DisposableEffect(previewLifecycleOwner, voicePreview) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
+                // 목소리 미리듣기도 본문 ▶ 도 — `MediaPlayer` 는 화면을 떠나도 계속 운다.
                 voicePreview.stopPreview()
-                // 앱이 뒤로 가면 본문 문구 미리듣기도 멎어야 한다 — `MediaPlayer` 는
-                // 화면을 떠나도 계속 운다.
-                stopPreview()
             }
         }
         previewLifecycleOwner.lifecycle.addObserver(observer)
@@ -1947,8 +1857,8 @@ internal fun AlarmEditorScreen(
                                 isRecording = isRecording,
                                 recordingElapsedMillis = recordingElapsedMillis,
                                 recordingLevel = recordingLevel,
-                                isCachedAudioPreviewActive = previewTarget == AudioPreviewTarget.CachedAudio,
-                                isPreviewPreparing = previewPreparing,
+                                isCachedAudioPreviewActive = voicePreview.uriPreviewActive,
+                                isPreviewPreparing = voicePreview.uriPreviewPreparing,
                                 onRecord = toggleRecording,
                                 onPreviewAudio = { playCachedAudio() },
                                 onDiscardRecording = {

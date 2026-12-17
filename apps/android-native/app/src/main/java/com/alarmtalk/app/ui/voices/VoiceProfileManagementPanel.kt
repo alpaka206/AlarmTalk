@@ -708,7 +708,7 @@ internal fun VoiceProfileManagementPanel(
     }
 
     // ⚠ **미리듣기는 울림과 같은 스트림(USAGE_ALARM·CONTENT_TYPE_SPEECH)으로 낸다** — 그래야 여기서 듣는 크기가
-    // 실제 알람과 같은 볼륨 축에 선다(편집기 미리듣기와 같은 규약, `AlarmEditorScreen.startPreparedPreview`).
+    // 실제 알람과 같은 볼륨 축에 선다(편집기 미리듣기와 같은 규약, `VoicePreviewController.playUri`).
     // 등록 미리듣기와 인사말 '듣기'(기본 목소리·내 목소리 — `playGreeting`·`playGreetingClip`)가 이 플레이어로 연다.
     // 인사말은 예전에 `MediaPlayer.create` 로 만들어 미디어 볼륨으로 났다(2026-11-09 실기기). `MediaPlayer.create` 는
     // prepare 까지 끝낸 플레이어를 돌려주므로 그 뒤에 속성을 걸어도 먹지 않는다 — 그 차례는 `openAlarmPreviewPlayer` 가 지킨다.

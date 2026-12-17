@@ -40,7 +40,7 @@ final class AudioPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegat
 
     /// 미리듣기. 언제나 처음부터 재생하고, `stopAfterMs` 가 주어지면 그 길이만큼 재생 후
     /// 자동 정지한다(편집기의 직접 녹음 미리듣기가 알람 구간만 들려주려고 넘긴다).
-    /// (안드로이드 `startPreparedPreview` 는 끝 시각을 받지 않는다.)
+    /// (안드로이드 `VoicePreviewController.playUri` 는 끝 시각을 받지 않는다.)
     /// - Parameter volumePercent: `nil` 이면 게인을 건드리지 않는다(목소리 고르는 자리의
     ///   미리듣기는 기본 크기다). 값이 있으면 **`play()` 전에** 걸어 첫 샘플부터 그 크기로
     ///   나가게 한다. 울림 경로(AlarmVoicePlayer.swift)가 이미 그렇게 하고,
