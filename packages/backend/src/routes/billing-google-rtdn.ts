@@ -8,10 +8,12 @@ import { getGoogleAccessToken, parseServiceAccountJson } from '../lib/google-oau
 import {
   ANDROID_PUBLISHER_SCOPE,
   ENTITLED_STATES,
+  fetchPlaySubscriptionV2,
   getPlaySubscriptionV2,
   googlePaymentAnchor,
   googlePlanKeyFromProductId,
   isRecoverablePlayState,
+  playApiBase,
   selectAuthoritativeLineItem,
   type SubscriptionV2Response,
 } from '../lib/play-subscriptions';
@@ -235,11 +237,8 @@ billingGoogleRtdn.post('/rtdn', async (c) => {
     return jsonError(c, 502, 'GOOGLE_VERIFICATION_FAILED', 'verification failed');
   }
 
-  const baseUrl = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(expectedPackage)}`;
-  const lookupRes = await fetch(
-    `${baseUrl}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`,
-    { headers: { Authorization: `Bearer ${accessToken}` } },
-  );
+  const baseUrl = playApiBase(expectedPackage);
+  const lookupRes = await fetchPlaySubscriptionV2(accessToken, expectedPackage, purchaseToken);
   if (!lookupRes.ok) {
     const detail = (await lookupRes.text()).slice(0, 300);
     logStructured('warn', {

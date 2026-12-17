@@ -272,7 +272,7 @@ export async function pseudonymizeBillingForRetention(
   //   **선물 구매는 구독 행을 만들지 않았다** — `store_transactions` 에 `subscription_id`
   //   가 NULL 인 행으로만 남는다. 그런데 `purgeUserAccount` 는 그 표를 통째로 지우므로,
   //   선물을 산 사람이 탈퇴하면 **대금결제 기록이 사라진다** — 전자상거래법상 5년 보존이 깨진다.
-  //   선물은 2026-10-14 에 없앴지만(App Store 심사 지침 3.1.1 — `routes/code.ts` 머리말, 되살리지
+  //   선물은 2026-10-14 에 없앴지만(App Store 심사 지침 3.1.1 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」, 되살리지
   //   말 것) 그 전에 쓰인 행은 이력으로 남으므로 이 갈래는 **지우지 않는다.**
   const oneTime = await tx.execute({
     sql: `SELECT st.id, st.plan_key, st.created_at, st.last_paid_at, st.provider, st.provider_transaction_id,

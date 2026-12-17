@@ -129,7 +129,7 @@ billingMutation.post('/checkout', async (c) => {
     }));
 
   // ⚠ **선물 결제(`gift: true`)는 2026-10-14 에 없앴다 — 되살리지 말 것**(App Store 심사 지침 3.1.1,
-  //   두 번째 반려 — `routes/code.ts` 머리말). 받는 사람이 코드를 쳐서 유료 기능을 여는 선물 코드를
+  //   두 번째 반려 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 받는 사람이 코드를 쳐서 유료 기능을 여는 선물 코드를
   //   찍어 내던 갈래다 — dev 스텁이라도 남겨 두면 발급 경로가 하나 살아 있는 셈이라, 아무것도 읽기
   //   전에 거절한다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
   if (body.gift === true) {
@@ -184,7 +184,7 @@ billingMutation.post('/checkout', async (c) => {
 
 // ⚠ **운영자가 코드를 찍어 내던 dev 라우트 `POST /billing/test-codes` 는 2026-10-14 에 지웠다 — 되살리지 말 것.**
 //   App Store 심사 지침 3.1.1 이 '코드로 유료 기능을 연다' 를 두 번 반려했다(1.2.11 프로모 코드, 1.2.12 선물
-//   코드 — `routes/code.ts` 머리말). 테스트 계정의 이용권은 `scripts/apply-dev-plan.ts` 로, 할인·무료 이용은
+//   코드 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 테스트 계정의 이용권은 `scripts/apply-dev-plan.ts` 로, 할인·무료 이용은
 //   스토어 오퍼 코드로 준다.
 
 // MARK: - POST /billing/cancel
