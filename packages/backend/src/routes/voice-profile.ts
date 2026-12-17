@@ -54,6 +54,7 @@ import {
   normalizeDisplayName,
 } from '@alarmtalk/shared';
 import { TTS_MODEL_ID } from '../lib/tts-model';
+import { KST_MONTH_SQL } from '../lib/kst';
 
 const voiceProfile = new Hono<AppEnv>();
 const MAX_VOICE_PROFILES = 1;
@@ -144,10 +145,6 @@ export async function customAudioMarkerSelect(db: DbExecutor): Promise<string> {
   return voiceProfileMarkerColumnReady ? 'custom_audio_invalidated_at' : "NULL AS custom_audio_invalidated_at";
 }
 
-function currentKstMonthSql(): string {
-  return "strftime('%Y-%m', 'now', '+9 hours')";
-}
-
 /**
  * **버려진 초안을 지운다** — 새 등록을 시작할 때 같은 트랜잭션에서 부른다.
  *
@@ -227,7 +224,7 @@ async function reserveMonthlyOfficialVoiceChange(
   const reserved = await db.execute({
     sql: `INSERT OR IGNORE INTO voice_profile_change_ledger
             (id, owner_user_id, change_month, change_type, status)
-          VALUES (?, ?, ${currentKstMonthSql()}, ?, 'reserved')`,
+          VALUES (?, ?, ${KST_MONTH_SQL}, ?, 'reserved')`,
     args: [ledgerId, ownerUserId, OFFICIAL_VOICE_CHANGE_TYPE],
   });
   return (reserved.rowsAffected ?? 0) > 0 ? ledgerId : null;
@@ -257,7 +254,7 @@ async function readMonthlyRegistrationUsage(
   const res = await db.execute({
     sql: `SELECT COUNT(*) AS used FROM voice_profile_change_ledger
           WHERE owner_user_id = ? AND change_type = ?
-            AND change_month = ${currentKstMonthSql()}
+            AND change_month = ${KST_MONTH_SQL}
             AND status != 'failed'`,
     args: [ownerUserId, OFFICIAL_VOICE_CHANGE_TYPE],
   });

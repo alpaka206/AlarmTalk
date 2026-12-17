@@ -7,6 +7,7 @@
  * 시각 칸은 형식이 섞여 있다(`users.created_at` 은 `2026-10-22 01:10:26`, `usage_events.occurred_at` 은
  * `2026-10-23T06:25:01.652Z`). 문자열로 비교하지 말고 `julianday()` 로 비교하고, 날짜는 한국 시각으로 자른다.
  */
+import { kstMonth, kstWallClock } from '../kst';
 import type { Client } from '@libsql/client/web';
 import { GENERAL_REQUIRED_CONSENTS, latestConsentsFromRows, missingConsentTypesFrom } from '../consent';
 
@@ -62,7 +63,7 @@ function num(value: unknown): number {
 /** 한국 날짜 기준 최근 n 일(오늘 포함)의 빈 칸을 0 으로 채운다 — 막대가 빠진 날이 없게. */
 export function fillDays(points: Map<string, number>, days: number, nowMs: number): DayPoint[] {
   const out: DayPoint[] = [];
-  const todayKst = new Date(nowMs + 9 * 3600_000);
+  const todayKst = kstWallClock(nowMs);
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(Date.UTC(todayKst.getUTCFullYear(), todayKst.getUTCMonth(), todayKst.getUTCDate() - i));
     const key = d.toISOString().slice(0, 10);
@@ -71,9 +72,6 @@ export function fillDays(points: Map<string, number>, days: number, nowMs: numbe
   return out;
 }
 
-export function kstMonth(nowMs: number): string {
-  return new Date(nowMs + 9 * 3600_000).toISOString().slice(0, 7);
-}
 
 /**
  * 사람 계정만 — 마이그레이션이 심은 시스템 계정(기본 목소리 보관용, `google_id` 가 `system:` 으로 시작)은

@@ -1,6 +1,7 @@
 import type { Env } from '../types';
 import type { DbExecutor } from './transactions';
-import { kstDay, monthToDateCharacters } from './tts-usage';
+import { monthToDateCharacters } from './tts-usage';
+import { kstDay } from './kst';
 
 /**
  * **합성 예산** — 운영자가 정한 숫자로만 움직인다(`docs/spec/tts-render-and-budget.md` §3). 값은 워커 변수(또는 스크립트의

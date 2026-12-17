@@ -8,7 +8,8 @@ import {
   type RerenderKind,
 } from '../render-backlog';
 import { isProductionEnvironment, planBulkRerender, ttsBudgetConfigFromEnv } from '../tts-budget';
-import { kstDay, monthToDateCharacters, readTtsUsage } from '../tts-usage';
+import { monthToDateCharacters, readTtsUsage } from '../tts-usage';
+import { kstDay } from '../kst';
 import { MAX_PROVIDER_CLONE_VOICES } from '../voice-slots';
 import { checkProviderRemaining } from '../tts-provider-quota';
 

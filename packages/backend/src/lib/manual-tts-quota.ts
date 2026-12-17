@@ -1,3 +1,4 @@
+import { KST_MONTH_SQL, KST_OFFSET_MS, kstWallClock } from './kst';
 import { MANUAL_TTS_MONTHLY_LIMIT } from '@alarmtalk/shared';
 import type { DbExecutor } from './transactions';
 
@@ -29,8 +30,7 @@ export function manualTtsLimitForUserPlan(userPlan: string | null | undefined): 
   return manualTtsMonthlyLimit(key ?? null);
 }
 
-// 월 경계는 KST(UTC+9) 기준. voice_profile_change_ledger 와 동일 규약.
-const KST_MONTH_SQL = "strftime('%Y-%m', 'now', '+9 hours')";
+// 월 경계는 KST(UTC+9) 기준(`KST_MONTH_SQL`). voice_profile_change_ledger 와 동일 규약.
 
 export interface ManualTtsPool {
   // 풀 식별자 — 본인 PK.
@@ -166,7 +166,7 @@ export async function refundManualTtsQuota(
 
 /** 다음 월 기본분이 생기는 순간 = 다음 달 1일 0시 KST(배타). 화면의 '다음 제공일' 용 — 초 단위 UTC ISO. */
 export function nextManualQuotaResetAt(now: Date = new Date()): string {
-  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  const next = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() + 1, 1) - 9 * 60 * 60 * 1000;
+  const kst = kstWallClock(now);
+  const next = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() + 1, 1) - KST_OFFSET_MS;
   return new Date(next).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }

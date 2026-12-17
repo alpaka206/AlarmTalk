@@ -1,3 +1,4 @@
+import { KST_MONTH_SQL } from '../kst';
 import type { Client } from '@libsql/client';
 
 /**
@@ -38,7 +39,7 @@ export async function loadUserDetail(db: Client, userPk: string): Promise<UserDe
       { sql: `SELECT delete_after FROM paid_voice_retention WHERE user_id = ?`, args: [userPk] },
       {
         sql: `SELECT used_count FROM manual_tts_usage
-              WHERE pool_key = ? AND usage_month = strftime('%Y-%m', 'now', '+9 hours')`,
+              WHERE pool_key = ? AND usage_month = ${KST_MONTH_SQL}`,
         args: [userPk],
       },
     ],

@@ -12,6 +12,7 @@
  *   끝에 수신 거부 방법을 붙인다(정보통신망법 제50조). 시간 밖이면 걸음이 멈추고 다음 날 이어 보낼 수 있다.
  * - 같은 기록을 두 창이 동시에 걷지 않도록 커서를 **비교 후 교체**로 넘긴다 — 진 쪽은 보내지 않는다.
  */
+import { kstHour } from '../kst';
 import type { Client } from '@libsql/client/web';
 import type { ErrorCode } from '@alarmtalk/shared';
 import type { Env } from '../../types';
@@ -142,9 +143,6 @@ export function assertAdPushAllowed(env: Pick<Env, 'ADMIN_AD_PUSH_ENABLED'>, kin
   }
 }
 
-export function kstHour(nowMs: number): number {
-  return new Date(nowMs + 9 * 60 * 60 * 1000).getUTCHours();
-}
 
 export function isWithinAdHours(nowMs: number): boolean {
   const h = kstHour(nowMs);

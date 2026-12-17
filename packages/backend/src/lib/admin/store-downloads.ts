@@ -8,6 +8,7 @@
  *  - `store_report_instances`: 이미 받은 App Store 보고서 인스턴스 — 같은 하루치를 다시 받지 않게(하위 요청을 아낀다).
  * 어느 표에도 사람을 가리키는 값이 없다(스토어가 모아 준 숫자뿐이다).
  */
+import { kstWallClock } from '../kst';
 import type { Client } from '@libsql/client/web';
 import type { Env } from '../../types';
 import { logStructured } from '../logger';
@@ -32,7 +33,7 @@ import {
 export const STORE_SYNC_KST_HOURS: readonly number[] = [0, 3, 9, 12, 15, 18];
 
 export function isStoreSyncTick(now: Date): boolean {
-  const kst = new Date(now.getTime() + 9 * 3600_000);
+  const kst = kstWallClock(now);
   const minute = kst.getUTCMinutes();
   return STORE_SYNC_KST_HOURS.includes(kst.getUTCHours()) && minute >= 35 && minute < 40;
 }
