@@ -1,7 +1,8 @@
 package com.alarmtalk.app.alarm
 
 /**
- * 목소리 재생 게인.
+ * 저장된 크기(퍼센트 0~100) → `MediaPlayer` 게인(0.0~1.0). 목소리·알람음·미리듣기가 모두 이 하나를 쓴다 —
+ * 미리듣기만 다른 식으로 계산하면 미리듣기와 알람이 어긋난다.
  *
  * ⚠ **페이드인은 없다(2026-08-06 제거).** 예전에는 첫 재생을 target 의 15%(하한 10%)에서
  * 시작해 6초에 걸쳐 올렸는데, 그 6초가 TTS 한 문장보다 길어 **문장 전체가 램프 구간**이었다.
@@ -16,9 +17,5 @@ package com.alarmtalk.app.alarm
  * (`RingingService.applyVoiceVolume` → `start()`). 알람 톤과 반복 재생 경로가 이미
  * 같은 순서로 target 부터 시작하고 있고 잡음 보고가 없다.
  */
-internal object VoiceVolumeRamp {
-
-    /** 저장된 퍼센트(0~100) → MediaPlayer 게인(0.0~1.0). */
-    fun targetVolume(volumePercent: Int): Float =
-        volumePercent.coerceIn(0, 100) / 100f
-}
+internal fun volumeGain(volumePercent: Int): Float =
+    volumePercent.coerceIn(0, 100) / 100f

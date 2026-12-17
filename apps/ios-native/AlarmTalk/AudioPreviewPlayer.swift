@@ -47,7 +47,7 @@ final class AudioPreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegat
     ///   안드로이드 미리듣기도 `createPlayer` 에서 `setVolume` 을 먼저 건다.
     ///   목소리 크기 화면의 '이 크기로 들어보기' 가 이 값을 넘긴다 — 저장될 게인 그대로다.
     ///   (iOS 에는 안드로이드의 알람 스트림 같은 구분이 없어 카테고리는 그대로 두고
-    ///   플레이어 게인만 맞춘다. 값 매핑은 안드로이드 `VoiceVolumeRamp` 와 같은 선형이다.)
+    ///   플레이어 게인만 맞춘다. 값 매핑은 안드로이드 `volumeGain` 과 같은 선형이다.)
     ///   ⚠ **뒤에 걸지 말 것**(2026-09-07 리뷰 34차). 「소리는 첫 샘플부터 제 크기다」는
     ///   이 앱의 규약이고(CLAUDE.md), 크기를 재려고 만든 화면이 100%로 시작하면 안 된다.
     func play(url: URL, stopAfterMs: Int? = nil, volumePercent: Int? = nil) throws {

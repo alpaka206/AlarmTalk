@@ -73,7 +73,7 @@ internal class VoicePreviewController(
      */
     fun updateAlarmVolume(volumePercent: Int) {
         if (!alarmVolumePreview) return
-        val gain = com.alarmtalk.app.alarm.VoiceVolumeRamp.targetVolume(volumePercent)
+        val gain = com.alarmtalk.app.alarm.volumeGain(volumePercent)
         runCatching { mediaPlayer?.setVolume(gain, gain) }
     }
 
@@ -158,7 +158,7 @@ internal class VoicePreviewController(
                 runCatching {
                     uriPreviewPreparing = false
                     raiseAlarmStreamForPreview()
-                    val gain = com.alarmtalk.app.alarm.VoiceVolumeRamp.targetVolume(volumePercent)
+                    val gain = com.alarmtalk.app.alarm.volumeGain(volumePercent)
                     prepared.setVolume(gain, gain)
                     prepared.start()
                 }.onFailure { error ->
@@ -314,7 +314,7 @@ internal class VoicePreviewController(
         val player = openAlarmPreviewPlayer { setDataSource(context, uri) }
         alarmVolumePercent?.let {
             // 울릴 때와 같은 매핑을 쓴다 — 여기만 다른 식으로 계산하면 미리듣기와 알람이 어긋난다.
-            val gain = com.alarmtalk.app.alarm.VoiceVolumeRamp.targetVolume(it)
+            val gain = com.alarmtalk.app.alarm.volumeGain(it)
             player.setVolume(gain, gain)
         }
         // ⚠ **여기서 스트림을 올리지 않는다.** 이 함수는 실패하거나 버려질 수 있고
