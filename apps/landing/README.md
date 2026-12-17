@@ -55,7 +55,6 @@ npm run build        # next build(정적 export → out/) + scripts/postbuild-la
 | 액센트 | `--color-accent` | `#175fb0` |
 | 어두운 바닥용 액센트 | `--color-accent-on-dark` | `#a6d2ff` |
 | 어두운 블록(앱 스크린샷 바닥) | `--color-ink` | `#090d16` |
-| 서브 액센트 | `--color-mint` | `#5e9b7d` |
 
 ## 구조
 

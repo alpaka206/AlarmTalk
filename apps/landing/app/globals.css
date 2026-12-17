@@ -24,16 +24,13 @@
   --color-surface: #ffffff;
   --color-raised: #f2f4f6;
   --color-line: #e5e8eb;
-  --color-line-soft: #f2f4f6;
 
   /* 사다리에 본문 칸이 비어 있어서 본문이 보조 문구용 등급으로 조판되고 있었다.
-     strong·body 두 칸을 채우고 muted 는 보조로 내린다. 대비비는 흰 바탕 기준. */
+     body 칸을 채우고 muted 는 보조로 내린다. 대비비는 흰 바탕 기준. */
   --color-text: #191f28; /* 15.9 — 제목 */
-  --color-text-strong: #333d4b; /* 11.0 — 두 줄 헤드라인의 뒷줄, 부제 */
   --color-text-body: #4e5968; /*  7.4 — 본문 기본 */
   --color-text-muted: #6b7684; /*  5.1 — 보조 문구 */
   --color-text-dim: #8b95a1; /*  3.4 — 아이콘·구분자 전용, 글자 금지 */
-  --color-text-faint: #b0b8c1; /*  2.2 — 장식 전용 */
 
   /* accent — brand blue, unified with the native apps (#175FB0) */
   --color-accent: #175fb0;
@@ -43,9 +40,6 @@
   /* 브랜드 블루는 어두운 바닥에서 대비 2.83 으로 **못 쓴다**. 밝은 바닥용과 어두운
      바닥용을 쌍으로 못박는다 — 하나로 버티면 반드시 한쪽이 깨진다. */
   --color-accent-on-dark: #a6d2ff; /* 앱 다크 primary. ink 위 13.6 */
-  /* 어두운 바닥의 강조 채움 — 앱 다크 primaryContainer. */
-  --color-accent-container: #1e4263;
-  --color-mint: #5e9b7d;
   --color-rose: #db7e63;
 
   /* ink — 페이지에서 **딱 한 번** 쓰는 어두운 블록. 앱 UI 가 딥네이비라 그 안의
@@ -83,8 +77,6 @@
 
   /* 그림자는 기기 마운트에만 쓴다. 흰 바닥에서는 웜 그림자가 누렇게 뜬다. */
   --shadow-card: 0 1px 2px rgba(25, 31, 40, 0.04), 0 18px 44px rgba(25, 31, 40, 0.06);
-  --shadow-elevated: 0 1px 3px rgba(25, 31, 40, 0.05), 0 34px 80px rgba(25, 31, 40, 0.1);
-  --shadow-hairline: inset 0 0 0 1px rgba(25, 31, 40, 0.05);
 
   /* motion — 역할이 둘이라 곡선도 둘이다.
      expo-out 은 앞 80% 가 구간의 20% 에서 끝난다. 진입(450~800ms)에는 최선이지만
@@ -220,12 +212,6 @@
     font-weight: 500;
     line-height: 1.5;
   }
-  .t-metric {
-    font-size: 44px;
-    font-weight: 800;
-    line-height: 1;
-    letter-spacing: -0.04em;
-  }
 
   @media (min-width: 640px) {
     /* 히어로 상한은 취향이 아니라 **일본어 카피가 정한다**. 좌측 컬럼 유효폭 ≈572px,
@@ -251,9 +237,6 @@
     }
     .t-caption {
       font-size: 13.5px;
-    }
-    .t-metric {
-      font-size: 60px;
     }
   }
 
@@ -338,43 +321,12 @@
     }
   }
 
-  /* 어두운 섹션 — 앱 홈 탭의 배경 그라데이션(`HomeGradientDark`)을 그대로 쓴다.
-     페이지에서 **한 번**만 쓴다. 두 번 쓰면 리듬이 아니라 줄무늬가 된다. */
-  .section-ink {
-    background: linear-gradient(180deg, #1a2a52 0%, #070c1d 100%);
-    color: var(--color-ink-fg);
-  }
-  /* ink 위에 ink 베젤을 올리면 베젤이 사라진다. 어두운 섹션에서는 가장자리만 남긴다. */
-  .section-ink .device {
-    box-shadow: inset 0 0 0 1px var(--color-ink-line);
-  }
-
-
   /* 페이퍼 위에서는 **흰색이 곧 "떠 있는 것"** 이다. 테두리와 그림자를 둘 다 주면
      한 번 말할 것을 두 번 말하는 셈이라 테두리만 남긴다. 그림자를 넣고 싶어질 때마다
      먼저 여백이 모자란 게 아닌지 물을 것. */
   .card {
     position: relative;
     background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-xl);
-  }
-
-  /* 호버 피드백은 색·테두리로만. transform 은 마우스를 스칠 때 커졌다 작아지는 게
-     보이고, :focus-visible 을 같은 묶음에 넣어야 키보드 사용자도 같은 피드백을 받는다. */
-  .card-interactive {
-    transition-property: background-color, border-color;
-    transition-duration: 150ms;
-    transition-timing-function: var(--ease-ui);
-  }
-  .card-interactive:hover,
-  .card-interactive:focus-visible {
-    border-color: var(--color-text-dim);
-    background: var(--color-bg-alt);
-  }
-
-  .card-raised {
-    background: var(--color-raised);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-xl);
   }
@@ -416,19 +368,6 @@
     background: var(--color-accent-strong);
   }
 
-  .btn-secondary {
-    background: var(--color-surface);
-    color: var(--color-text);
-    border: 1px solid var(--color-line);
-    height: 52px;
-    padding: 0 1.75rem;
-    font-size: 15px;
-  }
-  .btn-secondary:hover {
-    background: var(--color-raised);
-    border-color: var(--color-line);
-  }
-
   /* 아이브로 — 강조색 예산이 쓰이는 두 자리 중 하나(다른 하나는 CTA 채움).
      글자 자체가 브랜드색이다. 흰 바탕 대비 6.44. */
   .eyebrow {
@@ -445,12 +384,6 @@
     .eyebrow {
       font-size: 13px;
     }
-  }
-  .section-ink .eyebrow {
-    color: var(--color-accent-on-dark);
-  }
-  .section-ink .eyebrow::before {
-    background: var(--color-accent-on-dark);
   }
   .eyebrow::before {
     content: "";
