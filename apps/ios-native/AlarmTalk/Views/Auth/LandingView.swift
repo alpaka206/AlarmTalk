@@ -239,7 +239,7 @@ private struct LandingVoicePreview: View {
             HStack(spacing: 6) {
                 ForEach(voices.indices, id: \.self) { dot in
                     Circle()
-                        .fill(dot == preview.index ? AuthSceneColors.accent : Color.white.opacity(0.30))
+                        .fill(dot == preview.index ? AuthSceneColors.accent : AuthSceneColors.dotInactive)
                         .frame(width: 6, height: 6)
                 }
             }
@@ -271,7 +271,7 @@ private struct MiniWaveform: View {
             ForEach(Array(levels.enumerated()), id: \.offset) { bar, level in
                 let played = progress > 0 && Double(bar) / Double(levels.count - 1) <= progress
                 Capsule()
-                    .fill(played ? AuthSceneColors.accent : Color.white.opacity(0.30))
+                    .fill(played ? AuthSceneColors.accent : AuthSceneColors.dotInactive)
                     .frame(width: 1.5, height: 4 + level * 20)
                 if bar < levels.count - 1 { Spacer(minLength: 0) }
             }
