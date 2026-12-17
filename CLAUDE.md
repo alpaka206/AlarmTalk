@@ -728,4 +728,4 @@ FOREGROUND_SERVICE … (BAL_BLOCK) result code=102`. 그래서 2026-09-09 의 "�
 (예: '알람음' 행이 있는 '세부 설정' 카드는 `playMode != .voiceOnly` 일 때만 그려진다).
 
 ## 진행 중 작업 (세션 재개 시 먼저 읽을 것)
-현재 상태·폰 테스트 체크리스트·남은 follow-up: **[`docs/qa/dev-test-handoff.md`](docs/qa/dev-test-handoff.md)**.
+확인할 것(스토어 상태·실기기 확인·오너 할 일·남은 개발): **[`docs/qa/dev-test-handoff.md`](docs/qa/dev-test-handoff.md)** — 저장소의 유일한 확인 목록이다.

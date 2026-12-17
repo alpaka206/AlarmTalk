@@ -4,7 +4,7 @@
 실제 구매·푸시·심사 준비 완료를 보장하지 않는다. 누락된 값은 명시적으로 실패한다(fail-closed).
 
 > **iOS 는 2026-09-22 에 App Store 에 게재됐다(1.2.8).** 지금 스토어 상태는
-> [`dev-test-handoff.md`](../qa/dev-test-handoff.md) 「스토어 상태」 절에 있다. 지금 남은 일도 같은 핸드오프 문서에 있다.
+> [`dev-test-handoff.md`](../qa/dev-test-handoff.md) 「스토어 상태」 절에 있다. 지금 남은 일도 같은 문서에 있다.
 
 > ✅ **가입은 이미 끝났다(2026-09-08 이 맥에서 재확인).** 서명 인증서
 > `Apple Development: <이름>`(`security find-identity -v -p codesigning`), 팀
@@ -164,7 +164,7 @@ Store 심사 지침 3.1.1 로 **두 번째** 반려됐다 — "the app uses gift
 
 | 상품 ID | 한국 가격 | 상태 |
 |---|---|---|
-| `com.alarmtalk.app.couple_monthly` | ₩6,900 | **판매 중지 필요(오너)** — 운영 서버 배포 전에(`docs/qa/dev-test-handoff.md` 「다음 할 일」 2-①) |
+| `com.alarmtalk.app.couple_monthly` | ₩6,900 | **삭제함**(2026-10-21 — 구독자 0) |
 | `com.alarmtalk.app.family_monthly` | ₩14,900 | 위와 같다 |
 
 - 커플·가족 이용권과 거기에만 딸린 초대 코드·목소리 공유·가족 알람을 없앴다(`docs/spec/plan-gates.md`
@@ -312,6 +312,6 @@ xcodebuild ... DEVELOPMENT_TEAM=<Team ID> -destination 'platform=iOS,name=<기�
 cd packages/backend && npx vitest run
 ```
 
-**실기기에서만 확인 가능한 것** — `DEVICE-SPIKE.md` 참고. 가장 중요한 것은
+**실기기에서만 확인 가능한 것** — 원칙은 `docs/spec/alarm-ringing.md` 「검증 방법」, 예전 단계별 절차(번들·`Library/Sounds` `.caf` 재생, 강제 종료·잠금 상태)는 지운 문서 `git show 4652ba780:docs/ios/DEVICE-SPIKE.md`. 가장 중요한 것은
 **번들 동봉 `.caf` 가 알람음으로 재생되는가**다. 이게 안 되면 무료 티어의 약속
 ("그 사람 목소리로 깨어난다")이 성립하지 않아 제품 정의부터 다시 봐야 한다.
