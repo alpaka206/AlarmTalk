@@ -1,9 +1,7 @@
 package com.alarmtalk.app
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
@@ -1313,30 +1311,23 @@ internal fun AlarmEditorScreen(
         if (saving) focusManager.clearFocus()
     }
 
-    val recordPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            startRecording()
-        } else {
-            audioMessage = context.getString(R.string.editor_error_mic_permission_required)
-        }
-    }
+    val toggleRecording = rememberRecordToggle(
+        isRecording = { isRecording },
+        onStart = { startRecording() },
+        onStop = { stopRecording() },
+        onPermissionDenied = { audioMessage = context.getString(R.string.editor_error_mic_permission_required) },
+    )
 
-    LaunchedEffect(isRecording) {
-        if (isRecording) {
-            val startedAt = System.currentTimeMillis()
-            while (isRecording) {
-                recordingElapsedMillis = (System.currentTimeMillis() - startedAt)
-                    .coerceAtMost(AlarmAudioLimits.MAX_DURATION_MILLIS)
-                recordingLevel = (recorder.maxAmplitude().toFloat() / 32767f).coerceIn(0f, 1f)
-                // 전화·다른 앱이 오디오를 가져갔다 — 그때까지의 녹음을 남기고 멈춘다.
-                if (recordingElapsedMillis >= AlarmAudioLimits.MAX_DURATION_MILLIS || recorder.interruption != null) {
-                    stopRecording()
-                    break
-                }
-                delay(250)
-            }
-        }
-    }
+    RecordingProgressEffect(
+        isRecording = { isRecording },
+        recorder = recorder,
+        maxDurationMillis = AlarmAudioLimits.MAX_DURATION_MILLIS,
+        onProgress = { elapsed, level ->
+            recordingElapsedMillis = elapsed
+            recordingLevel = level
+        },
+        onStop = { stopRecording() },
+    )
 
     DisposableEffect(Unit) {
         onDispose {
@@ -1958,17 +1949,7 @@ internal fun AlarmEditorScreen(
                                 recordingLevel = recordingLevel,
                                 isCachedAudioPreviewActive = previewTarget == AudioPreviewTarget.CachedAudio,
                                 isPreviewPreparing = previewPreparing,
-                                onRecord = {
-                                    if (isRecording) {
-                                        stopRecording()
-                                    } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                        PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        startRecording()
-                                    } else {
-                                        recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
-                                },
+                                onRecord = toggleRecording,
                                 onPreviewAudio = { playCachedAudio() },
                                 onDiscardRecording = {
                                     // 미리듣기가 재생 중이면 먼저 멈춘 뒤 녹음을 비운다(소리 잔존 방지).

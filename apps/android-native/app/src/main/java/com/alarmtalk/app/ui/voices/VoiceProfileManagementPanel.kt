@@ -1,7 +1,5 @@
 package com.alarmtalk.app
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -1630,30 +1628,24 @@ internal fun VoiceProfileManagementPanel(
     val pickAudioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) prepareSelectedFile(uri)
     }
-    val recordPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            startRecording()
-        } else {
-            localMessage = context.getString(R.string.voices_mic_permission_required)
-        }
-    }
+    val toggleRecording = rememberRecordToggle(
+        isRecording = { isRecording },
+        onStart = { startRecording() },
+        onStop = { stopRecording() },
+        onPermissionDenied = { localMessage = context.getString(R.string.voices_mic_permission_required) },
+    )
 
-    LaunchedEffect(isRecording) {
-        if (isRecording) {
-            val startedAt = System.currentTimeMillis()
-            while (isRecording) {
-                recordingElapsedMillis = (System.currentTimeMillis() - startedAt)
-                    .coerceAtMost(VoiceProfileAudioLimits.MAX_DURATION_MILLIS)
-                recordingLevel = (recorder.maxAmplitude().toFloat() / 32767f).coerceIn(0f, 1f)
-                // 전화·다른 앱이 오디오를 가져갔다 — 그때까지의 녹음을 남기고 멈춘다(녹음 복구).
-                if (recordingElapsedMillis >= VoiceProfileAudioLimits.MAX_DURATION_MILLIS || recorder.interruption != null) {
-                    stopRecording()
-                    break
-                }
-                delay(250)
-            }
-        }
-    }
+    // 녹음 루프 — 상한에 닿거나 끼어들면 그때까지의 녹음을 남기고 멈춘다(녹음 복구).
+    RecordingProgressEffect(
+        isRecording = { isRecording },
+        recorder = recorder,
+        maxDurationMillis = VoiceProfileAudioLimits.MAX_DURATION_MILLIS,
+        onProgress = { elapsed, level ->
+            recordingElapsedMillis = elapsed
+            recordingLevel = level
+        },
+        onStop = { stopRecording() },
+    )
 
     // 열기로 했는데 그려지지 않는 창은 닫는다 — 닫는 조건은 **그리는 조건의 여집합**이다(`registrationWindowShown` —
     // `shouldDrawRegistrationWindow`). 음원 준비·세부 정보 단계에서 이용권이 끝나면 닫히고, 만드는 중·확정·준비 단계는
@@ -2343,17 +2335,7 @@ internal fun VoiceProfileManagementPanel(
                                         // 보고됨). 기본값 "녹음하기" 를 그대로 쓴다 — 알람 편집기의
                                         // 직접 녹음도 같은 컴포넌트를 기본값으로 쓰고 문제가 없다.
                                         // (두 줄로 접힌다던 옛 근거는 실기기에서 재현되지 않는다.)
-                                        onRecordClick = {
-                                            if (isRecording) {
-                                                stopRecording()
-                                            } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                                PackageManager.PERMISSION_GRANTED
-                                            ) {
-                                                startRecording()
-                                            } else {
-                                                recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                            }
-                                        },
+                                        onRecordClick = toggleRecording,
                                         recordedDurationMillis = selectedAudio?.durationMillis
                                             ?.takeIf { it >= VoiceProfileAudioLimits.MIN_DURATION_MILLIS },
                                         isRecordedPreviewActive = recordPreviewPlaying,
