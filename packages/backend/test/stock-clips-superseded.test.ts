@@ -126,7 +126,7 @@ const inFlightTarget = {
   language: 'ko',
   variantIndex: 0,
   baseText: '좋은 아침',
-  toneAdapt: true,
+  isClone: true,
   claimToken: 'TOKEN-1',
   refreshExisting: true,
 } as never;

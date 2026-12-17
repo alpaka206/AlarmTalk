@@ -94,7 +94,7 @@ describe('generateStockClip — 합성 글자와 바이트를 가공하지 않�
         baseText: '  약 먹을 시간이에요. 지금 바로 챙겨 먹어요?  ',
         language: 'ko',
         variantIndex: 0,
-        toneAdapt: false,
+        isClone: false,
       });
 
       const text = '약 먹을 시간이에요. 지금 바로 챙겨 먹어요?';

@@ -170,7 +170,7 @@ describe('findMissingStockTargets (클론 톤 적응 스코프)', () => {
     // languageOverride='ko' → 앱 언어 1개만(비용 곱연산 회피).
     expect(new Set(targets.map((t) => t.language))).toEqual(new Set(['ko']));
     // 클론은 전부 클론 표식 + 실소유자.
-    expect(targets.every((t) => t.toneAdapt === true)).toBe(true);
+    expect(targets.every((t) => t.isClone === true)).toBe(true);
     expect(targets.every((t) => t.ownerUserId === 'owner-1')).toBe(true);
     expect(targets.every((t) => t.voiceProfileId === 'clone-ready')).toBe(true);
     expect(targets.every((t) => t.claimToken === 'claim-current')).toBe(true);
@@ -339,7 +339,7 @@ describe('findMissingStockTargets (클론 톤 적응 스코프)', () => {
     ]);
     expect(voices[0]!.isClone).toBe(true);
     const targets = await findMissingStockTargets(db, voices);
-    expect(targets.every((t) => t.toneAdapt)).toBe(true);
+    expect(targets.every((t) => t.isClone)).toBe(true);
     // 관계·호칭은 대사에 들어가지 않는다 — 받아 적어 둘 뿐이다.
     expect(targets.every((t) => !t.baseText.includes('아들'))).toBe(true);
   });

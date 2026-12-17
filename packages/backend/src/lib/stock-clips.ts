@@ -538,9 +538,9 @@ export interface StockClipTarget {
   variantIndex: number;
   /**
    * 유료 클론의 클립인가. 낭독 글자는 클론도 시스템도 baseText 리터럴 그대로다(클론은 `cloneFixedLine`) —
-   * 이 값은 클론만의 처리(임대·동의 재확인, 끝 무음, 등록 높이)를 가른다. 이름은 Gemini 가 문구를 만들던 때의 것이다.
+   * 이 값은 클론만의 처리(임대·동의 재확인, 끝 무음, 등록 높이)를 가른다. 저장하지 않는 값이다(대상 목록을 만들 때마다 정한다).
    */
-  toneAdapt: boolean;
+  isClone: boolean;
   /** 그 목소리의 등록 높이(클론만, `PrerenderVoice.pitch`). */
   pitch?: VoicePitch | null;
   claimToken?: string;
@@ -828,7 +828,7 @@ export async function findMissingStockTargets(
             baseText: entry,
             language: lang,
             variantIndex,
-            toneAdapt: Boolean(voice.isClone),
+            isClone: Boolean(voice.isClone),
             pitch: voice.pitch ?? null,
             refreshExisting,
             claimToken: voice.claimToken,
@@ -1526,7 +1526,7 @@ export async function generateStockClip(
     throw new Error('VOICE_BUCKET (R2) is not configured.');
   }
   const assertCloneAuthorization = async () => {
-    if (!target.toneAdapt) return;
+    if (!target.isClone) return;
     if (!target.claimToken) throw new Error('Voice prerender claim token is missing.');
     const authorized = await db.execute({
       sql: `SELECT vp.id FROM voice_profiles vp
@@ -1561,7 +1561,7 @@ export async function generateStockClip(
     // 실패하면 던진다 — 받은 소리로 게시하면 '완료' 로 남아 다시 굽지 않는다(`bakeVoiceMp3`).
     pitch: target.pitch ?? null,
     // 새로 굽는 클립 끝의 무음(`clipTailSilenceMs` — 게시 스크립트와 같은 판정).
-    tailSilenceMs: clipTailSilenceMs(target.category, { clone: target.toneAdapt }),
+    tailSilenceMs: clipTailSilenceMs(target.category, { clone: target.isClone }),
   });
   if (!attempt) {
     throw new Error('No synthesis provider available (ELEVENLABS_API_KEY missing?)');
@@ -1653,7 +1653,7 @@ export async function generateStockClip(
   const publish = () =>
     withWriteTransaction(db, async (tx) => {
       if (
-        target.toneAdapt &&
+        target.isClone &&
         (await missingConsentType(tx, target.ownerUserId, SENSITIVE_REQUIRED_CONSENTS))
       ) {
         throw new Error('Voice prerender consent was withdrawn.');
@@ -1707,7 +1707,7 @@ export async function generateStockClip(
         target.category,
         language,
         target.variantIndex,
-        target.toneAdapt ? 1 : 0,
+        target.isClone ? 1 : 0,
         target.voiceProfileId,
         // 클레임 토큰만으로는 부족하다 — LRU 회수 뒤 복구(`voice-recover.ts`)는 큐를
         // 건드리지 않고 provider 보이스만 갈아 끼우므로, 유효한 토큰과 바뀐 세대가 공존한다.
@@ -1715,7 +1715,7 @@ export async function generateStockClip(
         target.ownerUserId,
         target.claimToken ?? '',
         // 시스템 갈래 전용 provider 확인(클론은 위 갈래가 이미 본다).
-        target.toneAdapt ? 1 : 0,
+        target.isClone ? 1 : 0,
         target.voiceProfileId,
         target.elevenlabsVoiceId,
       ],
