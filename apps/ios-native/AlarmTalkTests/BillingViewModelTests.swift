@@ -22,9 +22,9 @@ final class BillingViewModelTests: XCTestCase {
         )
     }
 
-    /// 해지는 결제 시작 전용 코드를 내지 않는다 — 표에 남기지 않는다(폴백으로 읽힌다).
+    /// 해지는 결제 시작 전용 코드·`USER_NOT_FOUND` 를 내지 않는다 — 표에 남기지 않는다(폴백으로 읽힌다).
     func test_billingFailureMessage_ignoresCheckoutOnlyCodes() {
-        for code in ["SAME_PLAN", "PLAN_NOT_FOUND", "PLAN_INACTIVE", "FREE_NOT_BILLABLE"] {
+        for code in ["SAME_PLAN", "PLAN_NOT_FOUND", "PLAN_INACTIVE", "FREE_NOT_BILLABLE", "USER_NOT_FOUND"] {
             XCTAssertEqual(BillingViewModel.billingFailureMessage(errorCode: code, fallback: "fallback"), "fallback", code)
         }
     }

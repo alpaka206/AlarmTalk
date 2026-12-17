@@ -488,15 +488,15 @@ final class BillingViewModel: ObservableObject {
     }
 
     static func billingFailureMessage(errorCode: String?, fallback: String) -> String {
-        // 해지(`POST /billing/cancel`)가 내는 코드만 둔다 — 결제 시작 전용 코드(`PLAN_NOT_FOUND`·`PLAN_INACTIVE`·
-        // `FREE_NOT_BILLABLE`)와 서버가 더는 내지 않는 `SAME_PLAN` 은 이 경로에 오지 않는다.
+        // iOS 에서 이 표를 부르는 곳은 해지(`POST /billing/cancel`) 하나다 — 해지가 내는 코드만 둔다. 결제 시작 전용 코드
+        // (`PLAN_NOT_FOUND`·`PLAN_INACTIVE`·`FREE_NOT_BILLABLE`), 서버가 더는 내지 않는 `SAME_PLAN`, 결제 라우트가 내지 않는
+        // `USER_NOT_FOUND`(로그인은 `AUTH_USER_NOT_FOUND` — 공용 표가 맡는다)는 이 경로에 오지 않는다.
+        // (애플 결제 확인은 `SubscriptionManager.syncWithBackend` 가 공용 표로 읽는다.)
+        // ⚠ `GIFT_PERSONAL_ONLY` 갈래를 되살리지 말 것(2026-10-14, App Store 지침 3.1.1 두 번째 반려 —
+        //   선물하기 폐지). 서버도 더는 내지 않는다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
         switch errorCode {
         case "NO_ACTIVE_SUBSCRIPTION":
             return String(localized: "현재 적용된 이용권이 없어 새 이용권으로 적용할게요")
-        // ⚠ `GIFT_PERSONAL_ONLY` 갈래를 되살리지 말 것(2026-10-14, App Store 지침 3.1.1 두 번째 반려 —
-        //   선물하기 폐지). 서버도 더는 내지 않는다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
-        case "USER_NOT_FOUND":
-            return String(localized: "로그인 정보를 다시 확인해 주세요")
         default:
             return fallback
         }

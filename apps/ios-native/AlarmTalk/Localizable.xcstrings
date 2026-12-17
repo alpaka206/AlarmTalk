@@ -2021,23 +2021,6 @@
         }
       }
     },
-    "로그인 정보를 다시 확인해 주세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Please check your login info again"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログイン情報をもう一度ご確認ください"
-          }
-        }
-      }
-    },
     "로그인에 실패했어요" : {
       "extractionState" : "manual",
       "localizations" : {
