@@ -1,6 +1,7 @@
 package com.alarmtalk.app.sync
 
 import android.content.Context
+import com.alarmtalk.app.data.accountScopedKey
 import com.alarmtalk.app.network.StockClip
 
 /**
@@ -69,5 +70,5 @@ internal object StockClipPrefetchPriority {
         .sortedWith(compareBy({ rank(clipOf(it.value), saved, requested) }, { it.index }))
         .map { it.value }
 
-    private fun keyFor(userId: String?): String? = userId?.trim()?.takeIf { it.isNotEmpty() }?.let { "requested_$it" }
+    private fun keyFor(userId: String?): String? = accountScopedKey("requested", userId)
 }

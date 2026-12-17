@@ -73,8 +73,7 @@ class FormerReceivedAlarmStore(context: Context) {
         /** 계정 칸(`pending_<id>`)과 겹치지 않는 이름이다. */
         const val UNOWNED_KEY = "unowned"
 
-        fun keyFor(userId: String?): String? =
-            userId?.trim()?.takeIf { it.isNotEmpty() }?.let { "pending_$it" }
+        fun keyFor(userId: String?): String? = accountScopedKey("pending", userId)
     }
 }
 

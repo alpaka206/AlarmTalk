@@ -82,24 +82,12 @@ class DefaultVoicePreferenceStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "default_voice_preferences"
 
-        private fun keyFor(userId: String?): String? {
-            val id = userId?.trim().orEmpty()
-            return if (id.isEmpty()) null else "default_voice_$id"
-        }
+        private fun keyFor(userId: String?): String? = accountScopedKey("default_voice", userId)
 
-        private fun listenerKeyFor(userId: String?): String? {
-            val id = userId?.trim().orEmpty()
-            return if (id.isEmpty()) null else "default_listener_$id"
-        }
+        private fun listenerKeyFor(userId: String?): String? = accountScopedKey("default_listener", userId)
 
-        private fun previewCardKeyFor(userId: String?): String? {
-            val id = userId?.trim().orEmpty()
-            return if (id.isEmpty()) null else "voice_preview_card_dismissed_$id"
-        }
+        private fun previewCardKeyFor(userId: String?): String? = accountScopedKey("voice_preview_card_dismissed", userId)
 
-        private fun skippedKeyFor(userId: String?): String? {
-            val id = userId?.trim().orEmpty()
-            return if (id.isEmpty()) null else "default_voice_setup_skipped_$id"
-        }
+        private fun skippedKeyFor(userId: String?): String? = accountScopedKey("default_voice_setup_skipped", userId)
     }
 }
