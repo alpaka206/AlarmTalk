@@ -568,7 +568,7 @@ final class AlarmTalkAPI: @unchecked Sendable {
         )
     }
 
-    func cancelSubscription(mode: String, token: String) async throws -> CancelSubscriptionResponse {
+    func cancelSubscription(mode: CancellationMode, token: String) async throws -> CancelSubscriptionResponse {
         try await request(
             "billing/cancel",
             method: "POST",

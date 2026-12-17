@@ -442,7 +442,7 @@ final class SocialFeatureViewModel: ObservableObject {
     /// 이용권을 해지한다. 결과는 돌려주는 값으로 화면이 그린다(`CancelOutcome`) — 문장은 안드로이드
     /// `MainViewModelBillingActions.cancelSubscription` 과 같다.
     @discardableResult
-    func cancelSubscription(mode: String = "at_period_end", session: AuthSession?) async -> CancelOutcome {
+    func cancelSubscription(mode: CancellationMode = .atPeriodEnd, session: AuthSession?) async -> CancelOutcome {
         guard let token = session?.token else {
             return .failed(String(localized: "로그인 후 사용할 수 있어요"))
         }
@@ -451,10 +451,9 @@ final class SocialFeatureViewModel: ObservableObject {
         defer { isBusy = false }
 
         do {
-            let normalizedMode = Self.normalizedCancellationMode(mode)
-            _ = try await api.cancelSubscription(mode: normalizedMode, token: token)
+            _ = try await api.cancelSubscription(mode: mode, token: token)
             // 해지해도 만든 목소리는 지우지 않는다 — 문장은 언제까지 쓰는지와 다음 결제가 없다는 것만 말한다(안드로이드와 같다).
-            let successMessage = normalizedMode == "immediate"
+            let successMessage = mode == .immediate
                 ? String(localized: "이용권을 해지했어요")
                 : String(localized: "이번 이용 기간까지 그대로 쓸 수 있어요. 다음 결제는 없어요")
             await refreshAll(session: session, force: true)
@@ -478,12 +477,6 @@ final class SocialFeatureViewModel: ObservableObject {
         }
     }
 
-    static func normalizedCancellationMode(_ mode: String) -> String {
-        let normalized = mode.trimmingCharacters(in: .whitespacesAndNewlines)
-        if normalized == "at_period_end" { return "at_period_end" }
-        return "immediate"
-    }
-
     /// 해지 실패의 문구 — 결제 문구 표 → 공용 표(`APIErrorMessages`) → 화면 폴백. 안드로이드 `billingFailureMessage` 의
     /// `apiErrorMessage(context, errorCode) ?: fallback` 와 같은 층이다(2026-11-22 두 앱 통일 — 그전 iOS 는 공용 표를 건너뛰어,
     /// 같은 `RATE_LIMITED` 가 안드로이드는 "요청이 너무 많아요…", iOS 는 "해지에 실패했어요" 였다).
@@ -495,17 +488,11 @@ final class SocialFeatureViewModel: ObservableObject {
     }
 
     static func billingFailureMessage(errorCode: String?, fallback: String) -> String {
+        // 해지(`POST /billing/cancel`)가 내는 코드만 둔다 — 결제 시작 전용 코드(`PLAN_NOT_FOUND`·`PLAN_INACTIVE`·
+        // `FREE_NOT_BILLABLE`)와 서버가 더는 내지 않는 `SAME_PLAN` 은 이 경로에 오지 않는다.
         switch errorCode {
-        case "SAME_PLAN":
-            return String(localized: "이미 사용 중인 이용권이에요")
         case "NO_ACTIVE_SUBSCRIPTION":
             return String(localized: "현재 적용된 이용권이 없어 새 이용권으로 적용할게요")
-        case "PLAN_NOT_FOUND":
-            return String(localized: "이용권 정보를 찾지 못했어요")
-        case "PLAN_INACTIVE":
-            return String(localized: "지금은 선택할 수 없는 이용권이에요")
-        case "FREE_NOT_BILLABLE":
-            return String(localized: "무료 이용권은 여기에서 적용할 수 없어요")
         // ⚠ `GIFT_PERSONAL_ONLY` 갈래를 되살리지 말 것(2026-10-14, App Store 지침 3.1.1 두 번째 반려 —
         //   선물하기 폐지). 서버도 더는 내지 않는다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
         case "USER_NOT_FOUND":

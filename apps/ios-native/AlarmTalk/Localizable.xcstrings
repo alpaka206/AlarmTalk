@@ -2616,23 +2616,6 @@
         }
       }
     },
-    "무료 이용권은 여기에서 적용할 수 없어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Free plan can't be applied here"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無料プランはここでは適用できません"
-          }
-        }
-      }
-    },
     "문구" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4824,23 +4807,6 @@
         }
       }
     },
-    "이미 사용 중인 이용권이에요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're already using this plan"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "すでにご利用中のプランです"
-          }
-        }
-      }
-    },
     "이번 달 목소리는 다 만들었어요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4922,23 +4888,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "プラン情報を読み込めませんでした"
-          }
-        }
-      }
-    },
-    "이용권 정보를 찾지 못했어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "We couldn't find the plan information"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プラン情報が見つかりませんでした"
           }
         }
       }
@@ -5601,23 +5550,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "現在、声の作成リクエストが集中しています。しばらくしてからもう一度お試しください。"
-          }
-        }
-      }
-    },
-    "지금은 선택할 수 없는 이용권이에요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This plan can't be selected right now"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今は選択できないプランです"
           }
         }
       }

@@ -607,9 +607,16 @@ struct BillingPlan: Codable, Identifiable, Equatable {
 // (`CheckoutVoucher` 도 같은 묶음이다 — 그걸 물던 마지막 응답 필드가 8c15bd81 에서
 // 사라진 뒤 어떤 응답도 쓰지 않아 2026-09-06 에 지웠다.)
 
-/// Backend/Android billing mode contract: `immediate` or `at_period_end`.
+/// 해지 방식 — 서버가 받는 값은 이 둘뿐이다(그 밖은 400 `INVALID_CANCEL_MODE`). 안드로이드와 같은 글자다.
+enum CancellationMode: String, Encodable {
+    /// 이번 이용 기간이 끝날 때 해지.
+    case atPeriodEnd = "at_period_end"
+    /// 지금 해지.
+    case immediate
+}
+
 struct CancelSubscriptionRequest: Encodable {
-    var mode: String
+    var mode: CancellationMode
 }
 
 struct CancelSubscriptionResponse: Decodable, Equatable {

@@ -178,7 +178,7 @@ struct BillingPanel: View {
             Text(purchaseMessage(for: pending))
         }
         .alert(String(localized: "이용권을 해지할까요?"), isPresented: $showCancelSubscriptionSheet) {
-            Button(cancelPeriodEndTitle) { startCancel(mode: "at_period_end") }
+            Button(cancelPeriodEndTitle) { startCancel(mode: .atPeriodEnd) }
             Button(String(localized: "지금 해지"), role: .destructive) { showCancelImmediateConfirm = true }
             Button(String(localized: "취소"), role: .cancel) {}
         } message: {
@@ -186,7 +186,7 @@ struct BillingPanel: View {
         }
         .alert(String(localized: "지금 바로 해지할까요?"), isPresented: $showCancelImmediateConfirm) {
             // 안드로이드 `BillingPanels` 의 '지금 바로 해지할까요?' 와 같은 말('지금 해지').
-            Button(String(localized: "지금 해지"), role: .destructive) { startCancel(mode: "immediate") }
+            Button(String(localized: "지금 해지"), role: .destructive) { startCancel(mode: .immediate) }
             Button(String(localized: "취소"), role: .cancel) {}
         } message: {
             // 목소리 3일 보관 안내는 뺐다(2026-11-09 오너). 안드로이드 `billing_cancel_immediate_description` 과 같은 문장이다.
@@ -488,7 +488,7 @@ struct BillingPanel: View {
 
     /// 해지를 보내고 결과를 말한다 — 문장은 안드로이드와 같다(종료일 해지 "이번 이용 기간까지 그대로 쓸 수 있어요. 다음 결제는
     /// 없어요" · 즉시 "이용권을 해지했어요" · 실패 "해지에 실패했어요").
-    private func startCancel(mode: String) {
+    private func startCancel(mode: CancellationMode) {
         Task {
             let outcome = await socialFeatures.cancelSubscription(mode: mode, session: auth.session)
             switch outcome {
