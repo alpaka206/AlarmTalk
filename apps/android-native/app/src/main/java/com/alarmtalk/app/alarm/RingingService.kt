@@ -4,7 +4,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -500,10 +499,7 @@ class RingingService : Service() {
 
     /** 알람음 플레이어 — 끌 때까지 반복한다. */
     private fun createAlarmTonePlayer(alarm: AlarmEntity?): MediaPlayer? {
-        val alarmAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        val alarmAttributes = alarmToneAttributes()
         val alarmUris = buildList {
             alarm?.alarmSoundUri?.takeIf { it.isNotBlank() }?.let { add(Uri.parse(it)) }
             add(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
@@ -562,10 +558,7 @@ class RingingService : Service() {
             return
         }
 
-        val alarmAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        val alarmAttributes = alarmToneAttributes()
 
         vibrator?.vibrate(VibrationPatternLibrary.effect(patternName, repeat = true), alarmAttributes)
     }
@@ -747,10 +740,7 @@ class RingingService : Service() {
 
     private fun requestAlarmAudioFocus() {
         val manager = audioManager ?: return
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        val attributes = alarmToneAttributes()
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
             .setAudioAttributes(attributes)
             .setWillPauseWhenDucked(false)

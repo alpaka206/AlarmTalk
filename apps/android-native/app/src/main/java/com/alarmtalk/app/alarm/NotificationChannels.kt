@@ -8,7 +8,6 @@ import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
 import com.alarmtalk.app.core.AlarmTalkLog
-import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import androidx.core.content.getSystemService
@@ -127,10 +126,7 @@ object NotificationChannels {
             enableLights(true)
             enableVibration(true)
             vibrationPattern = FALLBACK_VIBRATION_PATTERN
-            val alarmAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
+            val alarmAttributes = alarmToneAttributes()
             setSound(resolveAlarmSoundUri(context), alarmAttributes)
         }
 
