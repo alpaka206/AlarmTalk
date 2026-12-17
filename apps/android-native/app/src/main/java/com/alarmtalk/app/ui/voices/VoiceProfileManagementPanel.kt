@@ -671,18 +671,8 @@ internal fun VoiceProfileManagementPanel(
             audioStore.getCachedAudio(cacheKey, clip.audioUrl)
         }?.let { return it }
         val response = onDownloadStockAudio(clip.messageId)
-        return withContext(Dispatchers.IO) {
-            // base64 디코딩도 메인 스레드가 아닌 IO 디스패처에서 수행한다.
-            val bytes = Base64.decode(response.audioBase64, Base64.DEFAULT)
-            audioStore.cacheGeneratedAudio(
-                bytes = bytes,
-                format = response.audioFormat,
-                rawAudioUri = response.audioUrl,
-                displayName = cacheKey,
-                cacheKey = cacheKey,
-                messageId = clip.messageId,
-            )
-        }
+        // base64 디코딩도 메인 스레드가 아닌 IO 디스패처에서 수행한다.
+        return withContext(Dispatchers.IO) { audioStore.cacheMessageAudio(response, clip.messageId, cacheKey) }
     }
 
     // 기본 목소리 시트를 여는 순간 인사말 클립을 미리 받아 둔다 — 행 탭 시 지연 없이 재생되게.
@@ -1717,7 +1707,7 @@ internal fun VoiceProfileManagementPanel(
     // 매니페스트의 알람 버킷 클립이 전부 로컬 캐시에 있는지 — 다운로드 없이 캐시만 본다.
     suspend fun cloneBucketsFullyCached(profileId: String): Boolean = withContext(Dispatchers.IO) {
         cloneManifestComplete(profileId) && cloneBucketClips(profileId).all {
-            audioStore.hasCachedAudio("stock_${it.messageId}", it.audioUrl)
+            audioStore.hasCachedAudio(AlarmAudioStore.stockCacheKey(it.messageId), it.audioUrl)
         }
     }
 

@@ -553,7 +553,7 @@ internal class AlarmEditorState(
 
     fun hasSelectedStockClipAudio(profileId: String, text: String): Boolean =
         !localAudioUri.isNullOrBlank() &&
-            audioCacheKey?.startsWith("stock_") == true &&
+            audioCacheKey?.startsWith(com.alarmtalk.app.data.AlarmAudioStore.STOCK_CACHE_KEY_PREFIX) == true &&
             generatedTtsKey == buildTtsKey(
                 profileId = profileId,
                 text = text,

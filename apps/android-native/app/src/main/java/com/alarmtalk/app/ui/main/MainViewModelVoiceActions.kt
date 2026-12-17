@@ -1044,10 +1044,7 @@ internal suspend fun MainViewModel.cacheVoiceClips(
             // 판정은 `hasCachedAudio` 와 같다(`AlarmAudioStore.snapshot` 주석) — 디렉터리만 한 번 읽는다.
             val cache = audioStore.snapshot()
             list.filter { clip ->
-                cache.isMissingOrStale(
-                    "${com.alarmtalk.app.data.AlarmAudioStore.STOCK_CACHE_KEY_PREFIX}${clip.messageId}",
-                    clip.audioUrl,
-                )
+                cache.isMissingOrStale(com.alarmtalk.app.data.AlarmAudioStore.stockCacheKey(clip.messageId), clip.audioUrl)
             }.also { toFetch ->
                 if (toFetch.isNotEmpty()) {
                     preparedClips.set(list.size - toFetch.size)
@@ -1062,18 +1059,10 @@ internal suspend fun MainViewModel.cacheVoiceClips(
             }
         },
         download = { clip ->
-            val cacheKey = "${com.alarmtalk.app.data.AlarmAudioStore.STOCK_CACHE_KEY_PREFIX}${clip.messageId}"
             try {
                 val response = downloadTtsMessageAudio(clip.messageId)
-                val bytes = android.util.Base64.decode(response.audioBase64, android.util.Base64.DEFAULT)
-                audioStore.cacheGeneratedAudio(
-                    bytes = bytes,
-                    format = response.audioFormat,
-                    rawAudioUri = response.audioUrl,
-                    displayName = cacheKey,
-                    cacheKey = cacheKey,
-                    messageId = clip.messageId,
-                )
+                val bytes = com.alarmtalk.app.data.AlarmAudioStore.decodeMessageAudio(response)
+                audioStore.cacheMessageAudio(response, clip.messageId, bytes = bytes)
                 preparedBytes.addAndGet(bytes.size.toLong())
                 preparedClips.incrementAndGet()
             } catch (error: CancellationException) {
@@ -1359,19 +1348,9 @@ private fun MainViewModel.repairReplacedStockClips(clips: List<com.alarmtalk.app
                 download = { clip ->
                     try {
                         val audio = downloadTtsMessageAudio(clip.messageId)
-                        val bytes = android.util.Base64.decode(
-                            audio.audioBase64,
-                            android.util.Base64.DEFAULT,
-                        )
+                        val bytes = com.alarmtalk.app.data.AlarmAudioStore.decodeMessageAudio(audio)
                         staleKeys[clip.messageId].orEmpty().forEach { key ->
-                            audioStore.cacheGeneratedAudio(
-                                bytes = bytes,
-                                format = audio.audioFormat,
-                                rawAudioUri = audio.audioUrl,
-                                displayName = key,
-                                cacheKey = key,
-                                messageId = clip.messageId,
-                            )
+                            audioStore.cacheMessageAudio(audio, clip.messageId, cacheKey = key, bytes = bytes)
                         }
                     } catch (error: kotlin.coroutines.cancellation.CancellationException) {
                         throw error

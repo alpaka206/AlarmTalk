@@ -2,7 +2,6 @@ package com.alarmtalk.app.sync
 
 import android.content.Context
 import android.os.SystemClock
-import android.util.Base64
 import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
@@ -677,16 +676,9 @@ class StockClipPrefetchWorker(
                             // 스톡 클립이 통째로 안 받아졌다. 못 받은 것은 다음 회차가 보충한다.
                             runCatching {
                                 val response = api.getTtsMessageAudio(auth, clip.messageId)
-                                val bytes = Base64.decode(response.audioBase64, Base64.DEFAULT)
+                                val bytes = AlarmAudioStore.decodeMessageAudio(response)
                                 cacheKeys.forEach { key ->
-                                    audioStore.cacheGeneratedAudio(
-                                        bytes = bytes,
-                                        format = response.audioFormat,
-                                        rawAudioUri = response.audioUrl,
-                                        displayName = key,
-                                        cacheKey = key,
-                                        messageId = clip.messageId,
-                                    )
+                                    audioStore.cacheMessageAudio(response, clip.messageId, cacheKey = key, bytes = bytes)
                                 }
                                 preparationParts[isSystemVoiceId(clip.voiceProfileId)]?.let { part ->
                                     part.bytes.addAndGet(bytes.size.toLong())
@@ -936,8 +928,7 @@ class StockClipPrefetchWorker(
         fun defaultVoicesReady(progress: Pair<Int, Int>?): Boolean =
             progress?.let { (done, total) -> done >= total } ?: false
 
-        private fun cacheKeyFor(clip: StockClip): String =
-            "${AlarmAudioStore.STOCK_CACHE_KEY_PREFIX}${clip.messageId}"
+        private fun cacheKeyFor(clip: StockClip): String = AlarmAudioStore.stockCacheKey(clip.messageId)
 
         private fun progressData(done: Int, total: Int) = workDataOf(KEY_DONE to done, KEY_TOTAL to total)
 

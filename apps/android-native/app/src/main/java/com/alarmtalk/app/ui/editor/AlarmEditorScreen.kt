@@ -531,19 +531,10 @@ internal fun AlarmEditorScreen(
         var representativeAudio: CachedAlarmAudio? = null
         suspend fun download(clip: StockClip, cacheKey: String): CachedAlarmAudio {
             val response = onDownloadStockAudio(clip.messageId)
-            return withContext(Dispatchers.IO) {
-                audioStore.cacheGeneratedAudio(
-                    bytes = Base64.decode(response.audioBase64, Base64.DEFAULT),
-                    format = response.audioFormat,
-                    rawAudioUri = response.audioUrl,
-                    displayName = cacheKey,
-                    cacheKey = cacheKey,
-                    messageId = clip.messageId,
-                )
-            }
+            return withContext(Dispatchers.IO) { audioStore.cacheMessageAudio(response, clip.messageId, cacheKey) }
         }
         clips.forEachIndexed { index, clip ->
-            val cacheKey = "${AlarmAudioStore.STOCK_CACHE_KEY_PREFIX}${clip.messageId}"
+            val cacheKey = AlarmAudioStore.stockCacheKey(clip.messageId)
             // ⚠ **캐시 확인은 IO 에서 한다**(2026-09-29). 이 함수는 테마를 누르는 순간 메인에서
             //   불린다 — 클립마다 파일을 뒤지면 그동안 화면이 멎는다.
             // 길이는 **대표(첫 클립)만** 잰다 — 편집기에 박히는 오디오는 대표 하나이고, 나머지는

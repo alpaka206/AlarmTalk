@@ -94,7 +94,7 @@ class DefaultVoiceClipSource(
             orderedDefaultVoiceClips(clips, voiceId, bucket, language)
         }
         if (matching.isEmpty()) return null
-        val keys = matching.map { AlarmAudioStore.STOCK_CACHE_KEY_PREFIX + it.messageId }
+        val keys = matching.map { AlarmAudioStore.stockCacheKey(it.messageId) }
         val preferred = alarm.defaultVoiceVariantIndex(bucket, keys)
         val order = when {
             bucket in MatchingBucketIds -> listOfNotNull(preferred)
