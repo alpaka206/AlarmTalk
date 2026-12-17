@@ -9,6 +9,7 @@
  */
 import { Hono } from 'hono';
 import type { InStatement } from '@libsql/client';
+import { inPlaceholders } from '../lib/caller-ids';
 import {
   USAGE_EVENT_V1_TYPES,
   UsageEventBatchSchema,
@@ -56,7 +57,7 @@ const INSERT_PREFIX = `INSERT OR IGNORE INTO usage_events (id, user_id, type, oc
   const literal = /\(([^)]*)\)/.exec(INSERT_PREFIX)![1]!.split(',').map((column) => column.trim());
   if (literal.join(',') !== INSERT_COLUMNS.join(',')) throw new Error('usage_events INSERT 열 목록이 PROP_COLUMNS 와 어긋났다');
 })();
-const ROW_PLACEHOLDERS = `(${INSERT_COLUMNS.map(() => '?').join(', ')})`;
+const ROW_PLACEHOLDERS = `(${inPlaceholders(INSERT_COLUMNS)})`;
 
 const V1_TYPES: ReadonlySet<string> = new Set(USAGE_EVENT_V1_TYPES);
 

@@ -7,6 +7,7 @@
  * 시각 칸은 형식이 섞여 있다(`users.created_at` 은 `2026-10-22 01:10:26`, `usage_events.occurred_at` 은
  * `2026-10-23T06:25:01.652Z`). 문자열로 비교하지 말고 `julianday()` 로 비교하고, 날짜는 한국 시각으로 자른다.
  */
+import { inPlaceholders } from '../caller-ids';
 import { kstMonth, kstWallClock } from '../kst';
 import type { Client } from '@libsql/client/web';
 import { GENERAL_REQUIRED_CONSENTS, latestConsentsFromRows, missingConsentTypesFrom } from '../consent';
@@ -327,7 +328,7 @@ export async function searchUsers(db: Client, query: string): Promise<UserRow[]>
   if (ids.length > 0) {
     const c = await db.execute({
       sql: `SELECT user_id, consent_type, policy_version, agreed, created_at FROM user_consents
-            WHERE user_id IN (${ids.map(() => '?').join(', ')})
+            WHERE user_id IN (${inPlaceholders(ids)})
             ORDER BY user_id, created_at DESC, rowid DESC`,
       args: ids,
     });

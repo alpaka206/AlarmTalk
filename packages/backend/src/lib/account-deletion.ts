@@ -1,3 +1,4 @@
+import { inPlaceholders } from './caller-ids';
 import type { Client, InStatement } from '@libsql/client';
 import { withRetryableWriteTransaction, type DbExecutor } from './transactions';
 import type { DeletedPushTarget } from './fcm';
@@ -479,7 +480,7 @@ export async function purgeUserAccount(
       args: [...userIds, ...userIds, ...userIds],
     });
     if (cloneIds.length > 0) {
-      const cph = cloneIds.map(() => '?').join(', ');
+      const cph = inPlaceholders(cloneIds);
       // 내 클론으로 만든 문구는 **주인이 누구든** 지운다. 아래 `DELETE FROM messages WHERE user_id IN (내 것)`
       // 은 주인으로만 고르는데, messages.voice_profile_id 는 NOT NULL FK 로 내 클론을 가리킨다 — 남의 문구가
       // 하나라도 남으면(목소리 공유가 있던 시절에 만들어진 행) `DELETE FROM voice_profiles` 가 FK 로 실패해

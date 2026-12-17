@@ -1,3 +1,4 @@
+import { inPlaceholders } from '../lib/caller-ids';
 import { Hono, type Context } from 'hono';
 import type { ErrorCode } from '@alarmtalk/shared';
 import type { AppEnv, Env } from '../types';
@@ -133,7 +134,7 @@ function monthlyVoiceChangeLimitResponse(c: Context<AppEnv>) {
  * 외부 자원(provider 보이스·R2 오브젝트)은 큐에 적어 cron 이 거둔다.
  */
 async function discardAbandonedDrafts(tx: DbExecutor, ownerIds: string[]): Promise<number> {
-  const ph = ownerIds.map(() => '?').join(',');
+  const ph = inPlaceholders(ownerIds);
   const drafts = await tx.execute({
     sql: `SELECT id, elevenlabs_voice_id FROM voice_profiles
           WHERE user_id IN (${ph}) AND deleted_at IS NULL
@@ -247,7 +248,7 @@ async function activeOfficialVoiceProfileCount(
   ids: string[],
   excludeId?: string,
 ): Promise<number> {
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const excludeClause = excludeId ? 'AND id != ?' : '';
   const count = await db.execute({
     sql: `SELECT COUNT(*) as count FROM voice_profiles
@@ -294,7 +295,7 @@ voiceProfile.get('/', async (c) => {
   const offset = Math.max(parseInt(c.req.query('offset') || '0', 10) || 0, 0);
   const status = c.req.query('status');
 
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const validStatuses = ['ready', 'processing', 'failed'];
   let statusClause = '';
   const baseArgs: (string | number)[] = [...ids];
@@ -338,7 +339,7 @@ voiceProfile.get('/', async (c) => {
 voiceProfile.get('/draft', async (c) => {
   const ids = ownerIds(c);
   const db = getDB(c.env);
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const result = await db.execute({
     // 위 목록과 같은 이유로 컬럼을 나열한다 — 아래에서 `...row` 로 그대로 나간다.
     sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, previewed_at FROM voice_profiles
@@ -398,7 +399,7 @@ voiceProfile.post('/:id/preview-played', async (c) => {
     return jsonError(c, 400, 'INVALID_PREVIEW_TOKEN', 'Valid preview playback token required');
   }
 
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const confirmed = await db.execute({
     sql: `UPDATE voice_profiles
           SET previewed_at = datetime('now'), preview_claim_token = NULL,
@@ -449,7 +450,7 @@ voiceProfile.patch('/:id/preview-text', async (c) => {
   //   차감 없이 합성한다 — 미리듣기는 저장된 `preview_text` 를 그대로 읽는다. 새 앱은 이 라우트를 부르지 않는다(연필을 뺐다).
   //   남은 것은 옛 앱(1.3)의 유료 사용자다. 조건을 UPDATE 안에 둬 한 문장으로 판정한다 — 무료는 404 다.
   const ownerPaid = paidUserPlanSql('u.plan');
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const updated = await db.execute({
     sql: `UPDATE voice_profiles
           SET preview_text = ?, previewed_at = NULL,
@@ -529,7 +530,7 @@ export async function replaceVoiceInPlace(
 ): Promise<ReplaceResult> {
   const { targetUserIds, draftProfileId, language, ownerPk, loginId } = params;
   const pitchSemitones = params.pitchSemitones ?? 0;
-  const ph = targetUserIds.map(() => '?').join(',');
+  const ph = inPlaceholders(targetUserIds);
 
   const replacementState = await withWriteTransaction(db, async (tx) => {
     // ⚠ **조회도 이 트랜잭션 안이다.** 밖에서 읽으면 읽은 뒤 쓰기 전에 같은 초안이
@@ -904,7 +905,7 @@ voiceProfile.patch('/:id', async (c) => {
     );
   }
 
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const existing = await db.execute({
     sql: `SELECT id, COALESCE(is_draft, 0) as is_draft, previewed_at, status, elevenlabs_voice_id
           FROM voice_profiles
@@ -1206,7 +1207,7 @@ voiceProfile.post('/clone', async (c) => {
       const ids = ownerIds(c);
       const recent = await db.execute({
         sql: `SELECT COUNT(*) AS recent_drafts FROM voice_profiles
-              WHERE user_id IN (${ids.map(() => '?').join(',')})
+              WHERE user_id IN (${inPlaceholders(ids)})
                 AND status != 'failed'
                 AND datetime(created_at) > datetime('now', ?)`,
         args: [...ids, `-${FREE_PREVIEW_WINDOW_HOURS} hours`],
@@ -1263,7 +1264,7 @@ voiceProfile.post('/clone', async (c) => {
     // DRAFT_VOICE_TTL_HOURS 경과 시 소프트 삭제하므로 이 한도가 영구히 잠기지 않는다.
     {
       const ids = ownerIds(c);
-      const phCount = ids.map(() => '?').join(',');
+      const phCount = inPlaceholders(ids);
       // draft 생성도 official 슬롯이 꽉 차 있으면 거부한다: 안 그러면 promote(활성 official 한도)에서 막혀
       // 월간 draft attempt 만 소모한 채 keep 할 수 없는 stranded draft 가 된다. draft/official 슬롯을 함께 센다.
       const profileCount = await db.execute({
@@ -1392,7 +1393,7 @@ voiceProfile.post('/clone', async (c) => {
                 SUM(CASE WHEN COALESCE(is_draft, 0) = 1 THEN 1 ELSE 0 END) AS draft_count,
                 SUM(CASE WHEN COALESCE(is_draft, 0) = 0 THEN 1 ELSE 0 END) AS official_count
               FROM voice_profiles
-              WHERE user_id IN (${ids.map(() => '?').join(',')}) AND deleted_at IS NULL
+              WHERE user_id IN (${inPlaceholders(ids)}) AND deleted_at IS NULL
                 AND status != 'failed'`,
         args: ids,
       });
@@ -1808,7 +1809,7 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const profileRes = await db.execute({
     sql: `SELECT id FROM voice_profiles
           WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
@@ -1832,7 +1833,7 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const profileRes = await db.execute({
     sql: `SELECT id FROM voice_profiles
           WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
@@ -1917,7 +1918,7 @@ voiceProfile.post('/:id/prerender-retry', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   // 사전렌더 대상은 확정(공식)·ready 클론뿐 — draft/시스템/타인은 404.
   const profileRes = await db.execute({
     sql: `SELECT id, preview_language FROM voice_profiles
@@ -1974,7 +1975,7 @@ voiceProfile.post('/:id/content-supplement', async (c) => {
   if (!(await loadHasPersonalVoiceAccess(db, userPk))) {
     return jsonError(c, 403, 'VOICE_FEATURE_REQUIRES_PAID_PLAN', 'Voice alarms require a paid plan.');
   }
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const profileRes = await db.execute({
     sql: `SELECT id FROM voice_profiles
           WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
@@ -2008,7 +2009,7 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const profileRes = await db.execute({
     sql: `SELECT id, preview_language
           FROM voice_profiles
@@ -2235,7 +2236,7 @@ voiceProfile.delete('/:id', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const draftOnly = c.req.query('draftOnly') === 'true';
   const noRevocation = { downgradedAlarms: [], voiceAccessRevokedUserIds: [] };
 

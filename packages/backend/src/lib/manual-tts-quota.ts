@@ -1,3 +1,4 @@
+import { inPlaceholders } from './caller-ids';
 import { KST_MONTH_SQL, KST_OFFSET_MS, kstWallClock } from './kst';
 import { MANUAL_TTS_MONTHLY_LIMIT } from '@alarmtalk/shared';
 import type { DbExecutor } from './transactions';
@@ -57,7 +58,7 @@ export async function resolveManualTtsPool(
   fallbackPoolKey: string,
   fallbackUserPlan: string | null | undefined,
 ): Promise<ManualTtsPool> {
-  const ph = ownerIds.map(() => '?').join(',');
+  const ph = inPlaceholders(ownerIds);
 
   // 1) 개인 활성 구독. 보류(ON_HOLD·PAUSED)된 행은 권한이 아니다 — 행은 남고 users.plan 만 회수된다.
   //    'unverified'(스토어 재검증 대기)는 여전히 결제 중일 수 있어 빼지 않는다.

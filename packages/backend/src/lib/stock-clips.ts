@@ -1,3 +1,4 @@
+import { inPlaceholders } from './caller-ids';
 import type { Client } from '@libsql/client/web';
 import type { Env } from '../types';
 import { R2VoiceStorage } from './r2-storage';
@@ -651,7 +652,7 @@ export async function listReadyCloneVoices(
   if (requests.length === 0) return [];
   const byId = new Map(requests.map((r) => [r.voiceProfileId, r]));
   const ids = [...byId.keys()];
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   const res = await db.execute({
     // ⚠ pitch_semitones·pitch_model_id 는 마이그레이션 #128 의 새 컬럼이라 fail-closed 다(새 컬럼을 참조하는
     //   경로 — 호출자가 잡은 임대를 풀고 던진다). 그 창에는 높이를 가진 목소리가 아직 있을 수 없어 잃는 것은 그동안의 사전렌더 진행뿐이다 — 크론·전진이
@@ -722,7 +723,7 @@ export async function findMissingStockTargets(
   const released = await releasedStockContentSets(db);
 
   const voiceIds = prerenderVoices.map((voice) => voice.id);
-  const ph = voiceIds.map(() => '?').join(',');
+  const ph = inPlaceholders(voiceIds);
   const existing = await db.execute({
     sql: `SELECT m.voice_profile_id, m.category, m.language, m.variant,
                  ga.provider_voice_id AS published_provider_voice_id,
@@ -1389,7 +1390,7 @@ export async function deleteStockClips(
     }
   }
 
-  const ph = ids.map(() => '?').join(',');
+  const ph = inPlaceholders(ids);
   // 서버에는 알람 행이 없다(#147) — 이 클립을 물던 기기의 알람은 매니페스트에서 빠진 것을 보고 다시 묶는다.
   await db.execute({ sql: `DELETE FROM message_library WHERE message_id IN (${ph})`, args: ids });
   await db.execute({
@@ -1479,7 +1480,7 @@ export interface LegacyBucketHint {
  */
 export async function findLegacyBucketHints(db: Client): Promise<LegacyBucketHint[]> {
   const categories = [...FREE_BUCKET_CATEGORIES];
-  const placeholders = categories.map(() => '?').join(', ');
+  const placeholders = inPlaceholders(categories);
   // 은퇴 프리셋 갈래의 상한. 교체 회차 하나가 (버킷 4종 × 목소리 4 × 언어 3) ≈ 228개다.
   // 회차가 쌓여도 응답이 무한정 커지지 않게 최근 것부터 자른다 — 옛 회차의 클립을 아직
   // 물고 있는 기기는 그 사이 강제 업데이트로 이미 갈아탔다.

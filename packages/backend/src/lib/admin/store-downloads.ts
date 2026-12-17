@@ -8,6 +8,7 @@
  *  - `store_report_instances`: 이미 받은 App Store 보고서 인스턴스 — 같은 하루치를 다시 받지 않게(하위 요청을 아낀다).
  * 어느 표에도 사람을 가리키는 값이 없다(스토어가 모아 준 숫자뿐이다).
  */
+import { inPlaceholders } from '../caller-ids';
 import { kstWallClock } from '../kst';
 import type { Client } from '@libsql/client/web';
 import type { Env } from '../../types';
@@ -153,7 +154,7 @@ export async function runStoreDownloadSync(
       const result = await fetchAscDownloads(env, now, budget, async (ids) => {
         if (ids.length === 0) return new Set();
         const res = await db.execute({
-          sql: `SELECT instance_id FROM store_report_instances WHERE instance_id IN (${ids.map(() => '?').join(', ')})`,
+          sql: `SELECT instance_id FROM store_report_instances WHERE instance_id IN (${inPlaceholders(ids)})`,
           args: ids,
         });
         return new Set(res.rows.map((r) => String(r.instance_id)));

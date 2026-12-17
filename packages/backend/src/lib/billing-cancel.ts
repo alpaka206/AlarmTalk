@@ -1,3 +1,4 @@
+import { inPlaceholders } from './caller-ids';
 import type { Client, InStatement } from '@libsql/client';
 import { withWriteTransaction, type DbExecutor } from './transactions';
 import {
@@ -100,7 +101,7 @@ export async function findStoreTransactionsForSubscriptions(
 ): Promise<SubscriptionStoreTransaction[]> {
   if (subscriptionIds.length === 0) return [];
   // IN 플레이스홀더는 개발자 고정 조각(값 개수만큼 `?`) — 값은 전부 ?-바인딩.
-  const inPh = subscriptionIds.map(() => '?').join(', ');
+  const inPh = inPlaceholders(subscriptionIds);
   const res = await db.execute({
     sql: `SELECT provider, provider_transaction_id, product_id, subscription_id
           FROM store_transactions WHERE subscription_id IN (${inPh})`,
@@ -542,7 +543,7 @@ export async function resolvePlanAfterSuspend(
     typeof excludeSubscriptionIds === 'string' ? [excludeSubscriptionIds] : excludeSubscriptionIds,
   );
   if (excluded.size) {
-    const placeholders = [...excluded].map(() => '?').join(', ');
+    const placeholders = inPlaceholders([...excluded]);
     await db.execute({
       sql: `UPDATE subscriptions SET entitlement_state = 'suspended', updated_at = datetime('now')
             WHERE user_id = ? AND status = 'active' AND id IN (${placeholders})`,
@@ -699,7 +700,7 @@ export async function notifyBillingStateChanged(
   if (!hasFirebase && !hasApns) return;
   try {
     const res = await db.execute({
-      sql: `SELECT user_id FROM paid_voice_retention WHERE user_id IN (${unique.map(() => '?').join(', ')})`,
+      sql: `SELECT user_id FROM paid_voice_retention WHERE user_id IN (${inPlaceholders(unique)})`,
       args: unique,
     });
     await sendBillingStateSignals(db, env as ExpiryEnv, {

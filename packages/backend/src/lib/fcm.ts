@@ -1,3 +1,4 @@
+import { inPlaceholders } from './caller-ids';
 import type { Client } from '@libsql/client/web';
 import type { Env } from '../types';
 import { logStructured } from './logger';
@@ -82,7 +83,7 @@ async function getPushTargetsForUsers(
   const unique = Array.from(new Set(userIds.filter(Boolean)));
   const byUser = new Map<string, PushTarget[]>(unique.map((id) => [id, []]));
   if (unique.length === 0) return byUser;
-  const ph = unique.map(() => '?').join(', ');
+  const ph = inPlaceholders(unique);
   const result = await db.execute({
     sql: `SELECT u.id AS uid, u.google_id AS gid, pt.token, pt.platform FROM push_tokens pt
           JOIN users u ON u.id = pt.user_id
@@ -190,7 +191,7 @@ export async function pruneStaleTokens(db: Client, results: FcmSendResult[]): Pr
   // 보내고 여러 기기가 한꺼번에 UNREGISTERED 로 돌아오면 그 수만큼 왕복이 생겼다.
   // 플레이스홀더는 개수만큼 만들고 값은 예외 없이 `args` 로 넘긴다(SQL 규약).
   const tokens = stale.map((r) => r.token);
-  const placeholders = tokens.map(() => '?').join(', ');
+  const placeholders = inPlaceholders(tokens);
   try {
     await db.execute({
       sql: `DELETE FROM push_tokens WHERE token IN (${placeholders})`,
@@ -671,7 +672,7 @@ export async function sendBillingStateSignals(
 export async function pruneDeadApnsTokens(db: Client, results: ApnsSendResult[]): Promise<void> {
   const dead = results.filter((r) => !r.success && isDeadApnsToken(r.reason)).map((r) => r.token);
   if (dead.length === 0) return;
-  const placeholders = dead.map(() => '?').join(', ');
+  const placeholders = inPlaceholders(dead);
   try {
     await db.execute({
       sql: `DELETE FROM push_tokens WHERE token IN (${placeholders})`,
