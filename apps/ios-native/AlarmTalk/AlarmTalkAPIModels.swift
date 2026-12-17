@@ -371,21 +371,8 @@ struct TtsGenerateRequest: Encodable {
     var text: String
     var category: String
     var language: String
-    var translate: Bool
+    /// 라이브 랜덤 생성은 서버가 거절한다(`RANDOM_TTS_RETIRED`) — 직접 입력은 false, 등록 미리듣기만 `draftPreview` 와 함께 true.
     var random: Bool
-    /// 랜덤 프롬프트 컨텍스트 (preset / wake_weather / wake_fortune / meal /
-    /// sleep / exercise / love). Android `TtsApi.kt:17` 참고.
-    var randomContext: String?
-    /// 알람이 울릴 시각 (랜덤 프롬프트에 시간 컨텍스트 제공).
-    var alarmHour: Int?
-    var alarmMinute: Int?
-    /// 날씨 랜덤 프롬프트용 위치.
-    var weatherCountry: String?
-    var weatherCity: String?
-    /// 운세 랜덤 프롬프트용 사주.
-    var fortuneGender: String?
-    var fortuneBirthDate: String?
-    var fortuneBirthTime: String?
     /// 목소리가 나를 부를 호칭.
     var listenerTitle: String?
     /// 등록 확인 스텝의 미리듣기 합성인가. 서버가 이때만 `preview_playback_token` 을

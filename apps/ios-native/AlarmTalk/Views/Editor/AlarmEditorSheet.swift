@@ -1155,7 +1155,7 @@ struct AlarmEditorSheet: View {
         )
     }
 
-    /// 랜덤 문구가 켜졌을 때 컨텍스트별 필수 정보가 채워졌는지 — `VoiceStudioViewModel.generateTTS` 검증 미러.
+    /// 랜덤 문구가 켜졌을 때 컨텍스트별 필수 정보(날씨 지역·운세 사주)가 채워졌는지.
     var randomPromptSettingsComplete: Bool {
         guard voiceStudio.randomPrompt else { return true }
         let context = activePromptContext
@@ -2051,7 +2051,7 @@ struct AlarmEditorSheet: View {
             userId: userID,
             profileId: profileID,
             text: text,
-            // 랜덤이 아닌 경로의 카테고리·언어는 `VoiceStudioViewModel.generateTTS` 와 같다.
+            // 카테고리·언어는 `VoiceStudioViewModel.generateTTS`(직접 입력만 만든다)와 같다.
             category: "custom",
             // 번역을 없앴으므로 직접 입력 캐시 키 언어는 언제나 원문(ko)이다(2026-08-12).
             language: "ko",
@@ -2346,8 +2346,8 @@ struct AlarmEditorSheet: View {
     }
 
     /// 무료 등급 음성 제약을 강제한다 (Android `AlarmEditorScreen.kt:817-836` 미러).
-    /// `freeVoiceTier && playMode != .alarmOnly` 일 때 음성을 다음 4-값으로 고정한다:
-    /// tts_profile 소스 + randomPrompt=true + randomContext='preset' + translate=false.
+    /// `usesStockClips && playMode != .alarmOnly` 일 때 음성을 다음 4-값으로 고정한다:
+    /// tts_profile 소스 + randomPrompt=true + randomContext='preset' + ttsLanguage='ko'.
     /// 값이 실제로 달라질 때만 재할당하고 preparedAlarm 을 무효화한다(무한 무효화 방지).
     @discardableResult
     func coerceFreeVoiceTierConstraints() -> Bool {
@@ -2398,10 +2398,9 @@ struct AlarmEditorSheet: View {
             voiceStudio.randomContext = presetContext
             changed = true
         }
-        // 언어를 비번역 기본값 "ko"(source)로 고정한다. randomPrompt 분기에서
-        // activeLanguage = ttsLanguage 이므로(VoiceStudioViewModel generateTTS:756) translate=false
-        // 라도 stale en/ja 가 그대로 전송돼 서버가 번역 경로로 흐른다. source 로 맞춰 무료
-        // 프리셋 요청이 번역을 유발하지 못하게 막는다(서버가 source of truth, 이는 클라 차단).
+        // 언어를 원문 기본값 "ko" 로 고정한다. 번역은 없앴고(2026-08-12) 서버도 `translate` 를 버리지만,
+        // `ttsLanguage` 는 기존 음원 재사용 판정(`AlarmEditDraft.canReuseExistingTtsAudio`)과 저장 입력
+        // (`currentSaveInputs`)에 실린다 — 옛 알람에서 물려받은 en/ja 가 남으면 같은 선택인데 다른 입력으로 읽힌다.
         if voiceStudio.ttsLanguage != "ko" {
             voiceStudio.ttsLanguage = "ko"
             changed = true
@@ -2821,15 +2820,11 @@ struct AlarmEditorSheet: View {
             // 재사용 키는 **보내기 전 값으로** 만든다(`rememberTtsInputAlias` 주석) — 기다리는 사이 바꾼 입력이 이 음성에 묶이지 않게.
             let listenerTitleAtRequest = currentListenerTitle
             let inputKeyAtRequest = ttsInputKeyForReuse(listenerTitle: listenerTitleAtRequest)
+            // 성공 햅틱은 이어지는 finishScheduling 이 울린다 — `generateTTS` 는 울리지 않는다.
             let prepared = await voiceStudio.generateTTS(
                 session: auth.session,
-                alarmHour: draft.hour,
-                alarmMinute: draft.minute,
                 listenerTitleOverride: currentListenerTitle,
-                useListenerTitleOverride: shouldPreserveExistingListenerTitle,
-                // 저장 흐름의 인라인 생성: 성공 햅틱은 이어지는 finishScheduling 이
-                // 울린다. 여기서도 울리면 두 번 진동하므로 억제한다.
-                triggerSuccessHaptic: false
+                useListenerTitleOverride: shouldPreserveExistingListenerTitle
             )
             // 실패 게이트: nil 이면 statusMessage 에 사유가 남고, 레코드를 만들거나
             // finishScheduling 하기 전에 중단한다. draft(시간/이름/반복)는 @State 라 그대로다.
