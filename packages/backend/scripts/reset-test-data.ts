@@ -16,12 +16,13 @@
  *   (또는 packages/backend 에서: npm run reset:test-data)
  */
 
-import { createClient } from '@libsql/client';
+import type { Client } from '@libsql/client';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as readline from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
-import { argValue, hasFlag, loadEnvFile, prodTargetReason } from './env-file.ts';
+import { argValue, hasFlag, prodTargetReason } from './env-file.ts';
+import { openTursoFromEnvFile } from './turso-env.ts';
 import { PLAN_SEEDS } from './plan-seeds.ts';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -44,8 +45,7 @@ async function confirm(message: string): Promise<boolean> {
   return answer === 'y' || answer === 'yes';
 }
 
-async function clearDatabase(url: string, authToken: string): Promise<void> {
-  const client = createClient({ url, authToken });
+async function clearDatabase(client: Client): Promise<void> {
   const list = await client.execute(
     "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_%' ESCAPE '\\'",
   );
@@ -79,7 +79,7 @@ async function clearDatabase(url: string, authToken: string): Promise<void> {
   await reseedPlans(client);
 }
 
-async function reseedPlans(client: ReturnType<typeof createClient>): Promise<void> {
+async function reseedPlans(client: Client): Promise<void> {
   for (const args of PLAN_SEEDS) {
     await client.execute({
       sql: `INSERT OR IGNORE INTO plans (id, key, name, plan_type, period_days, price_krw, is_active)
@@ -149,13 +149,10 @@ async function main(): Promise<void> {
   // ⚠ **운영은 지우지 않는다**(CLAUDE.md 「배포 / 환경」 — 운영 DB 전체 초기화 금지). `--yes` 로도 넘지 못한다.
   //   파일 이름은 열기 전에, 값은 읽은 뒤에 본다.
   refuseProd({ envFile: DEV_VARS, env: process.env });
-  const env = { ...loadEnvFile(DEV_VARS), ...process.env };
-  refuseProd({ envFile: DEV_VARS, env });
-  const tursoUrl = env.TURSO_DATABASE_URL;
-  const tursoToken = env.TURSO_AUTH_TOKEN;
-  if (!tursoUrl || !tursoToken) {
-    throw new Error('TURSO_DATABASE_URL / TURSO_AUTH_TOKEN missing — check --env-file');
-  }
+  const { db, env } = openTursoFromEnvFile(DEV_VARS, {
+    overrides: process.env,
+    beforeOpen: (loaded) => refuseProd({ envFile: DEV_VARS, env: loaded }),
+  });
   const bucket = env.R2_BUCKET ?? 'voice-alarm-voices';
 
   console.log('Reset target:');
@@ -169,7 +166,7 @@ async function main(): Promise<void> {
   }
 
   console.log('\n[1/2] Clearing DB tables...');
-  await clearDatabase(tursoUrl, tursoToken);
+  await clearDatabase(db);
 
   console.log('\n[2/2] Clearing R2 bucket...');
   await clearR2Bucket(bucket, env);

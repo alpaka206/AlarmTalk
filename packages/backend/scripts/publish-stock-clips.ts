@@ -64,7 +64,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 
-import { createClient, type Client } from '@libsql/client';
+import type { Client } from '@libsql/client';
 import { stockContentSet, stockContentSetForCategory } from '@alarmtalk/shared';
 
 import {
@@ -80,6 +80,7 @@ import { ELEVENLABS_TTS_OUTPUT_FORMAT } from '../src/lib/elevenlabs.ts';
 import { TTS_LOUDNESS_BOOST_DB, TTS_MODEL_ID, TTS_VOICE_SETTINGS } from '../src/lib/tts-model.ts';
 import { afconvertDecoder, AlreadyBoostedError, boostMp3 } from './mp3-loudness-boost.ts';
 import { argValue, hasFlag, loadEnvFile } from './env-file.ts';
+import { openTurso } from './turso-env.ts';
 import {
   computeFingerprint,
   fingerprintKey,
@@ -408,7 +409,7 @@ async function main(): Promise<void> {
   // 공개(`--release`)는 게시와 따로 돈다 — 올리는 것이 없고, 다 올라갔는지 보고 표식만 적는다.
   const releaseSetId = argValue('--release');
   if (releaseSetId) {
-    await releaseContentSet(openDb(env), envName, releaseSetId, dryRun);
+    await releaseContentSet(openDb(env, envFile), envName, releaseSetId, dryRun);
     return;
   }
 
@@ -457,7 +458,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const db = openDb(env);
+  const db = openDb(env, envFile);
 
   // ⚠ **`retired_at` 이 없으면 아직 #110 이 안 돌았다.** 그 상태로 진행하면 같은 자리에
   //   살아 있는 옛 행이 있어 전부 건너뛰고, 사용자는 "왜 아무것도 안 올라가지" 로 읽는다.
@@ -688,8 +689,8 @@ async function main(): Promise<void> {
 }
 
 /** 환경의 DB. 게시 갈래는 게시본 사본을 다 만든 **뒤에** 연다(위 `categoryIncluded` 주석). */
-function openDb(env: Record<string, string>): Client {
-  return createClient({ url: env.TURSO_DATABASE_URL!, authToken: env.TURSO_AUTH_TOKEN });
+function openDb(env: Record<string, string>, envFile: string): Client {
+  return openTurso(env, envFile);
 }
 
 await main();

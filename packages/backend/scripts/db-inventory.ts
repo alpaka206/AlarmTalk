@@ -11,11 +11,12 @@
  *   옵션: --json <경로>  결과를 JSON 으로 저장 (기본: 표준출력 요약만)
  */
 
-import { createClient, type Client } from '@libsql/client';
+import type { Client } from '@libsql/client';
 import { writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { argValue, loadEnvFile } from './env-file.ts';
+import { argValue } from './env-file.ts';
+import { openTursoFromEnvFile } from './turso-env.ts';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const BACKEND_DIR = resolve(SCRIPT_DIR, '..');
@@ -60,13 +61,8 @@ interface TableInfo {
 
 async function main() {
   const envFile = resolve(BACKEND_DIR, argValue('--env-file') ?? '.dev.vars.dev');
-  const env = loadEnvFile(envFile);
-  const url = env.TURSO_DATABASE_URL;
-  const authToken = env.TURSO_AUTH_TOKEN;
-  if (!url) throw new Error(`TURSO_DATABASE_URL 없음: ${envFile}`);
-
-  const db = createClient({ url, authToken });
-  const host = url.replace(/^libsql:\/\//, '').split('.')[0];
+  const { db, env } = openTursoFromEnvFile(envFile);
+  const host = env.TURSO_DATABASE_URL!.replace(/^libsql:\/\//, '').split('.')[0];
   console.log(`\n═══ DB 인벤토리 — ${host} (${envFile.split(/[\\/]/).pop()}) ═══\n`);
 
   // ── 스키마 전수 ────────────────────────────────────────────────
@@ -151,10 +147,6 @@ async function main() {
       "SELECT COUNT(*) FROM store_transactions WHERE provider = 'google'",
     ),
     'message_library.total': await tryNum(db, 'SELECT COUNT(*) FROM message_library'),
-    'message_library is_favorite=1': await tryNum(
-      db,
-      'SELECT COUNT(*) FROM message_library WHERE is_favorite = 1',
-    ),
     // 남의 메시지를 저장한 행이 있으면 관계 테이블이 구조적으로 필요하다는 뜻
     'message_library 타인메시지': await tryNum(
       db,
@@ -163,22 +155,6 @@ async function main() {
     ),
     'generated_audio_assets.total': await tryNum(db, 'SELECT COUNT(*) FROM generated_audio_assets'),
     'voice_uploads.total': await tryNum(db, 'SELECT COUNT(*) FROM voice_uploads'),
-    'voice_profiles.avatar_url NOT NULL': await tryNum(
-      db,
-      'SELECT COUNT(*) FROM voice_profiles WHERE avatar_url IS NOT NULL',
-    ),
-    'voice_profiles.voice_gender NOT NULL': await tryNum(
-      db,
-      'SELECT COUNT(*) FROM voice_profiles WHERE voice_gender IS NOT NULL',
-    ),
-    'voice_profiles.speech_formality NOT NULL': await tryNum(
-      db,
-      'SELECT COUNT(*) FROM voice_profiles WHERE speech_formality IS NOT NULL',
-    ),
-    'voice_profiles.speech_style NOT NULL': await tryNum(
-      db,
-      'SELECT COUNT(*) FROM voice_profiles WHERE speech_style IS NOT NULL',
-    ),
     'users.dynamic_prompt_settings_json 비어있지않음': await tryNum(
       db,
       `SELECT COUNT(*) FROM users WHERE COALESCE(dynamic_prompt_settings_json, '{}') NOT IN ('{}', '')`,
