@@ -14,7 +14,7 @@
  */
 import { kstHour } from '../kst';
 import type { Client } from '@libsql/client/web';
-import type { ErrorCode } from '@alarmtalk/shared';
+import { normalizeEmail, type ErrorCode } from '@alarmtalk/shared';
 import type { Env } from '../../types';
 import {
   SOCIAL_CHANNEL_ID,
@@ -206,7 +206,7 @@ export async function sendTestPush(
   if (copy.kind === 'ad' && !isWithinAdHours(nowMs)) {
     throw new AdminPushError('ADMIN_PUSH_OUTSIDE_AD_HOURS', '광고 알림은 오전 8시부터 오후 9시 전까지만 보낼 수 있어요.');
   }
-  const normalized = email.trim().toLowerCase();
+  const normalized = normalizeEmail(email);
   if (!normalized) throw new AdminPushError('ADMIN_PUSH_TEST_RECIPIENT_NOT_FOUND', '받을 계정의 이메일을 적어 주세요.');
   const user = await db.execute({
     sql: `SELECT id FROM users WHERE lower(email) = ? LIMIT 1`,
