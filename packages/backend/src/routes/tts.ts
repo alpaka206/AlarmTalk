@@ -621,7 +621,7 @@ tts.post('/generate', async (c) => {
     // 그 창에는 제자리 교체 자체가 이 컬럼을 참조해 롤백되므로 지킬 대상이 없다.
     // 전용 쿼리로 읽으면 그 창 동안 **모든 직접 입력 생성이 500** 이 된다.
     const requestVoiceGeneration = String(vp.custom_audio_invalidated_at ?? '');
-    // **직접 입력의 논리 결과** — 사용자가 고른 것(목소리와 그 세대·언어·번역 여부·친 글자)만 담는다. 렌더 설정(모델·음량·
+    // **직접 입력의 논리 결과** — 사용자가 고른 것(목소리와 그 세대·언어·친 글자)만 담는다. 렌더 설정(모델·음량·
     // provider voice·합성 옵션)은 넣지 않는다 — 그게 바뀌어 다시 굽는 것은 서비스 사정이라 세지 않는다
     // (`docs/spec/tts-render-and-budget.md` §2). 직접 입력이 아니면 null.
     const logicalKey = isManualGeneration
@@ -630,9 +630,7 @@ tts.post('/generate', async (c) => {
           voiceProfileId: body.voice_profile_id,
           voiceGeneration: requestVoiceGeneration,
           language: normalizeSynthesisLanguage(body.language),
-          // ⚠ 번역은 2026-12-06 에 없앴다 — 옛 앱이 `translate: true` 를 보내도 같은 글자·같은 소리다. 요청 값을 실으면
-          //   같은 결과가 다른 논리 키를 얻어 '새 제작' 으로 한 번 더 센다. 지금까지의 키(false)에 고정한다.
-          translate: false,
+          // 옛 앱의 `translate` 는 싣지 않는다 — 키는 언제나 translate:false 로 만든다(`manualResultLogicalKey`).
           text: userTypedText,
         })
       : null;
