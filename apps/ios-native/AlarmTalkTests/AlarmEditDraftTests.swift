@@ -6,7 +6,7 @@ final class AlarmEditDraftTests: XCTestCase {
     // MARK: - Round-trip: record → draft → record
 
     func testRoundTripPreservesEditableFields() throws {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let original = LocalAlarmRecord(
             id: "alarm-42",
             label: "아침",
@@ -93,7 +93,7 @@ final class AlarmEditDraftTests: XCTestCase {
         draft.voiceWeatherCountry = "대한민국"
         draft.voiceWeatherCity = "서울"
 
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let record = draft.toRecord(existing: nil, fireAtMillis: now + 60_000, nowMillis: now)
 
         XCTAssertTrue(record.voiceRandomPrompt)
@@ -111,7 +111,7 @@ final class AlarmEditDraftTests: XCTestCase {
     }
 
     func testAlarmOnlyClearsVoiceFieldsLikeAndroid() throws {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let original = LocalAlarmRecord(
             label: "음성 알람",
             hour: 7,
@@ -169,7 +169,7 @@ final class AlarmEditDraftTests: XCTestCase {
     /// 안드로이드 `AlarmEditorState.from`/`toDraft` 와 같은 자리다.
     /// (위 `testAlarmOnlyClearsVoiceFieldsLikeAndroid` 는 alarmOnly 분기라 이 경로를 덮지 않는다.)
     func testVoiceRepeatNormalizesToTrueForVoiceAlarmLikeAndroid() throws {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let legacy = LocalAlarmRecord(
             label: "옛 음성 알람",
             hour: 7,
@@ -257,7 +257,7 @@ final class AlarmEditDraftTests: XCTestCase {
 
     /// 옛 행에 0 이 저장돼 있어도 편집기는 하한으로 끌어올려 연다(저장도 하한).
     func testVoiceVolumeLoadsAndSavesAtMinimum() {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let original = LocalAlarmRecord(
             label: "작은 목소리",
             hour: 7,
@@ -461,7 +461,7 @@ final class AlarmEditDraftTests: XCTestCase {
     func testToRecordSubstitutesDefaultLabelWhenEmpty() {
         var draft = AlarmEditDraft.newDefault()
         draft.label = "   "
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let record = draft.toRecord(existing: nil, fireAtMillis: now + 1_000, nowMillis: now)
         XCTAssertEqual(record.label, "알람", "공백 라벨은 '알람' 으로 대체")
     }
@@ -520,7 +520,7 @@ final class AlarmEditDraftTests: XCTestCase {
         voiceRandomContext: String? = nil,
         dynamicVoicePreparedForFireAtMillis: Int64? = nil
     ) -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         return LocalAlarmRecord(
             label: "음성 알람",
             hour: 7,

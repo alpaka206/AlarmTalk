@@ -225,7 +225,7 @@ final class VoiceReplacementMarkerTests: XCTestCase {
                 .appendingPathComponent("marker-save-\(UUID().uuidString).json"),
             loadFromDisk: false
         )
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var record = LocalAlarmRecord(
             id: "a1", label: "아침", hour: 7, minute: 0,
             fireAtMillis: now + 60_000, origin: AlarmOrigin.localOwned.rawValue,

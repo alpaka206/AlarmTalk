@@ -268,7 +268,7 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         //   둔다 — 그 값을 읽으면 어제 울린 일회성·지난주에 끈 반복 알람이 지난 날짜를 보였다. 켜진 알람은 실제 예약값이다.
         if !enabled,
            let next = try? nextFireAtMillis(
-               nowMillis: Int64(Date().timeIntervalSince1970 * 1000),
+               nowMillis: Date().epochMillis,
                isHoliday: { LocalHolidayCalendar.isHoliday($0) }
            ) {
             return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(next) / 1000.0))
@@ -343,8 +343,8 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         alarmSoundLabel: String? = nil,
         enabled: Bool = true,
         state: String = AlarmRuntimeState.idle.rawValue,
-        createdAtMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
-        updatedAtMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        createdAtMillis: Int64 = Date().epochMillis,
+        updatedAtMillis: Int64 = Date().epochMillis,
         alarmKitID: String? = nil
     ) {
         self.id = id
@@ -533,7 +533,7 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         self.enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         self.state = try c.decodeIfPresent(String.self, forKey: .state) ?? AlarmRuntimeState.idle.rawValue
 
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         self.createdAtMillis = try c.decodeIfPresent(Int64.self, forKey: .createdAtMillis) ?? now
 
         self.updatedAtMillis = try c.decodeIfPresent(Int64.self, forKey: .updatedAtMillis) ?? now
@@ -644,7 +644,7 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         let resolved = candidate > reference
             ? candidate
             : (cal.date(byAdding: .day, value: 1, to: candidate) ?? candidate)
-        return Int64(resolved.timeIntervalSince1970 * 1000)
+        return resolved.epochMillis
     }
 }
 

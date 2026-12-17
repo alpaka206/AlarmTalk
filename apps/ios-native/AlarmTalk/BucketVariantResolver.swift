@@ -146,7 +146,7 @@ enum BucketVariantResolver {
         currentIndex: Int?,
         currentResolvedAtMillis: Int64?,
         freshIndex: Int?,
-        nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        nowMillis: Int64 = Date().epochMillis
     ) -> WeatherVariantState {
         // 새로 받아 온 값이 reset 보다 먼저다. 날짜·지역을 바꾼 편집이야말로 reset 이 켜지는
         // 경우인데, 그때 버리면 저장 전에 받아 온 의미가 없어진다 — 갱신이 돌기 전에 울리면

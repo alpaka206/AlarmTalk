@@ -996,7 +996,7 @@ struct AlarmEditorSheet: View {
             return String(localized: "매주 \(days)")
         }
         // mask == 0 : 한 번만 — 다음 발화 날짜를 보여준다(공휴일 OFF 는 의미 없지만 계산은 동일).
-        let fireAt = draftFireAtMillis(now: Int64(Date().timeIntervalSince1970 * 1000))
+        let fireAt = draftFireAtMillis(now: Date().epochMillis)
         // ⚠ **'오늘'/'내일' 을 앞에 붙인다**(안드로이드 `editor2_repeat_today/tomorrow`).
         // 날짜만 있으면 "8월 7일" 이 오늘인지 내일인지 머릿속으로 계산해야 한다 —
         // 알람은 '언제 울리나' 가 전부라 그 한 단어가 실제로 정보를 준다.
@@ -1189,7 +1189,7 @@ struct AlarmEditorSheet: View {
     /// editorSaveBlockReason 전용 — 현재 선택으로 기존 알람의 TTS 음원을 그대로 재사용할 수
     /// 있는지. saveFlow 와 같은 방식으로 다음 발화 시각을 계산해 넘긴다(랜덤 문구일 때만 의미).
     private var reuseExistingTtsForCurrentSelection: Bool {
-        let fireAt = draftFireAtMillis(now: Int64(Date().timeIntervalSince1970 * 1000))
+        let fireAt = draftFireAtMillis(now: Date().epochMillis)
         return AlarmEditDraft.canReuseExistingTtsAudio(
             existing: editingAlarm,
             selectedProfileID: voiceStudio.selectedProfileID,
@@ -2700,7 +2700,7 @@ struct AlarmEditorSheet: View {
 
         let existing = editingAlarm
 
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let fireAt = draftFireAtMillis(now: now)
 
         // 단일 저장 버튼 게이트(Android saveEditor 미러). 음성 알람인데 준비된 음원이 없고

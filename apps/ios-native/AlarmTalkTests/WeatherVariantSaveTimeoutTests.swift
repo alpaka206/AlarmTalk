@@ -14,7 +14,7 @@ import XCTest
 @MainActor
 final class WeatherVariantSaveTimeoutTests: XCTestCase {
 
-    private let now = Int64(Date().timeIntervalSince1970 * 1000)
+    private let now = Date().epochMillis
 
     private func weatherRecord(currentIndex: Int? = nil) -> LocalAlarmRecord {
         var record = LocalAlarmRecord(

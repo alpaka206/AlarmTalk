@@ -143,7 +143,7 @@ final class LocalAlarmStoreDeletionTests: XCTestCase {
             label: id,
             hour: 7,
             minute: 0,
-            fireAtMillis: Int64(Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000),
+            fireAtMillis: Date().addingTimeInterval(3600).epochMillis,
             playMode: resolvedPlayMode.rawValue,
             localAudioUri: localAudioUri ?? (audioCacheKey == nil ? nil : "\(id).m4a"),
             audioCacheKey: audioCacheKey,

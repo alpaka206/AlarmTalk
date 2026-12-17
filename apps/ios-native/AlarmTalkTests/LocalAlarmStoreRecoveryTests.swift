@@ -169,6 +169,6 @@ final class LocalAlarmStoreRecoveryTests: XCTestCase {
         comps.minute = mi
         comps.second = 0
         let date = cal.date(from: comps)!
-        return Int64(date.timeIntervalSince1970 * 1000)
+        return date.epochMillis
     }
 }

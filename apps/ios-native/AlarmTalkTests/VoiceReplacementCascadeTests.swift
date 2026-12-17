@@ -30,7 +30,7 @@ final class VoiceReplacementCascadeTests: XCTestCase {
         randomPrompt: Bool = false,
         cacheKey: String? = nil
     ) -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var record = LocalAlarmRecord(
             id: id,
             label: "아침",

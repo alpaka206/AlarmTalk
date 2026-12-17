@@ -1696,7 +1696,7 @@ final class VoiceStudioViewModel: ObservableObject {
     ) {
         let locked = alarmStore.alarms.filter { $0.preLockVoice != nil && originalVoiceIsGone($0) }
         guard !locked.isEmpty else { return }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         // ⚠ **보관본이 붙든 오디오는 대표 클립 하나가 아니라 전부다**(Codex #820). 테마 알람의 보관본은
         // 클립 세트 전체를 가리키는데, 대표 키만 지우면 나머지 — 지워진 목소리의 생성 음성과 그 구운
         // 사본 — 가 캐시 정리 때까지 남는다. 안드로이드 `AlarmRepository.deleteAudioNoAlarmUses` 와 같은 규칙.
@@ -1741,7 +1741,7 @@ final class VoiceStudioViewModel: ObservableObject {
 
         // 잃은 목소리가 붙든 오디오 — 대표 클립과 클립 세트 전부(잠금 확정과 같은 규칙).
         var releasedKeys: Set<String> = []
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let loadedManifest = StockClipManifestStore.load()
         let deviceLanguage = AppLanguage.current
         for record in affected {

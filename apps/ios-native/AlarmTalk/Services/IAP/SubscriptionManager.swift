@@ -525,7 +525,7 @@ final class SubscriptionManager: ObservableObject {
         _ = EntitlementWriter().writeNow("storekit tier") {
             $0.storePlanKey = entitled ? currentTier.rawValue : nil
             $0.storeEntitlementUntilMillis =
-                entitled ? until.map { Int64($0.timeIntervalSince1970 * 1000) } : nil
+                entitled ? until.map { $0.epochMillis } : nil
         }
     }
 
@@ -636,7 +636,7 @@ final class SubscriptionManager: ObservableObject {
         _ = writer.write(accessTicket, "storekit revalidate") {
             $0.storePlanKey = entitled ? scan.tier.rawValue : nil
             $0.storeEntitlementUntilMillis =
-                entitled ? scan.latestExpiry.map { Int64($0.timeIntervalSince1970 * 1000) } : nil
+                entitled ? scan.latestExpiry.map { $0.epochMillis } : nil
         }
     }
 

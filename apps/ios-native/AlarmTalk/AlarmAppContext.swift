@@ -185,7 +185,7 @@ final class AlarmAppContext {
 
         let now = nowProvider()
         let minutes = record.snoozeMinutes
-        let newFireAtMillis = Int64(now.timeIntervalSince1970 * 1000) + Int64(minutes) * 60_000
+        let newFireAtMillis = now.epochMillis + Int64(minutes) * 60_000
 
         store.markSnoozed(id: record.id, newFireAtMillis: newFireAtMillis)
     }

@@ -547,7 +547,7 @@ final class SocialFeatureViewModel: ObservableObject {
         // 안드로이드 `lockPaidAlarmTalks` 는 `needsLock` 일 때만 센다.
         let selection = FreePlanLockSelection(alarms: alarmStore.alarms, expectedOwnerUserId: expectedOwnerUserId)
         let targets = selection.toLock
-        let releaseMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let releaseMillis = Date().epochMillis
         for record in selection.toRelease {
             if Task.isCancelled { return 0 }
             let released = FreePlanLockSelection.released(record, nowMillis: releaseMillis)
@@ -567,7 +567,7 @@ final class SocialFeatureViewModel: ObservableObject {
         let manifest = loadedManifest?.clips
         let expectedVariants = loadedManifest?.expectedVariants
         let deviceLanguage = AppLanguage.current
-        let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMillis = Date().epochMillis
         for record in targets {
             // ⚠ **밀려난 잠금은 여기서 멈춘다**(2026-09-01 리뷰). 이 함수는 `.task(id:)` 에서
             // 도는데, 도는 도중 StoreKit 이 유료를 알려 오면 그 태스크가 **취소되고 복원
@@ -633,7 +633,7 @@ final class SocialFeatureViewModel: ObservableObject {
             // **뒤에** 남은 알람을 되살려 **무료 계정에 클론 오디오가 예약된 채로 남는다.**
             if Task.isCancelled { return restored }
             // 보관본이 있으면 원래 유료 목소리 필드까지 되돌린다(`DefaultVoiceSubstitute.restored`).
-            var updated = DefaultVoiceSubstitute.restored(record, nowMillis: Int64(Date().timeIntervalSince1970 * 1000))
+            var updated = DefaultVoiceSubstitute.restored(record, nowMillis: Date().epochMillis)
             if record.preLockVoice != nil {
                 // 잠긴 동안 켜기·끄기가 기본 목소리를 서버에 올렸을 수 있다 — 되돌린 것을 다시 올린다.
                 updated.syncState = alarmStore.nextLocalSyncState(for: updated).rawValue

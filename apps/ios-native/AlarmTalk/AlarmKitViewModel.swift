@@ -787,7 +787,7 @@ final class AlarmKitViewModel: ObservableObject {
     ) async -> (recovered: Int, completed: Bool) {
         statusMessage = nil
         let forceHolidayOffRecompute = mode != .normal
-        let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMillis = Date().epochMillis
         let holidayPredicate = holidayStore.holidayPredicate()
         // ⚠ **계정이 없다고 재무장을 통째로 건너뛰지도, 아무나 되살리지도 말 것**
         // (Codex #699 P1 — 두 번에 걸쳐 양쪽 극단을 다 밟았다).

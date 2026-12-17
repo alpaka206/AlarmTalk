@@ -439,7 +439,7 @@ extension VoiceStudioViewModel {
         let manifest = StockClipManifestStore.load(ownerUserID: owner)
         let lastUsed = DefaultVoicePreferenceStore().lastUsedVoiceId(userID: owner)
         let deviceLanguage = AppLanguage.current
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var settled: Set<String> = []
         var promotedOriginals: [LocalAlarmRecord] = []
         var promoted = 0

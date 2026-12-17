@@ -13,7 +13,7 @@ final class AlarmTimeCalculatorTests: XCTestCase {
         comps.year = y; comps.month = mo; comps.day = d
         comps.hour = h; comps.minute = mi; comps.second = 0
         let date = cal.date(from: comps)!
-        return Int64(date.timeIntervalSince1970 * 1000)
+        return date.epochMillis
     }
 
     func test_oneShotAlarm_returnsTodayIfFuture() throws {

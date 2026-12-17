@@ -40,7 +40,7 @@ final class WeatherVariantOwnerScopeTests: XCTestCase {
         )
     }
 
-    private let now = Int64(Date().timeIntervalSince1970 * 1000)
+    private let now = Date().epochMillis
 
     private func weatherAlarm(id: String, owner: String?, city: String) -> LocalAlarmRecord {
         var r = LocalAlarmRecord(
