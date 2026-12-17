@@ -465,8 +465,7 @@ internal fun MainViewModel.createVoiceProfiles(items: List<VoiceProfileCreationD
         "VOICE_LOCKED_FREE_PLAN" -> app.getString(R.string.msg_voice_locked_free_plan)
                 // 화면이 맡지 않은 코드는 공용 표(ApiErrorMessages)가 받고, 그것도 없으면
                 // 서버 문장/기본 문장으로 떨어진다.
-                else -> com.alarmtalk.app.network.apiErrorMessage(app, createErrorCode)
-                    ?: userFacingError(error, app.getString(R.string.msg_voice_create_failed))
+                else -> com.alarmtalk.app.network.apiFailureText(app, error, app.getString(R.string.msg_voice_create_failed))
             }
             // ⚠ **전역 `message`(스낵바)에 곧바로 쓰지 않는다.** 이 요청은 등록 창에서 나가는데 그
             // 창은 화면을 다 덮는 자기 창이라 스낵바가 그 뒤에 그려진다 — 실패한 사용자는 꺼진
@@ -639,8 +638,7 @@ internal fun MainViewModel.promoteVoiceDraft(
                 // 다른 기기가 미리듣기 문구를 고쳐 previewed_at 이 지워진 경우. 다시 시도해도
                 // 안 되는 종류라 '잠시 후 다시' 로 뭉개면 영영 눌러 보게 된다.
                 "VOICE_PREVIEW_REQUIRED" -> app.getString(R.string.msg_voice_preview_required)
-                else -> com.alarmtalk.app.network.apiErrorMessage(app, promoteErrorCode)
-                    ?: userFacingError(error, app.getString(R.string.msg_voice_create_failed))
+                else -> com.alarmtalk.app.network.apiFailureText(app, error, app.getString(R.string.msg_voice_create_failed))
             }
             // 저장 버튼은 등록 창 안에 있다 — 거절도 그 창의 오류 줄에 쓴다([showVoiceRegistrationFailure]).
             // 예전에는 전역 `message`(스낵바)에만 써서 창 뒤에 가려졌다.

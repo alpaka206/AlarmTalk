@@ -1232,10 +1232,11 @@ internal fun AlarmEditorScreen(
                         // 화면 밖이었다(위 `blockAlert` 주석). 사유는 공용 표(ApiErrorMessages)가 받는다 — 프리셋 전용 목소리·합성 실패처럼
                         // "잠시 후 다시" 로 뭉개면 영영 눌러 보게 되는 코드들이 거기 있다. 새 생성이 옛 생성을 끊은 것(취소)은 실패가 아니다.
                         blockAlert = context.getString(R.string.editor_save_failed_title) to
-                            (
-                                com.alarmtalk.app.network.apiErrorMessage(context, ttsErrorCode)
-                                    ?: userFacingError(error, context.getString(R.string.editor_error_voice_generation_failed))
-                                )
+                            com.alarmtalk.app.network.apiFailureText(
+                                context,
+                                error,
+                                context.getString(R.string.editor_error_voice_generation_failed),
+                            )
                     }
                     audioMessage = null
                 }

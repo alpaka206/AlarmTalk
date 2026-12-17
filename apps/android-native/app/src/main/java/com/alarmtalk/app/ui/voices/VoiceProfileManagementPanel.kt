@@ -939,10 +939,11 @@ internal fun VoiceProfileManagementPanel(
                 tunedReplayDeferred = false
                 // 소리는 끝까지 났다 — '재생하지 못했어요' 가 아니라 **확인**이 안 된 것이다. 코드에 정해 둔 문구가 없으면
                 // (토큰 없음·네트워크) 다시 들어 달라고 말한다(iOS `VoiceStudioViewModel.confirmDraftPreviewListened` 와 같은 문구).
-                localMessage = com.alarmtalk.app.network.apiErrorMessage(
+                localMessage = com.alarmtalk.app.network.apiFailureText(
                     context,
-                    com.alarmtalk.app.network.apiErrorCode(error),
-                ) ?: userFacingError(error, context.getString(R.string.voices_preview_confirm_failed))
+                    error,
+                    context.getString(R.string.voices_preview_confirm_failed),
+                )
             }
             if (confirmingGeneration == generation) confirmingGeneration = null
         }
