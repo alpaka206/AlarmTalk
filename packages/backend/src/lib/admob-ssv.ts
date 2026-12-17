@@ -12,6 +12,7 @@
  *   r‖s(64바이트)를 받으므로 DER 을 풀어 넘긴다.
  * - 공개키는 `VERIFIER_KEYS_URL` 이 주는 목록에서 `key_id` 로 고른다(키는 돌아가며 바뀐다).
  */
+import { base64UrlDecode } from './jose';
 
 export const VERIFIER_KEYS_URL = 'https://www.gstatic.com/admob/reward/verifier-keys.json';
 
@@ -53,15 +54,6 @@ export function resetAdMobKeyCacheForTest(): void {
   inFlight = null;
   lastForcedRefreshAt = 0;
   unknownKeyCheckedAt.clear();
-}
-
-function base64ToBytes(b64: string): Uint8Array {
-  const normalized = b64.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
-  const bin = atob(padded);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
 }
 
 /**
@@ -119,7 +111,7 @@ async function fetchKeys(fetchImpl: FetchLike): Promise<Map<string, CryptoKey>> 
     if (entry.keyId == null || typeof entry.base64 !== 'string') continue;
     const key = await crypto.subtle.importKey(
       'spki',
-      base64ToBytes(entry.base64),
+      base64UrlDecode(entry.base64),
       { name: 'ECDSA', namedCurve: 'P-256' },
       false,
       ['verify'],
@@ -160,7 +152,7 @@ export async function verifyAdMobCallback(
 
   let raw: Uint8Array | null;
   try {
-    raw = derEcdsaToRaw(base64ToBytes(signature));
+    raw = derEcdsaToRaw(base64UrlDecode(signature));
   } catch {
     return null;
   }

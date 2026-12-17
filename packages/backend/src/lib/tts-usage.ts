@@ -1,3 +1,4 @@
+import { kstDay } from './kst';
 import type { DbExecutor } from './transactions';
 
 /**
@@ -43,10 +44,6 @@ export function speechCharacters(text: string): number {
   return Array.from(text).length;
 }
 
-/** KST 날짜(YYYY-MM-DD). 직접 입력 월 한도와 같은 달력이다. */
-export function kstDay(now: Date): string {
-  return new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
 
 export async function recordTtsUsage(db: DbExecutor, entry: TtsUsageEntry, now: Date = new Date()): Promise<void> {
   const latency = Math.max(0, Math.round(entry.latencyMs));

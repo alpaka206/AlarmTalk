@@ -37,7 +37,7 @@ const PERSONAL = '70000000-0000-4000-8000-000000000002';
 
 async function confirm(caller: string) {
   const app = new Hono<AppEnv>();
-  app.use('*', async (c, next) => { c.set('userId', caller); await next(); });
+  app.use('*', async (c, next) => { c.set('userId', caller); c.set('userIdPK', caller); await next(); });
   app.route('/billing', billingApple);
   return app.request('/billing/apple/confirm', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

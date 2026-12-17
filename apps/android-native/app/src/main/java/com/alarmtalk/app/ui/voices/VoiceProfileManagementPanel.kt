@@ -1,7 +1,5 @@
 package com.alarmtalk.app
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -97,6 +95,7 @@ import com.alarmtalk.app.data.VoiceTuning
 import com.alarmtalk.app.data.VoiceTuningAnalysis
 import com.alarmtalk.app.data.VoiceTuningRenderer
 import com.alarmtalk.app.alarm.AlarmStreamVolume
+import com.alarmtalk.app.alarm.openAlarmPreviewPlayer
 import com.alarmtalk.app.network.AuthSession
 import com.alarmtalk.app.network.BillingSubscriptionResponse
 import com.alarmtalk.app.network.TtsGenerateRequest
@@ -113,12 +112,6 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private val AndroidEdgeToEdgeNavigationExtraPadding = 24.dp
-
-/**
- * 목소리 다듬기 미리듣기가 맞추는 기기 알람 스트림 크기 — 울림(`RingingService.NEUTRAL_STREAM_PERCENT`)
- * 과 같아야 들으며 맞춘 음량이 실제 알람과 같다.
- */
-private const val TuningPreviewStreamPercent = 100
 
 /** 등록 녹음 높이 측정에 쓰는 최대 길이 — 앞 45초면 중앙값이 충분히 안정된다. */
 private const val SourcePitchAnalysisMaxMillis = 45_000L
@@ -718,31 +711,18 @@ internal fun VoiceProfileManagementPanel(
     // 실제 알람과 같은 볼륨 축에 선다(편집기 미리듣기와 같은 규약, `AlarmEditorScreen.startPreparedPreview`).
     // 등록 미리듣기와 인사말 '듣기'(기본 목소리·내 목소리 — `playGreeting`·`playGreetingClip`)가 이 플레이어로 연다.
     // 인사말은 예전에 `MediaPlayer.create` 로 만들어 미디어 볼륨으로 났다(2026-11-09 실기기). `MediaPlayer.create` 는
-    // prepare 까지 끝낸 플레이어를 돌려주므로 그 뒤에 속성을 걸어도 먹지 않는다 — 속성 → 데이터 → prepare 차례를 지킬 것.
+    // prepare 까지 끝낸 플레이어를 돌려주므로 그 뒤에 속성을 걸어도 먹지 않는다 — 그 차례는 `openAlarmPreviewPlayer` 가 지킨다.
     // 기기 알람 볼륨을 울림 크기로 올리는 것은 등록 미리듣기(`startTunedPreview`)뿐이다 — 인사말은 스트림만 맞춘다.
     // [tunedWav] 가 있으면 높이를 바꾼 소리를 **메모리에서** 튼다(파일을 남기지 않는다 — `VoiceTuningRenderer`),
     // 없으면 [originalUri] 의 파일(내장 인사말은 `android.resource://` 주소)을 그대로 튼다.
-    fun createPreviewPlayer(originalUri: String, tunedWav: ByteArray?): MediaPlayer {
-        val player = MediaPlayer()
-        try {
-            player.setAudioAttributes(
-                android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
+    fun createPreviewPlayer(originalUri: String, tunedWav: ByteArray?): MediaPlayer =
+        openAlarmPreviewPlayer {
             if (tunedWav != null) {
-                player.setDataSource(InMemoryAudioDataSource(tunedWav))
+                setDataSource(InMemoryAudioDataSource(tunedWav))
             } else {
-                player.setDataSource(context, Uri.parse(originalUri))
+                setDataSource(context, Uri.parse(originalUri))
             }
-            player.prepare()
-        } catch (error: Throwable) {
-            player.release()
-            throw error
         }
-        return player
-    }
 
     // 인사말 스톡 클립을 받아(캐시 우선) 들려준다 — 내장 인사말이 없는 기본 목소리와 내 목소리
     // 행의 ▶ 가 함께 쓴다. [failureLog] 는 Sentry 에서 갈래를 가르려고 따로 받는다.
@@ -823,7 +803,7 @@ internal fun VoiceProfileManagementPanel(
 
     // 스트림은 시작하는 이 자리에서만 올린다(짝은 `releasePreviewTuning`).
     fun startTunedPreview(player: MediaPlayer) {
-        AlarmStreamVolume.applyForRinging(context, TuningPreviewStreamPercent, AlarmStreamVolume.Owner.PREVIEW)
+        AlarmStreamVolume.applyForRinging(context, AlarmStreamVolume.Owner.PREVIEW)
         previewStreamRaised = true
         player.start()
     }
@@ -957,10 +937,11 @@ internal fun VoiceProfileManagementPanel(
                 tunedReplayDeferred = false
                 // 소리는 끝까지 났다 — '재생하지 못했어요' 가 아니라 **확인**이 안 된 것이다. 코드에 정해 둔 문구가 없으면
                 // (토큰 없음·네트워크) 다시 들어 달라고 말한다(iOS `VoiceStudioViewModel.confirmDraftPreviewListened` 와 같은 문구).
-                localMessage = com.alarmtalk.app.network.apiErrorMessage(
+                localMessage = com.alarmtalk.app.network.apiFailureText(
                     context,
-                    com.alarmtalk.app.network.apiErrorCode(error),
-                ) ?: userFacingError(error, context.getString(R.string.voices_preview_confirm_failed))
+                    error,
+                    context.getString(R.string.voices_preview_confirm_failed),
+                )
             }
             if (confirmingGeneration == generation) confirmingGeneration = null
         }
@@ -1647,30 +1628,24 @@ internal fun VoiceProfileManagementPanel(
     val pickAudioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) prepareSelectedFile(uri)
     }
-    val recordPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            startRecording()
-        } else {
-            localMessage = context.getString(R.string.voices_mic_permission_required)
-        }
-    }
+    val toggleRecording = rememberRecordToggle(
+        isRecording = { isRecording },
+        onStart = { startRecording() },
+        onStop = { stopRecording() },
+        onPermissionDenied = { localMessage = context.getString(R.string.voices_mic_permission_required) },
+    )
 
-    LaunchedEffect(isRecording) {
-        if (isRecording) {
-            val startedAt = System.currentTimeMillis()
-            while (isRecording) {
-                recordingElapsedMillis = (System.currentTimeMillis() - startedAt)
-                    .coerceAtMost(VoiceProfileAudioLimits.MAX_DURATION_MILLIS)
-                recordingLevel = (recorder.maxAmplitude().toFloat() / 32767f).coerceIn(0f, 1f)
-                // 전화·다른 앱이 오디오를 가져갔다 — 그때까지의 녹음을 남기고 멈춘다(녹음 복구).
-                if (recordingElapsedMillis >= VoiceProfileAudioLimits.MAX_DURATION_MILLIS || recorder.interruption != null) {
-                    stopRecording()
-                    break
-                }
-                delay(250)
-            }
-        }
-    }
+    // 녹음 루프 — 상한에 닿거나 끼어들면 그때까지의 녹음을 남기고 멈춘다(녹음 복구).
+    RecordingProgressEffect(
+        isRecording = { isRecording },
+        recorder = recorder,
+        maxDurationMillis = VoiceProfileAudioLimits.MAX_DURATION_MILLIS,
+        onProgress = { elapsed, level ->
+            recordingElapsedMillis = elapsed
+            recordingLevel = level
+        },
+        onStop = { stopRecording() },
+    )
 
     // 열기로 했는데 그려지지 않는 창은 닫는다 — 닫는 조건은 **그리는 조건의 여집합**이다(`registrationWindowShown` —
     // `shouldDrawRegistrationWindow`). 음원 준비·세부 정보 단계에서 이용권이 끝나면 닫히고, 만드는 중·확정·준비 단계는
@@ -2360,21 +2335,11 @@ internal fun VoiceProfileManagementPanel(
                                         // 보고됨). 기본값 "녹음하기" 를 그대로 쓴다 — 알람 편집기의
                                         // 직접 녹음도 같은 컴포넌트를 기본값으로 쓰고 문제가 없다.
                                         // (두 줄로 접힌다던 옛 근거는 실기기에서 재현되지 않는다.)
-                                        onRecordClick = {
-                                            if (isRecording) {
-                                                stopRecording()
-                                            } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                                PackageManager.PERMISSION_GRANTED
-                                            ) {
-                                                startRecording()
-                                            } else {
-                                                recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                            }
-                                        },
+                                        onRecordClick = toggleRecording,
                                         recordedDurationMillis = selectedAudio?.durationMillis
                                             ?.takeIf { it >= VoiceProfileAudioLimits.MIN_DURATION_MILLIS },
                                         isRecordedPreviewActive = recordPreviewPlaying,
-                                        onPreviewRecording = ::playRecordedPreview,
+                                        onPreviewRecording = { playRecordedPreview() },
                                         onRedoRecording = { discardRecordedAudio() },
                                     )
                                     rerecordReason?.let { reason -> RerecordReasonLine(reason) }

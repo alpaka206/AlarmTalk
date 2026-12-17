@@ -20,7 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
+import com.alarmtalk.app.core.sha256Hex
 import java.util.Locale
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
@@ -135,7 +135,7 @@ class AlarmAudioStore(
 
     fun cachedRecording(file: File): CachedAlarmAudio {
         val bytes = file.readBytes()
-        val cacheKey = sha256(bytes)
+        val cacheKey = sha256Hex(bytes)
         val extension = file.extension.takeIf { it.isNotBlank() } ?: "m4a"
         val cachedFile = findCachedFile(cacheKey) ?: File(audioDir, "${safeCacheKey(cacheKey)}.$extension").also { target ->
             if (target.absolutePath != file.absolutePath) {
@@ -346,7 +346,7 @@ class AlarmAudioStore(
         messageId: String? = null,
     ): CachedAlarmAudio {
         val extension = format.lowercase(Locale.US).substringBefore(';').takeIf { it.length in 2..5 } ?: "mp3"
-        val resolvedCacheKey = cacheKey ?: sha256(bytes)
+        val resolvedCacheKey = cacheKey ?: sha256Hex(bytes)
         // 같은 클립을 두 경로가 동시에 받을 수 있다(프리페치 워커 ↔ 편집기/수신 동기화).
         // 키별 lock 이 없으면 한쪽이 staging 을 rename 하는 사이 다른 쪽이 같은 staging 을
         // 건드려, 늦은 쪽이 target 이 이미 있는데도 IOException 으로 실패한다 —
@@ -1216,7 +1216,7 @@ class AlarmAudioStore(
             serverCacheKey: String? = null,
         ): String =
             serverCacheKey?.takeIf { it.isNotBlank() }
-                ?: sha256(listOf("tts-v2", profileId, text.trim().replace(Regex("\\s+"), " "), category, language).joinToString("|"))
+                ?: sha256Hex(listOf("tts-v2", profileId, text.trim().replace(Regex("\\s+"), " "), category, language).joinToString("|"))
 
         /**
          * "사용자가 무엇을 입력했는가" 로 만드는 키. 파일 이름이 아니라 [linkTtsInput] 별칭의
@@ -1237,7 +1237,7 @@ class AlarmAudioStore(
             language: String,
             listenerTitle: String?,
         ): String =
-            sha256(
+            sha256Hex(
                 listOf(
                     "tts-input-v1",
                     userId,
@@ -1255,7 +1255,7 @@ class AlarmAudioStore(
             startMillis: Long = 0L,
             maxDurationMillis: Long = AlarmAudioLimits.MAX_DURATION_MILLIS,
         ): String =
-            sha256(
+            sha256Hex(
                 listOf(
                     "source",
                     sourceUri,
@@ -1268,12 +1268,6 @@ class AlarmAudioStore(
         fun safeCacheKey(cacheKey: String): String =
             cacheKey.lowercase(Locale.US).replace(Regex("[^a-z0-9_-]"), "_").take(96)
 
-        private fun sha256(input: String): String = sha256(input.toByteArray(Charsets.UTF_8))
-
-        private fun sha256(bytes: ByteArray): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-            return digest.joinToString("") { "%02x".format(it) }
-        }
     }
 }
 

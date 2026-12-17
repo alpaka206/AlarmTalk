@@ -1,3 +1,4 @@
+import { sha256Hex } from './jose';
 import type { Client } from '@libsql/client';
 import {
   TTS_FINAL_AUDIO_FORMAT,
@@ -152,11 +153,6 @@ export function canonicalJson(value: unknown): string {
     .filter(([, v]) => v !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
-}
-
-async function sha256Hex(input: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** 렌더 지문 — 설정 전부. `rf1-` + 32자. */

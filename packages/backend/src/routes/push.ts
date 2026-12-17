@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import type { InStatement } from '@libsql/client';
 import { getDB } from '../lib/db';
+import { jsonError } from '../lib/api-error';
 import { retryTransientTurso } from '../lib/turso-retry';
 
 const push = new Hono<AppEnv>();
@@ -77,19 +78,19 @@ export function pushRegisterStatements(
 // push_tokens 에 INSERT 하는 유일한 경로 — 이게 없어서 테이블이 항상 비어 모든 push 가 no-op 이던 갭을 채운다.
 // user_id 는 users.id(PK) — push_tokens.user_id FK(REFERENCES users(id)) 와 정합하도록 userIdPK 를 쓴다.
 push.post('/register', async (c) => {
-  const userPk = c.get('userIdPK') || c.get('userId');
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
 
   let body: { token?: unknown; platform?: unknown };
   try {
     body = (await c.req.json()) as { token?: unknown; platform?: unknown };
   } catch {
-    return c.json({ error: 'Invalid JSON body', error_code: 'INVALID_JSON' }, 400);
+    return jsonError(c, 400, 'INVALID_JSON', 'Invalid JSON body');
   }
 
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   if (!token || token.length > TOKEN_MAX) {
-    return c.json({ error: 'token is required', error_code: 'INVALID_PUSH_TOKEN' }, 400);
+    return jsonError(c, 400, 'INVALID_PUSH_TOKEN', 'token is required');
   }
   const platform = typeof body.platform === 'string' ? body.platform : '';
   if (!PUSH_PLATFORMS.includes(platform as PushPlatform)) {
@@ -134,9 +135,9 @@ push.post('/register', async (c) => {
       args: [userPk],
     });
     if (now.rows[0]?.deletion_status === 'pending_deletion') {
-      return c.json({ error: 'Account is scheduled for deletion', error_code: 'ACCOUNT_PENDING_DELETION' }, 403);
+      return jsonError(c, 403, 'ACCOUNT_PENDING_DELETION', 'Account is scheduled for deletion');
     }
-    return c.json({ error: 'Token has been revoked', error_code: 'TOKEN_REVOKED' }, 401);
+    return jsonError(c, 401, 'TOKEN_REVOKED', 'Token has been revoked');
   }
 
   return c.json({ success: true });
@@ -152,19 +153,19 @@ push.post('/register', async (c) => {
 // 도착한 A 의 요청이 **B 의 새 바인딩을 지운다** — B 는 다음 APNs/FCM 등록까지 결제 보류·
 // 목소리 삭제 예고 같은 알림을 놓친다. 클라이언트도 등록/해제를 직렬화하지만, 그건 한 기기 안에서만 유효하다.
 push.post('/unregister', async (c) => {
-  const userPk = c.get('userIdPK') || c.get('userId');
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
 
   let body: { token?: unknown };
   try {
     body = (await c.req.json()) as { token?: unknown };
   } catch {
-    return c.json({ error: 'Invalid JSON body', error_code: 'INVALID_JSON' }, 400);
+    return jsonError(c, 400, 'INVALID_JSON', 'Invalid JSON body');
   }
 
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   if (!token || token.length > TOKEN_MAX) {
-    return c.json({ error: 'token is required', error_code: 'INVALID_PUSH_TOKEN' }, 400);
+    return jsonError(c, 400, 'INVALID_PUSH_TOKEN', 'token is required');
   }
 
   // 문장 하나짜리 쓰기는 그 자체로 원자적이다. 조건으로 지우는 DELETE 라 멱등이고 DB 밖의 일이

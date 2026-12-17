@@ -2,7 +2,6 @@ package com.alarmtalk.app.ads
 
 import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.util.Log
 import com.alarmtalk.app.BuildConfig
 import com.alarmtalk.app.core.AlarmTalkLog
@@ -173,11 +172,4 @@ internal object RewardedAds {
             }
             ad.show(activity) { earned = true }
         }
-}
-
-/** Compose 의 `LocalContext` 는 감싼 컨텍스트일 수 있다 — 광고를 띄울 액티비티를 찾는다. */
-internal tailrec fun Context.findHostActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findHostActivity()
-    else -> null
 }

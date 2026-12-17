@@ -137,7 +137,7 @@
 - **길이는 필드마다 다르고, 그 값도 shared 에만 둔다**: 계정 닉네임 `DISPLAY_NAME_MAX_LENGTH`
   (30) / 목소리 프로필 이름 `VOICE_NAME_MAX_LENGTH`(50). 목소리 쪽이 긴 건 의도다 — 사람
   이름이 아니라 라벨("엄마 목소리(2024년 녹음)")이라 여유를 둔다. **글자 규칙은 둘이 같다.**
-  앱에도 같은 값의 `DisplayNameMaxLength`·`VoiceNameMaxLength` 를 두고 리터럴을 쓰지 않는다 —
+  앱에도 같은 값의 `VoiceNameMaxLength` 를 두고 리터럴을 쓰지 않는다(닉네임 쪽 앱 상수는 닉네임과 함께 지웠다) —
   앱이 더 느슨하면 서버에서 거절당하고, 더 빡빡하면 서버가 허용하는 이름을 못 쓴다.
 - **앱 1차 방어선**: `ui/components/CodeRedeemField.kt` 의 `sanitizeUserText` /
   `sanitizeDisplayName`. 새 입력창은 `onValueChange` 에서 이걸 통과시킨다.
@@ -195,10 +195,10 @@
 
 같은 규약이 iOS 에도 적용된다. 값은 안드로이드와 **같은 숫자**다.
 
-- **모서리 반경**: `AlarmTalkShapes`(환경 — `theme.shapes.*`) / `AlarmTalkTheme.Shape.*`(정적).
-  둘은 같은 값이고, 환경을 안 받는 작은 시트·다이얼로그가 정적 쪽을 쓴다.
-  - 매핑: `extraSmall`(12) / `small`(14 = `WakerChipShape`) / `medium`·`button`(18 =
-    `WakerButtonShape`·`WakerInputShape`) / `card`(22 = `WakerCardShape`) / `large`(24) /
+- **모서리 반경**: `AlarmTalkShapes` 하나다(환경 — `theme.shapes.*`). 환경을 안 받는 자리는
+  `AlarmTalkShapes.default.*` 를 쓴다(정적 `AlarmTalkTheme.Shape` 는 쓰는 곳이 없어 2026-12-17 에 지웠다).
+  - 매핑: `extraSmall`(12) / `small`(14 = `WakerChipShape`) / `medium`·`vocaButton`(18 =
+    `WakerButtonShape`·`WakerInputShape`) / `vocaCard`(22 = `WakerCardShape`) / `large`(24) /
     `extraLarge`(28).
   - ⚠ **생 숫자(`cornerRadius: 14`)를 새로 박지 말 것.** 2026-08-07 전에는 iOS 가 47곳에서
     생값을 썼고, 안드로이드에 없는 10·16 같은 값이 섞여 **같은 카드가 화면마다 다른 반경**

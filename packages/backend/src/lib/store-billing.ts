@@ -16,7 +16,7 @@ import {
   syncPaidVoiceRetention,
   resolvePlanAfterSuspend,
 } from './billing-cancel';
-import { planTypeToUserPlan } from '../routes/billing-helpers';
+import { planTypeToUserPlan } from './billing-helpers';
 
 // 'apple' 은 마이그레이션 #96 이 store_transactions.provider CHECK 에 되돌린 값이다.
 // applyStoreEntitlement 자체는 원래부터 provider-agnostic 이라 로직 변경이 없다.

@@ -12,8 +12,6 @@
 import { WeatherRegions, type WeatherRegion } from '@alarmtalk/shared';
 import { CLONE_WEATHER_CONDITIONS } from './stock-clips';
 
-export const TARGET_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 /**
  * 어댑터가 쓰는 대리 코드 — WMO 날씨 코드표에서 각 상태의 대표값 하나씩. 분류기의 코드 집합(아래)이
  * 이 값을 그대로 알아본다.

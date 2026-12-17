@@ -116,7 +116,7 @@ struct MenuView: View {
     /// 지금 앱이 실제로 쓰는 언어. iOS 는 앱별 언어를 시스템 설정에서 바꾸므로
     /// 여기서는 **현재 값을 보여주기만** 한다.
     private var appLanguageLabel: String {
-        switch VoiceStudioViewModel.appVoiceLanguage() {
+        switch AppLanguage.current {
         case "en": return "English"
         case "ja": return "日本語"
         default: return "한국어"

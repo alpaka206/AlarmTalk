@@ -44,7 +44,7 @@ struct WeatherRegionPickerSheet: View {
         _country = State(initialValue: WeatherRegions.initialPickerCountry(for: current))
     }
 
-    private var language: String { WeatherRegions.currentLanguage() }
+    private var language: String { AppLanguage.current }
 
     /// 제목 아래 안내 줄 — 되짚지 못한 옛 값이면 "목록에 없어요", 아니면 고르는 법과 위치 권한을 쓰지 않는다는
     /// 사실(지시서 v1.3 8.1). 안드로이드 `WeatherLocationDialog` 의 부제(`region_picker_legacy_value_hint` /

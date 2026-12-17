@@ -9,6 +9,7 @@
  * 같은 함수로 거른다 — 규칙이 두 벌이 되면 콘솔이 말하는 '재동의 필요' 와 서버가 실제로 막는 사람이 갈라진다.
  */
 import type { Client, InStatement } from '@libsql/client/web';
+import { inPlaceholders } from '../caller-ids';
 import {
   GENERAL_REQUIRED_CONSENTS,
   latestConsentsFromRows,
@@ -130,10 +131,6 @@ export function candidateQuery(
 
 const CONSENT_CHUNK = 400;
 
-function placeholders(n: number): string {
-  return Array.from({ length: n }, () => '?').join(', ');
-}
-
 /**
  * 후보에 동의 조건을 적용한다. 동의 조건이 없으면 DB 를 부르지 않는다.
  * 같은 사람의 행은 `created_at DESC, rowid DESC` 순서로 모아 `latestConsentsFromRows` 에 그대로 넘긴다.
@@ -154,7 +151,7 @@ export async function applyConsentFilters(
     const chunk = userIds.slice(i, i + CONSENT_CHUNK);
     statements.push({
       sql: `SELECT user_id, consent_type, policy_version, agreed, created_at
-            FROM user_consents WHERE user_id IN (${placeholders(chunk.length)})
+            FROM user_consents WHERE user_id IN (${inPlaceholders(chunk)})
             ORDER BY user_id, created_at DESC, rowid DESC`,
       args: chunk,
     });

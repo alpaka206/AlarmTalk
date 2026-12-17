@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { getDB } from '../lib/db';
+import { jsonError } from '../lib/api-error';
 import { withWriteTransaction } from '../lib/transactions';
 import { logStructured } from '../lib/logger';
 import { getGoogleAccessToken, parseServiceAccountJson } from '../lib/google-oauth';
@@ -13,13 +14,11 @@ import {
 import {
   ANDROID_PUBLISHER_SCOPE,
   ENTITLED_STATES,
-  isRecoverablePlayState,
   type SubscriptionV2Response,
   googlePaymentAnchor,
   googlePlanKeyFromProductId,
   selectAuthoritativeLineItem,
 } from '../lib/play-subscriptions';
-import { resolveUserPk } from './billing-helpers';
 
 // MARK: - POST /billing/google/confirm
 //
@@ -33,13 +32,7 @@ import { resolveUserPk } from './billing-helpers';
 //
 // 필요 secrets: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, ANDROID_PACKAGE_NAME.
 //
-// scope·응답 타입·ENTITLED_STATES 는 lib/play-subscriptions.ts 가 단일 출처
-// (해지/RTDN/reconciliation 과 공유). 기존 import 경로 유지를 위해 re-export 한다.
-
-export { ANDROID_PUBLISHER_SCOPE, ENTITLED_STATES, isRecoverablePlayState };
-export type { SubscriptionV2Response };
-
-export { googlePlanKeyFromProductId };
+// scope·응답 타입·ENTITLED_STATES 는 lib/play-subscriptions.ts 가 단일 출처(해지/RTDN/reconciliation 과 공유).
 
 interface ConfirmRequest {
   purchase_token: string;
@@ -116,13 +109,7 @@ billingGoogle.post('/google/confirm', async (c) => {
   const account = parseServiceAccountJson(c.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON);
   const expectedPackage = c.env.ANDROID_PACKAGE_NAME;
   if (!account || !expectedPackage) {
-    return c.json(
-      {
-        error: 'Google billing is not configured on the server',
-        error_code: 'GOOGLE_BILLING_UNCONFIGURED',
-      },
-      503,
-    );
+    return jsonError(c, 503, 'GOOGLE_BILLING_UNCONFIGURED', 'Google billing is not configured on the server');
   }
 
   const body = await c.req.json().catch(() => null);
@@ -132,7 +119,7 @@ billingGoogle.post('/google/confirm', async (c) => {
   }
 
   if (parsed.package_name && parsed.package_name !== expectedPackage) {
-    return c.json({ error: 'Package name mismatch', error_code: 'PACKAGE_MISMATCH' }, 400);
+    return jsonError(c, 400, 'PACKAGE_MISMATCH', 'Package name mismatch');
   }
 
   // ⚠ **선물 상품(1회성 `personal_gift_1m`)은 2026-10-14 에 없앴다 — 되살리지 말 것**(App Store
@@ -150,10 +137,8 @@ billingGoogle.post('/google/confirm', async (c) => {
     );
   }
 
-  const userPk = await resolveUserPk(c);
-  if (!userPk) {
-    return c.json({ error: 'User not found', error_code: 'USER_NOT_FOUND' }, 404);
-  }
+  // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
+  const userPk = c.get('userIdPK');
 
   // Play Developer API 로 구독 상태 조회 (클라이언트 주장 무시).
   let accessToken: string;
@@ -161,10 +146,7 @@ billingGoogle.post('/google/confirm', async (c) => {
     accessToken = await getGoogleAccessToken(account, ANDROID_PUBLISHER_SCOPE);
   } catch (err) {
     logStructured('error', { at: 'billing.google.confirm', step: 'oauth', error: String(err) });
-    return c.json(
-      { error: 'Google verification failed', error_code: 'GOOGLE_VERIFICATION_FAILED' },
-      502,
-    );
+    return jsonError(c, 502, 'GOOGLE_VERIFICATION_FAILED', 'Google verification failed');
   }
 
   const baseUrl = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(expectedPackage)}`;
@@ -199,14 +181,14 @@ billingGoogle.post('/google/confirm', async (c) => {
 
   const lineItem = selectAuthoritativeLineItem(subscription.lineItems, parsed.product_id);
   if (!lineItem?.expiryTime) {
-    return c.json({ error: 'Missing expiry time', error_code: 'GOOGLE_VERIFICATION_FAILED' }, 502);
+    return jsonError(c, 502, 'GOOGLE_VERIFICATION_FAILED', 'Missing expiry time');
   }
   if (lineItem.productId && lineItem.productId !== parsed.product_id) {
-    return c.json({ error: 'Product id mismatch', error_code: 'PRODUCT_MISMATCH' }, 400);
+    return jsonError(c, 400, 'PRODUCT_MISMATCH', 'Product id mismatch');
   }
   const expiresAt = new Date(lineItem.expiryTime);
   if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
-    return c.json({ error: 'Subscription is expired', error_code: 'SUBSCRIPTION_EXPIRED' }, 400);
+    return jsonError(c, 400, 'SUBSCRIPTION_EXPIRED', 'Subscription is expired');
   }
 
   const db = getDB(c.env);
@@ -231,13 +213,7 @@ billingGoogle.post('/google/confirm', async (c) => {
         step: 'account_binding',
         error: 'obfuscatedExternalAccountId mismatch',
       });
-      return c.json(
-        {
-          error: 'Purchase is bound to another account',
-          error_code: 'TRANSACTION_ACCOUNT_MISMATCH',
-        },
-        403,
-      );
+      return jsonError(c, 403, 'TRANSACTION_ACCOUNT_MISMATCH', 'Purchase is bound to another account');
     }
   } else {
     // 식별자 부재 시 "최초 바인딩"은 거절한다. 출시 전 fresh DB 전제 — 새 클라는
@@ -257,18 +233,12 @@ billingGoogle.post('/google/confirm', async (c) => {
         step: 'account_binding',
         error: 'obfuscatedExternalAccountId missing on first claim',
       });
-      return c.json(
-        {
-          error: 'Purchase is missing the account identifier',
-          error_code: 'TRANSACTION_ACCOUNT_UNVERIFIED',
-        },
-        403,
-      );
+      return jsonError(c, 403, 'TRANSACTION_ACCOUNT_UNVERIFIED', 'Purchase is missing the account identifier');
     }
   }
   const plan = await loadPlanByKey(db, planKey);
   if (!plan) {
-    return c.json({ error: 'Plan not found', error_code: 'PLAN_NOT_FOUND' }, 400);
+    return jsonError(c, 400, 'PLAN_NOT_FOUND', 'Plan not found');
   }
 
   // ⚠ **막기 전에 애플에 물어 갱신 상태를 최신화한다**(코덱스 #733 8차). 애플 상태는

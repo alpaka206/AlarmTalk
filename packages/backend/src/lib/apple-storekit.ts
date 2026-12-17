@@ -20,7 +20,7 @@ const PRODUCTION_BASE = 'https://api.storekit.itunes.apple.com/inApps/v1';
 const SANDBOX_BASE = 'https://api.storekit-sandbox.itunes.apple.com/inApps/v1';
 const AUDIENCE = 'appstoreconnect-v1';
 
-import { pemToPkcs8 } from './pem';
+import { base64UrlDecode, signEs256Jwt } from './jose';
 
 export interface AppleStoreKitConfig {
   issuerId: string;
@@ -47,24 +47,6 @@ export interface AppleTransactionInfo {
   appAccountToken?: string;
 }
 
-function b64url(bytes: Uint8Array | ArrayBuffer): string {
-  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  let bin = '';
-  for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]!);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
-function b64urlDecode(s: string): Uint8Array {
-  const pad = s.length % 4 === 0 ? '' : '='.repeat(4 - (s.length % 4));
-  const b64 = (s + pad).replace(/-/g, '+').replace(/_/g, '/');
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-/** PEM(.p8) → PKCS#8 DER 바이트. */
-
 /**
  * App Store Server API 호출용 JWT(ES256) 를 만든다.
  * 애플 규격: alg=ES256, kid=<Key ID>, iss=<Issuer ID>, aud='appstoreconnect-v1',
@@ -83,23 +65,7 @@ export async function signAppStoreServerJwt(
     aud: AUDIENCE,
     bid: config.bundleId,
   };
-  const data = `${b64url(new TextEncoder().encode(JSON.stringify(header)))}.${b64url(
-    new TextEncoder().encode(JSON.stringify(payload)),
-  )}`;
-
-  const key = await crypto.subtle.importKey(
-    'pkcs8',
-    pemToPkcs8(config.privateKeyPem),
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    false,
-    ['sign'],
-  );
-  const sig = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    key,
-    new TextEncoder().encode(data),
-  );
-  return `${data}.${b64url(sig)}`;
+  return signEs256Jwt(header, payload, config.privateKeyPem);
 }
 
 /**
@@ -112,7 +78,7 @@ export async function signAppStoreServerJwt(
 function decodeAppleJws<T>(jws: string): T {
   const parts = jws.split('.');
   if (parts.length !== 3) throw new Error('Malformed Apple JWS');
-  return JSON.parse(new TextDecoder().decode(b64urlDecode(parts[1]!))) as T;
+  return JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[1]!))) as T;
 }
 
 export class AppleTransactionNotFoundError extends Error {

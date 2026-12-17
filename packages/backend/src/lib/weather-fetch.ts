@@ -10,7 +10,7 @@
  * - ⚠ **URL·본문은 로그에 싣지 않는다.** KMA 의 URL 에는 서비스 키가 들어 있다(`serviceKey=`). 오류 메시지도
  *   URL 을 담을 수 있어 이름만 남긴다.
  */
-import { logStructured } from './logger';
+import { errorName, logStructured } from './logger';
 
 /**
  * fetch **하나**의 상한 — cron 은 fetch 마다 이 값을 쓴다.
@@ -133,11 +133,4 @@ export function isTimeoutError(err: unknown): boolean {
  */
 export function isSubrequestLimitError(err: unknown): boolean {
   return /too many subrequests/i.test(err instanceof Error ? err.message : String(err));
-}
-
-function errorName(err: unknown): string {
-  if (typeof err === 'object' && err !== null && 'name' in err) {
-    return String((err as { name: unknown }).name);
-  }
-  return typeof err;
 }

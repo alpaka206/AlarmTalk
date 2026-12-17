@@ -79,6 +79,7 @@ import { ledgerAudioUrlFor, replaceStockClipInPlace } from '../src/lib/stock-cli
 import { ELEVENLABS_TTS_OUTPUT_FORMAT } from '../src/lib/elevenlabs.ts';
 import { TTS_LOUDNESS_BOOST_DB, TTS_MODEL_ID, TTS_VOICE_SETTINGS } from '../src/lib/tts-model.ts';
 import { afconvertDecoder, AlreadyBoostedError, boostMp3 } from './mp3-loudness-boost.ts';
+import { argValue, hasFlag, loadEnvFile } from './env-file.ts';
 import {
   computeFingerprint,
   fingerprintKey,
@@ -133,36 +134,6 @@ const PREVIEW_ROOT = resolve(REPO_ROOT, 'voice-preview');
  * 나오므로 남은 사본을 믿지 않는다. 올리기 전에 들어 보고 싶으면 `--dry-run` 뒤 여기서 듣는다.
  */
 const STAGING_ROOT = resolve(BACKEND_DIR, 'node_modules/.cache/publish-stock-clips');
-
-function argValue(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    if (arg === name) return argv[i + 1];
-    if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
-  }
-  return undefined;
-}
-const hasFlag = (name: string) => process.argv.slice(2).includes(name);
-
-function loadEnvFile(path: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const raw of readFileSync(path, 'utf-8').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq < 0) continue;
-    let value = line.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    out[line.slice(0, eq).trim()] = value;
-  }
-  return out;
-}
 
 /** ko 는 `voice-preview/<목소리>/`, en·ja 는 `voice-preview/<언어>/<목소리>/`. */
 function previewPath(language: Language, voiceName: string, fileName: string): string {

@@ -1,6 +1,7 @@
 package com.alarmtalk.app
 
 import android.content.Context
+import com.alarmtalk.app.network.apiFailureText
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
@@ -55,9 +56,9 @@ class EmailCodeFailureMessageTest {
         for (language in listOf("ko", "en", "ja")) {
             val context = context(language)
             val fallback = context.getString(R.string.api_error_server)
-            val invalid = emailCodeFailureMessage(context, http(400, "AUTH_EMAIL_CODE_INVALID"), fallback)
-            val expired = emailCodeFailureMessage(context, http(400, "AUTH_EMAIL_CODE_EXPIRED"), fallback)
-            val attempts = emailCodeFailureMessage(context, http(429, "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED"), fallback)
+            val invalid = apiFailureText(context, http(400, "AUTH_EMAIL_CODE_INVALID"), fallback)
+            val expired = apiFailureText(context, http(400, "AUTH_EMAIL_CODE_EXPIRED"), fallback)
+            val attempts = apiFailureText(context, http(429, "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED"), fallback)
 
             assertEquals(language, context.getString(R.string.api_error_email_code_invalid), invalid)
             assertEquals(language, context.getString(R.string.api_error_email_code_expired), expired)
@@ -85,7 +86,7 @@ class EmailCodeFailureMessageTest {
             assertEquals(
                 language,
                 context.getString(R.string.api_error_rate_limited),
-                emailCodeFailureMessage(context, http(429, "RATE_LIMITED"), fallback),
+                apiFailureText(context, http(429, "RATE_LIMITED"), fallback),
             )
             // 표에 없는 코드 · 코드 없는 응답 · 네트워크 실패는 그 화면의 중립 폴백이다.
             val neutral = listOf(
@@ -99,7 +100,7 @@ class EmailCodeFailureMessageTest {
                 IllegalStateException("bug"),
             )
             for (error in neutral) {
-                val message = emailCodeFailureMessage(context, error, fallback)
+                val message = apiFailureText(context, error, fallback)
                 assertEquals("$language ${error.javaClass.simpleName}", fallback, message)
                 assertNotEquals(language, invalid, message)
                 assertNotEquals(language, mismatch, message)
@@ -116,20 +117,20 @@ class EmailCodeFailureMessageTest {
                 assertEquals(
                     language,
                     context.getString(R.string.api_error_email_code_expired),
-                    emailCodeFailureMessage(context, http(400, "AUTH_EMAIL_CODE_EXPIRED"), fallback),
+                    apiFailureText(context, http(400, "AUTH_EMAIL_CODE_EXPIRED"), fallback),
                 )
                 assertEquals(
                     language,
                     context.getString(R.string.api_error_email_code_attempts),
-                    emailCodeFailureMessage(context, http(429, "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED"), fallback),
+                    apiFailureText(context, http(429, "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED"), fallback),
                 )
-                assertEquals(language, fallback, emailCodeFailureMessage(context, IOException("boom"), fallback))
+                assertEquals(language, fallback, apiFailureText(context, IOException("boom"), fallback))
             }
             // 화면이 만든 문장(`UserFacingException`)은 폴백보다 앞선다 — 일반 오류 헬퍼의 규칙 그대로.
             assertEquals(
                 language,
                 "화면이 만든 문장",
-                emailCodeFailureMessage(context, UserFacingException("화면이 만든 문장"), context.getString(R.string.msg_register_failed)),
+                apiFailureText(context, UserFacingException("화면이 만든 문장"), context.getString(R.string.msg_register_failed)),
             )
         }
     }
@@ -173,7 +174,7 @@ class EmailCodeFailureMessageTest {
         val confirm = functionBody(authActions, "internal fun MainViewModel.confirmEmailVerification(")
         assertTrue(
             "인증 확인이 공용 표를 부르지 않는다.",
-            confirm.contains("emailCodeFailureMessage(app, error, app.getString(R.string.api_error_server))"),
+            confirm.contains("apiFailureText(app, error, app.getString(R.string.api_error_server))"),
         )
         assertFalse(
             "인증 확인의 폴백이 다시 '맞지 않아요' 다 — 상한(429)·네트워크 실패도 틀렸다고 말하게 된다.",
@@ -182,16 +183,16 @@ class EmailCodeFailureMessageTest {
         assertTrue(confirm.contains("clearEmailCodeFieldIfRefused(error)"))
 
         val register = functionBody(authActions, "internal fun MainViewModel.register(")
-        assertTrue(register.contains("emailCodeFailureMessage(app, error, app.getString(R.string.msg_register_failed))"))
+        assertTrue(register.contains("apiFailureText(app, error, app.getString(R.string.msg_register_failed))"))
         assertTrue(
             "가입이 코드를 거절해도 '인증 완료' 를 내리지 않는다 — 다시 받기가 꺼진 채 남는다.",
             register.contains("if (clearEmailCodeFieldIfRefused(error)) registerEmailVerified = null"),
         )
         // 이미 가입된 주소의 409 는 화면 층이 표보다 먼저 받는다(로그인 화면 전환).
-        assertTrue(register.indexOf("duplicateEmailMessage(error)") in 0 until register.indexOf("emailCodeFailureMessage("))
+        assertTrue(register.indexOf("duplicateEmailMessage(error)") in 0 until register.indexOf("apiFailureText("))
 
         val reset = functionBody(authActions, "internal fun MainViewModel.confirmPasswordReset(")
-        assertTrue(reset.contains("emailCodeFailureMessage(app, error, app.getString(R.string.msg_password_reset_failed))"))
+        assertTrue(reset.contains("apiFailureText(app, error, app.getString(R.string.msg_password_reset_failed))"))
         assertTrue(reset.contains("clearEmailCodeFieldIfRefused(error)"))
 
         val clear = functionBody(authActions, "private fun MainViewModel.clearEmailCodeFieldIfRefused(")

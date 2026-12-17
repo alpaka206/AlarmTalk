@@ -1,7 +1,6 @@
 package com.alarmtalk.app
 
 import android.app.Application
-import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
@@ -21,7 +20,7 @@ import com.alarmtalk.app.network.PasswordResetRequest
 import com.alarmtalk.app.network.RegisterRequest
 import com.alarmtalk.app.network.AlarmTalkApiClient
 import com.alarmtalk.app.network.apiErrorCode
-import com.alarmtalk.app.network.apiErrorMessage
+import com.alarmtalk.app.network.apiFailureText
 import com.alarmtalk.app.sync.RemoteAlarmSyncScheduler
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -59,8 +58,7 @@ internal fun MainViewModel.login(email: String, password: String) {
             loginErrorCode = errorCode
             loginError = when (errorCode) {
                 "AUTH_INVALID_CREDENTIALS" -> app.getString(R.string.auth_error_invalid_credentials)
-                else -> com.alarmtalk.app.network.apiErrorMessage(app, errorCode)
-                    ?: userFacingError(error, app.getString(R.string.msg_login_failed))
+                else -> apiFailureText(app, error, app.getString(R.string.msg_login_failed))
             }
         }
         authBusy = false
@@ -148,19 +146,6 @@ private val EMAIL_CODE_REFUSAL_CODES = setOf(
  */
 internal fun isEmailCodeRefusal(errorCode: String?): Boolean = errorCode in EMAIL_CODE_REFUSAL_CODES
 
-/**
- * 인증 코드를 확인하는 세 자리(인증 확인·가입·비밀번호 재설정 확정)의 실패 문구 — 공용 표
- * (`ApiErrorMessages`)가 서버의 거절 이유를 말하고, 표에 없으면 그 화면의 폴백이다
- * (`docs/spec/error-codes.md` §4). iOS `AuthViewModel.emailCodeErrorMessage(for:fallback:)`.
- *
- * ⚠ **'인증 코드가 맞지 않아요' 를 [fallback] 으로 넘기지 말 것.** 그 문장은
- * `AUTH_EMAIL_CODE_INVALID` 일 때만 표가 말한다. 예전에는 인증 확인의 폴백이 그 문장이라 시도 상한
- * (429)도 네트워크 실패도 "틀렸다" 로 읽혔다 — 2026-10-09 prod 의 신규 가입자는 상한에 닿은 뒤에도
- * 그 말만 들었고, 다시 받으라는 말은 어디에도 없었다.
- */
-internal fun emailCodeFailureMessage(context: Context, error: Throwable, fallback: String): String =
-    apiErrorMessage(context, apiErrorCode(error)) ?: userFacingError(error, fallback)
-
 /** 코드가 거절됐으면 코드 칸을 비우라는 신호를 올린다. 거절이었는지를 돌려준다. */
 private fun MainViewModel.clearEmailCodeFieldIfRefused(error: Throwable): Boolean {
     val refused = isEmailCodeRefusal(apiErrorCode(error))
@@ -194,8 +179,8 @@ internal fun MainViewModel.confirmEmailVerification(email: String, code: String)
         }.onFailure { error ->
             AlarmTalkLog.reportError("Email verification confirm failed", error)
             val app = getApplication<android.app.Application>()
-            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([emailCodeFailureMessage]).
-            registerError = emailCodeFailureMessage(app, error, app.getString(R.string.api_error_server))
+            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([apiFailureText]).
+            registerError = apiFailureText(app, error, app.getString(R.string.api_error_server))
             clearEmailCodeFieldIfRefused(error)
         }
         authBusy = false
@@ -246,7 +231,7 @@ internal fun MainViewModel.register(
                 authNotice = friendly
             } else {
                 registerError = friendly
-                    ?: emailCodeFailureMessage(app, error, app.getString(R.string.msg_register_failed))
+                    ?: apiFailureText(app, error, app.getString(R.string.msg_register_failed))
                 // 가입은 같은 코드를 **한 번 더** 판정한다 — 인증을 통과하고도 코드를 받은 지 10분이
                 // 지났으면 여기서 만료로 거절된다. 그때 '인증 완료' 를 내려야 코드 줄과 '다시 받기' 가
                 // 돌아온다. 안 내리면 "다시 받아 주세요" 옆에 꺼진 버튼만 남고, 그 주소로는 프로세스가
@@ -317,8 +302,8 @@ internal fun MainViewModel.verifyPasswordResetCode(email: String, code: String) 
         }.onFailure { error ->
             AlarmTalkLog.reportError("Password reset code verify failed", error)
             val app = getApplication<android.app.Application>()
-            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([emailCodeFailureMessage]).
-            message = emailCodeFailureMessage(app, error, app.getString(R.string.api_error_server))
+            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([apiFailureText]).
+            message = apiFailureText(app, error, app.getString(R.string.api_error_server))
             clearEmailCodeFieldIfRefused(error)
         }
         authBusy = false
@@ -357,7 +342,7 @@ internal fun MainViewModel.confirmPasswordReset(
         }.onFailure { error ->
             AlarmTalkLog.reportError("Password reset confirm failed", error)
             val app = getApplication<android.app.Application>()
-            message = emailCodeFailureMessage(app, error, app.getString(R.string.msg_password_reset_failed))
+            message = apiFailureText(app, error, app.getString(R.string.msg_password_reset_failed))
             // 거절된 숫자를 칸에 남기지 않는다. 확인을 마친 뒤 10분이 지나 만료로 거절되면 '인증됨' 도 내려야
             // 코드 줄과 `다시 받기` 가 돌아온다(가입의 [register] 와 같은 이유).
             if (clearEmailCodeFieldIfRefused(error)) passwordResetVerified = null

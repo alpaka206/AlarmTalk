@@ -99,14 +99,7 @@ struct VoicePreviewEntryCard: View {
             .padding(.trailing, 4)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
-            .background(
-                theme.palette.surface,
-                in: RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
-                    .stroke(theme.palette.cardBorder, lineWidth: 1)
-            )
+            .wakerCardSurface(radius: theme.shapes.vocaCard)
             // ⚠ '화면에 보였다' 가 아니다 — 목록 끝이라 스크롤해야 보일 수 있다. 그릴 조건이 맞아 목록에 놓였다는 뜻이다.
             .onAppear { FirstRunSignals.record("voice_preview_card_offered", userID: userID) }
         }

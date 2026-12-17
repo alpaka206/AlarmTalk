@@ -1,7 +1,6 @@
 package com.alarmtalk.app
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 // 더보기(MenuTabPanel) 패널과 같은 시각 규격: 제목을 카드 '안'에 넣은 패널 카드 +
@@ -35,7 +35,7 @@ internal fun SettingsCard(
     Surface(
         shape = WakerPanelShape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = wakerCardBorder(),
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             if (title != null) {
@@ -62,6 +62,8 @@ internal fun SettingsRow(
      * 값 칸에 붙이지 않는 이유: 값은 한 줄로 잘리는 자리라 안내가 먼저 잘려 사라진다.
      */
     supportingText: String? = null,
+    /** 행의 위아래 여백 — 설정 행 6, 더보기 행 8(iOS `SettingsValueButton.verticalPadding` 과 같다). 한 줄 행은 최소 높이 52 가 정한다. */
+    verticalPadding: Dp = 6.dp,
 ) {
     Column(
         modifier = Modifier
@@ -72,7 +74,7 @@ internal fun SettingsRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = verticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

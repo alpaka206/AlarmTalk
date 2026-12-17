@@ -127,10 +127,10 @@ struct VoiceSetupView: View {
         // 44 분의 몇 인지는 사용자에게 의미 없는 숫자다(무료 버킷 문구 수 × 언어 수).
         // 얼마나 남았는지만 알면 되므로 퍼센트로 환산해 보여준다.
         if let voiceProgress, voiceProgress.total > 0 {
-            return "\(voiceProgress.done * 100 / voiceProgress.total)%"
+            return "\(ClipReadiness.percent(done: voiceProgress.done, total: voiceProgress.total))%"
         }
         if case let .running(done, total) = prefetcher.state, total > 0 {
-            return "\(done * 100 / total)%"
+            return "\(ClipReadiness.percent(done: done, total: total))%"
         }
         return String(localized: "목소리를 받는 중이에요…")
     }

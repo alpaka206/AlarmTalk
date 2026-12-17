@@ -23,12 +23,14 @@
 import { WeatherRegions, type WeatherCountryCode, type WeatherRegion } from '@alarmtalk/shared';
 import type { InStatement } from '@libsql/client';
 import { inPlaceholders } from './caller-ids';
-import { logStructured } from './logger';
+import { errorName, logStructured } from './logger';
 import type { DbExecutor } from './transactions';
 import { isSubrequestLimitError, WEATHER_SOURCE_CACHE_TTL_SECONDS, type WeatherSourceKind } from './weather-fetch';
-import { resolvePrerenderWeatherIndex, TARGET_DATE_RE, type WeatherSignalInput } from './weather-signal';
+import { resolvePrerenderWeatherIndex, type WeatherSignalInput } from './weather-signal';
+import { DATE_RE } from './validate';
 import {
   addDaysToDate,
+  HOUR_MS,
   fetchRegionSourceDays,
   finalizeSourceDay,
   fixedFetchBudget,
@@ -40,7 +42,6 @@ import {
   type StoredExtremes,
 } from './weather-source';
 
-const HOUR_MS = 60 * 60 * 1000;
 
 /**
  * 읽기 경로가 믿는 행의 나이. 슬롯 두 번(저녁·아침)이 연달아 실패해도 버티게 36시간 — 저녁 슬롯에 계산한
@@ -121,10 +122,6 @@ function isMissingTableError(err: unknown): boolean {
   return String(err instanceof Error ? err.message : err).toLowerCase().includes('no such table');
 }
 
-function errorName(err: unknown): string {
-  return err instanceof Error ? err.name : typeof err;
-}
-
 function numberOrNull(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   const n = Number(value);
@@ -148,7 +145,7 @@ export async function resolveRegionVariantIndex(
   const now = options.now ?? new Date();
   const today = WeatherRegions.localDate(region, now);
   const targetDate =
-    typeof rawTargetDate === 'string' && TARGET_DATE_RE.test(rawTargetDate) ? rawTargetDate : today;
+    typeof rawTargetDate === 'string' && DATE_RE.test(rawTargetDate) ? rawTargetDate : today;
 
   // 표를 못 읽으면 적지도 않는다(아래).
   let db: DbExecutor | null;

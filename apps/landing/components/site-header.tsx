@@ -8,6 +8,7 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { BrandMark } from "./brand-mark";
 import { MobileMenu } from "./mobile-menu";
 import { LocaleSwitcher } from "./locale-switcher";
+import { NAV_LINKS, isActive } from "./nav-links";
 
 export function SiteHeader() {
   const t = useTranslations("nav");
@@ -82,12 +83,13 @@ export function SiteHeader() {
           </span>
         </Link>
 
-        {/* 라벨과 도착지를 맞춘다 — 기능만 홈 안의 앵커이고 나머지는 각자 페이지다.
-            지금 있는 페이지는 알약으로 강조한다(2026-09-15 지시 — 페이지 제목 대신 내비가 말한다). */}
+        {/* 지금 있는 페이지는 알약으로 강조한다(2026-09-15 지시 — 페이지 제목 대신 내비가 말한다). */}
         <nav className="hidden items-center gap-1 lg:flex">
-          <NavLink href="/#how">{t("features")}</NavLink>
-          <NavLink href="/pricing">{t("pricing")}</NavLink>
-          <NavLink href="/faq">{t("faq")}</NavLink>
+          {NAV_LINKS.map((link) => (
+            <NavLink key={link.href} href={link.href}>
+              {t(link.key)}
+            </NavLink>
+          ))}
         </nav>
 
         <div className="flex items-center gap-2">
@@ -101,14 +103,9 @@ export function SiteHeader() {
   );
 }
 
-/**
- * 헤더 링크. 현재 페이지(경로가 href 로 시작)면 `aria-current="page"` 와 강조 알약. 앵커(`/#how`)
- * 는 홈의 한 구간이라 강조하지 않는다 — 홈에서 '기능' 이 켜져 있으면 다른 구간에 있어도 거짓이다.
- */
+/** 헤더 링크. 현재 페이지(`isActive`)면 `aria-current="page"` 와 강조 알약. */
 function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
-  const pathname = usePathname();
-  const page = href.startsWith("/#") ? null : href;
-  const active = page !== null && (pathname === page || pathname.startsWith(`${page}/`));
+  const active = isActive(usePathname(), href);
   return (
     <Link
       href={href}

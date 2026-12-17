@@ -63,7 +63,7 @@ final class ClipReadinessModel: ObservableObject {
         // 기본 목소리는 **지금 언어의** 클립만 센다 — 받는 대상이 그것뿐이다(`StockClipPrefetcher.isDefaultVoiceTarget`).
         // 모든 언어를 세면 앱 언어를 바꾼 뒤 옛 언어 클립만으로 '다 받음' 이 되어, 준비 화면은 끝났다는데 고르면 다시
         // 막혔다(코덱스 #952). 내 목소리는 등록 때 고른 언어 한 벌이라 거르지 않는다. 안드로이드 `refreshClipReadiness` 짝.
-        let language = VoiceStudioViewModel.appVoiceLanguage()
+        let language = AppLanguage.current
         let clips = manifest.clips.filter { !isSystemVoiceId($0.voiceProfileId) || ($0.language ?? "ko") == language }
         let systemVoiceIDs = Set(clips.map { $0.voiceProfileId }.filter { isSystemVoiceId($0) })
 

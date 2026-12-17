@@ -261,10 +261,10 @@ def main() -> int:
             print(f"  {f}")
         print(
             "\n고치는 법:"
-            "\n  Android — sanitizeDisplayName(it, maxLength = DisplayNameMaxLength|VoiceNameMaxLength)"
+            "\n  Android — sanitizeDisplayName(it).takeWithoutSplittingPairs(VoiceNameMaxLength)"
             "\n            문구처럼 줄바꿈을 허용하는 필드는"
-            "\n            sanitizeUserText(it, allowNewlines = true).takeWithoutSplittingPairs(n)"
-            "\n  iOS     — InputSanitizer.clampDisplayName(_) / .clampVoiceName(_)"
+            "\n            sanitizeUserText(it).takeWithoutSplittingPairs(n)"
+            "\n  iOS     — InputSanitizer.clampVoiceName(_)"
             "\n            (길이는 UTF-16 으로 세야 서버와 같다 — prefix(n) 은 grapheme 단위라 어긋난다)"
             "\n  인증 코드 칸 — Android sanitizeVerificationCode(it) / iOS InputSanitizer.sanitizeVerificationCode(_)"
             "\n            (isDigit·isNumber 는 ASCII 가 아닌 숫자를 그대로 넘긴다 — 서버가 바꿔 주는 것은 세 숫자 블록뿐이다)"

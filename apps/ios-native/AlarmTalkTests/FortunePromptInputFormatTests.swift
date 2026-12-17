@@ -28,6 +28,33 @@ final class FortunePromptInputFormatTests: XCTestCase {
     func test_isValidBirthDate_rejectsImpossibleDate() {
         XCTAssertFalse(FortunePromptInputFormat.isValidBirthDate("1990-02-30"))
     }
+
+    /// 형식 판정과 사주 계산이 같은 규칙이다 — 받아 준 날짜는 언제나 사주가 읽는다.
+    func test_isValidBirthDate_matchesSajuParser() {
+        XCTAssertTrue(FortunePromptInputFormat.isValidBirthDate("19900804"))
+        XCTAssertTrue(FortunePromptInputFormat.isValidBirthDate(" 2000-02-29 "))
+        XCTAssertFalse(FortunePromptInputFormat.isValidBirthDate("1900-02-29"))
+        XCTAssertFalse(FortunePromptInputFormat.isValidBirthDate("1990-13-01"))
+        XCTAssertFalse(FortunePromptInputFormat.isValidBirthDate("1990-1-01"))
+        XCTAssertFalse(FortunePromptInputFormat.isValidBirthDate(""))
+        for raw in ["1988-05-08", "1990-08-04", "2024-02-29", "2023-02-29", "2026-04-31"] {
+            XCTAssertEqual(FortunePromptInputFormat.isValidBirthDate(raw), SajuFortune.parseBirthDate(raw) != nil, raw)
+        }
+    }
+
+    /// 편집기의 '운세 정보 있음' 도 문구 화면·설정과 같은 판정이다 — 비어 있지 않은 것만으로는 부족하다.
+    @MainActor
+    func test_hasFortuneInfo_usesCompleteRule() {
+        let model = VoiceStudioViewModel()
+        model.fortuneGender = "여성"
+        model.fortuneBirthDate = "1990-02-30"
+        model.fortuneBirthTime = "시간 모름"
+        XCTAssertFalse(model.hasFortuneInfo)
+        model.fortuneBirthDate = "1990-02-03"
+        XCTAssertTrue(model.hasFortuneInfo)
+        model.fortuneGender = "기타"
+        XCTAssertFalse(model.hasFortuneInfo)
+    }
 }
 
 // MARK: - 시진 구간 (세 구현이 갈라져 있던 자리)

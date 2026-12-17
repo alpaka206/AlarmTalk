@@ -77,6 +77,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.graphicsLayer
 import com.alarmtalk.app.AlarmTalkDarkColorScheme
 import com.alarmtalk.app.R
+import com.alarmtalk.app.amPmRes
+import com.alarmtalk.app.clockLabel12
+import com.alarmtalk.app.hour12
 import com.alarmtalk.app.data.customRingingAlarmLabel
 import com.alarmtalk.app.stripDeliveryTags
 import com.alarmtalk.app.fitToWidthScale
@@ -1100,11 +1103,11 @@ private data class RingingUiState(
 /** 알람을 아직 불러오지 못했을 때(빈 상태) 표시할 기본 UI 상태. */
 private fun defaultRingingUiState(context: android.content.Context): RingingUiState {
     val now = java.time.LocalTime.now()
-    val ampm = context.getString(if (now.hour < 12) R.string.rd2_am else R.string.rd2_pm)
+    val ampm = context.getString(amPmRes(now.hour))
     return RingingUiState(
         dateText = todayDateLabel(context),
         ampm = ampm,
-        timeText = alarmClockLabel(now.hour, now.minute),
+        timeText = clockLabel12(now.hour, now.minute),
         spokenTime = spokenClockLabel(context, ampm, now.hour, now.minute),
     )
 }
@@ -1134,14 +1137,14 @@ private fun AlarmEntity.toRingingUiState(
     val voiceMessage = displayedVoiceText
         ?.let { raw -> raw.stripDeliveryTags(generated = bucketText != null || voiceRandomPrompt) }
         ?.takeIf { it.isNotBlank() && playMode != AlarmPlayModes.ALARM_ONLY }
-    val ampm = context.getString(if (hour < 12) R.string.rd2_am else R.string.rd2_pm)
+    val ampm = context.getString(amPmRes(hour))
     return RingingUiState(
         label = customTitle,
         voiceText = voiceMessage,
         snoozeMinutes = snoozeMinutes,
         dateText = todayDateLabel(context),
         ampm = ampm,
-        timeText = alarmClockLabel(hour, minute),
+        timeText = clockLabel12(hour, minute),
         spokenTime = spokenClockLabel(context, ampm, hour, minute),
     )
 }
@@ -1157,17 +1160,7 @@ private fun todayDateLabel(context: android.content.Context): String {
     )
 }
 
-/** "6:30" 형태(12시간제, 분 0패딩) — 큰 시계 표시용. */
-private fun alarmClockLabel(hour: Int, minute: Int): String {
-    return "${hour12Of(hour)}:${"%02d".format(minute)}"
-}
-
 /** 말로 읽는 시각("오전 6시 30분" / "6:30 AM") — TalkBack 용. */
 private fun spokenClockLabel(context: android.content.Context, ampm: String, hour: Int, minute: Int): String {
-    return context.getString(R.string.rd_clock_spoken, ampm, hour12Of(hour), minute)
-}
-
-private fun hour12Of(hour: Int): Int {
-    val hour12 = hour % 12
-    return if (hour12 == 0) 12 else hour12
+    return context.getString(R.string.rd_clock_spoken, ampm, hour12(hour), minute)
 }

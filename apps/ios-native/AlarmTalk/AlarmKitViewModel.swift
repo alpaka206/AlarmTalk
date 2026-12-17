@@ -218,7 +218,7 @@ final class AlarmKitViewModel: ObservableObject {
     /// 임의로 잘라 무슨 말인지도 알 수 없다. 문구는 Live Activity 가 따옴표로 보여 준다
     /// (`AlarmLiveActivity.swift`). 알럿이 말할 것은 **어느 알람인가**다.
     nonisolated static func alertTitle(for record: LocalAlarmRecord) -> String {
-        let time = "\(record.meridiemLabel) \(record.clockLabel12h)"
+        let time = AlarmClockLabel.full(hour: record.hour, minute: record.minute)
         // 기본 이름("알람")은 이름이 없는 것으로 본다 — `AlarmDefaultLabel`.
         guard let label = AlarmDefaultLabel.custom(record.label) else { return time }
         return "\(time) · \(label)"
@@ -1220,7 +1220,7 @@ final class AlarmKitViewModel: ObservableObject {
             expectedVariants: loaded?.expectedVariants,
             languages: DefaultVoiceSubstitute.languages(
                 for: record,
-                deviceLanguage: VoiceStudioViewModel.appVoiceLanguage()
+                deviceLanguage: AppLanguage.current
             ),
             cachedURL: { [audioCache] key in audioCache.cachedURL(for: key) }
         )

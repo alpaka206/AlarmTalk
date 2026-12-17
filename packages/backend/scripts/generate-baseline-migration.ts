@@ -20,26 +20,14 @@
  * 확인한 뒤 `src/lib/migrations.ts` 에 붙인다.
  */
 import { createClient } from '@libsql/client';
-import { readFileSync } from 'node:fs';
-
-function loadEnv(path: string): Record<string, string> {
-  return Object.fromEntries(
-    readFileSync(path, 'utf8')
-      .split('\n')
-      .filter((line) => line.includes('=') && !line.trimStart().startsWith('#'))
-      .map((line) => {
-        const i = line.indexOf('=');
-        return [line.slice(0, i).trim(), line.slice(i + 1).trim().replace(/^["']|["']$/g, '')];
-      }),
-  );
-}
+import { loadEnvFile } from './env-file.ts';
 
 const envFileIndex = process.argv.indexOf('--env-file');
 if (envFileIndex < 0 || !process.argv[envFileIndex + 1]) {
   console.error('사용법: --env-file .dev.vars.prod');
   process.exit(1);
 }
-const vars = loadEnv(process.argv[envFileIndex + 1]!);
+const vars = loadEnvFile(process.argv[envFileIndex + 1]!);
 const db = createClient({
   url: vars.TURSO_DATABASE_URL!,
   authToken: vars.TURSO_AUTH_TOKEN,

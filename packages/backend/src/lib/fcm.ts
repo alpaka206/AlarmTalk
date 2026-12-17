@@ -1,3 +1,4 @@
+import { inPlaceholders } from './caller-ids';
 import type { Client } from '@libsql/client/web';
 import type { Env } from '../types';
 import { logStructured } from './logger';
@@ -82,7 +83,7 @@ async function getPushTargetsForUsers(
   const unique = Array.from(new Set(userIds.filter(Boolean)));
   const byUser = new Map<string, PushTarget[]>(unique.map((id) => [id, []]));
   if (unique.length === 0) return byUser;
-  const ph = unique.map(() => '?').join(', ');
+  const ph = inPlaceholders(unique);
   const result = await db.execute({
     sql: `SELECT u.id AS uid, u.google_id AS gid, pt.token, pt.platform FROM push_tokens pt
           JOIN users u ON u.id = pt.user_id
@@ -190,20 +191,27 @@ export async function pruneStaleTokens(db: Client, results: FcmSendResult[]): Pr
   // 보내고 여러 기기가 한꺼번에 UNREGISTERED 로 돌아오면 그 수만큼 왕복이 생겼다.
   // 플레이스홀더는 개수만큼 만들고 값은 예외 없이 `args` 로 넘긴다(SQL 규약).
   const tokens = stale.map((r) => r.token);
-  const placeholders = tokens.map(() => '?').join(', ');
+  await deletePushTokens(db, tokens, 'fcm.pruneStaleTokens', {
+    // 토큰 전문은 남기지 않는다 — 앞 8자만으로도 어느 기기였는지 대조는 된다.
+    samples: tokens.slice(0, 5).map((t) => t.slice(0, 8) + '...'),
+  });
+}
+
+/** 죽은 푸시 토큰을 한 문장으로 지우고 한 줄 남긴다. 실패해도 던지지 않는다(다음 발송이 다시 걸러낸다). */
+async function deletePushTokens(
+  db: Client,
+  tokens: string[],
+  at: string,
+  extra: Record<string, unknown> = {},
+): Promise<void> {
   try {
     await db.execute({
-      sql: `DELETE FROM push_tokens WHERE token IN (${placeholders})`,
+      sql: `DELETE FROM push_tokens WHERE token IN (${inPlaceholders(tokens)})`,
       args: tokens,
     });
-    logStructured('info', {
-      at: 'fcm.pruneStaleTokens',
-      removed: tokens.length,
-      // 토큰 전문은 남기지 않는다 — 앞 8자만으로도 어느 기기였는지 대조는 된다.
-      samples: tokens.slice(0, 5).map((t) => t.slice(0, 8) + '...'),
-    });
+    logStructured('info', { at, removed: tokens.length, ...extra });
   } catch (err) {
-    logStructured('error', { at: 'fcm.pruneStaleTokens', error: String(err) });
+    logStructured('error', { at, error: String(err) });
   }
 }
 
@@ -671,14 +679,5 @@ export async function sendBillingStateSignals(
 export async function pruneDeadApnsTokens(db: Client, results: ApnsSendResult[]): Promise<void> {
   const dead = results.filter((r) => !r.success && isDeadApnsToken(r.reason)).map((r) => r.token);
   if (dead.length === 0) return;
-  const placeholders = dead.map(() => '?').join(', ');
-  try {
-    await db.execute({
-      sql: `DELETE FROM push_tokens WHERE token IN (${placeholders})`,
-      args: dead,
-    });
-    logStructured('info', { at: 'push.apns.prune', removed: dead.length });
-  } catch (err) {
-    logStructured('error', { at: 'push.apns.prune', error: String(err) });
-  }
+  await deletePushTokens(db, dead, 'push.apns.prune');
 }

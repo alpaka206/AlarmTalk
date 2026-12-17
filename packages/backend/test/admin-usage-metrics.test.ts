@@ -139,6 +139,12 @@ describe('권한 출처', () => {
     expect(entitlementSourceFrom({ plan: null, hasSubscription: false })).toBe('free');
   });
 
+  it('유료 판정은 hasPersonalVoiceAccess 하나 — DB CHECK 에 남은 family 는 결제가 아니다', () => {
+    expect(entitlementSourceFrom({ plan: 'family', hasSubscription: false })).toBe('free');
+    expect(entitlementSourceFrom({ plan: '', hasSubscription: false })).toBe('free');
+    expect(entitlementSourceFrom({ plan: 'personal', hasSubscription: false })).toBe('paid');
+  });
+
   it('받는 순간 계정 상태로 찍는다', async () => {
     const rows = await db.execute(`SELECT user_id, entitlement_source FROM usage_events GROUP BY user_id`);
     const map = Object.fromEntries(rows.rows.map((r) => [String(r.user_id), String(r.entitlement_source)]));

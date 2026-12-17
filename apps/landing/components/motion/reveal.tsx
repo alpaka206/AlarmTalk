@@ -4,8 +4,8 @@ import type { CSSProperties, ElementType, ReactNode } from "react";
 import { motion, type Variants } from "motion/react";
 import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
 
-// House easing token (mirrors --ease-paper in globals.css).
-const EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+// House easing token (mirrors --ease-paper in globals.css). cycling-word.tsx 도 이것을 쓴다.
+export const EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export type RevealVariant = "caption" | "rise" | "heavy" | "wipe";
 

@@ -17,8 +17,7 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
-import java.security.MessageDigest
-import java.util.Locale
+import com.alarmtalk.app.core.sha256Hex
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -358,12 +357,6 @@ class PlayBillingManager(
     /** 계정 식별자 해시 — 호출부가 같은 계약으로 만들 수 있게 연다(서버와 공유하는 SHA-256 hex). */
     fun accountHashFor(userId: String?): String? =
         userId?.takeIf { it.isNotBlank() }?.let { sha256Hex(it) }
-
-    /** 계정 바인딩 계약(서버와 공유): SHA-256 hex 소문자 64자. */
-    private fun sha256Hex(value: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(Locale.ROOT, it) }
 
     /**
      * 앱 시작 시 호출: 결제는 됐지만 아직 서버 검증(acknowledge)이 끝나지 않은 구매를

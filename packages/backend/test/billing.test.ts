@@ -42,9 +42,10 @@ const PLAN_FREE = {
   is_active: 1,
 };
 
-function buildApp(userId = 'google-1') {
+// 인증 미들웨어는 users.id 를 PK·userId 로 심고, 토큰의 로그인 식별자(구글 sub)를 따로 둔다.
+function buildApp(userId = 'user-pk-1', loginId = 'google-1') {
   const app = new Hono<AppEnv>();
-  app.use('*', fakeAuthMiddleware(userId));
+  app.use('*', fakeAuthMiddleware(userId, 'user@test.com', loginId));
   app.route('/billing', billingRoutes);
   return app;
 }
@@ -56,7 +57,6 @@ beforeEach(() => {
 describe('POST /billing/checkout', () => {
   it('plus_personal → 200, subscription 생성 + users.plan=plus — 코드는 발급하지 않는다', async () => {
     mockDB.pushResult([PLAN_PLUS]); // SELECT plan
-    mockDB.pushResult([{ id: 'user-pk-1' }]); // SELECT user
     mockDB.pushResult([]); // 활성 구독 없음(취소할 것 없음)
     mockDB.pushResult([], 1); // INSERT subscription
     mockDB.pushResult([], 1); // UPDATE users.plan
@@ -96,7 +96,6 @@ describe('POST /billing/checkout', () => {
 
   it('subscription.expires_at 는 starts_at + period_days 후', async () => {
     mockDB.pushResult([PLAN_PLUS]);
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
@@ -146,14 +145,6 @@ describe('POST /billing/checkout', () => {
     expect(body.error_code).toBe('PLAN_INACTIVE');
   });
 
-  it('사용자 행 없음 → 404', async () => {
-    mockDB.pushResult([PLAN_PLUS]);
-    mockDB.pushResult([]); // no user
-    const app = buildApp();
-    const res = await app.request(jsonReq('POST', '/billing/checkout', { plan_key: 'personal' }));
-    expect(res.status).toBe(404);
-  });
-
   it('plan_key 미지정 → 400 + error_code PLAN_KEY_REQUIRED', async () => {
     const app = buildApp();
     const res = await app.request(jsonReq('POST', '/billing/checkout', {}));
@@ -188,15 +179,6 @@ describe('POST /billing/checkout', () => {
     expect(body.error_code).toBe('FREE_NOT_BILLABLE');
   });
 
-  it('사용자 없음 → error_code USER_NOT_FOUND', async () => {
-    mockDB.pushResult([PLAN_PLUS]);
-    mockDB.pushResult([]);
-    const app = buildApp();
-    const res = await app.request(jsonReq('POST', '/billing/checkout', { plan_key: 'personal' }));
-    const body = await res.json();
-    expect(body.error_code).toBe('USER_NOT_FOUND');
-  });
-
   it('malformed JSON body → plan_key 빈 문자열 → 400', async () => {
     const app = buildApp();
     const req = new Request('http://localhost/billing/checkout', {
@@ -220,7 +202,6 @@ describe('POST /billing/checkout', () => {
 
   it('period_days 가 0 또는 null 이면 기본값 30일 적용', async () => {
     mockDB.pushResult([{ ...PLAN_PLUS, period_days: 0 }]);
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
     mockDB.pushResult([], 1);
@@ -236,7 +217,6 @@ describe('POST /billing/checkout', () => {
 
   it('DB 에러 → 500', async () => {
     mockDB.pushResult([PLAN_PLUS]);
-    mockDB.pushResult([{ id: 'user-pk-1' }]);
     // subscription INSERT 가 에러를 발생시킴
     const app = buildApp();
     const origExecute = mockDB.client.execute;

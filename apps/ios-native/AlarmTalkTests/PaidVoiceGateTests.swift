@@ -265,11 +265,17 @@ final class PaidVoiceGateTests: XCTestCase {
     // MARK: - 타임스탬프 파싱
 
     /// 서버는 ISO8601 과 SQLite `datetime('now')` 형식을 섞어 내려준다.
-    func test_parseTimestamp_acceptsBothServerFormats() {
-        XCTAssertNotNil(PaidVoiceGate.parseTimestamp("2026-08-06T01:02:03Z"))
-        XCTAssertNotNil(PaidVoiceGate.parseTimestamp("2026-08-06T01:02:03.500Z"))
-        XCTAssertNotNil(PaidVoiceGate.parseTimestamp("2026-08-06 01:02:03"))
-        XCTAssertNil(PaidVoiceGate.parseTimestamp("아무거나"))
+    func test_serverTimestamp_acceptsBothServerFormats() {
+        XCTAssertNotNil(ServerTimestamp.parse("2026-08-06T01:02:03Z"))
+        XCTAssertNotNil(ServerTimestamp.parse("2026-08-06T01:02:03.500Z"))
+        XCTAssertNotNil(ServerTimestamp.parse("2026-08-06 01:02:03"))
+        XCTAssertNil(ServerTimestamp.parse("아무거나"))
+        XCTAssertNil(ServerTimestamp.parse(nil))
+        XCTAssertNil(ServerTimestamp.parse("  "))
+        // 시간대 표시가 없는 SQLite 꼴은 UTC 다 — ISO 의 Z 와 같은 순간이다.
+        XCTAssertEqual(ServerTimestamp.parse("2026-08-06 01:02:03"), ServerTimestamp.parse("2026-08-06T01:02:03Z"))
+        XCTAssertEqual(ServerTimestamp.parse(" 2026-08-06 01:02:03.500 "), ServerTimestamp.parse("2026-08-06T01:02:03.500Z"))
+        XCTAssertEqual(ServerTimestamp.parse("2026-08-06T10:02:03+09:00"), ServerTimestamp.parse("2026-08-06T01:02:03Z"))
     }
 }
 

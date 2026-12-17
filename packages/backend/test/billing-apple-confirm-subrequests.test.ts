@@ -82,7 +82,7 @@ let fetches = 0;
 
 async function confirmAs(caller: string) {
   const app = new Hono<AppEnv>();
-  app.use('*', async (c, next) => { c.set('userId', caller); await next(); });
+  app.use('*', async (c, next) => { c.set('userId', caller); c.set('userIdPK', caller); await next(); });
   app.route('/billing', billingApple);
   counts.db = 0;
   fetches = 0;

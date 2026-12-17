@@ -10,7 +10,7 @@ vi.mock('../src/lib/db', () => ({
   initDB: async () => {},
 }));
 
-import alarmRoutes from '../src/routes/alarm';
+import alarmRoutes from '../src/routes/alarm-mutation';
 import ttsRoutes from '../src/routes/tts';
 import userRoutes from '../src/routes/user';
 

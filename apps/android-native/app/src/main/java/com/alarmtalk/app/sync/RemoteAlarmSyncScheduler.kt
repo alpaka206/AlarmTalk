@@ -2,10 +2,8 @@ package com.alarmtalk.app.sync
 
 import android.content.Context
 import android.os.SystemClock
-import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -19,9 +17,6 @@ object RemoteAlarmSyncScheduler {
     private const val PERIODIC_WORK_NAME = "remote_alarm_periodic_sync"
     private const val ONE_TIME_WORK_NAME = "remote_alarm_immediate_sync"
 
-    private val networkConstraints = Constraints.Builder()
-        .setRequiredNetworkType(NetworkType.CONNECTED)
-        .build()
 
     fun ensurePeriodic(context: Context) {
         val request = PeriodicWorkRequestBuilder<RemoteAlarmSyncWorker>(

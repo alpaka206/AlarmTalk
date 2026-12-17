@@ -25,7 +25,7 @@ vi.mock('../src/lib/elevenlabs', () => ({
   }),
 }));
 
-import voiceRoutes from '../src/routes/voice';
+import voiceRoutes from '../src/routes/voice-profile';
 
 const ENV: Env = {
   ELEVENLABS_API_KEY: 'test-key',

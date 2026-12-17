@@ -1,9 +1,8 @@
 package com.alarmtalk.app
 
 import com.alarmtalk.app.alarm.AlarmStreamVolume
+import com.alarmtalk.app.alarm.openAlarmPreviewPlayer
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.util.Base64
@@ -25,7 +24,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal class VoiceOnboardingPreviewController(
+/**
+ * 알람 편집기의 목소리 미리듣기 — 목소리 고르기 시트의 인사말 '듣기' 와 '목소리 크기' 화면의 알람 크기 미리듣기.
+ *
+ * 둘 다 **울림과 같은 스트림**(`alarmSpeechAttributes` — USAGE_ALARM)으로 낸다(CLAUDE.md 「미리듣기는 울림과 같은
+ * 스트림이어야 한다」). 다른 것은 크기다 — 인사말은 목소리 탭의 인사말 '듣기'(`VoiceProfileManagementPanel.playGreeting`)
+ * 처럼 **스트림만** 맞추고(게인 그대로·기기 알람 볼륨을 올리지 않는다), 알람 크기 미리듣기는 울림과 같은 게인을 걸고
+ * 기기 알람 볼륨을 울림처럼 가득 올린다.
+ */
+internal class VoicePreviewController(
     private val context: Context,
     private val scope: CoroutineScope,
     private val downloadStockAudio: suspend (String) -> TtsMessageAudioResponse,
@@ -72,11 +79,10 @@ internal class VoiceOnboardingPreviewController(
                 return
             }
             // ⚠ **다른 모드로 듣던 중이면 토글로 흘려보내지 않는다**(2026-09-07 리뷰 33차).
-            //   목소리 시트의 미리듣기(USAGE_MEDIA)가 아직 울리는 채로 손을 떼면
-            //   [previewVoice] 의 같은-id 토글에 걸려 **틀던 샘플만 꺼지고 아무 소리도 안
-            //   난다** — 손을 뗀 순간은 토글이 아니다. 스트림은 바꿔 끼울 수 없으므로
-            //   (`AudioAttributes` 는 prepare 전에만 정해진다) 멈추고 알람 스트림으로 다시
-            //   튼다. iOS 는 스트림 구분이 없어 게인만 바꾸면 된다
+            //   목소리 시트의 인사말 미리듣기가 아직 울리는 채로 손을 떼면 [previewVoice] 의
+            //   같은-id 토글에 걸려 **틀던 샘플만 꺼지고 아무 소리도 안 난다** — 손을 뗀 순간은
+            //   토글이 아니다. 인사말은 기기 알람 볼륨을 올리지 않고 샘플 기록도 남기므로 멈추고
+            //   알람 크기 미리듣기로 다시 튼다. iOS 는 게인만 바꾼다
             //   (`VoiceStudioViewModel.ensureGreetingPreview`).
             stopPreview()
         }
@@ -103,12 +109,10 @@ internal class VoiceOnboardingPreviewController(
         stockClips: List<StockClip>,
         /**
          * 목소리 크기 화면에서 부를 때의 **알람 음량**(0~100). 주면 울릴 때와 같은
-         * 스트림(USAGE_ALARM)으로, 그 크기 그대로 들려준다.
+         * 게인을 걸고 기기 알람 볼륨을 울림처럼 올려, 그 크기 그대로 들려준다.
          *
-         * ⚠ **`null` 로 두는 자리(목소리 고르기·온보딩)와 뜻이 다르다.** 거기서는
-         * "이 사람 목소리가 어떤가" 를 듣는 것이라 미디어 볼륨이 맞고, 여기서는
-         * "이 설정이 얼마나 큰가" 를 재는 것이라 알람 볼륨이 아니면 잴 수가 없다
-         * (CLAUDE.md 「미리듣기는 울림과 같은 스트림이어야 한다」).
+         * `null`(목소리 고르기)은 "이 사람 목소리가 어떤가" 를 듣는 자리라 크기를 건드리지 않는다 —
+         * 스트림은 어느 쪽이든 울림과 같다(CLAUDE.md 「미리듣기는 울림과 같은 스트림이어야 한다」).
          */
         alarmVolumePercent: Int? = null,
     ) {
@@ -132,8 +136,9 @@ internal class VoiceOnboardingPreviewController(
         if (bundledRes != null) {
             previewRequestId += 1
             stopPreview(invalidateRequest = false)
-            val player = createPlayer(resId = bundledRes, uri = null, alarmVolumePercent = alarmVolumePercent)
-                ?: return
+            val player = runCatching {
+                createPlayer(Uri.parse("android.resource://${context.packageName}/$bundledRes"), alarmVolumePercent)
+            }.getOrNull() ?: return
             playingVoiceId = voiceProfileId
             if (alarmVolumePercent != null) raiseAlarmStreamForPreview()
             var sample: com.alarmtalk.app.data.SamplePlayback? = null
@@ -172,11 +177,7 @@ internal class VoiceOnboardingPreviewController(
                     val ext = response.audioFormat.ifBlank { "mp3" }
                     File(context.cacheDir, "voice_onboarding_preview.$ext").apply { writeBytes(bytes) }
                 }
-                val player = createPlayer(
-                    resId = null,
-                    uri = Uri.fromFile(file),
-                    alarmVolumePercent = alarmVolumePercent,
-                ) ?: error("Failed to create greeting preview player.")
+                val player = createPlayer(Uri.fromFile(file), alarmVolumePercent)
                 if (previewRequestId != requestId) {
                     player.release()
                     return@runCatching
@@ -223,25 +224,11 @@ internal class VoiceOnboardingPreviewController(
         }
 
     /**
-     * 미리듣기 플레이어를 만든다. [alarmVolumePercent] 가 있으면 알람 스트림·그 게인으로,
-     * 없으면 예전처럼 기본(미디어) 스트림으로 만든다.
+     * 미리듣기 플레이어를 만든다 — 언제나 울림과 같은 스트림이다(`openAlarmPreviewPlayer`, 실패하면 던진다).
+     * [alarmVolumePercent] 가 있으면 그 게인을 건다. 없으면(인사말) 게인을 건드리지 않는다.
      */
-    private fun createPlayer(resId: Int?, uri: Uri?, alarmVolumePercent: Int?): MediaPlayer? {
-        val attributes = alarmVolumePercent?.let {
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-        }
-        val player = when {
-            resId != null && attributes != null ->
-                MediaPlayer.create(context, resId, attributes, AudioManager.AUDIO_SESSION_ID_GENERATE)
-            resId != null -> MediaPlayer.create(context, resId)
-            uri != null && attributes != null ->
-                MediaPlayer.create(context, uri, null, attributes, AudioManager.AUDIO_SESSION_ID_GENERATE)
-            uri != null -> MediaPlayer.create(context, uri)
-            else -> null
-        } ?: return null
+    private fun createPlayer(uri: Uri, alarmVolumePercent: Int?): MediaPlayer {
+        val player = openAlarmPreviewPlayer { setDataSource(context, uri) }
         alarmVolumePercent?.let {
             // 울릴 때와 같은 매핑을 쓴다 — 여기만 다른 식으로 계산하면 미리듣기와 알람이 어긋난다.
             val gain = com.alarmtalk.app.alarm.VoiceVolumeRamp.targetVolume(it)
@@ -261,7 +248,7 @@ internal class VoiceOnboardingPreviewController(
      */
     private fun raiseAlarmStreamForPreview() {
         alarmVolumePreview = true
-        AlarmStreamVolume.applyForRinging(context, RINGING_STREAM_PERCENT, AlarmStreamVolume.Owner.PREVIEW)
+        AlarmStreamVolume.applyForRinging(context, AlarmStreamVolume.Owner.PREVIEW)
     }
 
     /** 올린 적이 있으면 되돌린다. 없으면 아무 일도 하지 않는다(멱등). */
@@ -279,14 +266,14 @@ internal class VoiceOnboardingPreviewController(
 }
 
 @Composable
-internal fun rememberVoiceOnboardingPreviewController(
+internal fun rememberVoicePreviewController(
     onDownloadStockAudio: suspend (String) -> TtsMessageAudioResponse,
-): VoiceOnboardingPreviewController {
+): VoicePreviewController {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentDownloadStockAudio = rememberUpdatedState(onDownloadStockAudio)
     val controller = remember(context, scope) {
-        VoiceOnboardingPreviewController(
+        VoicePreviewController(
             context = context,
             scope = scope,
             downloadStockAudio = { messageId -> currentDownloadStockAudio.value(messageId) },
@@ -297,9 +284,3 @@ internal fun rememberVoiceOnboardingPreviewController(
     }
     return controller
 }
-
-/**
- * 미리듣기가 맞추는 기기 알람 스트림 크기 — **울림과 같은 값**이어야 한다
- * (`RingingService.NEUTRAL_STREAM_PERCENT`).
- */
-private const val RINGING_STREAM_PERCENT = 100

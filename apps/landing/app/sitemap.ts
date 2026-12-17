@@ -1,6 +1,6 @@
 ﻿import type { MetadataRoute } from "next";
 import { routing } from "@/i18n/routing";
-import { indexedLocales, localeUrl } from "@/lib/site";
+import { indexedLocales, languageAlternates, localeUrl } from "@/lib/site";
 
 // contact 는 스토어 지원 URL 로만 살아 있는 비공개 페이지라 사이트맵에 넣지 않는다.
 const PAGES = ["", "pricing", "faq", "privacy", "terms", "account-deletion"] as const;
@@ -22,14 +22,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
             ? 1
             : 0.8
           : 0.5,
-      alternates: {
-        languages: {
-          ...Object.fromEntries(
-            indexedLocales(page).map((l) => [l, localeUrl(l, page)]),
-          ),
-          "x-default": localeUrl(routing.defaultLocale, page),
-        },
-      },
+      alternates: { languages: languageAlternates(page, localeUrl) },
     })),
   );
 }

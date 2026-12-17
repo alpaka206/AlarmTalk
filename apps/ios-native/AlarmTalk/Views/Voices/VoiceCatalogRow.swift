@@ -184,15 +184,7 @@ struct VoiceSectionCard<Content: View>: View {
                     content()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    theme.palette.surface,
-                    in: RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
-                        .stroke(theme.palette.cardBorder, lineWidth: 1)
-                )
+                .wakerCardSurface(radius: theme.shapes.vocaCard, clipsContent: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -191,30 +191,10 @@ enum PaidVoiceGate {
         if status == "canceled" || status == "expired" { return false }
 
         // 만료 시각이 있으면 그때까지만 유효하다.
-        if let expires = subscription.expiresAt.nilIfBlank, let expiryDate = parseTimestamp(expires) {
+        if let expiryDate = ServerTimestamp.parse(subscription.expiresAt) {
             return expiryDate > now
         }
         // 만료를 모르면 회수하지 않는다(fail-open).
         return true
-    }
-
-    /// 서버는 `expires_at` 을 ISO8601 로도, SQLite `datetime('now')` 형식
-    /// (`YYYY-MM-DD HH:MM:SS`, UTC)으로도 내려준다. 둘 다 받아들인다.
-    ///
-    /// ⚠ 포매터를 static 으로 캐시하지 않는다 — `ISO8601DateFormatter`/`DateFormatter` 는
-    /// `Sendable` 이 아니라 Swift 6 에서 공유 가변 상태가 된다. 예약은 자주 일어나는 일이
-    /// 아니라 매번 만들어도 무해하다.
-    static func parseTimestamp(_ raw: String) -> Date? {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso.date(from: raw) { return date }
-        iso.formatOptions = [.withInternetDateTime]
-        if let date = iso.date(from: raw) { return date }
-
-        let sqlite = DateFormatter()
-        sqlite.locale = Locale(identifier: "en_US_POSIX")
-        sqlite.timeZone = TimeZone(identifier: "UTC")
-        sqlite.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return sqlite.date(from: raw)
     }
 }

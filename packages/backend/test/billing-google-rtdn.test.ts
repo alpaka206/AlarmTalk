@@ -30,8 +30,8 @@ vi.mock('../src/lib/google-oauth', () => ({
 import billingGoogleRtdn, {
   parseDeveloperNotification,
   decideSubscriptionAction,
-  selectAuthoritativeLineItem,
 } from '../src/routes/billing-google-rtdn';
+import { selectAuthoritativeLineItem } from '../src/lib/play-subscriptions';
 
 function pubsubEnvelope(notification: unknown): { message: { data: string } } {
   const json = JSON.stringify(notification);

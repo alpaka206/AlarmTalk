@@ -1,8 +1,9 @@
 package com.alarmtalk.app
 
 import android.Manifest
-import android.app.AlarmManager
 import android.app.NotificationManager
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,7 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.core.app.NotificationManagerCompat
+import com.alarmtalk.app.alarm.exactAlarmsAllowed
+import com.alarmtalk.app.core.AlarmTalkLog
+import com.alarmtalk.app.alarm.notificationsAllowed
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.lifecycle.Lifecycle
@@ -49,17 +52,10 @@ internal data class PermissionSnapshot(
 
     companion object {
         fun read(context: Context): PermissionSnapshot {
-            val alarmManager = requireNotNull(context.getSystemService<AlarmManager>())
-            val notificationManager = NotificationManagerCompat.from(context)
             val platformNotificationManager = requireNotNull(context.getSystemService<NotificationManager>())
 
-            val exactAlarms = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                alarmManager.canScheduleExactAlarms()
-            val notificationRuntimeGranted =
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                    PackageManager.PERMISSION_GRANTED
-            val notifications = notificationRuntimeGranted && notificationManager.areNotificationsEnabled()
+            val exactAlarms = context.exactAlarmsAllowed()
+            val notifications = context.notificationsAllowed()
             val fullScreenIntent = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
                 platformNotificationManager.canUseFullScreenIntent()
 
@@ -113,6 +109,24 @@ internal fun Context.shouldRequestNotificationRuntimePermission(): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
+
+internal fun Context.openExactAlarmSettings() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+
+    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+        data = Uri.parse("package:$packageName")
+    }
+    startSettingsActivity(intent)
+}
+
+internal fun Context.openFullScreenIntentSettings() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+
+    val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+        data = Uri.parse("package:$packageName")
+    }
+    startSettingsActivity(intent)
+}
 
 internal fun Context.openNotificationSettings() {
     val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
@@ -180,4 +194,25 @@ internal fun PermissionGateDialog(
             listOf(allow)
         },
     )
+}
+
+internal fun Context.startSettingsActivity(intent: Intent) {
+    if (this !is Activity) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching {
+        startActivity(intent)
+    }.recoverCatching { error ->
+        if (error is ActivityNotFoundException) {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                },
+            )
+        } else {
+            throw error
+        }
+    }.onFailure { error ->
+        AlarmTalkLog.reportError("Failed to open settings", error)
+    }
 }

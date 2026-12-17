@@ -1,3 +1,4 @@
+import { inPlaceholders } from './caller-ids';
 import type { Client, InStatement } from '@libsql/client';
 import { withWriteTransaction, type DbExecutor } from './transactions';
 import {
@@ -13,7 +14,7 @@ import {
   expireSubscriptionIfDue,
   reconcileStoreSubscription,
 } from './billing-reconciliation';
-import { PAID_PLAN_TYPES, planTypeToUserPlan } from '../routes/billing-helpers';
+import { hasPersonalVoiceAccess, PAID_PLAN_TYPES, planTypeToUserPlan } from './billing-helpers';
 import { notifyDowngradedAlarms, sendBillingStateSignals } from './fcm';
 import type { Env } from '../types';
 
@@ -100,7 +101,7 @@ export async function findStoreTransactionsForSubscriptions(
 ): Promise<SubscriptionStoreTransaction[]> {
   if (subscriptionIds.length === 0) return [];
   // IN 플레이스홀더는 개발자 고정 조각(값 개수만큼 `?`) — 값은 전부 ?-바인딩.
-  const inPh = subscriptionIds.map(() => '?').join(', ');
+  const inPh = inPlaceholders(subscriptionIds);
   const res = await db.execute({
     sql: `SELECT provider, provider_transaction_id, product_id, subscription_id
           FROM store_transactions WHERE subscription_id IN (${inPh})`,
@@ -256,7 +257,7 @@ function paidVoiceRetentionUpsertStatement(
 
 /**
  * 지금 유료 권한이 살아 있는가 — 보관 만료 삭제 직전의 마지막 안전장치.
- * 활성 구독(만료 전) 또는 users.plan 이 무료가 아니면 유료로 본다. 둘 중 하나만 봐도
+ * 활성 구독(만료 전) 또는 users.plan 이 유료(`hasPersonalVoiceAccess`)면 유료로 본다. 둘 중 하나만 봐도
  * 대부분 맞지만, 어느 한쪽만 갱신하고 다른 쪽을 놓친 경로가 있어 둘 다 확인한다(행이 없으면 무료).
  */
 export async function hasActivePaidEntitlement(db: DbExecutor, userPk: string): Promise<boolean> {
@@ -270,8 +271,7 @@ export async function hasActivePaidEntitlement(db: DbExecutor, userPk: string): 
   });
   const row = res.rows[0];
   if (!row) return false;
-  const plan = (row.plan as string | null) ?? 'free';
-  return Number(row.active_subs ?? 0) > 0 || (plan !== 'free' && plan.trim() !== '');
+  return Number(row.active_subs ?? 0) > 0 || hasPersonalVoiceAccess(row.plan);
 }
 
 export async function clearPaidVoiceRetention(db: DbExecutor, userPk: string): Promise<void> {
@@ -543,7 +543,7 @@ export async function resolvePlanAfterSuspend(
     typeof excludeSubscriptionIds === 'string' ? [excludeSubscriptionIds] : excludeSubscriptionIds,
   );
   if (excluded.size) {
-    const placeholders = [...excluded].map(() => '?').join(', ');
+    const placeholders = inPlaceholders([...excluded]);
     await db.execute({
       sql: `UPDATE subscriptions SET entitlement_state = 'suspended', updated_at = datetime('now')
             WHERE user_id = ? AND status = 'active' AND id IN (${placeholders})`,
@@ -700,7 +700,7 @@ export async function notifyBillingStateChanged(
   if (!hasFirebase && !hasApns) return;
   try {
     const res = await db.execute({
-      sql: `SELECT user_id FROM paid_voice_retention WHERE user_id IN (${unique.map(() => '?').join(', ')})`,
+      sql: `SELECT user_id FROM paid_voice_retention WHERE user_id IN (${inPlaceholders(unique)})`,
       args: unique,
     });
     await sendBillingStateSignals(db, env as ExpiryEnv, {

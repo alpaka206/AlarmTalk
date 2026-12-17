@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -42,7 +41,6 @@ internal val WakerDialogShape = RoundedCornerShape(28.dp)  // 모든 모달 다�
 internal val WakerSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) // 바텀시트 컨테이너 표준(다이얼로그 28dp와 동일 스케일, 상단만)
 internal val WakerPillShape = RoundedCornerShape(999.dp)   // 완전 캡슐(pill) — 진행바·세그먼트·상태 배지
 
-/** 오버레이/코치마크 스크림 — 테마 무관 고정 농도 rgba(5,8,14,.74). */
 /**
  * 한 줄에 나란히 놓이는 컨트롤의 **공통 치수** — 입력칸과 그 옆 버튼이 같이 쓴다.
  *
@@ -59,15 +57,23 @@ internal val WakerPillShape = RoundedCornerShape(999.dp)   // 완전 캡슐(pill
  */
 internal val WakerControlHeight = 48.dp
 
+/** 오버레이/코치마크 스크림 — 테마 무관 고정 농도 rgba(5,8,14,.74). */
 internal val WakerScrimColor = Color(0xBD05080E)
+
+/**
+ * 새벽 네이비 장면의 위·아래 끝 색 — 로그인(`AuthBackdrop`)·목소리 온보딩·다크 홈 그라데이션이 같이 쓴다.
+ * 시스템 바도 이 두 색에 맞춘다(`SceneSystemBars`).
+ */
+internal val NavySceneTop = Color(0xFF1A2A52)
+internal val NavySceneBottom = Color(0xFF070C1D)
 
 // 탭·하위 전체화면이 공유하는 새벽 네이비 그라데이션 배경(로그인 딥네이비 감성)의 단일 출처.
 // 탭(AlarmListScreen)과 설정/약관 동의 등 하위 화면이 같은 브러시를 써서
-// 화면 전환 시 배경 톤이 튀지 않는다. 라이트/다크 2종.
+// 화면 전환 시 배경 톤이 튀지 않는다. 라이트/다크 2종. 다크는 로그인 배경(`AuthBackdrop`)과 같다.
 internal val HomeGradientDark = androidx.compose.ui.graphics.Brush.verticalGradient(
-    0f to Color(0xFF1A2A52),
+    0f to NavySceneTop,
     0.55f to Color(0xFF0E1938),
-    1f to Color(0xFF070C1D),
+    1f to NavySceneBottom,
 )
 internal val HomeGradientLight = androidx.compose.ui.graphics.Brush.verticalGradient(
     0f to Color(0xFFF4F7FD),
@@ -75,10 +81,10 @@ internal val HomeGradientLight = androidx.compose.ui.graphics.Brush.verticalGrad
     1f to Color(0xFFBED2EF),
 )
 
-/** 현재 테마 명암에 맞는 홈 그라데이션 — 시스템 값이 아니라 앱이 실제 쓰는 컬러스킴 기준. */
+/** 현재 테마 명암에 맞는 홈 그라데이션 — 시스템 값이 아니라 앱이 실제 쓰는 스킴 기준([LocalIsDarkTheme]). */
 @Composable
 internal fun homeGradientBrush(): androidx.compose.ui.graphics.Brush =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) HomeGradientDark else HomeGradientLight
+    if (LocalIsDarkTheme.current) HomeGradientDark else HomeGradientLight
 
 
 /**
@@ -94,7 +100,7 @@ private val WakerCardBorderDark = Color(0xFF5A6A9C)
 
 @Composable
 internal fun wakerCardBorder(alpha: Float = 1f): BorderStroke {
-    val darkScheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val darkScheme = LocalIsDarkTheme.current
     // 라이트는 흰 카드가 배경과 붙지 않을 정도면 되므로 기존 토큰 그대로다.
     val color = if (darkScheme) WakerCardBorderDark else MaterialTheme.colorScheme.outlineVariant
     return BorderStroke(1.dp, color.copy(alpha = alpha))

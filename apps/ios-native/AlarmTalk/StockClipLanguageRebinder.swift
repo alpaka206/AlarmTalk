@@ -65,7 +65,7 @@ struct StockClipLanguageRebinder {
     func rebindIfLanguageChanged(
         session: AuthSession?,
         clips: [StockClip],
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         expectedVariants: ExpectedVariantCounts? = nil,
         /// `GET /tts/stock-clips` 의 `legacy_bucket_hints` — messageId → 테마.
         legacyHints: [String: String] = [:],
@@ -134,7 +134,7 @@ struct StockClipLanguageRebinder {
     func requestMissingSajuFortuneSupplements(
         session: AuthSession?,
         clips: [StockClip],
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         callerUserId: String?
     ) async -> Int {
         guard let token = session?.token else { return 0 }
@@ -429,7 +429,7 @@ struct StockClipLanguageRebinder {
     ///   명시한다. 안드로이드 짝과 같은 이름이다.
     func hasPendingReplacement(
         clips: [StockClip],
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         manifestFetched: Bool,
         legacyHints: [String: String] = [:],
         /// 지금 로그인한 계정. 남의 알람 때문에 이 계정을 가두지 않는다.
@@ -453,7 +453,7 @@ struct StockClipLanguageRebinder {
     @discardableResult
     func pruneReplacedStockAudio(
         clips: [StockClip],
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         expectedVariants: ExpectedVariantCounts? = nil,
         /// ⚠ **재바인딩과 같은 힌트를 넘길 것.** 여기만 힌트 없이 물으면 [needsRebind] 가
         /// 버킷 없는 옛 행을 false 로 돌려줘, **아직 갈아타지 않은 알람을 두고 파일을 지운다.**
@@ -565,7 +565,7 @@ struct StockClipLanguageRebinder {
     func rebindLiveGenerationRows(
         session: AuthSession?,
         clips: [StockClip],
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         expectedVariants: ExpectedVariantCounts? = nil,
         /// 지금 로그인한 계정. 남의 알람을 건드리지 않기 위해 반드시 넘긴다.
         callerUserId: String? = nil

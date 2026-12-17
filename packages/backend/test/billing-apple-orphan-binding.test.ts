@@ -39,7 +39,7 @@ const CALLER = '33333333-3333-4333-8333-333333333333';
 
 async function confirm(caller = CALLER) {
   const app = new Hono<AppEnv>();
-  app.use('*', async (c, next) => { c.set('userId', caller); await next(); });
+  app.use('*', async (c, next) => { c.set('userId', caller); c.set('userIdPK', caller); await next(); });
   app.route('/billing', billingApple);
   return app.request('/billing/apple/confirm', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

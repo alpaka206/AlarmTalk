@@ -12,6 +12,7 @@
  */
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { readEnvVar } from './env-file.ts';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 
@@ -22,10 +23,7 @@ if (files.length === 0) {
 }
 
 function readVar(file: string, key: string): string {
-  const line = readFileSync(file, 'utf8')
-    .split('\n')
-    .find((l) => l.startsWith(`${key}=`));
-  return (line?.slice(key.length + 1) ?? '').trim().replace(/^"(.*)"$/, '$1');
+  return readEnvVar(file, key) ?? '';
 }
 
 function writeVar(file: string, key: string, value: string): void {

@@ -26,6 +26,7 @@ import { fetchWeatherSource, logWeatherFetch } from './weather-fetch';
 import { WEATHER_PROXY_CODE } from './weather-signal';
 import {
   addDaysToDate,
+  HOUR_MS,
   httpFailure,
   MIXED_PRECIPITATION_IS_SNOW,
   WeatherSourceError,
@@ -35,7 +36,6 @@ import {
 
 type JmaSource = Extract<WeatherSource, { kind: 'jma' }>;
 
-const HOUR_MS = 60 * 60 * 1000;
 /** 단기 발표(`[0].reportDatetime`)를 믿는 나이. 정시 발표 간격이 최대 12시간(17시 → 05시)이라 1시간 여유. */
 export const JMA_SHORT_MAX_AGE_MS = 13 * HOUR_MS;
 /** 주간 발표(`[1].reportDatetime`)를 믿는 나이. 11·17시 발표라 간격이 최대 18시간(17시 → 11시). */

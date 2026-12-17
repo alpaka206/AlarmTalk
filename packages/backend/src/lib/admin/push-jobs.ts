@@ -12,8 +12,9 @@
  *   끝에 수신 거부 방법을 붙인다(정보통신망법 제50조). 시간 밖이면 걸음이 멈추고 다음 날 이어 보낼 수 있다.
  * - 같은 기록을 두 창이 동시에 걷지 않도록 커서를 **비교 후 교체**로 넘긴다 — 진 쪽은 보내지 않는다.
  */
+import { kstHour } from '../kst';
 import type { Client } from '@libsql/client/web';
-import type { ErrorCode } from '@alarmtalk/shared';
+import { normalizeEmail, type ErrorCode } from '@alarmtalk/shared';
 import type { Env } from '../../types';
 import {
   SOCIAL_CHANNEL_ID,
@@ -142,9 +143,6 @@ export function assertAdPushAllowed(env: Pick<Env, 'ADMIN_AD_PUSH_ENABLED'>, kin
   }
 }
 
-export function kstHour(nowMs: number): number {
-  return new Date(nowMs + 9 * 60 * 60 * 1000).getUTCHours();
-}
 
 export function isWithinAdHours(nowMs: number): boolean {
   const h = kstHour(nowMs);
@@ -208,7 +206,7 @@ export async function sendTestPush(
   if (copy.kind === 'ad' && !isWithinAdHours(nowMs)) {
     throw new AdminPushError('ADMIN_PUSH_OUTSIDE_AD_HOURS', '광고 알림은 오전 8시부터 오후 9시 전까지만 보낼 수 있어요.');
   }
-  const normalized = email.trim().toLowerCase();
+  const normalized = normalizeEmail(email);
   if (!normalized) throw new AdminPushError('ADMIN_PUSH_TEST_RECIPIENT_NOT_FOUND', '받을 계정의 이메일을 적어 주세요.');
   const user = await db.execute({
     sql: `SELECT id FROM users WHERE lower(email) = ? LIMIT 1`,

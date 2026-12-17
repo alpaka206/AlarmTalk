@@ -329,7 +329,7 @@ struct SettingsView: View {
 }
 
 /// 라벨 + (선택) 값 + chevron 행. 설정·더보기 두 화면이 함께 쓴다.
-/// Android `SettingsRow`(`ui/settings/SettingsScreenComponents.kt`)·`MenuTabRow`(`ui/home/HomeComponents.kt`)와 같은 값이다 —
+/// Android `SettingsRow`(`ui/settings/SettingsScreenComponents.kt` — 설정·더보기 공용)와 같은 값이다 —
 /// 최소 높이 52, 좌우 12(카드 안쪽 여백 8 과 합쳐 글자가 카드 끝에서 20), 이름 bodyLarge SemiBold, 값 bodyMedium SemiBold
 /// primary, 꺾쇠 칸 20, 사이 12. 선행 아이콘은 두지 않는다.
 struct SettingsValueButton: View {
@@ -339,7 +339,7 @@ struct SettingsValueButton: View {
     var value: String? = nil
     /// 행 아래 작은 안내(예: 되짚지 못한 옛 지역의 "목록에서 다시 골라 주세요"). 없으면 안 그린다.
     var note: String? = nil
-    /// 행의 위아래 여백 — 설정 행 6(`SettingsRow`), 더보기 행 8(`MenuTabRow`). 한 줄 행은 최소 높이 52 가 정한다.
+    /// 행의 위아래 여백 — 설정 행 6, 더보기 행 8(둘 다 안드로이드 `SettingsRow` 의 `verticalPadding`). 한 줄 행은 최소 높이 52 가 정한다.
     var verticalPadding: CGFloat = 6
     /// 이 행이 시작한 일이 도는 중이면 꺾쇠 자리에 진행 표시를 그린다(더보기의 회원 탈퇴 신청).
     var showsProgress: Bool = false

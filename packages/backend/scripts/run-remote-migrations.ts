@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { argValue } from './env-file.ts';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const BACKEND_DIR = resolve(SCRIPT_DIR, '..');
@@ -11,16 +12,6 @@ const DEFAULT_BASE_URLS = {
 } as const;
 
 type EnvName = keyof typeof DEFAULT_BASE_URLS;
-
-function argValue(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    if (arg === name) return argv[i + 1];
-    if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
-  }
-  return undefined;
-}
 
 function parseEnvName(): EnvName {
   const value = argValue('--env') ?? process.argv.slice(2).find((arg) => !arg.startsWith('--'));

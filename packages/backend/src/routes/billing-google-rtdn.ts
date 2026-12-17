@@ -5,9 +5,14 @@ import { withWriteTransaction } from '../lib/transactions';
 import { logStructured } from '../lib/logger';
 import { getGoogleAccessToken, parseServiceAccountJson } from '../lib/google-oauth';
 import {
+  ANDROID_PUBLISHER_SCOPE,
+  ENTITLED_STATES,
   getPlaySubscriptionV2,
   googlePaymentAnchor,
+  googlePlanKeyFromProductId,
+  isRecoverablePlayState,
   selectAuthoritativeLineItem,
+  type SubscriptionV2Response,
 } from '../lib/play-subscriptions';
 import { applyStoreEntitlement, loadPlanByKey } from '../lib/store-billing';
 import { purchaseBelongsToUser } from '../lib/purchase-account-binding';
@@ -21,14 +26,7 @@ import {
   reconcileStoreSubscription,
 } from '../lib/billing-reconciliation';
 import { timingSafeEqualStr } from '../lib/timing-safe-equal';
-import {
-  acknowledgeGoogleSubscription,
-  ANDROID_PUBLISHER_SCOPE,
-  ENTITLED_STATES,
-  googlePlanKeyFromProductId,
-  isRecoverablePlayState,
-  type SubscriptionV2Response,
-} from './billing-google';
+import { acknowledgeGoogleSubscription } from './billing-google';
 
 // MARK: - POST /api/billing/google/rtdn  (공개 라우트, 사용자 인증 없음)
 //
@@ -106,8 +104,6 @@ export function decideSubscriptionAction(
   }
   return 'deactivate';
 }
-
-export { selectAuthoritativeLineItem };
 
 const billingGoogleRtdn = new Hono<AppEnv>();
 

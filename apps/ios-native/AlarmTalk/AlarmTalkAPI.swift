@@ -501,7 +501,7 @@ final class AlarmTalkAPI: @unchecked Sendable {
               let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]) else {
             return nil
         }
-        return KoreanLunarHolidayEngine.epochDay(year: y, month: m, day: d)
+        return SajuFortune.epochDay(year: y, month: m, day: d)
     }
 
     /// - Parameter refreshStoreState: `true` 면 서버가 **애플에 직접 물어** 갱신 상태를
@@ -910,21 +910,9 @@ final class AlarmTalkAPI: @unchecked Sendable {
         MultipartFile(
             fieldName: fieldName,
             fileName: Self.multipartUploadFileName(fileURL: fileURL, originalName: fileName),
-            mimeType: mimeType(for: fileURL),
+            mimeType: AudioCacheStore.knownMimeType(forExtension: fileURL.pathExtension) ?? "application/octet-stream",
             data: try Data(contentsOf: fileURL)
         )
-    }
-
-    private func mimeType(for fileURL: URL) -> String {
-        switch fileURL.pathExtension.lowercased() {
-        case "m4a": return "audio/mp4"
-        case "mp3": return "audio/mpeg"
-        case "wav": return "audio/wav"
-        case "caf": return "audio/x-caf"
-        case "aac": return "audio/aac"
-        case "webm": return "audio/webm"
-        default: return "application/octet-stream"
-        }
     }
 }
 
@@ -974,7 +962,8 @@ enum APIError: LocalizedError {
         return false
     }
 
-    /// 매핑된 백엔드 error_code 가 있으면 노출. VoiceStudioViewModel.mapVoiceError 가 사용.
+    /// 서버 응답의 `error_code`(없으면 nil). `APIError.server` 는 응답 해석(`interpret`) 한 곳에서만 만들어지고
+    /// 거기서 이미 채우므로, 문구(message)에서 코드를 다시 긁어낼 일은 없다.
     var serverErrorCode: String? {
         if case .server(_, _, let code) = self { return code }
         return nil

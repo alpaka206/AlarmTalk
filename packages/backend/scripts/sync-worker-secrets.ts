@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REQUIRED_SECRET_KEYS, selectWorkerSecrets } from './worker-secret-keys.ts';
+import { loadEnvFile } from './env-file.ts';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const BACKEND_DIR = resolve(SCRIPT_DIR, '..');
@@ -38,31 +38,11 @@ function parseArgs(argv: string[]): { envName: 'dev' | 'production'; envFile: st
   };
 }
 
-function stripQuotes(value: string): string {
-  const trimmed = value.trim();
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1);
-  }
-  return trimmed;
-}
-
-function loadEnvFile(path: string): Record<string, string> {
-  if (!existsSync(path)) {
-    throw new Error(`Env file not found: ${path}`);
-  }
-
-  const values: Record<string, string> = {};
-  for (const raw of readFileSync(path, 'utf8').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq < 0) continue;
-    const key = line.slice(0, eq).trim();
-    const value = stripQuotes(line.slice(eq + 1));
-    // ⚠ 이 파서는 **줄 단위**라 여러 줄 값을 담을 수 없다. PEM 을 그대로 붙여넣으면
+/** 공용 파서(`env-file.ts`)로 읽고, 잘린 PEM 을 막는다. */
+function loadSecretsFile(path: string): Record<string, string> {
+  const values = loadEnvFile(path);
+  for (const [key, value] of Object.entries(values)) {
+    // ⚠ 파서는 **줄 단위**라 여러 줄 값을 담을 수 없다. PEM 을 그대로 붙여넣으면
     // 첫 줄만 올라가는데, 업로드는 성공하고 런타임에서만 조용히 실패한다.
     // 한 줄에 `\n` 이스케이프로 넣어야 한다 — 실수를 여기서 잡는다.
     if (value.includes('BEGIN ') && !value.includes('END ')) {
@@ -70,14 +50,13 @@ function loadEnvFile(path: string): Record<string, string> {
         `${key}: PEM 이 잘렸다(첫 줄만 들어옴). 한 줄에 \\n 이스케이프로 넣을 것.`,
       );
     }
-    values[key] = value;
   }
   return values;
 }
 
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
-  const values = loadEnvFile(args.envFile);
+  const values = loadSecretsFile(args.envFile);
 
   const missingRequired = REQUIRED_SECRET_KEYS.filter((key) => !values[key]?.trim());
   if (missingRequired.length > 0) {

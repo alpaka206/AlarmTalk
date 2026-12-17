@@ -29,7 +29,7 @@ import type { WeatherRegion } from '@alarmtalk/shared';
 import { isSubrequestLimitError, isTimeoutError, type WeatherSourceKind } from './weather-fetch';
 import { CODED_SOURCE_RAIN_PROBABILITY_THRESHOLD, type WeatherSignalInput } from './weather-signal';
 
-const HOUR_MS = 60 * 60 * 1000;
+export const HOUR_MS = 60 * 60 * 1000;
 
 /**
  * 오늘 행의 극값을 이어받을 수 있는 저장 행의 나이 상한. 읽기 경로가 행을 믿는 나이

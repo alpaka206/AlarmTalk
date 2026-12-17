@@ -1,3 +1,4 @@
+import { sha256Hex } from './jose';
 import type { DbExecutor } from './transactions';
 
 /**
@@ -35,8 +36,7 @@ export async function manualRequestFingerprint(parts: {
   text: string;
 }): Promise<string> {
   const data = new TextEncoder().encode(`${parts.voiceProfileId}\u0000${parts.language}\u0000${parts.text}`);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-  return Array.from(digest.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+  return (await sha256Hex(data)).slice(0, 32);
 }
 
 export type ClaimOutcome =

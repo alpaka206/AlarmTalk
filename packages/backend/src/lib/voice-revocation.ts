@@ -1,3 +1,4 @@
+import { inPlaceholders } from './caller-ids';
 import type { DbExecutor } from './transactions';
 
 /**
@@ -66,7 +67,7 @@ export async function revokeDeletedVoices(
   const voiceAccessRevokedUserIds = new Set(ownerUserIds.filter((id) => !excluded.has(id)));
   // ⚠ **그 목소리로 만든 문구를 가진 다른 계정도 깨운다**(2026-10-29). 예전에는 서버 알람 사본의 주인으로 찾았다 — 목소리
   //   공유가 있던 시절 남이 내 클론으로 만든 문구가 남아 있을 수 있다. 사본을 지운 뒤로는 문구의 주인으로 찾는다.
-  const placeholders = voiceProfileIds.map(() => '?').join(', ');
+  const placeholders = inPlaceholders(voiceProfileIds);
   const messageOwners = await tx.execute({
     sql: `SELECT DISTINCT user_id FROM messages WHERE voice_profile_id IN (${placeholders}) AND user_id IS NOT NULL`,
     args: voiceProfileIds,

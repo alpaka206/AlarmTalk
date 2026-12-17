@@ -25,8 +25,8 @@ npm run build        # next build(정적 export → out/) + scripts/postbuild-la
 
 프로덕션은 Vercel에 배포되어 있습니다.
 
-- **리디렉션은 `vercel.json`이 담당합니다.** `output: "export"`에서는 `next.config.ts`의 `redirects()`가 동작하지 않고, `public/_redirects`(Netlify/Cloudflare Pages 형식)는 Vercel이 무시합니다. `_redirects`는 다른 정적 호스트로 옮길 때를 대비한 백업입니다.
-- **접두사 없는 경로가 정식 주소이고, 진짜 파일이다.** 기본 로케일 ko 는 접두사를 쓰지 않으므로(`localePrefix: "as-needed"`) `app/(ko)/` 라우트 그룹이 `/`, `/privacy/`, `/terms/`, `/account-deletion/`, `/contact/`, `/pricing/`, `/faq/` 를 **실제 산출물**로 만듭니다(각 페이지는 `[locale]/<page>/page.tsx` 를 ko 로 고정해 다시 내보내는 껍데기, 2026-09-15). 그래서 로컬 dev 에서도 접두사 없는 주소가 바로 열리고, rewrite 없는 정적 호스트에서도 동작합니다. `vercel.json` 은 `/ko/<page>` 로 들어온 요청을 정식 주소로 **308 리디렉트**하는 일과 옛 주소(`/cheer`, `/company`) 정리만 맡습니다.
+- **리디렉션은 `vercel.json`이 담당합니다.** `output: "export"`에서는 `next.config.ts`의 `redirects()`가 동작하지 않습니다. 예전에 두던 `public/_redirects`(Netlify/Cloudflare Pages 형식 백업)는 Vercel이 무시하는 데다 `vercel.json`과 어긋나 있어(2026-12 기준 `/en|ja/event`·`/cheer`·`/company` 누락) 지웠습니다. 다른 정적 호스트로 옮기면 `vercel.json`에서 다시 만듭니다.
+- **접두사 없는 경로가 정식 주소이고, 진짜 파일이다.** 기본 로케일 ko 는 접두사를 쓰지 않으므로(`localePrefix: "as-needed"`) `app/(ko)/` 라우트 그룹이 `/`, `/privacy/`, `/terms/`, `/account-deletion/`, `/contact/`, `/pricing/`, `/faq/` 를 **실제 산출물**로 만듭니다(각 페이지는 `[locale]/<page>/page.tsx` 를 ko 로 고정해 다시 내보내는 껍데기, 2026-09-15). 그래서 로컬 dev 에서도 접두사 없는 주소가 바로 열리고, rewrite 없는 정적 호스트에서도 동작합니다. `vercel.json` 은 `/ko/<page>` 로 들어온 요청을 정식 주소로 **308 리디렉트**하는 일과 옛 주소(`/event`, `/cheer`, `/company`) 정리만 맡습니다.
 - **도메인 설정**: 코드의 canonical/sitemap/robots는 모두 `https://alarm-talk.com`(non-www, `lib/site.ts`의 `SITE_URL`)을 기준으로 합니다. Vercel 대시보드의 Domains 설정에서 반드시 `alarm-talk.com`을 primary로 두고 `www.alarm-talk.com`을 308로 apex에 리디렉션해야 합니다. 반대로 설정하면 canonical URL이 리디렉션을 가리키게 되어 Search Console에서 색인 문제가 발생합니다.
 
 ## 다국어 (i18n)
@@ -55,7 +55,6 @@ npm run build        # next build(정적 export → out/) + scripts/postbuild-la
 | 액센트 | `--color-accent` | `#175fb0` |
 | 어두운 바닥용 액센트 | `--color-accent-on-dark` | `#a6d2ff` |
 | 어두운 블록(앱 스크린샷 바닥) | `--color-ink` | `#090d16` |
-| 서브 액센트 | `--color-mint` | `#5e9b7d` |
 
 ## 구조
 

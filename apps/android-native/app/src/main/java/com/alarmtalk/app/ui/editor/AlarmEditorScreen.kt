@@ -1,9 +1,7 @@
 package com.alarmtalk.app
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
@@ -57,8 +55,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alarmtalk.app.ads.RewardedAdFlow
 import com.alarmtalk.app.ads.RewardedAds
 import com.alarmtalk.app.ads.RewardedWatchResult
-import com.alarmtalk.app.ads.findHostActivity
 import com.alarmtalk.app.alarm.AlarmStreamVolume
+import com.alarmtalk.app.alarm.alarmSpeechAttributes
 import com.alarmtalk.app.alarm.VoiceVolumeRamp
 import com.alarmtalk.app.core.AlarmTalkLog
 import com.alarmtalk.app.data.AlarmAudioLimits
@@ -91,13 +89,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/**
- * 미리듣기가 맞추는 기기 알람 스트림 크기 — **울림과 같은 값**이어야 한다
- * (`RingingService.NEUTRAL_STREAM_PERCENT`). 두 값이 갈라지면 미리듣기로 검증한 크기가
- * 실제 알람과 달라진다.
- */
-private const val RingingStreamPercent = 100
 
 /**
  * 광고를 끝까지 본 뒤 서버에 보상이 들어왔는지 다시 읽는 횟수·간격(`docs/spec/ad-rewards.md` §3). AdMob 의 확인 콜백은
@@ -426,9 +417,9 @@ internal fun AlarmEditorScreen(
     // 붙게 해줘"). 저장·문구 종류가 연 준비 화면은 닫기만 한다(이어서 할 일이 자리마다 다르다).
     var preparationAppliesVoice by remember { mutableStateOf(false) }
     var voicePlanGateOpen by remember { mutableStateOf(false) }
-    // 목소리 선택 시트의 '들어보기' — 온보딩/목소리 탭과 같은 재생기를 그대로 쓴다
+    // 목소리 선택 시트의 '들어보기'·목소리 크기 미리듣기(`VoicePreviewController`)
     // (기본 목소리는 내장 인사말이라 네트워크 없이도 즉시 난다).
-    val voicePreview = rememberVoiceOnboardingPreviewController(
+    val voicePreview = rememberVoicePreviewController(
         onDownloadStockAudio = onDownloadStockAudio,
     )
     val activeDynamicPromptPreferences = dynamicPromptPreferences
@@ -522,15 +513,8 @@ internal fun AlarmEditorScreen(
         // ⚠ **울림과 같은 스트림으로 낸다(USAGE_ALARM).** 기본값(USAGE_MEDIA)으로 두면
         // 미리듣기는 미디어 볼륨, 실제 알람은 알람 볼륨으로 나가 **같은 설정인데 크기가 다르게**
         // 들린다. 그러면 목소리 크기 설정을 미리듣기로 검증할 수 없다 — 크게 들어보고 저장했는데
-        // 알람은 작은 상황이 생긴다. 조건은 RingingService.createVoicePlayer 와 같게 유지할 것.
-        runCatching {
-            player.setAudioAttributes(
-                android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
-        }
+        // 알람은 작은 상황이 생긴다. 속성은 울림과 같은 하나(`alarmSpeechAttributes`)를 쓴다.
+        runCatching { player.setAudioAttributes(alarmSpeechAttributes()) }
         mediaPlayer = player
         runCatching {
             player.setDataSource(context, uri)
@@ -547,12 +531,12 @@ internal fun AlarmEditorScreen(
                         //   "예시로 들려준 것과 울리는 것의 크기가 달랐다").
                         //   스트림과 게인만 맞춰서는 부족했다 — `MediaPlayer.setVolume` 은
                         //   **스트림 볼륨에 곱해지는 상대값**이라, 울림은
-                        //   `AlarmStreamVolume.applyForRinging(100)` 으로 스트림을 가득
+                        //   `AlarmStreamVolume.applyForRinging` 으로 스트림을 가득
                         //   올려 놓고 나는데 미리듣기는 기기에 설정된 값 위에서 났다.
                         //   알람 볼륨이 7/15 인 폰에서는 울림이 두 배 컸다.
                         //   `stopPreview` 가 되돌린다(프로세스가 죽어도 다음 실행의
                         //   `restoreIfLeftOver` 가 되돌린다 — 그게 이 클래스의 존재 이유다).
-                        AlarmStreamVolume.applyForRinging(context, RingingStreamPercent, AlarmStreamVolume.Owner.PREVIEW)
+                        AlarmStreamVolume.applyForRinging(context, AlarmStreamVolume.Owner.PREVIEW)
                         val previewVolume = VoiceVolumeRamp.targetVolume(editor.voiceVolumePercent)
                         preparedPlayer.setVolume(previewVolume, previewVolume)
                         preparedPlayer.start()
@@ -817,8 +801,8 @@ internal fun AlarmEditorScreen(
         }
     }
 
-    // 알람음/목소리 두 토글 → 내부 저장(playMode + alarmSoundEnabled) 매핑.
-    //  둘 다 켬 = 알람+목소리 / 목소리만 = 목소리만 / 알람음만 = 알람만 / 둘 다 끔 = 알람만+무음(진동/화면만)
+    // 알람음/목소리 두 토글 → 내부 저장(playMode + alarmSoundEnabled) 매핑. 재생 방식은 둘뿐이다(알람 / 목소리).
+    //  목소리 켬 = 목소리(알람음 설정은 끄지 않는다) / 알람음만 = 알람 / 둘 다 끔 = 알람 + 무음(진동/화면만)
     // 목소리를 켤 때 voiceSource 를 초기화하던 기존 PlayModeCard onSelect 동작을 보존한다.
     // 상태 변경은 `AlarmEditorState.applyAlarmOutput` 에 있다 — '알람' → '목소리' 에서 직전
     // 문구 선택을 잇는 연결을 테스트가 거기서 본다(`AlarmEditorStateTest`).
@@ -1246,10 +1230,11 @@ internal fun AlarmEditorScreen(
                         // 화면 밖이었다(위 `blockAlert` 주석). 사유는 공용 표(ApiErrorMessages)가 받는다 — 프리셋 전용 목소리·합성 실패처럼
                         // "잠시 후 다시" 로 뭉개면 영영 눌러 보게 되는 코드들이 거기 있다. 새 생성이 옛 생성을 끊은 것(취소)은 실패가 아니다.
                         blockAlert = context.getString(R.string.editor_save_failed_title) to
-                            (
-                                com.alarmtalk.app.network.apiErrorMessage(context, ttsErrorCode)
-                                    ?: userFacingError(error, context.getString(R.string.editor_error_voice_generation_failed))
-                                )
+                            com.alarmtalk.app.network.apiFailureText(
+                                context,
+                                error,
+                                context.getString(R.string.editor_error_voice_generation_failed),
+                            )
                     }
                     audioMessage = null
                 }
@@ -1326,30 +1311,23 @@ internal fun AlarmEditorScreen(
         if (saving) focusManager.clearFocus()
     }
 
-    val recordPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            startRecording()
-        } else {
-            audioMessage = context.getString(R.string.editor_error_mic_permission_required)
-        }
-    }
+    val toggleRecording = rememberRecordToggle(
+        isRecording = { isRecording },
+        onStart = { startRecording() },
+        onStop = { stopRecording() },
+        onPermissionDenied = { audioMessage = context.getString(R.string.editor_error_mic_permission_required) },
+    )
 
-    LaunchedEffect(isRecording) {
-        if (isRecording) {
-            val startedAt = System.currentTimeMillis()
-            while (isRecording) {
-                recordingElapsedMillis = (System.currentTimeMillis() - startedAt)
-                    .coerceAtMost(AlarmAudioLimits.MAX_DURATION_MILLIS)
-                recordingLevel = (recorder.maxAmplitude().toFloat() / 32767f).coerceIn(0f, 1f)
-                // 전화·다른 앱이 오디오를 가져갔다 — 그때까지의 녹음을 남기고 멈춘다.
-                if (recordingElapsedMillis >= AlarmAudioLimits.MAX_DURATION_MILLIS || recorder.interruption != null) {
-                    stopRecording()
-                    break
-                }
-                delay(250)
-            }
-        }
-    }
+    RecordingProgressEffect(
+        isRecording = { isRecording },
+        recorder = recorder,
+        maxDurationMillis = AlarmAudioLimits.MAX_DURATION_MILLIS,
+        onProgress = { elapsed, level ->
+            recordingElapsedMillis = elapsed
+            recordingLevel = level
+        },
+        onStop = { stopRecording() },
+    )
 
     DisposableEffect(Unit) {
         onDispose {
@@ -1971,17 +1949,7 @@ internal fun AlarmEditorScreen(
                                 recordingLevel = recordingLevel,
                                 isCachedAudioPreviewActive = previewTarget == AudioPreviewTarget.CachedAudio,
                                 isPreviewPreparing = previewPreparing,
-                                onRecord = {
-                                    if (isRecording) {
-                                        stopRecording()
-                                    } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                        PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        startRecording()
-                                    } else {
-                                        recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
-                                },
+                                onRecord = toggleRecording,
                                 onPreviewAudio = { playCachedAudio() },
                                 onDiscardRecording = {
                                     // 미리듣기가 재생 중이면 먼저 멈춘 뒤 녹음을 비운다(소리 잔존 방지).

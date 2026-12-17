@@ -9,10 +9,6 @@ import android.content.Context
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import com.alarmtalk.app.network.AuthSession
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,7 +160,7 @@ internal fun MenuTabPanel(
             onClick = onOpenSettings,
             shape = WakerPanelShape,
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = wakerCardBorder(),
         ) {
             Row(
                 modifier = Modifier
@@ -204,7 +199,8 @@ internal fun MenuTabPanel(
         }
         // 화면·언어 — 토스의 '언어/화면 테마' 행처럼 전체 탭에서 바로 관리한다.
         SettingsCard(title = null) {
-            MenuTabRow(
+            SettingsRow(
+                verticalPadding = 8.dp,
                 label = stringResource(R.string.hs_settings_theme),
                 value = themeModeLabel(context, themeMode),
                 onClick = { themeSheetVisible = true },
@@ -225,25 +221,26 @@ internal fun MenuTabPanel(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
-                MenuTabRow(
+                SettingsRow(
+                    verticalPadding = 8.dp,
                     label = stringResource(R.string.menu_language_label),
                     value = languageValue,
                     onClick = {
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings.ACTION_APP_LOCALE_SETTINGS,
-                                    android.net.Uri.fromParts("package", context.packageName, null),
-                                ),
-                            )
-                        }
+                        context.startSettingsActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APP_LOCALE_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null),
+                            ),
+                        )
                     },
                 )
             }
         }
         SettingsCard(title = null) {
-            MenuTabRow(
+            SettingsRow(
+                verticalPadding = 8.dp,
                 label = stringResource(R.string.hs_profile_menu_pass),
+                value = null,
                 onClick = onOpenBilling,
             )
         }
@@ -276,10 +273,8 @@ internal fun MenuTabPanel(
                     // 앱이 넘겨짚는 문장**이다(늘 어둡게 쓰는 사람이 많다).
                     // 아이콘·제목 구성은 iOS 와 계속 같다 — 거기서도 함께 지웠다.
                     WakerSheetOptionRow(
-                        icon = themeModeIcon(mode),
                         // iOS 와 같이 **맨몸 아이콘 + 끝까지 가는 구분선**이다(배지 없음).
-                        iconBadged = false,
-                        dividerInset = false,
+                        icon = themeModeIcon(mode),
                         title = themeModeShortLabel(context, mode),
                         selected = themeMode == mode,
                         onClick = {
@@ -293,57 +288,6 @@ internal fun MenuTabPanel(
         }
     }
 }
-
-@Composable
-private fun MenuTabRow(
-    label: String,
-    onClick: () -> Unit,
-    value: String? = null,
-) {
-    // 토스처럼 텍스트+값+셰브론만 — 행마다 아이콘을 붙이지 않는다.
-    // ⚠ **높이는 최소치이고, 접히는 쪽은 값이다.** 설정 화면의 같은 모양 행
-    // (`ui/settings/SettingsScreenComponents.kt` 의 `SettingsRow`)이 이미 그 규칙을
-    // 주석으로 못박아 뒀는데 여기만 반대였다 — 높이가 `height(52.dp)` 고정이라 큰
-    // 글꼴에서 글자가 잘리고, `weight` 가 **라벨**에 붙어 있어 긴 **항목 이름**이
-    // 줄어들었다. 이름이 줄면 무엇을 누르는지 알 수 없다.
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (value != null) {
-            Text(
-                text = value,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
 
 enum class ThemeMode { System, Light, Dark }
 

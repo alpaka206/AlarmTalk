@@ -1,14 +1,11 @@
 package com.alarmtalk.app.alarm
 
-import android.Manifest
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import com.alarmtalk.app.MainActivity
 import com.alarmtalk.app.R
 
@@ -34,6 +31,8 @@ object SocialNotificationFactory {
     /** 결제 안내는 한 번에 하나만 — 여러 번 와도 덮어쓴다(알림함을 채우지 않는다). */
     private const val BILLING_HOLD_NOTIFICATION_ID = 90_001
 
+    // 권한 판정은 첫 줄의 `notificationsAllowed()`(런타임 권한 + 앱 알림 켜짐)가 한다 — 함수 밖이라 lint 가 못 본다.
+    @SuppressLint("MissingPermission")
     private fun notify(
         context: Context,
         notificationId: Int,
@@ -41,15 +40,8 @@ object SocialNotificationFactory {
         body: String,
         groupId: String,
     ) {
+        if (!context.notificationsAllowed()) return
         val notificationManager = NotificationManagerCompat.from(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        if (!notificationManager.areNotificationsEnabled()) {
-            return
-        }
         NotificationChannels.ensure(context)
         notificationManager.notify(
             notificationId,

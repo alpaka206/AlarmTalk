@@ -337,7 +337,7 @@ final class SubscriptionManager: ObservableObject {
         } catch {
             // 안드로이드 `r3misc_billing_purchase_failed` 와 같은 문장이다(스토어 이름만 다르다).
             return .failure(
-                reason: Self.userFacingPurchaseError(
+                reason: userFacingErrorMessage(
                     error,
                     fallback: String(localized: "App Store 결제에 실패했어요. 잠시 후 다시 시도해 주세요.")
                 )
@@ -408,7 +408,7 @@ final class SubscriptionManager: ObservableObject {
             }
             // 에러 메시지는 RestoreResult 로만 노출한다(호출자가 토스트로 안내).
             return .failure(
-                reason: Self.userFacingPurchaseError(
+                reason: userFacingErrorMessage(
                     error,
                     fallback: String(localized: "이전 구매를 복원하지 못했어요. 잠시 후 다시 시도해 주세요.")
                 )
@@ -823,10 +823,6 @@ final class SubscriptionManager: ObservableObject {
     //   지침 3.1.1 두 번째 반려로 서버·두 앱에서 없앴다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
     //   남은 상품은 전부 자동 갱신 구독이라 구매·리스너·재전송 세 경로 모두 확정 여부와 무관하게
     //   끝낸다 — 안 끝내면 스토어가 계속 되돌려 준다. 모르는 상품(옛 선물 트랜잭션)도 끝낸다.
-
-    nonisolated static func userFacingPurchaseError(_ error: Error, fallback: String) -> String {
-        userFacingErrorMessage(error, fallback: fallback)
-    }
 }
 
 /// `SubscriptionManager.purchase(_:)` 가 호출자에게 돌려주는 결과 종류.

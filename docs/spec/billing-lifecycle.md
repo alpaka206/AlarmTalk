@@ -718,7 +718,7 @@ entitlement 가 기기에 남은 채 지금은 Play 구독을 쓰는 사용자�
 
 목소리 클론 등록(초안 만들기 포함)·초안 승격·제자리 교체, `/tts/generate` 의 무료 제한(**내 목소리·스톡 목소리**),
 클론 응원 보충 요청(`POST /voice/:id/content-supplement`), `/tts/messages/:id/audio` 의 **내 목소리** 갈래, 직접 입력 월
-한도(플러스 30)는 모두 `hasPersonalVoiceAccess`(`routes/billing-helpers.ts`) 하나로 판정한다 — 원시 `users.plan` 이
+한도(플러스 30)는 모두 `hasPersonalVoiceAccess`(`lib/billing-helpers.ts`) 하나로 판정한다 — 원시 `users.plan` 이
 유료(`PAID_USER_PLANS`)인가. `users.plan` 을 유료로 올리는 길은 **스토어 구독**(신규 1개월 무료 체험 포함 —
 [plan-gates.md](plan-gates.md) 「신규 1개월 무료」)뿐이다. 무료 계정은 목소리를 등록할 수 없다(`VOICE_FEATURE_REQUIRES_PAID_PLAN`).
 

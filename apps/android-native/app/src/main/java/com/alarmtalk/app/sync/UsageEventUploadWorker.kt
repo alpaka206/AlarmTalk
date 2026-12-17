@@ -3,11 +3,9 @@ package com.alarmtalk.app.sync
 import android.content.Context
 import android.util.Log
 import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -126,9 +124,6 @@ class UsageEventUploadWorker(
         private const val PERIODIC_WORK_NAME = "usage_event_periodic_upload"
         private const val ONE_TIME_WORK_NAME = "usage_event_immediate_upload"
 
-        private val networkConstraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
 
         /**
          * ⚠ **서버 스키마는 ISO-8601 오프셋을 요구한다**(`z.string().datetime({ offset: true })`).

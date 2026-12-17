@@ -1545,7 +1545,7 @@ struct AlarmEditorSheet: View {
     /// 안드로이드도 `emptyList()` 다.
     var availableFreeBuckets: [FreeBucket] {
         guard let profileID = (voiceStudio.selectedProfileID).nilIfBlank else { return [] }
-        let language = VoiceStudioViewModel.appVoiceLanguage()
+        let language = AppLanguage.current
         var variantsByCategory: [String: Set<Int>] = [:]
         for clip in voiceStudio.stockClips
         where clip.voiceProfileId == profileID && (clip.language ?? "ko") == language {
@@ -1854,7 +1854,7 @@ struct AlarmEditorSheet: View {
     /// 고집하면 일본어로 만든 클론을 한국어 기기에서 쓸 때 세트가 통째로 비어 보여
     /// **오프라인 재생이 영영 안 켜진다**(안드로이드 `bucketClipLanguageFor` 와 같은 규칙).
     func bucketClipLanguage(forCategory category: String, profileID: String) -> String {
-        let appLanguage = VoiceStudioViewModel.appVoiceLanguage()
+        let appLanguage = AppLanguage.current
         let languages = Set(
             voiceStudio.stockClips
                 .filter { $0.voiceProfileId == profileID && $0.category == category }
@@ -2551,8 +2551,7 @@ struct AlarmEditorSheet: View {
         // 비-시스템 프로필이 선택돼 있으면 시스템 보이스로 갈아끼워 403 을 예방한다.
         // 온보딩/목소리 탭에서 고른 기본 목소리(시스템)를 우선 선택 — Android VoiceAudioCard 미러.
         // ⚠ **'온보딩에서 고른 기본 목소리'(`default_voice_<uid>`)를 보지 않는다.**
-        //   그 값을 쓰는 화면이 없어 `setDefaultVoiceId` 를 부르는 곳은 DEBUG 시드뿐이다 —
-        //   실기기에서는 **항상 nil** 이라 이 갈래가 통째로 죽어 있었다.
+        //   그 값을 쓰는 화면이 없어 실기기에서는 **항상 비어** 이 갈래가 통째로 죽어 있었다(접근자도 지웠다).
         //   순서는 그대로다: **마지막에 쓴 것 → 내 클론 → 기본.**
 
         // **마지막에 쓴 목소리가 기본·그룹보다 우선한다**(CLAUDE.md 「목소리 프리셀렉트는
@@ -2852,7 +2851,7 @@ struct AlarmEditorSheet: View {
             do {
                 cachedLocalAudio = try await cachedLocalAudioForSave(existing: existing)
             } catch {
-                localAudioMessage = AudioUserFacingError.message(for: error, fallback: String(localized: "선택한 알람 음성을 준비하지 못했어요."))
+                localAudioMessage = userFacingErrorMessage(error, fallback: String(localized: "선택한 알람 음성을 준비하지 못했어요."))
                 return
             }
         } else {
@@ -3018,7 +3017,7 @@ struct AlarmEditorSheet: View {
         } catch {
             validationAlert = ValidationAlertContent(
                 title: String(localized: "저장할 수 없어요"),
-                message: AudioUserFacingError.message(for: error, fallback: String(localized: "알람 설정을 확인해 주세요."))
+                message: userFacingErrorMessage(error, fallback: String(localized: "알람 설정을 확인해 주세요."))
             )
             return
         }
@@ -3303,7 +3302,7 @@ struct AlarmEditorSheet: View {
                 try await localRecorder.start()
                 localAudioMessage = String(localized: "녹음 중…")
             } catch {
-                localAudioMessage = AudioUserFacingError.message(for: error, fallback: String(localized: "녹음을 시작할 수 없어요."))
+                localAudioMessage = userFacingErrorMessage(error, fallback: String(localized: "녹음을 시작할 수 없어요."))
             }
         }
     }
@@ -3322,7 +3321,6 @@ struct AlarmEditorSheet: View {
                     previewingLocalAudio = true
                     try editorPreviewPlayer.play(
                         url: url,
-                        startMs: 0,
                         stopAfterMs: Int(AlarmAudioLimits.maxDurationMillis)
                     )
                 } else {
@@ -3331,13 +3329,12 @@ struct AlarmEditorSheet: View {
                     // 방금 녹음한 것은 0 부터 알람에 쓸 길이만큼만 재생한다.
                     try editorPreviewPlayer.play(
                         url: prepared.url,
-                        startMs: 0,
                         stopAfterMs: prepared.durationMs > 0 ? prepared.durationMs : nil
                     )
                 }
             } catch {
                 stopAllEditorPreviews()
-                localAudioMessage = AudioUserFacingError.message(for: error, fallback: String(localized: "미리듣기를 재생하지 못했어요."))
+                localAudioMessage = userFacingErrorMessage(error, fallback: String(localized: "미리듣기를 재생하지 못했어요."))
             }
         }
     }

@@ -11,7 +11,8 @@ vi.mock('../src/lib/db', () => ({
   getDB: () => holder.db,
 }));
 
-import { kstDay, measureSynthesis, monthToDateCharacters, readTtsUsage, recordTtsUsage, speechCharacters } from '../src/lib/tts-usage';
+import { measureSynthesis, monthToDateCharacters, readTtsUsage, recordTtsUsage, speechCharacters } from '../src/lib/tts-usage';
+import { kstDay } from '../src/lib/kst';
 import {
   checkDevBudget,
   parseBudgetNumber,

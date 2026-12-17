@@ -140,6 +140,34 @@ extension View {
     func homeGradientBackground() -> some View {
         modifier(HomeGradientBackground())
     }
+
+    /// 카드 표면 — `surface` 채움 + 반경 `radius` + `cardBorder` 1pt 선(안드로이드 `wakerCardBorder()`).
+    /// 손으로 짜던 같은 세 줄을 한 곳에 모았다 — 반경은 토큰(`theme.shapes.*`)을 넘긴다.
+    /// - Parameter clipsContent: 내용까지 그 모양으로 자른다(눌림 강조·행 배경이 모서리 밖으로 나가지 않게).
+    func wakerCardSurface(radius: CGFloat, clipsContent: Bool = false) -> some View {
+        modifier(WakerCardSurface(radius: radius, clipsContent: clipsContent))
+    }
+}
+
+private struct WakerCardSurface: ViewModifier {
+    @Environment(\.voiceAlarmTheme) private var theme
+    let radius: CGFloat
+    let clipsContent: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if clipsContent {
+            content
+                .background(theme.palette.surface, in: shape)
+                .clipShape(shape)
+                .overlay(shape.stroke(theme.palette.cardBorder, lineWidth: 1))
+        } else {
+            content
+                .background(theme.palette.surface, in: shape)
+                .overlay(shape.stroke(theme.palette.cardBorder, lineWidth: 1))
+        }
+    }
 }
 
 private struct HomeGradientBackground: ViewModifier {

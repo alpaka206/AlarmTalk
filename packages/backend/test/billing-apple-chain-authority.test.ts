@@ -47,7 +47,7 @@ function transaction(over: Record<string, unknown> = {}) {
 
 async function confirm() {
   const app = new Hono<AppEnv>();
-  app.use('*', async (c, next) => { c.set('userId', USER); await next(); });
+  app.use('*', async (c, next) => { c.set('userId', USER); c.set('userIdPK', USER); await next(); });
   app.route('/billing', billingApple);
   return app.request('/billing/apple/confirm', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

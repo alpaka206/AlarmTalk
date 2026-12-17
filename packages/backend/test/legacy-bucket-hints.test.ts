@@ -11,7 +11,7 @@
 //
 // 실제 libsql 에 마이그레이션을 올리고 돌린다 — 이 쿼리는 **SQL 의 의미**가 전부라
 // 목 DB 로는 아무것도 검증되지 않는다.
-import { describe, it, expect, beforeAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { createClient, type Client } from '@libsql/client';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -95,23 +95,5 @@ describe('findLegacyBucketHints — 기본 목소리의 무료 테마 프리셋(
     expect(hints.map((h) => h.messageId)).not.toContain('msg-retired-greeting');
     // 이번 교체는 기본 목소리만 건드린다. 클론은 사용자의 것이라 시스템 카탈로그가 아니다.
     expect(hints.map((h) => h.messageId)).not.toContain('msg-retired-clone');
-  });
-
-  it('`retired_at` 칸이 없으면(#110 배포 창) 빈 목록이다 — 매니페스트를 500 으로 만들지 않는다', async () => {
-    // 칸 확인 결과는 모듈에 남는다(한 번 '있다' 면 다시 보지 않는다) — 새 모듈로 처음부터 본다.
-    vi.resetModules();
-    const { findLegacyBucketHints: fresh } = await import('../src/lib/stock-clips');
-    const bare = createClient({ url: ':memory:' });
-    await bare.executeMultiple(`
-      CREATE TABLE voice_profiles (id TEXT PRIMARY KEY, is_system INTEGER DEFAULT 0);
-      CREATE TABLE messages (
-        id TEXT PRIMARY KEY, voice_profile_id TEXT, category TEXT, language TEXT, is_preset INTEGER DEFAULT 0
-      );
-    `);
-    try {
-      expect(await fresh(bare)).toEqual([]);
-    } finally {
-      bare.close();
-    }
   });
 });

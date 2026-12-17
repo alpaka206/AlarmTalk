@@ -5,6 +5,7 @@ import { Menu, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
 import { LocaleSwitcher } from "./locale-switcher";
+import { NAV_LINKS, isActive } from "./nav-links";
 import { StoreBadges } from "./store-badges";
 
 /**
@@ -52,12 +53,6 @@ export function MobileMenu() {
     return () => mq.removeEventListener("change", onChange);
   }, [open]);
 
-  const links: { href: string; label: string }[] = [
-    { href: "/#how", label: t("features") },
-    { href: "/pricing", label: t("pricing") },
-    { href: "/faq", label: t("faq") },
-  ];
-
   return (
     <>
       <button
@@ -97,9 +92,8 @@ export function MobileMenu() {
         </div>
 
         <nav className="flex flex-col gap-1 px-5 py-4">
-          {links.map((link) => {
-            const page = link.href.startsWith("/#") ? null : link.href;
-            const active = page !== null && (pathname === page || pathname.startsWith(`${page}/`));
+          {NAV_LINKS.map((link) => {
+            const active = isActive(pathname, link.href);
             return (
               <Link
                 key={link.href}
@@ -112,7 +106,7 @@ export function MobileMenu() {
                     : "border-transparent text-text hover:border-line hover:bg-surface focus-visible:border-line focus-visible:bg-surface"
                 }`}
               >
-                {link.label}
+                {t(link.key)}
               </Link>
             );
           })}

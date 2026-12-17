@@ -226,4 +226,18 @@ final class AudioCacheStoreTests: XCTestCase {
         store.linkTtsInput(inputKey: key, serverCacheKey: "other", displayText: "   ")
         XCTAssertNil(store.resolveTtsInput(inputKey: key))
     }
+
+    /// 확장자 → MIME 표는 하나다 — 캐시와 업로드가 같은 값을 쓰고, m4a 는 안드로이드처럼 audio/mp4 다.
+    func test_mimeTable_isSharedAndRoundTrips() {
+        XCTAssertEqual(AudioCacheStore.mimeType(forFormat: "m4a"), "audio/mp4")
+        XCTAssertEqual(AudioCacheStore.mimeType(forFormat: "M4A"), "audio/mp4")
+        XCTAssertEqual(AudioCacheStore.mimeType(forFormat: "aac"), "audio/aac")
+        XCTAssertEqual(AudioCacheStore.mimeType(forFormat: "flac"), "audio/flac")
+        XCTAssertNil(AudioCacheStore.knownMimeType(forExtension: "flac"))
+        for ext in ["mp3", "m4a", "wav", "ogg", "caf", "webm"] {
+            XCTAssertEqual(AudioCacheStore.fileExtension(forMimeType: AudioCacheStore.mimeType(forFormat: ext)), ext, ext)
+        }
+        // 옛 메타(m4a 를 audio/aac 로 적던 때)도 그대로 m4a 로 읽는다.
+        XCTAssertEqual(AudioCacheStore.fileExtension(forMimeType: "audio/aac"), "m4a")
+    }
 }

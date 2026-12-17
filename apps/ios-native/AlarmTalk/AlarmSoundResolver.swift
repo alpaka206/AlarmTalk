@@ -156,7 +156,7 @@ enum AlarmSoundResolver {
                 for: record,
                 manifest: loaded?.clips,
                 expectedVariants: loaded?.expectedVariants,
-                deviceLanguage: VoiceStudioViewModel.appVoiceLanguage(),
+                deviceLanguage: AppLanguage.current,
                 cachedURL: { audioCache.cachedURL(for: $0) }
             ) {
                 return .voiceClip(

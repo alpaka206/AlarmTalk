@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { getDB } from '../lib/db';
+import { jsonError } from '../lib/api-error';
 import { DELETION_GRACE_DAYS, requestAccountDeletion } from '../lib/account-deletion';
 import { logRouteError } from '../lib/logger';
 import { resumePrerenderAfterReconsent } from '../lib/stock-clips';
@@ -42,7 +43,7 @@ user.patch('/me', async (c) => {
     }>()
     .catch(() => ({}));
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-    return c.json({ error: 'Body must be a JSON object', error_code: 'INVALID_REQUEST' }, 400);
+    return jsonError(c, 400, 'INVALID_REQUEST', 'Body must be a JSON object');
   }
 
   const updates: string[] = [];
@@ -56,13 +57,7 @@ user.patch('/me', async (c) => {
   if ('dynamic_prompt_settings' in body && body.dynamic_prompt_settings !== undefined) {
     const settings = validateDynamicPromptSettings(body.dynamic_prompt_settings);
     if (settings === null) {
-      return c.json(
-        {
-          error: 'dynamic_prompt_settings 형식이 올바르지 않습니다',
-          error_code: 'INVALID_DYNAMIC_PROMPT_SETTINGS',
-        },
-        400,
-      );
+      return jsonError(c, 400, 'INVALID_DYNAMIC_PROMPT_SETTINGS', 'dynamic_prompt_settings 형식이 올바르지 않습니다');
     }
     updates.push('dynamic_prompt_settings_json = ?');
     args.push(JSON.stringify(settings));
@@ -71,7 +66,7 @@ user.patch('/me', async (c) => {
 
   if (updates.length === 0) {
     if (sentNameOnly) return c.json({ success: true, name: '', dynamic_prompt_settings: null });
-    return c.json({ error: '변경할 필드가 없습니다', error_code: 'NO_FIELDS_TO_UPDATE' }, 400);
+    return jsonError(c, 400, 'NO_FIELDS_TO_UPDATE', '변경할 필드가 없습니다');
   }
 
   args.push(userId);
@@ -81,7 +76,7 @@ user.patch('/me', async (c) => {
     args,
   });
   if (result.rowsAffected === 0) {
-    return c.json({ error: '사용자를 찾을 수 없습니다', error_code: 'USER_NOT_FOUND' }, 404);
+    return jsonError(c, 404, 'USER_NOT_FOUND', '사용자를 찾을 수 없습니다');
   }
 
   return c.json({
@@ -106,11 +101,11 @@ user.post('/consents', async (c) => {
   try {
     body = await c.req.json();
   } catch {
-    return c.json({ error: 'Invalid JSON', error_code: 'INVALID_JSON' }, 400);
+    return jsonError(c, 400, 'INVALID_JSON', 'Invalid JSON');
   }
   const list = (body as { consents?: unknown }).consents;
   if (!Array.isArray(list) || list.length === 0) {
-    return c.json({ error: 'consents required', error_code: 'CONSENTS_REQUIRED' }, 400);
+    return jsonError(c, 400, 'CONSENTS_REQUIRED', 'consents required');
   }
   // 기록되는 정책 버전은 **서버가 정한다**. 항목별 `version` 필드는 받기만 하고 버린다 —
   // 클라 값을 그대로 저장하면 조작되거나 버그 있는 앱이 보낸 '999' 같은 기록이, 재동의
@@ -233,7 +228,7 @@ user.post('/consents', async (c) => {
     return c.json({ success: true, recorded: rows.length });
   } catch (err) {
     logRouteError(c, err);
-    return c.json({ error: 'Failed to record consents', error_code: 'CONSENT_RECORD_FAILED' }, 500);
+    return jsonError(c, 500, 'CONSENT_RECORD_FAILED', 'Failed to record consents');
   }
 });
 
@@ -265,7 +260,7 @@ user.get('/consents', async (c) => {
     return c.json({ consents: Array.from(latest.values()) });
   } catch (err) {
     logRouteError(c, err);
-    return c.json({ error: 'Failed to load consents', error_code: 'CONSENT_LOAD_FAILED' }, 500);
+    return jsonError(c, 500, 'CONSENT_LOAD_FAILED', 'Failed to load consents');
   }
 });
 
@@ -353,10 +348,7 @@ user.get('/consents/status', async (c) => {
     });
   } catch (err) {
     logRouteError(c, err);
-    return c.json(
-      { error: 'Failed to load consent status', error_code: 'CONSENT_STATUS_FAILED' },
-      500,
-    );
+    return jsonError(c, 500, 'CONSENT_STATUS_FAILED', 'Failed to load consent status');
   }
 });
 
@@ -383,7 +375,7 @@ user.post('/me/deletion', async (c) => {
       }
     }
     if (!requested) {
-      return c.json({ error: 'User not found', error_code: 'USER_NOT_FOUND' }, 404);
+      return jsonError(c, 404, 'USER_NOT_FOUND', 'User not found');
     }
     return c.json({
       success: true,
@@ -393,10 +385,7 @@ user.post('/me/deletion', async (c) => {
     });
   } catch (err) {
     logRouteError(c, err);
-    return c.json(
-      { error: 'Failed to request deletion', error_code: 'DELETION_REQUEST_FAILED' },
-      500,
-    );
+    return jsonError(c, 500, 'DELETION_REQUEST_FAILED', 'Failed to request deletion');
   }
 });
 

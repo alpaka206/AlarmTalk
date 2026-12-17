@@ -21,6 +21,7 @@
  *
  * 규칙 전문은 `docs/spec/voice-and-message.md` 5-1 「서버가 미리 계산해 둔다」.
  */
+import { KST_OFFSET_MS } from './kst';
 import type { WeatherRegion, WeatherSource } from '@alarmtalk/shared';
 import { logStructured } from './logger';
 import { fetchWeatherSource, logWeatherFetch } from './weather-fetch';
@@ -44,7 +45,6 @@ export const KMA_NUM_OF_ROWS = 1500;
 const KMA_RUN_HOURS = [2, 5, 8, 11, 14, 17, 20, 23] as const;
 /** 가이드 「API 제공 시간(~이후) : 02:10, 05:10, …」 — 발표 10분 뒤부터 받을 수 있다. */
 const KMA_AVAILABLE_AFTER_MS = 10 * 60 * 1000;
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 /** 결과 코드 — 다시 해도 소용없는 것(설정 실패). 10~12 는 요청 모양이 틀린 것(우리 코드의 잘못)이다. */
 const KMA_CONFIG_RESULT_CODES = new Set(['10', '11', '12', '20', '21', '22', '30', '31', '32', '33']);

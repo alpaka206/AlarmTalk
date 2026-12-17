@@ -123,6 +123,16 @@ final class ClipReadinessTests: XCTestCase {
         XCTAssertEqual(ClipReadiness.percent(done), 100)
     }
 
+    /// 개수로 퍼센트를 그리는 화면(받기·교체·알람 관문·목소리 탭)도 같은 규칙이다.
+    func test_percentFromCounts_sameRule() {
+        XCTAssertEqual(ClipReadiness.percent(done: 0, total: 44), 0)
+        XCTAssertEqual(ClipReadiness.percent(done: 29, total: 100), 29)
+        XCTAssertEqual(ClipReadiness.percent(done: 999, total: 1000), 99)
+        XCTAssertEqual(ClipReadiness.percent(done: 44, total: 44), 100)
+        XCTAssertEqual(ClipReadiness.percent(done: 50, total: 44), 100, "넘쳐도 100 을 넘지 않는다")
+        XCTAssertEqual(ClipReadiness.percent(done: 0, total: 0), 100)
+    }
+
     func test_emptyTargetIsNotReady() {
         // 대상이 없다는 것은 매니페스트를 아직 못 받았다는 뜻이다 — 준비됐다고 하면 안 된다.
         XCTAssertFalse(ClipReadiness.isReady([]))

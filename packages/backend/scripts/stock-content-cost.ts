@@ -17,6 +17,7 @@
  */
 import { STOCK_CONTENT_LANGUAGES, STOCK_CONTENT_SETS, type StockContentSet } from '@alarmtalk/shared';
 import { CLONE_CONTENT_SUPPLEMENTS, systemStockTexts } from '../src/lib/stock-clips.ts';
+import { argValue } from './env-file.ts';
 
 /** 기본 목소리 4종 — `publish-stock-clips.ts`·`prerender-stock-preview.ts` 의 `VOICES` 와 같은 목록이다(이름만 쓴다). */
 export const SYSTEM_VOICE_NAMES = ['시우', '미나', '도현', '애니'] as const;
@@ -128,16 +129,6 @@ export function formatStockContentCost(options: CostOptions = {}): string {
     lines.push('  단가는 넣지 않았다(--credits-per-char 로 넘기면 곱해 보여 준다).');
   }
   return lines.join('\n');
-}
-
-function argValue(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    if (arg === name) return argv[i + 1];
-    if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
-  }
-  return undefined;
 }
 
 // 번들(`node_modules/.cache/stock-content-cost.mjs`)로 직접 돌릴 때만 출력한다 — 테스트가 불러올 때는 조용하다.

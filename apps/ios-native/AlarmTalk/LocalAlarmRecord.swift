@@ -245,16 +245,11 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
     /// 가 모두 이 헬퍼로 동일한 분기를 표현해 inline 술어 분기 발산을 막는다.
     var isHolidayOffRecurring: Bool { repeatDaysMask != 0 && holidayOff }
 
-    /// 알람 행에 쓰는 **12시간제** 시각(오전/오후는 [meridiemLabel] 로 따로 그린다).
-    /// 안드로이드 `alarmRowClockLabel` 과 같다 — 시계 화면과 같은 읽기 방식이라
-    /// 24시간제("19:30")보다 알람 목록에서 알아보기 쉽다.
-    var clockLabel12h: String {
-        let h12 = hour % 12 == 0 ? 12 : hour % 12
-        return String(format: "%d:%02d", h12, minute)
-    }
+    /// 알람 행에 쓰는 **12시간제** 시각(오전/오후는 [meridiemLabel] 로 따로 그린다) — 규칙은 `AlarmClockLabel`.
+    var clockLabel12h: String { AlarmClockLabel.time(hour: hour, minute: minute) }
 
-    /// 오전/오후. 시각 앞에 **작게** 붙인다(안드로이드 `rd2_am`/`rd2_pm`).
-    var meridiemLabel: String { hour < 12 ? String(localized: "오전") : String(localized: "오후") }
+    /// 오전/오후. 시각 앞에 **작게** 붙인다.
+    var meridiemLabel: String { AlarmClockLabel.meridiem(hour: hour) }
 
     /// 행 둘째 줄의 '다음 울릴 날짜' — 예: "8월 7일 (금)".
     ///

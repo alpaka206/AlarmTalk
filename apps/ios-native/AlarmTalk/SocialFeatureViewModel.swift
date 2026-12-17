@@ -460,7 +460,7 @@ final class SocialFeatureViewModel: ObservableObject {
             await refreshAll(session: session, force: true)
             return .canceled(successMessage)
         } catch {
-            switch Self.extractServerErrorCode(from: error) {
+            switch (error as? APIError)?.serverErrorCode {
             case "STORE_CANCEL_UNSUPPORTED":
                 // ⚠ **App Store 구독은 서버가 못 끊는다.** Apple 에는 Play 의
                 // `purchases.subscriptions.cancel` 에 해당하는 API 가 없어서, 사용자가 App Store
@@ -489,7 +489,7 @@ final class SocialFeatureViewModel: ObservableObject {
     /// 같은 `RATE_LIMITED` 가 안드로이드는 "요청이 너무 많아요…", iOS 는 "해지에 실패했어요" 였다).
     static func billingErrorMessage(_ error: Error, fallback: String) -> String {
         billingFailureMessage(
-            errorCode: extractServerErrorCode(from: error),
+            errorCode: (error as? APIError)?.serverErrorCode,
             fallback: APIErrorMessages.message(for: error, fallback: fallback)
         )
     }
@@ -515,37 +515,6 @@ final class SocialFeatureViewModel: ObservableObject {
         }
     }
 
-
-    private static func extractServerErrorCode(from error: Error) -> String? {
-        if let apiError = error as? APIError, let code = apiError.serverErrorCode {
-            return code
-        }
-        guard let apiError = error as? APIError,
-              case .server(_, let message, _) = apiError else {
-            return nil
-        }
-        if let data = message.data(using: .utf8) {
-            let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
-            if let decoded = try? decoder.decode(ServerError.self, from: data),
-               let code = decoded.errorCode {
-                return code
-            }
-        }
-        for code in knownBillingErrorCodes where message.contains(code) {
-            return code
-        }
-        return nil
-    }
-
-    private static let knownBillingErrorCodes = [
-        "SAME_PLAN",
-        "NO_ACTIVE_SUBSCRIPTION",
-        "PLAN_NOT_FOUND",
-        "PLAN_INACTIVE",
-        "FREE_NOT_BILLABLE",
-        "USER_NOT_FOUND"
-    ]
 
     // MARK: - 무료 전환 잠금·복원
 
@@ -597,7 +566,7 @@ final class SocialFeatureViewModel: ObservableObject {
         let loadedManifest = StockClipManifestStore.load()
         let manifest = loadedManifest?.clips
         let expectedVariants = loadedManifest?.expectedVariants
-        let deviceLanguage = VoiceStudioViewModel.appVoiceLanguage()
+        let deviceLanguage = AppLanguage.current
         let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
         for record in targets {
             // ⚠ **밀려난 잠금은 여기서 멈춘다**(2026-09-01 리뷰). 이 함수는 `.task(id:)` 에서

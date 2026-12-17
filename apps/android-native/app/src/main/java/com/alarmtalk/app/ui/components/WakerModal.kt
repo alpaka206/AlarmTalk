@@ -31,11 +31,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -167,7 +165,7 @@ internal fun WakerFormSheet(
         dragHandle = { WakerSheetDragHandle() },
     ) {
         // ⚠ **시트는 자기 창이다**(위 `WakerSelectionSheet` 주석과 같은 이유).
-        // 폼 시트는 입력칸이 본체인 모달이라 특히 필요하다(운세 정보·프로모 코드 등).
+        // 폼 시트는 입력칸이 본체인 모달이라 특히 필요하다(운세 정보 등).
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -269,7 +267,7 @@ internal fun WakerSheetOptionGroup(
 }
 
 /**
- * 선택형 시트의 공통 옵션 행: [아이콘 배지] 제목/설명 … [trailing] 선택 표시.
+ * 선택형 시트의 공통 옵션 행: [아이콘] 제목/설명 … 선택 표시 [trailing].
  * 선택 표시는 '선택된 행에만' 체크(✓) — 미선택 행은 아무 표시 없음(iOS 정석). 선택 상태가 없는
  * 액션 시트(예: 누구를 깨울까요, selected=false 고정)는 자연히 표시가 없다.
  * trailing 은 선택 표시 바로 앞의 상태 슬롯 — 기본 목소리 시트의 재생 이퀄라이저 등.
@@ -281,31 +279,18 @@ internal fun WakerSheetOptionRow(
     title: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     description: String? = null,
+    /**
+     * 행 앞 아이콘 — **맨몸 심볼**이다(배지·배경 없음). iOS 가 그렇다
+     * (2026-08-10 "아이콘에 박스랑 배경 안 깔아줘도 돼"). 지금은 테마 시트만 쓴다.
+     */
     icon: ImageVector? = null,
-    /**
-     * 아이콘을 **배지(둥근 상자 + 배경)** 로 감쌀지. 기본은 감싼다.
-     *
-     * ⚠ 테마 시트는 `false` 다 — iOS 는 맨몸 심볼이고 배지를 두지 않는다
-     * (2026-08-10 "아이콘에 박스랑 배경 안 깔아줘도 돼"). 배지는 아이콘이 여러 종류의
-     * 대상을 구분해야 할 때 쓰는 표현이라, 세 항목뿐인 테마에는 과하다.
-     */
-    iconBadged: Boolean = true,
-    /**
-     * 구분선을 **텍스트 시작선까지 들여쓸지**. 기본은 들여쓴다(아이콘이 있을 때).
-     *
-     * ⚠ 테마 시트는 `false` 다 — iOS 선택 시트의 구분선은 좌우 끝까지 간다.
-     */
-    dividerInset: Boolean = true,
-    leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     divider: Boolean = false,
     destructive: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val hasLeading = leading != null || icon != null
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -315,15 +300,8 @@ internal fun WakerSheetOptionRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            when {
-                leading != null -> leading()
-                icon != null && iconBadged -> WakerIconBadge(
-                    icon = icon,
-                    containerColor = if (selected) scheme.primary else scheme.surface,
-                    contentColor = if (selected) scheme.onPrimary else scheme.primary,
-                    bordered = !selected,
-                )
-                icon != null -> Box(
+            if (icon != null) {
+                Box(
                     // ⚠ **자리(32)와 글리프(20)를 구분한다.** 예전에는 `Icon` 에 바로
                     // `size(32.dp)` 를 줘서 **글리프 자체가 32** 가 됐고, 아이폰보다 훨씬
                     // 크게 보였다(2026-08-11 지적 "아이콘이 너무 크다").
@@ -386,40 +364,8 @@ internal fun WakerSheetOptionRow(
             trailing?.invoke()
         }
         if (divider) {
-            // 아이콘 배지가 있으면 텍스트 시작선(40+12+20=72)까지 들여쓰고, 아니면
             // **좌우 끝까지** 긋는다 — iOS 선택 시트가 그렇다(2026-08-10 "구분선을 더 길게").
-            HorizontalDivider(Modifier.padding(start = if (hasLeading && dividerInset) 72.dp else 0.dp))
-        }
-    }
-}
-
-/**
- * 틴트 배경 위 아이콘 배지 — 리스트 행/카드의 "맨몸 아이콘"을 대체하는 표준.
- * 배경은 WakerTileShape(12dp) 라운드 사각형으로 통일한다.
- */
-@Composable
-internal fun WakerIconBadge(
-    icon: ImageVector,
-    containerColor: Color,
-    contentColor: Color,
-    modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
-    iconSize: Dp = 21.dp,
-    bordered: Boolean = false,
-) {
-    Surface(
-        modifier = modifier.size(size),
-        shape = WakerTileShape,
-        color = containerColor,
-        contentColor = contentColor,
-        border = if (bordered) wakerCardBorder() else null,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(iconSize),
-            )
+            HorizontalDivider()
         }
     }
 }

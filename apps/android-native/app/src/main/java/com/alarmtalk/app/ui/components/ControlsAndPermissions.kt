@@ -109,27 +109,16 @@ internal fun AlarmTalkSwitch(
 internal fun AlarmTalkCheckbox(
     checked: Boolean,
     onCheckedChange: ((Boolean) -> Unit)?,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
 ) {
     Checkbox(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        enabled = enabled,
-        modifier = modifier,
         colors = CheckboxDefaults.colors(
             checkedColor = MaterialTheme.colorScheme.primary,
             checkmarkColor = MaterialTheme.colorScheme.onPrimary,
             uncheckedColor = MaterialTheme.colorScheme.outline,
         ),
     )
-}
-
-/** "7:30" 12시간제(분 0패딩) — 리스트 시각 표시용(오전/오후는 별도 표기). */
-private fun alarmRowClockLabel(hour: Int, minute: Int): String {
-    val hour12 = hour % 12
-    val displayHour = if (hour12 == 0) 12 else hour12
-    return "$displayHour:${"%02d".format(minute)}"
 }
 
 /** 토글 켜진 알람이 다음 울릴 날짜 — 로케일에 맞춘 "7월 7일 (화)" 형태(연도 생략). */
@@ -303,11 +292,7 @@ internal fun AlarmRow(
                         // 시각 앞에 오전/오후를 작게 붙이고 12시간제로 표시.
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = if (alarm.hour < 12) {
-                                    stringResource(R.string.rd2_am)
-                                } else {
-                                    stringResource(R.string.rd2_pm)
-                                },
+                                text = stringResource(amPmRes(alarm.hour)),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontSize = 16.sp,
                                     lineHeight = 20.sp,
@@ -318,7 +303,7 @@ internal fun AlarmRow(
                                 modifier = Modifier.padding(end = 6.dp, bottom = 6.dp),
                             )
                             Text(
-                                text = alarmRowClockLabel(alarm.hour, alarm.minute),
+                                text = clockLabel12(alarm.hour, alarm.minute),
                                 style = MaterialTheme.typography.headlineLarge.copy(
                                     fontSize = 32.sp,
                                     lineHeight = 40.sp,

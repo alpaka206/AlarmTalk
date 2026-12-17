@@ -26,7 +26,6 @@ struct AuxiliarySheetHost: View {
                 BillingPanel()
             }
         }
-        .homeGradientBackground()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .homeGradientBackground()
         // 제목은 네비게이션 바가 그린다 — 본문 `ScreenHeader` 를 같이 두면 두 번 나온다.

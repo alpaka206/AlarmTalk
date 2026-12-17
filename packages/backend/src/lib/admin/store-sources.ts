@@ -11,7 +11,8 @@
  */
 import type { Env } from '../../types';
 import { getGoogleAccessToken, parseServiceAccountJson } from '../google-oauth';
-import { pemToPkcs8 } from '../pem';
+import { signEs256Jwt } from '../jose';
+import { DATE_RE } from '../validate';
 import {
   ASC_REPORT_METRICS,
   StoreReportError,
@@ -142,13 +143,6 @@ export async function fetchPlayInstalls(
 
 const ASC_BASE = 'https://api.appstoreconnect.apple.com';
 
-function b64url(bytes: Uint8Array | ArrayBuffer): string {
-  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  let bin = '';
-  for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]!);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
 /**
  * App Store Connect API 토큰(ES256). 규격: 머리 `alg=ES256, kid=<Key ID>, typ=JWT`, 본문 `iss=<Issuer ID>, iat, exp(20분 이하),
  * aud=appstoreconnect-v1`. App Store Server API 토큰(`apple-storekit.ts`)과 달리 `bid` 를 싣지 않는다.
@@ -161,18 +155,7 @@ export async function signAscJwt(
   const iat = Math.floor(nowMs / 1000);
   const header = { alg: 'ES256', kid: config.keyId, typ: 'JWT' };
   const payload = { iss: config.issuerId, iat, exp: iat + 20 * 60, aud: 'appstoreconnect-v1' };
-  const data = `${b64url(new TextEncoder().encode(JSON.stringify(header)))}.${b64url(
-    new TextEncoder().encode(JSON.stringify(payload)),
-  )}`;
-  const key = await crypto.subtle.importKey(
-    'pkcs8',
-    pemToPkcs8(config.privateKeyPem) as BufferSource,
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    false,
-    ['sign'],
-  );
-  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(data));
-  return `${data}.${b64url(sig)}`;
+  return signEs256Jwt(header, payload, config.privateKeyPem);
 }
 
 interface AscResource {
@@ -348,7 +331,7 @@ export async function fetchAscDownloads(
     );
     for (const inst of instances) {
       const processingDate = String(inst.attributes?.processingDate ?? '').slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(processingDate)) candidates.push({ id: inst.id, kind: report.kind, processingDate });
+      if (DATE_RE.test(processingDate)) candidates.push({ id: inst.id, kind: report.kind, processingDate });
     }
   }
   if (candidates.length === 0) return result;

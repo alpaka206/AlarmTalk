@@ -1,16 +1,7 @@
 import type { Metadata } from "next";
-import { NextIntlClientProvider } from "next-intl";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { setRequestLocale } from "next-intl/server";
 import { routing } from "@/i18n/routing";
-import {
-  ORGANIZATION,
-  SITE_NAME,
-  SITE_URL,
-  localePath,
-  localeUrl,
-  languageAlternates, OG_IMAGES
-} from "@/lib/site";
-import { HtmlLangSync } from "@/components/html-lang-sync";
+import { LocaleRoot, rootMetadata } from "@/components/locale-root";
 
 /**
  * 접두사 없는 한국어 라우트 묶음 — `/`, `/pricing/`, `/faq/` … 의 **정식 주소**.
@@ -22,67 +13,16 @@ import { HtmlLangSync } from "@/components/html-lang-sync";
  * 로케일만 ko 로 고정해 다시 내보내는 얇은 껍데기다. 본문·메타데이터는 한 곳에만 있다.
  *
  * 이 레이아웃은 `[locale]/layout.tsx` 가 하는 일(로케일 고정 · 프로바이더 · html lang ·
- * 건너뛰기 링크 · 조직 LD)을 ko 로 고정해서 똑같이 한다.
+ * 건너뛰기 링크 · 조직 LD)을 ko 로 고정해서 똑같이 한다 — 둘 다 `components/locale-root.tsx` 를 쓴다.
  */
 
 const LOCALE = routing.defaultLocale;
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations({ locale: LOCALE, namespace: "meta" });
-  const title = t("title");
-  const description = t("description");
-
-  return {
-    metadataBase: new URL(SITE_URL),
-    title: { default: title, template: `%s · ${SITE_NAME}` },
-    description,
-    applicationName: SITE_NAME,
-    alternates: {
-      canonical: localePath(LOCALE),
-      languages: languageAlternates(),
-    },
-    openGraph: {
-      type: "website",
-      locale: "ko_KR",
-      url: localeUrl(LOCALE),
-      siteName: SITE_NAME,
-      title,
-      description,
-      images: OG_IMAGES,
-    },
-    twitter: { card: "summary_large_image", title, description, images: OG_IMAGES },
-    robots: { index: true, follow: true },
-  };
+export function generateMetadata(): Promise<Metadata> {
+  return rootMetadata(LOCALE);
 }
 
-export default async function KoLayout({ children }: { children: React.ReactNode }) {
+export default function KoLayout({ children }: { children: React.ReactNode }) {
   setRequestLocale(LOCALE);
-  const tNav = await getTranslations({ locale: LOCALE, namespace: "nav" });
-
-  const organizationLd = {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    name: ORGANIZATION.name,
-    legalName: ORGANIZATION.legalName,
-    url: ORGANIZATION.url,
-    logo: ORGANIZATION.logo,
-    ...(ORGANIZATION.sameAs.length > 0 ? { sameAs: ORGANIZATION.sameAs } : {}),
-  };
-
-  return (
-    <NextIntlClientProvider locale={LOCALE}>
-      <HtmlLangSync locale={LOCALE} />
-      <a
-        href="#main"
-        className="sr-only fixed left-3 top-3 z-[60] rounded-[var(--radius-pill)] bg-accent px-4 py-2 text-[14px] font-semibold text-white focus:not-sr-only focus:fixed"
-      >
-        {tNav("skipToContent")}
-      </a>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationLd) }}
-      />
-      {children}
-    </NextIntlClientProvider>
-  );
+  return <LocaleRoot locale={LOCALE}>{children}</LocaleRoot>;
 }
