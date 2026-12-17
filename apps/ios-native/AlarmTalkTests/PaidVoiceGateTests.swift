@@ -294,7 +294,7 @@ extension PaidVoiceGateTests {
             hour: 7,
             minute: 30,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now,
             updatedAtMillis: now
         )
@@ -317,7 +317,7 @@ extension PaidVoiceGateTests {
             hour: 7,
             minute: 30,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now,
             updatedAtMillis: now
         )

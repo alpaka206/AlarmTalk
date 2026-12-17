@@ -39,12 +39,12 @@ final class AlarmEnumsTests: XCTestCase {
     }
 
     func test_snoozeRepeatLimitValidValues() {
-        XCTAssertTrue(SnoozeRepeatLimit.isValid(0))
-        XCTAssertTrue(SnoozeRepeatLimit.isValid(3))
-        XCTAssertTrue(SnoozeRepeatLimit.isValid(5))
-        XCTAssertFalse(SnoozeRepeatLimit.isValid(1))
-        XCTAssertFalse(SnoozeRepeatLimit.isValid(2))
-        XCTAssertFalse(SnoozeRepeatLimit.isValid(99))
+        XCTAssertNotNil(SnoozeRepeatLimit(rawValue: 0))
+        XCTAssertNotNil(SnoozeRepeatLimit(rawValue: 3))
+        XCTAssertNotNil(SnoozeRepeatLimit(rawValue: 5))
+        XCTAssertNil(SnoozeRepeatLimit(rawValue: 1))
+        XCTAssertNil(SnoozeRepeatLimit(rawValue: 2))
+        XCTAssertNil(SnoozeRepeatLimit(rawValue: 99))
     }
 
     func test_vibrationPatternAllCases_matchesAndroid() {

@@ -50,7 +50,7 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
     var remoteAlarmId: String?
     var lastSyncedAtMillis: Int64?
     var syncState: String           // AlarmSyncState.rawValue
-    /// `AlarmOrigin.rawValue`. ⚠ **관대한 문자열로 둔다** — 모르는 값도 던지지 않고 읽는다.
+    /// `AlarmOrigin.localOwned`. ⚠ **관대한 문자열로 둔다** — 모르는 값도 던지지 않고 읽는다.
     /// 옛 받은 알람(`received_remote`)은 로드할 때 내 알람으로 바뀐다
     /// (`ReceivedAlarmConversion`).
     var origin: String
@@ -337,7 +337,7 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         remoteAlarmId: String? = nil,
         lastSyncedAtMillis: Int64? = nil,
         syncState: String = AlarmSyncState.localOnly.rawValue,
-        origin: String = AlarmOrigin.localOwned.rawValue,
+        origin: String = AlarmOrigin.localOwned,
         alarmVolumePercent: Int = 100,
         alarmSoundUri: String? = nil,
         alarmSoundLabel: String? = nil,
@@ -526,7 +526,7 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
                 : AlarmSyncState.localOnly.rawValue
         }
 
-        self.origin = try c.decodeIfPresent(String.self, forKey: .origin) ?? AlarmOrigin.localOwned.rawValue
+        self.origin = try c.decodeIfPresent(String.self, forKey: .origin) ?? AlarmOrigin.localOwned
         self.alarmVolumePercent = try c.decodeIfPresent(Int.self, forKey: .alarmVolumePercent) ?? 100
         self.alarmSoundUri = try c.decodeIfPresent(String.self, forKey: .alarmSoundUri)
         self.alarmSoundLabel = try c.decodeIfPresent(String.self, forKey: .alarmSoundLabel)

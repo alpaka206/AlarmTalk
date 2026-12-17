@@ -39,7 +39,7 @@ final class LocalAlarmRecordCodableTests: XCTestCase {
             remoteAlarmId: "remote-1",
             lastSyncedAtMillis: 1_699_999_000_000,
             syncState: AlarmSyncState.synced.rawValue,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             alarmVolumePercent: 60,
             alarmSoundUri: "file:///tmp/sound.wav",
             alarmSoundLabel: "default",
@@ -87,7 +87,7 @@ final class LocalAlarmRecordCodableTests: XCTestCase {
         XCTAssertEqual(decoded.voiceVolumePercent, 100)
         XCTAssertNil(decoded.remoteAlarmId)
         XCTAssertEqual(decoded.syncState, AlarmSyncState.localOnly.rawValue)
-        XCTAssertEqual(decoded.origin, AlarmOrigin.localOwned.rawValue)
+        XCTAssertEqual(decoded.origin, AlarmOrigin.localOwned)
         XCTAssertEqual(decoded.alarmVolumePercent, 100)
         XCTAssertTrue(decoded.enabled)
         XCTAssertEqual(decoded.state, AlarmRuntimeState.idle.rawValue)
@@ -145,7 +145,7 @@ final class LocalAlarmRecordCodableTests: XCTestCase {
         XCTAssertEqual(decoded.localAudioUri, "msg-1.mp3")
         // ② syncState 보정: remoteAlarmId 가 있으면 synced 로 채운다.
         XCTAssertEqual(decoded.syncState, AlarmSyncState.synced.rawValue)
-        XCTAssertEqual(decoded.origin, AlarmOrigin.localOwned.rawValue)
+        XCTAssertEqual(decoded.origin, AlarmOrigin.localOwned)
         // ③ fireAtMillis 폴백: JSON 에 없으면 0 이 아닌 값으로 채운다.
         XCTAssertGreaterThan(decoded.fireAtMillis, 0)
         // updatedAtMillis 도 없으면 현재 시각으로 채운다(0 이면 동기화 비교가 깨진다).
@@ -215,7 +215,7 @@ final class LocalAlarmRecordCodableTests: XCTestCase {
         XCTAssertEqual(converted.ownerUserId, "me")
         XCTAssertEqual(converted.playModeEnum, .voiceOnly)
         // 보낸 사람의 목소리·문구·이름과 서버 연결은 걷어 내고, 미나의 아직 안 올린 내 알람이 된다.
-        XCTAssertEqual(converted.origin, AlarmOrigin.localOwned.rawValue)
+        XCTAssertEqual(converted.origin, AlarmOrigin.localOwned)
         XCTAssertEqual(converted.syncState, AlarmSyncState.localOnly.rawValue)
         XCTAssertNil(converted.remoteAlarmId)
         XCTAssertNil(converted.lastSyncedAtMillis)

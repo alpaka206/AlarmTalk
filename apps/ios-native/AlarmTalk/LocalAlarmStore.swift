@@ -194,7 +194,7 @@ final class LocalAlarmStore: ObservableObject {
         guard (1...30).contains(record.snoozeMinutes) else {
             throw LocalAlarmValidationError.invalidSnoozeMinutes
         }
-        guard SnoozeRepeatLimit.isValid(record.snoozeRepeatLimit) else {
+        guard SnoozeRepeatLimit(rawValue: record.snoozeRepeatLimit) != nil else {
             throw LocalAlarmValidationError.invalidSnoozeRepeatLimit
         }
         guard (0...100).contains(record.alarmVolumePercent) else {

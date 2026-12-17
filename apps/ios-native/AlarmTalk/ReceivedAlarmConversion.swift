@@ -18,7 +18,7 @@ import Foundation
 // 한쪽만 고치지 말 것.
 
 enum ReceivedAlarmConversion {
-    /// 옛 받은 알람의 `origin` 저장값. 열거형(`AlarmOrigin`)에서는 지웠다 — 이 변환만 문자열로 본다.
+    /// 옛 받은 알람의 `origin` 저장값. `AlarmOrigin` 에서는 지웠다 — 이 변환만 문자열로 본다.
     static let legacyReceivedOrigin = "received_remote"
 
     /// 보낸 사람 오디오의 캐시 키 접두 — 옛 동기화가 `remote-message-<messageId>` 로 받아 두었다.
@@ -104,7 +104,7 @@ enum ReceivedAlarmConversion {
         // 서버의 받은 알람 행과는 끊는다 — 아직 서버에 없는 새 내 알람이라 다음 동기화가 올린다.
         next.remoteAlarmId = nil
         next.lastSyncedAtMillis = nil
-        next.origin = AlarmOrigin.localOwned.rawValue
+        next.origin = AlarmOrigin.localOwned
         next.syncState = AlarmSyncState.localOnly.rawValue
         next.updatedAtMillis = nowMillis
         if next.alarmKitID != nil { next.scheduledSoundFingerprint = staleScheduleFingerprint }

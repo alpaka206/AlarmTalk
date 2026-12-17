@@ -478,7 +478,7 @@ struct AlarmEditDraft: Equatable {
             syncState: existing?.remoteAlarmId == nil
                 ? AlarmSyncState.localOnly.rawValue
                 : AlarmSyncState.dirty.rawValue,
-            origin: existing?.origin ?? AlarmOrigin.localOwned.rawValue,
+            origin: existing?.origin ?? AlarmOrigin.localOwned,
             // iOS 는 OS 알람 톤 음량을 바꿀 수 없어 이 값이 아무것도 제어하지 않는다.
             // 그래도 **0 이 갇히는 것은 막는다** — 예전 빌드의 '알람음' 토글이 0 을 저장했고,
             // 그 값이 in-app 폴백 재생을 막아 '목소리 알람인데 목소리가 안 난다' 가 됐다.

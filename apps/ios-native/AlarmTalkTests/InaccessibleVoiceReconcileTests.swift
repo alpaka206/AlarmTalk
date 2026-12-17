@@ -223,7 +223,7 @@ final class LocalAlarmStoreLoadWaitTests: XCTestCase {
             hour: 7,
             minute: 0,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now,
             updatedAtMillis: now
         )
@@ -275,7 +275,7 @@ final class LeaveAccountAlarmTests: XCTestCase {
         var r = LocalAlarmRecord(
             id: id, label: "아침", hour: 7, minute: 0,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = enabled
@@ -384,7 +384,7 @@ final class LeaveAccountScopeTests: XCTestCase {
         var r = LocalAlarmRecord(
             id: id, label: "아침", hour: 7, minute: 0,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = true
@@ -441,7 +441,7 @@ final class ConflictScopeTests: XCTestCase {
         var r = LocalAlarmRecord(
             id: id, label: "\(id) 라벨", hour: hour, minute: minute,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now, updatedAtMillis: now
         )
         r.ownerUserId = owner
@@ -535,7 +535,7 @@ final class ScheduleHandleRetentionTests: XCTestCase {
         let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: "a", label: "아침", hour: 7, minute: 0, fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue, createdAtMillis: now, updatedAtMillis: now
+            origin: AlarmOrigin.localOwned, createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = true
         r.alarmKitID = "KIT-1"
@@ -560,7 +560,7 @@ final class ScheduleHandleRetentionTests: XCTestCase {
         let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: "b", label: "아침", hour: 7, minute: 0, fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue, createdAtMillis: now, updatedAtMillis: now
+            origin: AlarmOrigin.localOwned, createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = true
         r.alarmKitID = "KIT-2"
@@ -591,7 +591,7 @@ final class SchedulingSnapshotTests: XCTestCase {
         let now: Int64 = 1_700_000_000_000
         var r = LocalAlarmRecord(
             id: "a", label: "아침", hour: 7, minute: 0, fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue, createdAtMillis: now, updatedAtMillis: now
+            origin: AlarmOrigin.localOwned, createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = enabled
         return r
@@ -801,7 +801,7 @@ final class AccountEpochTests: XCTestCase {
         let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: id, label: "아침", hour: 7, minute: 0, fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue, createdAtMillis: now, updatedAtMillis: now
+            origin: AlarmOrigin.localOwned, createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = true
         r.ownerUserId = owner
@@ -908,7 +908,7 @@ final class ClaimUnownedAlarmsTests: XCTestCase {
         let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: id, label: "아침", hour: 7, minute: 0, fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue, createdAtMillis: now, updatedAtMillis: now
+            origin: AlarmOrigin.localOwned, createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = true
         r.ownerUserId = owner

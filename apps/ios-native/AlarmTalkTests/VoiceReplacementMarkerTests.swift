@@ -228,7 +228,7 @@ final class VoiceReplacementMarkerTests: XCTestCase {
         let now = Date().epochMillis
         var record = LocalAlarmRecord(
             id: "a1", label: "아침", hour: 7, minute: 0,
-            fireAtMillis: now + 60_000, origin: AlarmOrigin.localOwned.rawValue,
+            fireAtMillis: now + 60_000, origin: AlarmOrigin.localOwned,
             createdAtMillis: now, updatedAtMillis: now
         )
         record.voiceProfileId = "clone-1"

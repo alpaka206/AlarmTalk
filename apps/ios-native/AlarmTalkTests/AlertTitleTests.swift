@@ -12,7 +12,7 @@ final class AlertTitleTests: XCTestCase {
         var r = LocalAlarmRecord(
             id: "a", label: label, hour: 7, minute: 30,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now, updatedAtMillis: now
         )
         r.voiceText = voiceText

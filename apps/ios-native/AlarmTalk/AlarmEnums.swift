@@ -53,8 +53,9 @@ enum AlarmSyncState: String, Codable, CaseIterable {
 // MARK: - Origin
 // Android: `data/AlarmConstants.kt` 의 `AlarmOrigins`. 받은 알람 갈래(`received_remote`)는 없앴다 —
 // 남은 행은 로드할 때 내 알람으로 바뀐다(`ReceivedAlarmConversion`).
-enum AlarmOrigin: String, Codable, CaseIterable {
-    case localOwned = "local_owned"
+enum AlarmOrigin {
+    /// 이 기기에서 만든 내 알람 — 지금 남은 유일한 값이다(`LocalAlarmRecord.origin` 의 저장 글자).
+    static let localOwned = "local_owned"
 }
 
 // MARK: - Runtime State
@@ -125,9 +126,6 @@ enum SnoozeRepeatLimit: Int, Codable, CaseIterable {
     case unlimited = 0
     case three = 3
     case five = 5
-
-    static var validValues: [Int] { [three.rawValue, five.rawValue, unlimited.rawValue] }
-    static func isValid(_ value: Int) -> Bool { validValues.contains(value) }
 }
 
 // MARK: - Repeat Days

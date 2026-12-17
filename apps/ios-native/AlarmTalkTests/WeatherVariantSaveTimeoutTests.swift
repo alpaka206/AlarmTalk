@@ -20,7 +20,7 @@ final class WeatherVariantSaveTimeoutTests: XCTestCase {
         var record = LocalAlarmRecord(
             id: "weather-save", label: "아침", hour: 7, minute: 0,
             fireAtMillis: now + 60 * 60 * 1000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now, updatedAtMillis: now
         )
         record.enabled = true
