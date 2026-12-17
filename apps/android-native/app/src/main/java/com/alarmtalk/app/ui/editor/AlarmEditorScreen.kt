@@ -803,8 +803,8 @@ internal fun AlarmEditorScreen(
         }
     }
 
-    // 알람음/목소리 두 토글 → 내부 저장(playMode + alarmSoundEnabled) 매핑.
-    //  둘 다 켬 = 알람+목소리 / 목소리만 = 목소리만 / 알람음만 = 알람만 / 둘 다 끔 = 알람만+무음(진동/화면만)
+    // 알람음/목소리 두 토글 → 내부 저장(playMode + alarmSoundEnabled) 매핑. 재생 방식은 둘뿐이다(알람 / 목소리).
+    //  목소리 켬 = 목소리(알람음 설정은 끄지 않는다) / 알람음만 = 알람 / 둘 다 끔 = 알람 + 무음(진동/화면만)
     // 목소리를 켤 때 voiceSource 를 초기화하던 기존 PlayModeCard onSelect 동작을 보존한다.
     // 상태 변경은 `AlarmEditorState.applyAlarmOutput` 에 있다 — '알람' → '목소리' 에서 직전
     // 문구 선택을 잇는 연결을 테스트가 거기서 본다(`AlarmEditorStateTest`).

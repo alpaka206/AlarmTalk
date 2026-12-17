@@ -68,13 +68,6 @@ internal fun userFacingError(error: Throwable, fallback: String): String {
 }
 
 /**
- * 유료 목소리 권한 판정 결과. **'모른다' 를 '무료' 와 구분하는 것이 이 타입의 존재 이유다.**
- *
- * 응답 전 기본값을 답으로 읽는 사고가 이 저장소에서 반복됐다
- * (`docs/spec/gates-and-overlays.md`). 그래서 판정기는 세 값을 돌려주고, 소비하는 쪽이
- * **모를 때 어느 쪽으로 기울지 스스로 밝히게** 한다.
- */
-/**
  * 유료로 치는 `users.plan` 값.
  *
  * ⚠ **원본은 `packages/shared/src/schemas/plan.ts` 의 `PAID_USER_PLANS` 다.**
@@ -92,6 +85,13 @@ internal val PaidUserPlans = setOf("personal", "plus")
  */
 internal val PaidPlanTypes = setOf("personal")
 
+/**
+ * 유료 목소리 권한 판정 결과. **'모른다' 를 '무료' 와 구분하는 것이 이 타입의 존재 이유다.**
+ *
+ * 응답 전 기본값을 답으로 읽는 사고가 이 저장소에서 반복됐다
+ * (`docs/spec/gates-and-overlays.md`). 그래서 판정기는 세 값을 돌려주고, 소비하는 쪽이
+ * **모를 때 어느 쪽으로 기울지 스스로 밝히게** 한다.
+ */
 internal enum class PaidVoiceAccess { Entitled, NotEntitled, Unknown }
 
 /**
