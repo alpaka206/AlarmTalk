@@ -114,42 +114,35 @@ struct LandingView: View {
 /// 변화를 30칸으로 줄인 것). 순서는 앱의 기본 목소리 순서(시우·미나·도현·애니 — `SystemVoices.swift`).
 /// 안드로이드 `ui/auth/LandingScreen.kt` 의 `LandingVoices` 와 같다.
 private struct LandingPreviewVoice {
-    let voiceID: String
-    let clip: String
+    let voice: SystemVoice
     let levels: [CGFloat]
 
-    var displayName: String { systemVoiceDisplayName(id: voiceID, fallback: "") }
+    var clip: String { "landing_preview_\(voice.slug)" }
+    var displayName: String { systemVoiceDisplayName(id: voice.id, fallback: "") }
 
-    static let all: [LandingPreviewVoice] = [
-        LandingPreviewVoice(
-            voiceID: systemVoiceIDPrefix + "000000000101", clip: "landing_preview_siwoo",
-            levels: [
-                0.80, 0.68, 0.67, 0.17, 0.12, 0.49, 0.77, 0.67, 0.51, 0.50, 0.71, 0.65, 0.64, 0.52, 0.30,
-                0.13, 0.12, 0.43, 0.63, 0.50, 0.72, 0.35, 0.46, 0.61, 0.70, 0.34, 0.12, 0.65, 0.71, 0.20,
-            ]
-        ),
-        LandingPreviewVoice(
-            voiceID: systemVoiceIDPrefix + "000000000102", clip: "landing_preview_mina",
-            levels: [
-                0.40, 0.64, 0.38, 0.51, 0.80, 0.45, 0.53, 0.39, 0.13, 0.56, 0.72, 0.61, 0.53, 0.67, 0.42,
-                0.15, 0.14, 0.53, 0.42, 0.39, 0.44, 0.61, 0.21, 0.57, 0.55, 0.40, 0.49, 0.54, 0.39, 0.21,
-            ]
-        ),
-        LandingPreviewVoice(
-            voiceID: systemVoiceIDPrefix + "000000000103", clip: "landing_preview_dohyun",
-            levels: [
-                0.52, 0.55, 0.57, 0.40, 0.12, 0.12, 0.67, 0.65, 0.52, 0.61, 0.52, 0.39, 0.45, 0.53, 0.49,
-                0.23, 0.12, 0.51, 0.60, 0.63, 0.53, 0.47, 0.43, 0.12, 0.17, 0.80, 0.71, 0.70, 0.57, 0.13,
-            ]
-        ),
-        LandingPreviewVoice(
-            voiceID: systemVoiceIDPrefix + "000000000104", clip: "landing_preview_narin",
-            levels: [
-                0.43, 0.75, 0.79, 0.23, 0.35, 0.75, 0.80, 0.24, 0.13, 0.32, 0.57, 0.44, 0.31, 0.61, 0.29,
-                0.26, 0.12, 0.12, 0.28, 0.39, 0.43, 0.21, 0.23, 0.56, 0.30, 0.17, 0.12, 0.33, 0.37, 0.21,
-            ]
-        ),
+    /// 목소리별 파형(30칸) — 키는 `SystemVoice.slug`.
+    private static let waveforms: [String: [CGFloat]] = [
+        "siwoo": [
+            0.80, 0.68, 0.67, 0.17, 0.12, 0.49, 0.77, 0.67, 0.51, 0.50, 0.71, 0.65, 0.64, 0.52, 0.30,
+            0.13, 0.12, 0.43, 0.63, 0.50, 0.72, 0.35, 0.46, 0.61, 0.70, 0.34, 0.12, 0.65, 0.71, 0.20,
+        ],
+        "mina": [
+            0.40, 0.64, 0.38, 0.51, 0.80, 0.45, 0.53, 0.39, 0.13, 0.56, 0.72, 0.61, 0.53, 0.67, 0.42,
+            0.15, 0.14, 0.53, 0.42, 0.39, 0.44, 0.61, 0.21, 0.57, 0.55, 0.40, 0.49, 0.54, 0.39, 0.21,
+        ],
+        "dohyun": [
+            0.52, 0.55, 0.57, 0.40, 0.12, 0.12, 0.67, 0.65, 0.52, 0.61, 0.52, 0.39, 0.45, 0.53, 0.49,
+            0.23, 0.12, 0.51, 0.60, 0.63, 0.53, 0.47, 0.43, 0.12, 0.17, 0.80, 0.71, 0.70, 0.57, 0.13,
+        ],
+        "narin": [
+            0.43, 0.75, 0.79, 0.23, 0.35, 0.75, 0.80, 0.24, 0.13, 0.32, 0.57, 0.44, 0.31, 0.61, 0.29,
+            0.26, 0.12, 0.12, 0.28, 0.39, 0.43, 0.21, 0.23, 0.56, 0.30, 0.17, 0.12, 0.33, 0.37, 0.21,
+        ],
     ]
+
+    static let all: [LandingPreviewVoice] = systemVoices.compactMap { voice in
+        waveforms[voice.slug].map { LandingPreviewVoice(voice: voice, levels: $0) }
+    }
 }
 
 /// 로그인 전 미리듣기 — 상자 하나에서 기본 목소리 4종을 차례로 들려준다(2026-11-14 오너, 11-09 의 '미나 3문장

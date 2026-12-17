@@ -192,7 +192,7 @@ enum DefaultVoiceSubstitute {
     static func languages(for record: LocalAlarmRecord, deviceLanguage: String) -> [String] {
         var result: [String] = []
         if let language = record.voiceLanguage?.nilIfBlank {
-            result.append(["en", "ja"].contains(language) ? language : "ko")
+            result.append(AppLanguage.resolve(language))
         }
         if !result.contains(deviceLanguage) { result.append(deviceLanguage) }
         return result

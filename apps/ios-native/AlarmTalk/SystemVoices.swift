@@ -7,28 +7,43 @@ import Foundation
 // 오프라인 판정(무료 다운그레이드 시 로컬 알람 보존 등)에 이 값을 쓴다.
 let systemVoiceIDPrefix = "70000000-0000-4000-9000-"
 
+/// 기본(시스템) 목소리 한 줄 — id·한국어 이름(계약값이자 번역 키)·파일 이름에 쓰는 이름표.
+/// 기본 목소리를 가리키는 곳(카탈로그·표시 이름·번들 인사말·랜딩 미리듣기)은 모두 이 표에서 읽는다.
+struct SystemVoice {
+    /// `systemVoiceIDPrefix` 뒤에 붙는 id 끝자리.
+    let idSuffix: String
+    /// 서버가 내려주는 이름이자 `Localizable.xcstrings` 의 번역 키.
+    let koName: String
+    /// 번들 클립 이름의 목소리 자리(`voice_greeting_<slug>_<언어>`·`landing_preview_<slug>`).
+    let slug: String
+
+    var id: String { systemVoiceIDPrefix + idSuffix }
+}
+
+/// 기본 목소리 표 — 순서가 곧 화면 순서다(시우·미나·도현·애니).
+/// 백엔드 system-stock-voices 시드를 바꾸면 이 표도 함께 맞춘다.
+let systemVoices: [SystemVoice] = [
+    SystemVoice(idSuffix: "000000000101", koName: "시우", slug: "siwoo"),
+    SystemVoice(idSuffix: "000000000102", koName: "미나", slug: "mina"),
+    SystemVoice(idSuffix: "000000000103", koName: "도현", slug: "dohyun"),
+    SystemVoice(idSuffix: "000000000104", koName: "애니", slug: "narin"),
+]
+
+func systemVoice(id: String?) -> SystemVoice? {
+    systemVoices.first { $0.id == id }
+}
+
 /// 첫 서버 응답 전에도 즉시 그릴 수 있는 기본 목소리 카탈로그.
 ///
 /// 내 목소리는 넣지 않는다. `GET /voice` 성공 응답이 오면 전체 응답으로 교체된다.
-/// 백엔드 system-stock-voices 시드를 바꾸면 이 목록도 함께 맞춘다.
 func bundledSystemVoiceProfiles() -> [VoiceProfile] {
-    [
-        VoiceProfile(id: systemVoiceIDPrefix + "000000000101", name: "시우", status: "ready", isSystem: true),
-        VoiceProfile(id: systemVoiceIDPrefix + "000000000102", name: "미나", status: "ready", isSystem: true),
-        VoiceProfile(id: systemVoiceIDPrefix + "000000000103", name: "도현", status: "ready", isSystem: true),
-        VoiceProfile(id: systemVoiceIDPrefix + "000000000104", name: "애니", status: "ready", isSystem: true),
-    ]
+    systemVoices.map { VoiceProfile(id: $0.id, name: $0.koName, status: "ready", isSystem: true) }
 }
 
 /// 저장된 이름은 계약값이며 화면에서만 id에 대응하는 번역 이름을 쓴다.
 func systemVoiceDisplayName(id: String?, fallback: String, bundle: Bundle = .main) -> String {
-    switch id {
-    case systemVoiceIDPrefix + "000000000101": return String(localized: "시우", bundle: bundle)
-    case systemVoiceIDPrefix + "000000000102": return String(localized: "미나", bundle: bundle)
-    case systemVoiceIDPrefix + "000000000103": return String(localized: "도현", bundle: bundle)
-    case systemVoiceIDPrefix + "000000000104": return String(localized: "애니", bundle: bundle)
-    default: return fallback
-    }
+    guard let voice = systemVoice(id: id) else { return fallback }
+    return String(localized: String.LocalizationValue(voice.koName), bundle: bundle)
 }
 
 extension VoiceProfile {
@@ -62,18 +77,6 @@ let substituteSystemVoiceID = systemVoiceIDPrefix + "000000000102"
 /// 왕복이었고, 네트워크가 없으면 아무 소리도 안 났다 — 계정을 막 만든 사람이 가장 먼저
 /// 눌러 보는 버튼이 그거다.
 func bundledSystemGreetingResource(voiceProfileId: String?, appLanguage: String) -> String? {
-    let voice: String
-    switch voiceProfileId {
-    case systemVoiceIDPrefix + "000000000101": voice = "siwoo"
-    case systemVoiceIDPrefix + "000000000102": voice = "mina"
-    case systemVoiceIDPrefix + "000000000103": voice = "dohyun"
-    case systemVoiceIDPrefix + "000000000104": voice = "narin"
-    default: return nil
-    }
-    let language: String
-    switch appLanguage {
-    case "en", "ja": language = appLanguage
-    default: language = "ko"
-    }
-    return "voice_greeting_\(voice)_\(language)"
+    guard let voice = systemVoice(id: voiceProfileId) else { return nil }
+    return "voice_greeting_\(voice.slug)_\(AppLanguage.resolve(appLanguage))"
 }
