@@ -515,12 +515,8 @@
     <string name="voices2_register_under_two_minutes">2分以下の音声で登録できます。</string>
     <string name="voices2_select_file_min_duration">12秒以上のファイルを選んでください</string>
     <string name="voices2_record_script">こんにちは。これからAlarmTalkで使う声を、いっしょに作っていきましょう。\n毎朝この声が大切な人を起こしてくれるなんて、わくわくしませんか？\n\n今日は空も晴れて、風もやわらかい、散歩にぴったりの日です。\nこんな日は温かいコーヒーを片手に、近所をひと回りしたくなりますよね。\n\nつぎは、数字も読んでみましょうか？\nいち、に、さん、し、ご、ろく、なな、はち、きゅう、じゅう。\n\nうれしい日は思いきり笑って、疲れた日は「今日もお疲れさま」と声をかけてあげてください。\n朝、窓を大きく開けて深呼吸すると、一日がぐっと軽やかに始まりますよ。\n\nもう最後の文章です。ここまではっきり読んでくださって、ありがとうございます。\n明日の朝は、この声がいちばんやさしいアラームになってくれるはずです。</string>
-    <string name="msg2_billing_fail_same_plan">すでにご利用中のプランです</string>
     <string name="msg2_billing_fail_no_active_subscription">現在適用中のプランがないため、新しいプランとして適用します</string>
     <string name="msg2_billing_fail_plan_not_found">プラン情報が見つかりませんでした</string>
-    <string name="msg2_billing_fail_plan_inactive">今は選択できないプランです</string>
-    <string name="msg2_billing_fail_free_not_billable">無料プランはここでは適用できません</string>
-    <string name="msg2_billing_fail_user_not_found">ログイン情報をもう一度ご確認ください</string>
     <string name="msg2_billing_fail_transaction_owned_by_other_user">この購入は既に別のアカウントに紐づいています。そのアカウントでログインしてください</string>
     <string name="msg2_billing_fail_transaction_account_mismatch">この購入は別のアカウントで行われました。そのアカウントでログインしてください。</string>
     <string name="onb_voice_title">アラームで使う声を受け取っています</string>

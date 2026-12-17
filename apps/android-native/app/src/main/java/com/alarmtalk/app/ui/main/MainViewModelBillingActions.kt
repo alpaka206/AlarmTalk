@@ -313,15 +313,15 @@ private suspend fun MainViewModel.refreshBillingAfterMutation(
  * 결제 확인·해지가 거절됐을 때의 문구 — **이 화면의 표 → 공용 표(`apiErrorMessage`) → [fallback]** 차례로 고른다(층 규칙은
  * `network/ApiErrorMessages.kt` 머리말). 2026-11-22 두 앱 통일 전에는 공용 표를 건너뛰어, 문구가 정해진 코드
  * (`CROSS_STORE_RENEWAL_ACTIVE`·`RATE_LIMITED` 등)도 기본 문구로 뭉개졌다. iOS `SubscriptionManager` 와 같은 차례다.
+ *
+ * 부르는 자리는 둘이다 — 결제 확인(`POST /billing/google/confirm`)과 해지(`POST /billing/cancel`). 표에는 그 둘이 실제로
+ * 돌려주는 코드만 둔다: `PLAN_NOT_FOUND`(확인)·`NO_ACTIVE_SUBSCRIPTION`(해지)·영수증 주인 둘(확인). 결제 시작(checkout)
+ * 전용 코드(`PLAN_INACTIVE`·`FREE_NOT_BILLABLE`)와 서버가 내지 않는 `SAME_PLAN`·`USER_NOT_FOUND` 갈래는 2026-12-17 에 지웠다.
  */
 internal fun billingFailureMessage(context: android.content.Context, errorCode: String?, fallback: String): String =
     when (errorCode) {
-        "SAME_PLAN" -> context.getString(R.string.msg2_billing_fail_same_plan)
         "NO_ACTIVE_SUBSCRIPTION" -> context.getString(R.string.msg2_billing_fail_no_active_subscription)
         "PLAN_NOT_FOUND" -> context.getString(R.string.msg2_billing_fail_plan_not_found)
-        "PLAN_INACTIVE" -> context.getString(R.string.msg2_billing_fail_plan_inactive)
-        "FREE_NOT_BILLABLE" -> context.getString(R.string.msg2_billing_fail_free_not_billable)
-        "USER_NOT_FOUND" -> context.getString(R.string.msg2_billing_fail_user_not_found)
         // 같은 영수증이 다른 계정에 이미 묶인 경우다(`lib/store-billing.ts` 의 409).
         // 재설치·계정 갈아타기에서 실제로 나오고, 사용자가 할 수 있는 일이 있으므로
         // 기본 문구로 흘리지 않는다 — 그 계정으로 로그인하면 된다.

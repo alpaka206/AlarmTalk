@@ -72,12 +72,8 @@ internal object SnackbarSeverities {
         R.string.r3ed_google_signin_error_failed_status,
         // 이용권
         R.string.msg_gb_billing_info_load_failed,
-        R.string.msg2_billing_fail_same_plan,
         R.string.msg2_billing_fail_no_active_subscription,
         R.string.msg2_billing_fail_plan_not_found,
-        R.string.msg2_billing_fail_plan_inactive,
-        R.string.msg2_billing_fail_free_not_billable,
-        R.string.msg2_billing_fail_user_not_found,
         R.string.msg2_billing_fail_transaction_owned_by_other_user,
         R.string.msg2_billing_fail_transaction_account_mismatch,
         R.string.msg_gb_google_play_start_failed,

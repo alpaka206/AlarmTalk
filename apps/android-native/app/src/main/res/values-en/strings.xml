@@ -515,12 +515,8 @@
     <string name="voices2_register_under_two_minutes">You can register voice that is 2 minutes or less.</string>
     <string name="voices2_select_file_min_duration">Choose a file at least 12 seconds long</string>
     <string name="voices2_record_script">Hello! Let\'s create your voice for AlarmTalk together.\nEvery morning, this voice will wake someone you love. Doesn\'t that sound exciting?\n\nThe sky is clear and the breeze is soft today. A perfect day for a walk, isn\'t it?\nOn days like this, don\'t you feel like wandering around with a warm cup of coffee?\n\nNow, shall we read some numbers together?\nOne, two, three, four, five, six, seven, eight, nine, ten.\n\nOn happy days, laugh as much as you want. On tiring days, tell yourself, \"You did well today.\"\nAnd in the morning, open the window and take a deep breath. The day feels so much lighter.\n\nThis is the last part already. Thank you for reading clearly all the way.\nTomorrow morning, this voice will be the warmest alarm of all.</string>
-    <string name="msg2_billing_fail_same_plan">You\'re already using this plan</string>
     <string name="msg2_billing_fail_no_active_subscription">You have no active plan, so we\'ll apply this as a new one</string>
     <string name="msg2_billing_fail_plan_not_found">We couldn\'t find the plan information</string>
-    <string name="msg2_billing_fail_plan_inactive">This plan can\'t be selected right now</string>
-    <string name="msg2_billing_fail_free_not_billable">The Free plan can\'t be applied here</string>
-    <string name="msg2_billing_fail_user_not_found">Please check your login details again</string>
     <string name="msg2_billing_fail_transaction_owned_by_other_user">This purchase is already linked to another account. Please sign in with that account</string>
     <string name="msg2_billing_fail_transaction_account_mismatch">This purchase was made with another account. Please sign in to that account.</string>
     <string name="onb_voice_title">Getting the voices your alarms will use</string>
