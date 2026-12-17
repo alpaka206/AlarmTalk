@@ -62,7 +62,7 @@ internal fun syncWorkerOutcome(error: Throwable): SyncWorkerOutcome =
         error is CancellationException -> SyncWorkerOutcome.RETHROW
         AlarmTalkLog.isHandledAuthFailure(error) -> SyncWorkerOutcome.SESSION_EXPIRED
         AlarmTalkLog.isAccountPendingDeletion(error) -> SyncWorkerOutcome.SESSION_EXPIRED
-        apiErrorCode(error) == "CONSENT_REQUIRED" -> SyncWorkerOutcome.CONSENT_PENDING
+        apiErrorCode(error) == AlarmTalkLog.CONSENT_REQUIRED_CODE -> SyncWorkerOutcome.CONSENT_PENDING
         else -> SyncWorkerOutcome.RETRY
     }
 
