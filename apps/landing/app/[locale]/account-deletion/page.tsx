@@ -5,7 +5,7 @@ import { setRequestLocale } from "next-intl/server";
 import { routing, type Locale } from "@/i18n/routing";
 import { SiteFooter } from "@/components/sections/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { SITE_NAME, localeUrl, localePath, languageAlternates, OG_IMAGES } from "@/lib/site";
+import { pageMetadata } from "@/lib/site";
 
 const PRIVACY_EMAIL = "privacy@alarm-talk.com";
 
@@ -126,10 +126,6 @@ const CONTENT = {
 
 export const dynamic = "force-static";
 
-export function generateStaticParams() {
-  return routing.locales.map((locale) => ({ locale }));
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -138,26 +134,17 @@ export async function generateMetadata({
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) return {};
 
-  const copy = CONTENT[locale as Locale];
+  const copy = CONTENT[locale];
 
   return {
-    title: copy.title,
-    description: copy.description,
-    alternates: {
-      canonical: localePath(locale, "account-deletion"),
-      languages: languageAlternates("account-deletion"),
-    },
-    openGraph: {
-      type: "website",
-      locale: ({ ko: "ko_KR", en: "en_US", ja: "ja_JP" } as const)[
-        locale as Locale
-      ],
-      url: localeUrl(locale, "account-deletion"),
-      siteName: SITE_NAME,
+    // 트위터 카드는 레이아웃 것을 물려받는다(이 페이지만 예전부터 그랬다 — 산출물을 바꾸지 않는다).
+    ...pageMetadata({
+      locale,
+      page: "account-deletion",
       title: copy.title,
       description: copy.description,
-      images: OG_IMAGES,
-    },
+      twitter: false,
+    }),
     robots: { index: true, follow: true },
   };
 }

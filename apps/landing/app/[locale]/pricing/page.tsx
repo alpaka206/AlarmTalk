@@ -1,18 +1,14 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { hasLocale, useTranslations } from "next-intl";
-import { routing, type Locale } from "@/i18n/routing";
+import { routing } from "@/i18n/routing";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/sections/site-footer";
 import { StoreBadges } from "@/components/store-badges";
 import { PricingTable } from "@/components/pricing-table";
 import { Reveal } from "@/components/motion/reveal";
 import { RevealGroup, RevealItem } from "@/components/motion/reveal-group";
-import { SITE_NAME, localeUrl, localePath, languageAlternates, OG_IMAGES } from "@/lib/site";
-
-export function generateStaticParams() {
-  return routing.locales.map((locale) => ({ locale }));
-}
+import { pageMetadata } from "@/lib/site";
 
 export async function generateMetadata({
   params,
@@ -23,30 +19,12 @@ export async function generateMetadata({
   if (!hasLocale(routing.locales, locale)) return {};
 
   const t = await getTranslations({ locale, namespace: "pricing.meta" });
-  const title = t("title");
-  const description = t("description");
-  const ogLocale = ({ ko: "ko_KR", en: "en_US", ja: "ja_JP" } as const)[
-    locale as Locale
-  ];
-
-  return {
-    title,
-    description,
-    alternates: {
-      canonical: localePath(locale, "pricing"),
-      languages: languageAlternates("pricing"),
-    },
-    openGraph: {
-      type: "website",
-      locale: ogLocale,
-      url: localeUrl(locale, "pricing"),
-      siteName: SITE_NAME,
-      title,
-      description,
-      images: OG_IMAGES,
-    },
-    twitter: { card: "summary_large_image", title, description, images: OG_IMAGES },
-  };
+  return pageMetadata({
+    locale,
+    page: "pricing",
+    title: t("title"),
+    description: t("description"),
+  });
 }
 
 /**
