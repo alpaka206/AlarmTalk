@@ -195,10 +195,10 @@
 
 같은 규약이 iOS 에도 적용된다. 값은 안드로이드와 **같은 숫자**다.
 
-- **모서리 반경**: `AlarmTalkShapes`(환경 — `theme.shapes.*`) / `AlarmTalkTheme.Shape.*`(정적).
-  둘은 같은 값이고, 환경을 안 받는 작은 시트·다이얼로그가 정적 쪽을 쓴다.
-  - 매핑: `extraSmall`(12) / `small`(14 = `WakerChipShape`) / `medium`·`button`(18 =
-    `WakerButtonShape`·`WakerInputShape`) / `card`(22 = `WakerCardShape`) / `large`(24) /
+- **모서리 반경**: `AlarmTalkShapes` 하나다(환경 — `theme.shapes.*`). 환경을 안 받는 자리는
+  `AlarmTalkShapes.default.*` 를 쓴다(정적 `AlarmTalkTheme.Shape` 는 쓰는 곳이 없어 2026-12-17 에 지웠다).
+  - 매핑: `extraSmall`(12) / `small`(14 = `WakerChipShape`) / `medium`·`vocaButton`(18 =
+    `WakerButtonShape`·`WakerInputShape`) / `vocaCard`(22 = `WakerCardShape`) / `large`(24) /
     `extraLarge`(28).
   - ⚠ **생 숫자(`cornerRadius: 14`)를 새로 박지 말 것.** 2026-08-07 전에는 iOS 가 47곳에서
     생값을 썼고, 안드로이드에 없는 10·16 같은 값이 섞여 **같은 카드가 화면마다 다른 반경**
