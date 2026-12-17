@@ -324,7 +324,7 @@ export async function sendVoiceShareChangedPush(
  * 강등 신호를 만든다 — **계정 단위로 접어서**.
  *
  * 목소리 접근권을 잃은 계정에 `voice_access_revoked` 를 **한 번씩** 보낸다(서버 알람 사본을 지운 뒤(#147)로는
- * `targets` 가 언제나 비어 있다 — 알람은 기기에만 있다). 클라는 이 신호로 목소리 접근권을 다시 확인해 로컬
+ * 알람이 기기에만 있어 계정 단위뿐이다). 클라는 이 신호로 목소리 접근권을 다시 확인해 로컬
  * 알람을 내린다(`VoiceAccessSyncWorker` / iOS `onAuthoritativeRefresh`) — 알람마다 보내면 토큰
  * 조회와 FCM 왕복만 알람 수만큼 늘어나, 한 스윕이 여러 알람을 강등할 때 Workers 서브리퀘스트
  * 상한에 걸릴 수 있다(AGENTS.md).
@@ -336,7 +336,6 @@ export async function sendVoiceShareChangedPush(
  * Android와 iOS가 반드시 같은 수신자·payload를 받게 한다.
  */
 export function buildDowngradeSignals(
-  targets: Array<{ alarmId: string; ownerUserId: string }>,
   voiceAccessRevokedUserIds: string[] = [],
   options: {
     /**
@@ -357,10 +356,7 @@ export function buildDowngradeSignals(
   } = {},
 ): SilentSignal[] {
   // 알람은 기기에만 있어(#147) 서버가 알람으로는 찾을 수 없다 — 접근권을 잃은 계정 전부에 보낸다.
-  const voiceAccessOwners = new Set([
-    ...targets.map((t) => t.ownerUserId),
-    ...voiceAccessRevokedUserIds.filter(Boolean),
-  ]);
+  const voiceAccessOwners = new Set(voiceAccessRevokedUserIds.filter(Boolean));
 
   const signals: SilentSignal[] = [];
   // 타입 문자열은 그대로 둔다 — 옛 클라도 이 신호로 목소리 접근권 재확인을 깨우고,
@@ -389,7 +385,6 @@ export function buildDowngradeSignals(
 export async function notifyDowngradedAlarms(
   db: Client,
   env: SignalPushEnv | undefined,
-  targets: Array<{ alarmId: string; ownerUserId: string }>,
   /**
    * 목소리 접근권을 잃은 계정들 — 알람은 기기에만 있어(#147) 서버가 알람으로 찾을 수 없다.
    * 발사는 로컬이고
@@ -400,10 +395,10 @@ export async function notifyDowngradedAlarms(
   options: { replacedVoiceProfileId?: string; replacedGeneration?: string } = {},
 ): Promise<void> {
   if (!env) return;
-  if (targets.length === 0 && voiceAccessRevokedUserIds.length === 0) return;
+  if (voiceAccessRevokedUserIds.length === 0) return;
   // 신호를 모아 **플랫폼별 한 번에** 보낸다. iOS 토큰을 FCM에 섞으면 무효 토큰으로 오인해
   // 삭제하므로 모든 무음 신호가 쓰는 공통 라우터를 반드시 거친다.
-  const signals = buildDowngradeSignals(targets, voiceAccessRevokedUserIds, options);
+  const signals = buildDowngradeSignals(voiceAccessRevokedUserIds, options);
   if (signals.length === 0) return;
   try {
     await sendSilentSignals(db, env, signals);

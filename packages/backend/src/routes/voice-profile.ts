@@ -992,16 +992,10 @@ voiceProfile.patch('/:id', async (c) => {
       }
       await schedulePostCommitFanout(
         c,
-        notifyDowngradedAlarms(
-          db,
-          c.env,
-          [],
-          replaced.voiceAccessRevokedUserIds,
-          {
-            replacedVoiceProfileId: String(replaced.profile.id ?? '') || undefined,
-            replacedGeneration: replaced.customAudioInvalidatedAt ?? undefined,
-          },
-        ),
+        notifyDowngradedAlarms(db, c.env, replaced.voiceAccessRevokedUserIds, {
+          replacedVoiceProfileId: String(replaced.profile.id ?? '') || undefined,
+          replacedGeneration: replaced.customAudioInvalidatedAt ?? undefined,
+        }),
       );
       // 새 목소리 클립으로 갈아타라는 신호는 모든 preset 게시가 끝난 뒤 notifyVoicePrerenderComplete 가 보낸다.
       // `replaced: true` 는 등록 기기가 **자기 직접 입력 알람을 곧바로 내리는** 신호다
@@ -2204,7 +2198,7 @@ voiceProfile.delete('/:id', async (c) => {
 
   const ph = inPlaceholders(ids);
   const draftOnly = c.req.query('draftOnly') === 'true';
-  const noRevocation = { downgradedAlarms: [], voiceAccessRevokedUserIds: [] };
+  const noRevocation = { voiceAccessRevokedUserIds: [] };
 
   const deletionState = await withWriteTransaction(db, async (tx) => {
     const current = await tx.execute({
@@ -2315,12 +2309,7 @@ voiceProfile.delete('/:id', async (c) => {
   // ⚠ 맨 `await` 로 되돌리지 말 것 — 응답 뒤 완료를 보장하는 것은 waitUntil 뿐이다.
   await schedulePostCommitFanout(
     c,
-    notifyDowngradedAlarms(
-      db,
-      c.env,
-      deletionState.revocation.downgradedAlarms,
-      deletionState.revocation.voiceAccessRevokedUserIds,
-    ),
+    notifyDowngradedAlarms(db, c.env, deletionState.revocation.voiceAccessRevokedUserIds),
   );
 
   const profile = deletionState.profile;

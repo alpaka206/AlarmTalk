@@ -11,7 +11,7 @@ import { purgeUserAccount } from '../src/lib/account-deletion';
 // 실제 libSQL(인메모리) + 실제 마이그레이션으로 검증한다. 유료 음성 데이터 정리는 **호출 사용자 소유 데이터**로
 // 한정된다. 목소리 공유는 2026-10-20 에 없앴다.
 // 서버에는 알람 사본이 없다(#147) — 그 목소리로 울던 알람은 주인 계정의 기기가 내린다. 서버가 하는 일은 주인을 깨울
-// 계정 목록(`voiceAccessRevokedUserIds`)을 돌려주는 것뿐이고, 강등 목록(`downgradedAlarms`)은 언제나 비어 있다.
+// 계정 목록(`voiceAccessRevokedUserIds`)을 돌려주는 것뿐이다(알람 목록은 싣지 않는다).
 
 async function setupDb(): Promise<Client> {
   const db = createClient({ url: ':memory:' });
@@ -127,8 +127,7 @@ describe('paid voice cleanup — 내 목소리 데이터만 정리한다', () =>
     const revocation = await deleteSensitiveVoiceDataForUser(db, 'A');
 
     // 서버가 강등할 알람 행은 없다 — 주인을 깨우면 그 기기들이 이 목소리의 알람을 기본 목소리로 내린다.
-    expect(revocation.downgradedAlarms).toEqual([]);
-    expect(revocation.voiceAccessRevokedUserIds).toEqual(['A']);
+    expect(revocation).toEqual({ voiceAccessRevokedUserIds: ['A'] });
     expect(await countRows(db, `SELECT id FROM messages WHERE id = 'msg-A'`)).toBe(0);
     expect((await db.execute(`SELECT * FROM voice_profiles WHERE id = 'vp-A'`)).rows).toEqual([]);
     expect(
@@ -196,7 +195,7 @@ describe('deleteSensitiveVoiceDataForUser — 클론 파생만 지운다', () =>
 
     // 클론 파생은 사라지고, 그 클론으로 울던 알람은 주인 기기가 내린다(주인을 깨운다).
     expect(await countRows(db, `SELECT id FROM messages WHERE id = 'msg-clone'`)).toBe(0);
-    expect(revocation).toEqual({ downgradedAlarms: [], voiceAccessRevokedUserIds: ['user-A'] });
+    expect(revocation).toEqual({ voiceAccessRevokedUserIds: ['user-A'] });
   });
 
   it('클론이 없는 무료 사용자는 아무것도 잃지 않는다', async () => {
@@ -208,7 +207,7 @@ describe('deleteSensitiveVoiceDataForUser — 클론 파생만 지운다', () =>
     const revocation = await deleteSensitiveVoiceDataForUser(db, 'user-C');
 
     // 잃은 목소리가 없으니 깨울 기기도 없다.
-    expect(revocation).toEqual({ downgradedAlarms: [], voiceAccessRevokedUserIds: [] });
+    expect(revocation).toEqual({ voiceAccessRevokedUserIds: [] });
     expect(await countRows(db, `SELECT id FROM messages WHERE id = 'msg-free'`)).toBe(1);
   });
 });

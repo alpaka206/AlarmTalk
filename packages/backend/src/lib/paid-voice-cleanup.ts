@@ -12,15 +12,6 @@ function uniqueIds(ids: Array<string | null | undefined>): string[] {
   return Array.from(new Set(ids.filter((id): id is string => Boolean(id))));
 }
 
-/**
- * 서버가 강등한 알람 하나 — **서버 알람 사본을 지운 뒤(#147)로는 생기지 않는다**(`revokeDeletedVoices` 가 늘 빈 목록을
- * 돌려준다). 받는 쪽(`notifyDowngradedAlarms`)이 계정 단위로 접어 보내므로 모양만 남긴다.
- */
-export interface DowngradedAlarm {
-  alarmId: string;
-  ownerUserId: string;
-}
-
 export async function deletePaidVoiceDataForUser(
   db: DbExecutor,
   userPk: string,
@@ -142,9 +133,8 @@ export async function deleteSensitiveVoiceDataForUser(
 ): Promise<VoiceRevocationNotifications> {
   // 주인 id 는 PK 와 로그인 id 둘 다다 — `voice_profiles.user_id` 에 로그인 id(google_id)가 적힌 옛 행이 있다.
   const ids = uniqueIds([userPk, userLoginId]);
-  if (ids.length === 0) return { downgradedAlarms: [], voiceAccessRevokedUserIds: [] };
+  if (ids.length === 0) return { voiceAccessRevokedUserIds: [] };
   const ph = inPlaceholders(ids);
-  const downgraded = new Map<string, DowngradedAlarm>();
 
   // 지우는 축은 **'내가 등록한 클론 프로필'** 하나다.
   //
@@ -212,7 +202,6 @@ export async function deleteSensitiveVoiceDataForUser(
     voiceProfileIds: cloneIds,
     ownerUserIds: ids,
   });
-  for (const target of revocation.downgradedAlarms) downgraded.set(target.alarmId, target);
 
   if (hasClones) {
     await db.execute({
@@ -236,8 +225,5 @@ export async function deleteSensitiveVoiceDataForUser(
     args: ids,
   });
   await db.execute({ sql: `DELETE FROM voice_profiles WHERE user_id IN (${ph})`, args: ids });
-  return {
-    downgradedAlarms: Array.from(downgraded.values()),
-    voiceAccessRevokedUserIds: revocation.voiceAccessRevokedUserIds,
-  };
+  return { voiceAccessRevokedUserIds: revocation.voiceAccessRevokedUserIds };
 }

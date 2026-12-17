@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { Env, AppEnv } from './types';
 // 타입만 정적으로 가져온다(런타임에는 지워짐) — 구현은 cron 안에서 동적 import 한다.
-import type { DowngradedAlarm } from './lib/paid-voice-cleanup';
 import { authMiddleware } from './middleware/auth';
 import { consentMiddleware } from './middleware/consent';
 import { appPresenceMiddleware } from './middleware/appPresence';
@@ -580,7 +579,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
             LIMIT 2`,
       args: [now.toISOString()],
     });
-    const revokedTargets: DowngradedAlarm[] = [];
     const voiceAccessRevokedUserIds: string[] = [];
     // **이미 커밋된 파기는 반드시 알린다.** 배치 뒤쪽 계정에서 던져도 앞 계정의 파기는
     // 이미 커밋돼 되돌아가지 않는다 — 그 기기들에 안 알리면 탈퇴자의 목소리를 폴백
@@ -613,7 +611,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
             return purgeUserAccount(tx, userPk, userId);
           });
           if (!purged) continue;
-          revokedTargets.push(...purged.downgradedAlarms);
           voiceAccessRevokedUserIds.push(...purged.voiceAccessRevokedUserIds);
           // 애플 연결을 끊는다 — **파기가 커밋된 뒤에**(코덱스 #904). 예전에는 행을 지우기 전에 끊었는데(파기 뒤에는
           //   토큰을 읽을 곳이 없다), 그 사이 다시 로그인해 철회된 계정은 파기는 건너뛰면서 애플 연결만 잃었다. 토큰은
@@ -655,7 +652,7 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
       // 파기된 계정의 목소리를 쓰던 알람의 주인 기기들에 알린다 — 접근권 재확인으로.
       try {
         const { notifyDowngradedAlarms } = await import('./lib/fcm');
-        await notifyDowngradedAlarms(db, env, revokedTargets, voiceAccessRevokedUserIds);
+        await notifyDowngradedAlarms(db, env, voiceAccessRevokedUserIds);
       } catch (notifyErr) {
         captureCron('scheduled.account_purge_notify', notifyErr);
       }

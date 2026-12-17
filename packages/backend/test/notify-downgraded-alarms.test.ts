@@ -8,56 +8,27 @@ import { buildDowngradeSignals, notifyDowngradedAlarms } from '../src/lib/fcm';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('buildDowngradeSignals 팬아웃', () => {
-  it('같은 주인의 알람이 여러 개여도 한 번만 만든다', () => {
-    const signals = buildDowngradeSignals([
-      { alarmId: 'al-1', ownerUserId: 'owner' },
-      { alarmId: 'al-2', ownerUserId: 'owner' },
-      { alarmId: 'al-3', ownerUserId: 'owner' },
+  it('계정마다 한 번만 만든다 — 같은 계정이 겹쳐도', () => {
+    const signals = buildDowngradeSignals(['a', 'b', 'a']);
+
+    expect(signals).toEqual([
+      { userId: 'a', data: { type: 'voice_access_revoked' } },
+      { userId: 'b', data: { type: 'voice_access_revoked' } },
     ]);
-
-    expect(signals).toEqual([{ userId: 'owner', data: { type: 'voice_access_revoked' } }]);
-  });
-
-  it('주인이 여럿이면 각자 한 번씩', () => {
-    const signals = buildDowngradeSignals([
-      { alarmId: 'al-1', ownerUserId: 'a' },
-      { alarmId: 'al-2', ownerUserId: 'b' },
-      { alarmId: 'al-3', ownerUserId: 'a' },
-    ]);
-
-    expect(signals.map((signal) => signal.userId).sort()).toEqual(['a', 'b']);
   });
 
   it('신호는 언제나 계정 단위 voice_access_revoked 하나다 — 알람 id 를 싣지 않는다', () => {
-    const signals = buildDowngradeSignals(
-      [
-        { alarmId: 'al-1', ownerUserId: 'a' },
-        { alarmId: 'al-2', ownerUserId: 'b' },
-      ],
-      ['c'],
-    );
-
-    expect(signals.map((signal) => signal.data)).toEqual([
-      { type: 'voice_access_revoked' },
-      { type: 'voice_access_revoked' },
-      { type: 'voice_access_revoked' },
-    ]);
-  });
-
-  it('알람 행이 없어도 접근권 상실 계정에는 만든다', () => {
-    expect(buildDowngradeSignals([], ['user-1'])).toEqual([
+    expect(buildDowngradeSignals(['user-1'])).toEqual([
       { userId: 'user-1', data: { type: 'voice_access_revoked' } },
     ]);
   });
 
-  it('알람 주인과 접근권 상실 계정이 겹쳐도 한 번만', () => {
-    const signals = buildDowngradeSignals([{ alarmId: 'al-1', ownerUserId: 'me' }], ['me']);
-
-    expect(signals).toEqual([{ userId: 'me', data: { type: 'voice_access_revoked' } }]);
+  it('빈 id 는 건너뛴다', () => {
+    expect(buildDowngradeSignals(['', 'me'])).toEqual([{ userId: 'me', data: { type: 'voice_access_revoked' } }]);
   });
 
   it('제자리 교체면 그 프로필 id·범위·세대를 싣는다 — 클라가 그 목소리의 직접 입력 알람만 정리한다', () => {
-    const signals = buildDowngradeSignals([], ['owner'], {
+    const signals = buildDowngradeSignals(['owner'], {
       replacedVoiceProfileId: 'vp-1',
       replacedGeneration: '2026-10-20 00:00:00',
     });
@@ -76,7 +47,7 @@ describe('buildDowngradeSignals 팬아웃', () => {
   });
 
   it('대상이 없으면 빈 목록', () => {
-    expect(buildDowngradeSignals([], [])).toEqual([]);
+    expect(buildDowngradeSignals([])).toEqual([]);
   });
 });
 
@@ -104,7 +75,7 @@ describe('notifyDowngradedAlarms 플랫폼 라우팅', () => {
         APPLE_BUNDLE_ID: 'com.alarmtalk.app',
         ENVIRONMENT: 'development',
       },
-      [{ alarmId: 'al-1', ownerUserId: 'owner' }],
+      ['owner'],
     );
 
     expect(fetchMock).toHaveBeenCalledOnce();
