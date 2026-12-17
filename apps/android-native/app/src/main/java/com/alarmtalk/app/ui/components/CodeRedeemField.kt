@@ -19,21 +19,16 @@ package com.alarmtalk.app
  * 따옴표·세미콜론·`--` 같은 SQL 문법 문자는 **일부러 남긴다.** "O'Brien" 은 정당한 이름이고,
  * 그걸 막는 건 주입 방어가 아니라 이름을 못 쓰게 하는 것이다. 주입은 바인딩이 막는다.
  */
-internal fun sanitizeUserText(raw: String, allowNewlines: Boolean = false): String {
+internal fun sanitizeUserText(raw: String): String {
     // 줄바꿈·탭은 **지우지 않고 공백으로 바꾼다.** 지우면 "김\n규원" 이 "김규원" 으로 붙어
     // 원래 없던 한 단어가 된다 — 걸러내려던 건 서식 문자지 단어 경계가 아니다.
     val normalized = buildString(raw.length) {
         for (ch in raw) {
-            when {
-                ch == '\n' -> append(if (allowNewlines) '\n' else ' ')
-                ch == '\r' || ch == '\t' -> append(' ')
-                else -> append(ch)
-            }
+            append(if (ch == '\n' || ch == '\r' || ch == '\t') ' ' else ch)
         }
     }
     return normalized.filter { ch ->
         when {
-            ch == '\n' -> true // 위에서 허용된 경우만 남아 있다
             ch.isISOControl() -> false
             ch in '\u200B'..'\u200F' || ch == '\uFEFF' || ch == '\u061C' -> false
             ch in '\u202A'..'\u202E' || ch in '\u2066'..'\u2069' -> false
@@ -43,14 +38,10 @@ internal fun sanitizeUserText(raw: String, allowNewlines: Boolean = false): Stri
 }
 
 /**
- * 표시 이름 상한. 서버(`@alarmtalk/shared`)의 `DISPLAY_NAME_MAX_LENGTH`·
- * `VOICE_NAME_MAX_LENGTH` 와 같은 값이어야 한다 — 앱이 더 느슨하면 서버에서 거절당하고,
- * 더 빡빡하면 서버가 허용하는 이름을 못 쓴다.
- *
- * 목소리 이름이 더 긴 건 의도다. 사람 이름이 아니라 라벨이라("엄마 목소리(2024년 녹음)")
- * 여유를 둔다. **글자 규칙은 둘이 같다**(sanitizeDisplayName).
+ * 목소리 이름 상한. 서버(`@alarmtalk/shared`)의 `VOICE_NAME_MAX_LENGTH` 와 같은 값이어야 한다 — 앱이 더 느슨하면
+ * 서버에서 거절당하고, 더 빡빡하면 서버가 허용하는 이름을 못 쓴다. 사람 이름이 아니라 라벨이라
+ * ("엄마 목소리(2024년 녹음)") 여유를 둔다. (계정 닉네임과 그 상한은 2026-10-29 에 없앴다.)
  */
-internal const val DisplayNameMaxLength = 30
 internal const val VoiceNameMaxLength = 50
 
 /**
@@ -67,13 +58,6 @@ internal fun String.takeWithoutSplittingPairs(maxLength: Int): String {
 }
 
 /**
- * 한 줄 표시 이름(닉네임·목소리 이름). 줄바꿈을 막고 앞뒤 공백을 정리한다.
- *
- * `maxLength` 를 주지 않으면 **자르지 않는다.** 말없이 잘리면 사용자는 왜 글자가 안
- * 들어가는지 모른 채 지웠다 다시 치는데, 그럴 바엔 넘치게 두고 밑에 이유를 적어 주는
- * 편이 낫다(위험 문자 제거는 상한과 무관하게 언제나 한다).
- */
-/**
  * 이름 칸의 `onValueChange` 한 번 — 정리한 값과 **상한을 넘겨 친 경고**를 함께 정한다(CLAUDE.md 「말없이 자르지 말 것」).
  * 상한에서 입력은 막고, 넘겨 치는 순간 경고를 켠다. ⚠ **정확히 상한일 때는 경고를 건드리지 않는다** — 잘라서 돌려준 값을
  * IME 가 그대로 되돌려 보내므로, 거기서 끄면 켜자마자 꺼진다. 상한보다 짧아지면 끈다.
@@ -89,12 +73,17 @@ internal fun boundedNameInput(raw: String, maxLength: Int, wasTooLong: Boolean):
     return clamped to tooLong
 }
 
-internal fun sanitizeDisplayName(raw: String, maxLength: Int = Int.MAX_VALUE): String =
-    sanitizeUserText(raw, allowNewlines = false)
+/**
+ * 한 줄 표시 이름(목소리 이름·호칭). 줄바꿈을 막고 연속 공백을 접고 앞 공백을 걷는다.
+ *
+ * **자르지 않는다** — 상한은 [boundedNameInput] 이 경고와 함께 건다. 말없이 잘리면 사용자는 왜 글자가 안
+ * 들어가는지 모른 채 지웠다 다시 친다(위험 문자 제거는 상한과 무관하게 언제나 한다).
+ */
+internal fun sanitizeDisplayName(raw: String): String =
+    sanitizeUserText(raw)
         // 연속 공백을 하나로 — 공백만으로 이름을 다르게 보이게 하는 것도 막는다.
         .replace(Regex("\\s+"), " ")
         .trimStart()
-        .takeWithoutSplittingPairs(maxLength)
 
 /** 이메일 인증 코드의 자릿수. 서버(`@alarmtalk/shared` 의 `EmailVerificationCodeSchema`)와 같은 값이다. */
 internal const val VerificationCodeLength = 6

@@ -582,7 +582,7 @@ private fun ManualMessageDialog(
             value = draft,
             onValueChange = {
                 // 한 줄 칸이라 붙여 넣은 줄바꿈은 공백으로 바꾼다(지우면 앞뒤 낱말이 붙는다 — CLAUDE.md 「입력 규칙」).
-                draft = sanitizeUserText(it, allowNewlines = false)
+                draft = sanitizeUserText(it)
                     .takeWithoutSplittingPairs(ManualMessageMaxLength)
             },
             placeholder = placeholder,
