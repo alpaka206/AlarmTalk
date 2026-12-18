@@ -1,28 +1,11 @@
-import type { Metadata } from "next";
 import { ArrowUpRight } from "lucide-react";
-import { getTranslations, setRequestLocale } from "next-intl/server";
-import { hasLocale, useTranslations } from "next-intl";
-import { routing } from "@/i18n/routing";
+import { setRequestLocale } from "next-intl/server";
+import { useTranslations } from "next-intl";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/sections/site-footer";
-import { pageMetadata } from "@/lib/site";
+import { translatedPageMetadata } from "@/lib/page-metadata";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}): Promise<Metadata> {
-  const { locale } = await params;
-  if (!hasLocale(routing.locales, locale)) return {};
-
-  const t = await getTranslations({ locale, namespace: "contact.meta" });
-  return pageMetadata({
-    locale,
-    page: "contact",
-    title: t("title"),
-    description: t("description"),
-  });
-}
+export const generateMetadata = translatedPageMetadata("contact");
 
 export default async function ContactPage({
   params,
