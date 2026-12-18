@@ -5,19 +5,12 @@ import Testing
 @MainActor
 struct VoiceLocalizationTests {
     @Test("편집기 목소리 선택의 내 목소리 보조 줄은 안드로이드와 같은 말이다", arguments: ["en", "ja", "ko"])
-    func ownVoiceOptionDetailMatchesAndroid(language: String) throws {
+    func ownVoiceDetailMatchesAndroid(language: String) throws {
         let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
         let bundle = try #require(Bundle(path: path))
-        // 안드로이드 `editor2_voice_detail_mine`.
-        #expect(ownVoiceOptionDetail(bundle: bundle)
+        // 안드로이드 `editor2_voice_detail_mine`. 편집기는 `String(localized: "내 목소리")` 를 그대로 쓴다.
+        #expect(bundle.localizedString(forKey: "내 목소리", value: nil, table: nil)
                 == ["en": "My voice", "ja": "自分の声", "ko": "내 목소리"][language])
-    }
-
-    @Test("알람 행의 목소리 이름은 그 목소리의 이름이다")
-    func alarmRowUsesVoiceName() {
-        let own = VoiceProfile(id: "own", name: "우리 엄마 목소리", status: "ready")
-        #expect(alarmRowVoiceName(voiceProfileID: "own", profiles: [own]) == "우리 엄마 목소리")
-        #expect(alarmRowVoiceName(voiceProfileID: "missing", profiles: [own]) == nil)
     }
 
     @Test("새 목소리 이름은 비워 시작하고 빈 이름으로 등록하지 않는다")

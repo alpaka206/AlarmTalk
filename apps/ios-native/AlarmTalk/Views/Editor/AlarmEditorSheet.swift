@@ -1241,8 +1241,8 @@ struct AlarmEditorSheet: View {
                 VoiceSelectionSheet.Option(
                     id: $0.id,
                     name: $0.displayName,
-                    // 관계 라벨이 아니라 '내 목소리' — 안드로이드 `ownedVoiceDetail`.
-                    detail: ownVoiceOptionDetail(),
+                    // 관계 라벨이 아니라 '내 목소리' — 안드로이드 `ui/editor/VoiceAudioCard.kt` 의 `ownedVoiceDetail`.
+                    detail: String(localized: "내 목소리"),
                     locked: false
                 )
             }

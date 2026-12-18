@@ -183,7 +183,7 @@ Shared의 키는 두 타깃에 있어야 한다. 한글이 포함됐는지를 �
 | 언어 선택지 자기 이름 | `voices_lang_ko`·`voices_lang_en`·`voices_lang_ja` | 목소리 등록 화면의 언어 선택지(후속 연결) |
 | 더보기 '앱 언어' 값 = 지금 화면 언어의 자기 이름('시스템 기본' 없음) | `ui/home/HomeComponents.kt` 의 `MenuTabPanel`(`appVoiceLanguageOf`) | `Views/Settings/MenuView.swift` 의 `appLanguageLabel` |
 | 영어 남은 시간은 짧은 단위(일만 단수·복수) | `ui/home/HomeComponents.kt` 의 `remainingDurationLabel`(`MeasureFormat` SHORT) | `NextAlarmHeadline.remainingLabel`(`remaining.days.hours` + `Localizable.xcstrings` 의 `%lld일` 복수형 변형) |
-| 관계는 목록에 표시하지 않는다(입력·저장·전송만) | 목소리 탭 `VoiceProfileRowComponents.kt`(보조 줄 없음)·편집기 `VoiceAudioCard.kt`의 `ownedVoiceDetail`·알람 행 `AlarmListScreen.kt`의 `voiceName` | `ownVoiceOptionDetail`·`alarmRowVoiceName`(`LocalizedDisplay.swift`) · `VoiceLocalizationTests` |
+| 관계는 목록에 표시하지 않는다(입력·저장·전송만) | 목소리 탭 `VoiceProfileRowComponents.kt`(보조 줄 없음)·편집기 `VoiceAudioCard.kt`의 `ownedVoiceDetail`·알람 행 `AlarmListScreen.kt`의 `voiceName` | 편집기 `Views/Editor/AlarmEditorSheet.swift` 의 목소리 선택(`String(localized: "내 목소리")`)·알람 행 `Views/Alarms/AlarmsListView.swift` 의 `voiceName(for:)` · `VoiceLocalizationTests` |
 | 저장값과 기본 목소리의 표시 | `fortuneValueLabel`·`systemVoiceDisplayName` | `FortunePromptInputFormat.displayLabel`·`systemVoiceDisplayName`·`VoiceRelationshipPreset.displayLabel` |
 | 약관 웹 링크의 앱 언어 | 설정 화면의 언어별 경로 | `LegalLinks`(후속 화면에서 채택) |
 | 화면의 문자열 조회 | `stringResource`·`Context.getString` | `String(localized:)`·SwiftUI의 정적 문자열 키 |
