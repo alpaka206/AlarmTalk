@@ -51,7 +51,9 @@ class AccountCheckWorkerWiringTest {
             destroyed in 0 until general,
         )
         assertTrue(failure.contains("SyncWorkerOutcome.SESSION_EXPIRED"))
-        assertTrue("세션 만료·탈퇴 신청에서 세션을 끝내지 않는다.", failure.contains("endWorkerSession("))
+        // 세션 끊기는 공용 마무리(`finishSyncWorkerFailure` → `endWorkerSession`)가 한다 — 판정한 값을 넘겨야 그 갈래로 간다.
+        assertTrue("세션 만료·탈퇴 신청에서 세션을 끝내지 않는다.", failure.contains("finishSyncWorkerFailure("))
+        assertTrue("판정한 값을 마무리에 넘기지 않는다.", failure.contains("outcome = outcome"))
     }
 
     @Test

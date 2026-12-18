@@ -285,33 +285,21 @@ class VoiceAccessSyncWorker(
                 Result.success()
             }
         }.getOrElse { error ->
-            when (syncWorkerOutcome(error)) {
-                SyncWorkerOutcome.RETHROW -> throw error
-                SyncWorkerOutcome.SESSION_EXPIRED -> {
-                    // 목록을 못 받았으니 **강등도 확정도 하지 않았다**(위 주석 —
-                    // 오강등이 미강등보다 나쁘다). 폐기된 토큰으로 재시도해 봐야 같은 401
-                    // 이므로 세션을 끊는다. 다시 로그인하면 하루 주기 폴백과 앱 시작의
-                    // 목소리 목록 새로고침이 같은 대조를 다시 한다.
-                    endWorkerSession(
-                        error = error,
-                        context = applicationContext,
-                        sessionStore = sessionStore,
-                        expectedGeneration = startGeneration,
-                        usedToken = session.token,
-                        userId = session.user.id,
-                        workerName = "Voice access sync worker",
-                    )
-                    Result.success()
-                }
-                SyncWorkerOutcome.CONSENT_PENDING -> {
-                    Log.i(TAG, "Voice access sync deferred: consent not settled yet")
-                    Result.success()
-                }
-                SyncWorkerOutcome.RETRY -> {
-                    AlarmTalkLog.reportError("voice_access_revoked handling failed", error)
-                    Result.retry()
-                }
-            }
+            // 세션이 끝났으면(401 등): 목록을 못 받았으니 **강등도 확정도 하지 않았다**(위 주석 —
+            // 오강등이 미강등보다 나쁘다). 폐기된 토큰으로 재시도해 봐야 같은 401
+            // 이므로 세션을 끊는다. 다시 로그인하면 하루 주기 폴백과 앱 시작의
+            // 목소리 목록 새로고침이 같은 대조를 다시 한다.
+            finishSyncWorkerFailure(
+                error = error,
+                context = applicationContext,
+                sessionStore = sessionStore,
+                expectedGeneration = startGeneration,
+                usedToken = session.token,
+                userId = session.user.id,
+                workerName = "Voice access sync worker",
+                failureReport = "voice_access_revoked handling failed",
+                deferredLog = "Voice access sync deferred: consent not settled yet",
+            )
         }
     }
 
