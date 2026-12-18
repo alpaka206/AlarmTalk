@@ -42,10 +42,6 @@ enum AlarmTalkThemeMode: String, CaseIterable, Identifiable {
         case .dark: return .dark
         }
     }
-
-    static func normalized(_ rawValue: String) -> AlarmTalkThemeMode {
-        AlarmTalkThemeMode(rawValue: rawValue) ?? .system
-    }
 }
 
 /// 한 줄에 나란히 놓이는 컨트롤의 **공통 높이** — 입력칸과 버튼이 같이 쓴다.

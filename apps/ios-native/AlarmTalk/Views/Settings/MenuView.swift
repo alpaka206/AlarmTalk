@@ -15,7 +15,7 @@ import SwiftUI
 struct MenuView: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @EnvironmentObject private var auth: AuthViewModel
-    @AppStorage(AlarmTalkThemeMode.storageKey) private var themeModeRaw = AlarmTalkThemeMode.system.rawValue
+    @AppStorage(AlarmTalkThemeMode.storageKey) private var themeMode: AlarmTalkThemeMode = .system
 
     /// 프로필(내 정보 · 앱 설정) 진입.
     let onOpenSettings: () -> Void
@@ -32,7 +32,7 @@ struct MenuView: View {
             VStack(alignment: .leading, spacing: 0) {
                 SettingsValueButton(
                     label: "화면 테마",
-                    value: currentThemeMode.label,
+                    value: themeMode.label,
                     verticalPadding: 8,
                     action: { themeDialogOpen = true }
                 )
@@ -67,9 +67,9 @@ struct MenuView: View {
         }
         .bottomSheet(isPresented: $themeDialogOpen, onDismiss: { themeDialogOpen = false }) {
             ThemeModePickerSheet(
-                current: currentThemeMode,
+                current: themeMode,
                 onSelect: { mode in
-                    themeModeRaw = mode.rawValue
+                    themeMode = mode
                     themeDialogOpen = false
                 }
             )
@@ -107,10 +107,6 @@ struct MenuView: View {
     private var displayName: String {
         // 닉네임은 없앴다(2026-10-29) — 로그인한 계정의 이메일을 보인다(안드로이드 더보기 머리도 같다).
         auth.session?.user.email.nilIfBlank ?? String(localized: "내 계정")
-    }
-
-    private var currentThemeMode: AlarmTalkThemeMode {
-        AlarmTalkThemeMode.normalized(themeModeRaw)
     }
 
     /// 지금 앱이 실제로 쓰는 언어. iOS 는 앱별 언어를 시스템 설정에서 바꾸므로
