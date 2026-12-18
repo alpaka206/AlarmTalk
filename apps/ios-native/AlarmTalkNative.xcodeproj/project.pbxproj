@@ -2429,7 +2429,7 @@
 			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads";
 			requirement = {
 				kind = exactVersion;
-				version = 13.11.0;
+				version = 13.13.0;
 			};
 		};
 		C926258EE80C50446452EE5A /* XCRemoteSwiftPackageReference "sentry-cocoa" */ = {

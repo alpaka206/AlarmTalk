@@ -23,8 +23,8 @@ SwiftUI iOS 클라이언트(`apps/ios-native`)는 2026-08-06 에 되살아나 20
 
 | 영역 | 스택 |
 |---|---|
-| Android | Kotlin 2.0 · Jetpack Compose · Material 3 · Room · DataStore · Retrofit · WorkManager · `AlarmManager.setAlarmClock` |
-| Backend | TypeScript 7 · Hono 4 · Cloudflare Workers · Zod · Vitest |
+| Android | Kotlin 2.3 · Jetpack Compose · Material 3 · Room · DataStore · Retrofit · WorkManager · `AlarmManager.setAlarmClock` |
+| Backend | TypeScript 7 · Hono 5 · Cloudflare Workers · Zod · Vitest |
 | Database | Turso (libSQL / SQLite) |
 | Storage | Cloudflare R2 (결정적 TTS 캐시) |
 | Voice AI | ElevenLabs — Instant Voice Clone + TTS |

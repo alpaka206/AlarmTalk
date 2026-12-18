@@ -87,4 +87,20 @@ describe('loggerMiddleware', () => {
     const logged = JSON.parse(logSpy.mock.calls[0][0]);
     expect(logged.perf).toBe('fast');
   });
+
+  it('route 는 미들웨어(`/*`)가 아니라 요청을 받은 엔드포인트의 등록 경로다(hono 5)', async () => {
+    const app = new Hono();
+    app.use('*', loggerMiddleware);
+    app.use('/voice/*', async (_c, next) => next());
+    app.get('/voice/:id', (c) => c.json({ ok: true }));
+    app.post('/voice/:id', (c) => c.json({ ok: true }));
+    await app.request(req('/voice/abc'));
+    expect(JSON.parse(logSpy.mock.calls[0][0]).route).toBe('/voice/:id');
+  });
+
+  it('걸린 엔드포인트가 없으면(404) route 는 요청 경로다', async () => {
+    const app = buildApp();
+    await app.request(req('/nowhere'));
+    expect(JSON.parse(warnSpy.mock.calls[0][0]).route).toBe('/nowhere');
+  });
 });

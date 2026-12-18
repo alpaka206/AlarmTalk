@@ -691,7 +691,7 @@ class RingingService : Service() {
      *   그 틈에 정합성 워커가 B(지난 스누즈 시각)를 다시 등록해 한 번 더 울린다(Codex #666 P2).
      *   모르면(null) 예전처럼 전부 거둔다 — 이유는 [releaseRingingMarkers] 참고.
      */
-    private fun stopRingingOutputs(completedAlarmId: String? = ringingAlarmId) = synchronized(ringingStateLock) {
+    private fun stopRingingOutputs(completedAlarmId: String? = ringingAlarmId) : Unit = synchronized(ringingStateLock) {
         // **이 서비스가 이미 다른 알람으로 넘어갔으면 정리에서 빠진다.**
         //
         // A 의 끝맺음 목소리가 끝나고 마무리가 도는 사이 B 가 시작될 수 있다. 그때 아래를

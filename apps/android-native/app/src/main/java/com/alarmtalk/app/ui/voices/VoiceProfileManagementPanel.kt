@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
@@ -138,6 +139,7 @@ private object DraftTuningStash {
 @Composable
 private fun androidNavigationBarHeightPadding(): Dp {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val density = LocalDensity.current
     val navigationBarHeightPx = remember(context) {
         val resourceId = context.resources.getIdentifier("navigation_bar_height", "dimen", "android")
@@ -426,6 +428,7 @@ internal fun VoiceProfileManagementPanel(
     onRegistrationWindowOpenChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val previewLanguage = com.alarmtalk.app.data.appVoiceLanguageOf(
         LocalConfiguration.current.locales[0].language,
     )
@@ -719,7 +722,7 @@ internal fun VoiceProfileManagementPanel(
     fun playGreetingClip(voiceId: String, failureLog: String) {
         val clip = greetingClipFor(voiceId)
         if (clip == null) {
-            localMessage = context.getString(R.string.voices_greeting_preview_preparing)
+            localMessage = resources.getString(R.string.voices_greeting_preview_preparing)
             return
         }
         val requestId = greetingPreviewRequestId + 1
@@ -750,7 +753,7 @@ internal fun VoiceProfileManagementPanel(
                 AlarmTalkLog.reportError(failureLog, error)
                 if (greetingPreviewRequestId == requestId) {
                     if (playingGreetingVoiceId == voiceId) playingGreetingVoiceId = null
-                    localMessage = userFacingError(error, context.getString(R.string.voices_preview_play_failed))
+                    localMessage = userFacingError(error, resources.getString(R.string.voices_preview_play_failed))
                 }
             }
         }
@@ -771,7 +774,7 @@ internal fun VoiceProfileManagementPanel(
                 createPreviewPlayer("android.resource://${context.packageName}/$bundledRes", tunedWav = null)
             }.getOrElse { error ->
                 AlarmTalkLog.reportError("Failed to play bundled greeting preview", error)
-                localMessage = context.getString(R.string.voices_preview_play_failed)
+                localMessage = resources.getString(R.string.voices_preview_play_failed)
                 return
             }
             playingGreetingVoiceId = profile.id
@@ -813,7 +816,7 @@ internal fun VoiceProfileManagementPanel(
         fun failPlayback() {
             stopMediaPreview(invalidateGreetingPreview = false)
             confirmPreviewPlaying = false
-            localMessage = context.getString(R.string.voices_preview_play_failed)
+            localMessage = resources.getString(R.string.voices_preview_play_failed)
         }
         fun open(wav: ByteArray?, heard: VoiceTuning) {
             val canFallBack = wav != null
@@ -930,7 +933,7 @@ internal fun VoiceProfileManagementPanel(
                 localMessage = com.alarmtalk.app.network.apiFailureText(
                     context,
                     error,
-                    context.getString(R.string.voices_preview_confirm_failed),
+                    resources.getString(R.string.voices_preview_confirm_failed),
                 )
             }
             if (confirmingGeneration == generation) confirmingGeneration = null
@@ -992,7 +995,7 @@ internal fun VoiceProfileManagementPanel(
                 AlarmTalkLog.reportError("Failed to replay tuned voice preview", error)
                 stopMediaPreview(invalidateGreetingPreview = false)
                 confirmPreviewPlaying = false
-                localMessage = userFacingError(error, context.getString(R.string.voices_preview_play_failed))
+                localMessage = userFacingError(error, resources.getString(R.string.voices_preview_play_failed))
             }
         }
     }
@@ -1143,7 +1146,7 @@ internal fun VoiceProfileManagementPanel(
                 // 허위 "미리듣기 실패" 메시지가 뜨지 않게 한다.
                 if (error is kotlin.coroutines.cancellation.CancellationException) throw error
                 AlarmTalkLog.reportError("Failed to preview registered voice", error)
-                localMessage = userFacingError(error, context.getString(R.string.voices_preview_play_failed))
+                localMessage = userFacingError(error, resources.getString(R.string.voices_preview_play_failed))
             }.getOrDefault(false)
             confirmPreviewBusy = false
             // 첫 준비가 끝났다(성공이면 추천값을 잰 뒤다) — 이제 톤 카드를 그린다. 받는 사이 초안이 바뀌었으면 그 초안의 몫이 아니다.
@@ -1191,7 +1194,7 @@ internal fun VoiceProfileManagementPanel(
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { audioStore.readDurationMillis(uri) }
-                    ?: throw UserFacingException(context.getString(R.string.voices_file_duration_unknown))
+                    ?: throw UserFacingException(resources.getString(R.string.voices_file_duration_unknown))
             }.onSuccess { durationMillis ->
                 selectedAudio = null
                 selectedFileUri = uri
@@ -1206,7 +1209,7 @@ internal fun VoiceProfileManagementPanel(
             }
                 .onFailure { error ->
                     AlarmTalkLog.reportError("Failed to cache voice profile audio", error)
-                    localMessage = userFacingError(error, context.getString(R.string.voices_selected_audio_unusable))
+                    localMessage = userFacingError(error, resources.getString(R.string.voices_selected_audio_unusable))
                 }
         }
     }
@@ -1256,7 +1259,7 @@ internal fun VoiceProfileManagementPanel(
                 RecordingReview.Accept -> Unit
                 is RecordingReview.Reject -> {
                     discardRecordedAudio()
-                    rerecordReason = context.getString(recordingRejectionMessageRes(review.reason))
+                    rerecordReason = resources.getString(recordingRejectionMessageRes(review.reason))
                 }
                 is RecordingReview.Ask -> recordingReview = review
             }
@@ -1288,7 +1291,7 @@ internal fun VoiceProfileManagementPanel(
                         // 같다). 단계 맨 아래 줄에 두면 대사 카드를 펼친 채로는 화면 밖이다.
                         localMessage = null
                         if (result.interruption != null) {
-                            rerecordReason = context.getString(R.string.recording_interrupted_short)
+                            rerecordReason = resources.getString(R.string.recording_interrupted_short)
                         }
                     } else {
                         selectedAudio = null
@@ -1300,7 +1303,7 @@ internal fun VoiceProfileManagementPanel(
                 recordingElapsedMillis = 0L
                 AlarmTalkLog.reportError("Failed to stop voice profile recording", error)
                 // 실패한 파일은 녹음기가 지웠다 — 업로드할 것이 없다. 이유는 녹음 카드 바로 아래에 쓴다(다시 녹음할 자리).
-                rerecordReason = userFacingError(error, context.getString(R.string.editor_error_recording_failed))
+                rerecordReason = userFacingError(error, resources.getString(R.string.editor_error_recording_failed))
             }
         }
     }
@@ -1326,7 +1329,7 @@ internal fun VoiceProfileManagementPanel(
             recordTooShort = false
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to start voice profile recording", error)
-            localMessage = userFacingError(error, context.getString(R.string.editor_error_recording_start_failed))
+            localMessage = userFacingError(error, resources.getString(R.string.editor_error_recording_start_failed))
         }
     }
 
@@ -1622,7 +1625,7 @@ internal fun VoiceProfileManagementPanel(
         isRecording = { isRecording },
         onStart = { startRecording() },
         onStop = { stopRecording() },
-        onPermissionDenied = { localMessage = context.getString(R.string.voices_mic_permission_required) },
+        onPermissionDenied = { localMessage = resources.getString(R.string.voices_mic_permission_required) },
     )
 
     // 녹음 루프 — 상한에 닿거나 끼어들면 그때까지의 녹음을 남기고 멈춘다(녹음 복구).
@@ -1790,7 +1793,7 @@ internal fun VoiceProfileManagementPanel(
     }
 
     suspend fun croppedFileAudio(): CachedAlarmAudio {
-        val uri = selectedFileUri ?: throw UserFacingException(context.getString(R.string.voices_select_file_first))
+        val uri = selectedFileUri ?: throw UserFacingException(resources.getString(R.string.voices_select_file_first))
         val cropDurationMillis = (cropEndMillis - cropStartMillis)
             .coerceIn(1_000L, VoiceProfileAudioLimits.MAX_DURATION_MILLIS)
         return withContext(Dispatchers.IO) {
@@ -1818,7 +1821,7 @@ internal fun VoiceProfileManagementPanel(
                 val player = MediaPlayer.create(context, Uri.parse(audio.localAudioUri))
                 if (player == null) {
                     filePreviewPreparing = false
-                    localMessage = context.getString(R.string.voices_preview_play_failed)
+                    localMessage = resources.getString(R.string.voices_preview_play_failed)
                     return@onSuccess
                 }
                 mediaPlayer = player.apply {
@@ -1838,7 +1841,7 @@ internal fun VoiceProfileManagementPanel(
                 AlarmTalkLog.reportError("Failed to play cropped voice preview", error)
                 filePreviewPreparing = false
                 filePreviewPlaying = false
-                localMessage = userFacingError(error, context.getString(R.string.voices_preview_play_failed))
+                localMessage = userFacingError(error, resources.getString(R.string.voices_preview_play_failed))
             }
         }
     }
@@ -1868,7 +1871,7 @@ internal fun VoiceProfileManagementPanel(
             recordPreviewPlaying = true
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to play recorded voice preview", error)
-            localMessage = userFacingError(error, context.getString(R.string.voices_preview_play_failed))
+            localMessage = userFacingError(error, resources.getString(R.string.voices_preview_play_failed))
         }
     }
 
@@ -1890,7 +1893,7 @@ internal fun VoiceProfileManagementPanel(
         if (createPreparing) return
         if (inputMode == VoiceCaptureMode.Record) {
             val audio = selectedAudio ?: run {
-                localMessage = context.getString(R.string.voices_prepare_recording_first)
+                localMessage = resources.getString(R.string.voices_prepare_recording_first)
                 return
             }
             if (voiceProfileDurationError(context, audio.durationMillis) != null) return
@@ -1917,7 +1920,7 @@ internal fun VoiceProfileManagementPanel(
                 }
             }.onFailure { error ->
                 AlarmTalkLog.reportError("Failed to prepare selected voice file", error)
-                localMessage = userFacingError(error, context.getString(R.string.voices_prepare_selected_failed))
+                localMessage = userFacingError(error, resources.getString(R.string.voices_prepare_selected_failed))
             }
             createPreparing = false
         }

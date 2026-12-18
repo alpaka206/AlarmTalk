@@ -27,3 +27,7 @@
 -dontwarn org.bouncycastle.jsse.**
 -dontwarn org.conscrypt.*
 -dontwarn org.openjsse.**
+
+# Sentry 8.69 의 ANR 경고 통합이 Android 17(API 37) 의 `android.app.AnrWarningResult` 를 참조한다. 우리는
+# compileSdk 36 이라 R8 이 그 클래스를 못 찾는다 — 그 통합은 API 37 기기에서만 불리므로 경고만 끈다.
+-dontwarn android.app.AnrWarningResult

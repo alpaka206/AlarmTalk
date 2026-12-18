@@ -103,9 +103,9 @@ class SnackbarSeverityTest {
         if (specs.isEmpty()) return context.getString(id)
         val args = specs.mapIndexed { index, spec ->
             val position = spec.groupValues[1].toIntOrNull() ?: (index + 1)
-            position to if (spec.groupValues[2] == "d") 7 else "Alex"
+            position to (if (spec.groupValues[2] == "d") 7 else "Alex") as Any
         }.toMap()
-        return context.getString(id, *(1..args.keys.max()).map { args[it] ?: "Alex" }.toTypedArray())
+        return context.getString(id, *(1..args.keys.max()).map<Int, Any> { args[it] ?: "Alex" }.toTypedArray())
     }
 
     private fun severity(text: String): MessageSeverity = snackbarSeverity(context, text)

@@ -43,6 +43,13 @@ describe('computeHolidays — KR (음력/양력)', () => {
     expect(children!.type).toBe('public');
   });
 
+  it('2026 년 새로 공휴일이 된 노동절(05-01)·제헌절(07-17)을 포함한다(대통령령 제36290호)', () => {
+    // date-holidays 3.40 부터 들어왔다. 판을 3.37 로 내리면 이 두 날에 '공휴일엔 알람 끄기' 가 알람을 울린다.
+    const dates = kr.filter((h) => h.type === 'public').map((h) => h.date);
+    expect(dates).toContain('2026-05-01');
+    expect(dates).toContain('2026-07-17');
+  });
+
   it('모든 항목이 YYYY-MM-DD + source date-holidays 형식이다', () => {
     expect(kr.length).toBeGreaterThan(0);
     for (const h of kr) {

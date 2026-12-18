@@ -592,7 +592,7 @@ private fun CancelSubscriptionDialog(
     // "11월 22일" — 체험 안내와 같은 꼴이다([formatPassDay]).
     val endDate = formatPassDay(
         subscription?.expiresAt,
-        LocalConfiguration.current.locales[0] ?: java.util.Locale.getDefault(),
+        LocalConfiguration.current.locales[0] ?: java.util.Locale.ROOT,
     )
     // 로그아웃 확인과 같은 iOS 알럿 스타일(IosAlertDialog)로 통일 — 확인형 모달은 전부 이 계열.
     if (confirmImmediate) {

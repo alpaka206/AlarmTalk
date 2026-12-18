@@ -24,7 +24,7 @@ packages:
   # ⚠ 버전을 못 박는다 — 광고 SDK 는 판 올림마다 동의·추적 동작이 바뀐다. 올릴 때는 스펙 §5 의 개인정보 공개 항목을 다시 본다.
   GoogleMobileAds:
     url: https://github.com/googleads/swift-package-manager-google-mobile-ads
-    exactVersion: "13.11.0"
+    exactVersion: "13.13.0"
   GoogleUserMessagingPlatform:
     url: https://github.com/googleads/swift-package-manager-google-user-messaging-platform
     exactVersion: "3.1.0"
