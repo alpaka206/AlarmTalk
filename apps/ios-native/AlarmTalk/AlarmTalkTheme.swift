@@ -44,20 +44,6 @@ enum AlarmTalkThemeMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// 한 줄에 나란히 놓이는 컨트롤의 **공통 높이** — 입력칸과 버튼이 같이 쓴다.
-///
-/// ⚠ **기본값끼리 두면 높이가 어긋난다.** SwiftUI `TextField`(패딩으로 44 남짓)와
-/// `.borderedProminent` 버튼(34 남짓)은 서로 다르게 앉는다(2026-08-17 지적).
-/// 안드로이드도 같은 문제였다(입력칸 56 / 버튼 40).
-///
-/// **안드로이드 `WakerControlHeight` 와 같은 값(48)이다** — 두 앱의 버튼 크기를 맞춘
-/// 기준점이라 한쪽만 바꾸지 말 것.
-enum AlarmTalkControl {
-    /// ⚠ **맞추는 방향은 '버튼을 키우기' 가 아니라 '입력칸을 줄이기' 다**(2026-08-17 지시).
-    /// 56 짜리 버튼은 한 줄 액션치고 너무 크다.
-    static let height: CGFloat = 48
-}
-
 /// Aggregated design-token bundle exposed via `@Environment(\.voiceAlarmTheme)`.
 ///
 /// This mirrors the Compose `MaterialTheme` setup that runs inside

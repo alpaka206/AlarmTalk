@@ -390,7 +390,8 @@ struct VoicePreviewConfirmView: View {
             .foregroundStyle(content)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: AlarmTalkControl.height)
+            // 48 — 한 줄에 나란히 놓이는 컨트롤의 공통 높이(안드로이드 `WakerControlHeight` 와 같은 값). 한쪽만 바꾸지 말 것.
+            .frame(maxWidth: .infinity, minHeight: 48)
             .background(active ? accent.opacity(0.12) : Color.clear, in: shape)
             // 쉴 때는 카드 테두리색 — 안드로이드 `TuningListenButton` 의 `wakerCardBorder()`.
             .overlay(shape.stroke(active ? accent : theme.palette.cardBorder, lineWidth: 1))
