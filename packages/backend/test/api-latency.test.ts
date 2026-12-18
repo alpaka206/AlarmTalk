@@ -85,7 +85,7 @@ describe('API latency baselines', () => {
       mockDB.pushResult([], 1);
       const app = buildApp('/user', userRoutes);
       const { res, ms } = await measureLatency(() =>
-        app.request(jsonReq('PATCH', '/user/me', { name: '새 이름' })),
+        app.request(jsonReq('PATCH', '/user/me', { dynamic_prompt_settings: {} })),
       );
       expect(res.status).toBe(200);
       expect(ms).toBeLessThan(WRITE_LATENCY_THRESHOLD_MS);

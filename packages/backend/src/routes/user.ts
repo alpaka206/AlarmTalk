@@ -30,7 +30,8 @@ const user = new Hono<AppEnv>();
 /**
  * PATCH /user/me
  * 본인 문구 설정을 업데이트한다. 옛 앱이 보내던 가족 알람 설정 키(허용·방해금지 시간)는
- * 받아도 읽지 않는다 — 그 키만 오면 빈 본문과 같다(`NO_FIELDS_TO_UPDATE`). 닉네임(`name`)은 받고 버린다(아래).
+ * 받아도 읽지 않는다 — 그 키만 오면 빈 본문과 같다(`NO_FIELDS_TO_UPDATE`). 닉네임(`name`)도 같다 — 2026-10-29 에 없앴고
+ * 옛 앱(1.2.x)의 닉네임 수정을 받던 호환 갈래는 1.3 강제 업데이트 뒤 지웠다.
  */
 user.patch('/me', async (c) => {
   const userId = c.get('userId');
@@ -39,7 +40,6 @@ user.patch('/me', async (c) => {
   const body = await c.req
     .json<{
       dynamic_prompt_settings?: unknown;
-      name?: unknown;
     }>()
     .catch(() => ({}));
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
@@ -49,10 +49,6 @@ user.patch('/me', async (c) => {
   const updates: string[] = [];
   const args: (string | number)[] = [];
   let resolvedDynamicPromptSettings: ReturnType<typeof validateDynamicPromptSettings> = null;
-
-  // ⚠ **`name` 은 받기만 하고 버린다**(2026-10-29 닉네임 삭제 — `users.name` 칸째 없다). 옛 앱(1.2.16)의 닉네임 수정이 보낸다 —
-  //   거절하면 그 앱이 "바꾸지 못했어요" 를 띄우므로 성공으로 답하고 빈 이름을 돌려준다(그 앱은 이름이 비면 이메일을 보인다).
-  const sentNameOnly = 'name' in body && body.name !== undefined && !('dynamic_prompt_settings' in body && body.dynamic_prompt_settings !== undefined);
 
   if ('dynamic_prompt_settings' in body && body.dynamic_prompt_settings !== undefined) {
     const settings = validateDynamicPromptSettings(body.dynamic_prompt_settings);
@@ -65,7 +61,6 @@ user.patch('/me', async (c) => {
   }
 
   if (updates.length === 0) {
-    if (sentNameOnly) return c.json({ success: true, name: '', dynamic_prompt_settings: null });
     return jsonError(c, 400, 'NO_FIELDS_TO_UPDATE', '변경할 필드가 없습니다');
   }
 
@@ -81,8 +76,6 @@ user.patch('/me', async (c) => {
 
   return c.json({
     success: true,
-    // 옛 앱이 읽는 칸 — 이름은 더 저장하지 않는다(위).
-    name: '',
     dynamic_prompt_settings: resolvedDynamicPromptSettings,
   });
 });

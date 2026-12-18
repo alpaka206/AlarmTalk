@@ -44,13 +44,6 @@ import {
 } from '../lib/email-verification';
 
 
-/**
- * 응답의 `user.name` — **언제나 빈 문자열이다**(2026-10-29 닉네임 삭제 — `users.name` 칸째 지웠다, 마이그레이션 #146).
- * 칸을 빼지 않는 이유: 옛 안드로이드(1.2.16)가 이 칸을 null 이 아닌 문자열로 읽는다(`authSession.user.name.ifBlank`) — 빠지면
- * 로그인 직후 멈춘다. 1.3 강제 업데이트 뒤 응답에서도 뺀다.
- */
-const LEGACY_EMPTY_NAME = '';
-
 const auth = new Hono<{ Bindings: Env }>();
 const EMAIL_VERIFICATION_PURPOSE_REGISTER = 'register';
 const EMAIL_VERIFICATION_PURPOSE_RESET = 'reset';
@@ -487,7 +480,6 @@ async function completeSocialSignIn(
     user: {
       id: userId,
       email,
-      name: LEGACY_EMPTY_NAME,
       plan: account.rawPlan ?? 'free',
       dynamic_prompt_settings: dynamicPromptSettings,
     },
@@ -686,8 +678,6 @@ auth.post('/register', async (c) => {
         user: {
           id,
           email: normalizedEmail,
-          // 옛 앱은 이 칸을 문자열로 읽는다(`LEGACY_EMPTY_NAME`).
-          name: LEGACY_EMPTY_NAME,
           plan: 'free',
           dynamic_prompt_settings: EMPTY_DYNAMIC_PROMPT_SETTINGS,
         },
@@ -801,7 +791,6 @@ auth.post('/login', async (c) => {
       user: {
         id: row.id,
         email: row.email,
-        name: LEGACY_EMPTY_NAME,
         plan: row.plan ?? 'free',
         dynamic_prompt_settings: dynamicPromptSettings,
       },
@@ -906,11 +895,8 @@ auth.post('/google', async (c) => {
 
 // Sign in with Apple. 구조는 POST /google 과 같고 식별자 컬럼만 apple_id 다.
 //
-// 애플 고유의 두 가지:
-//  1) **이름은 최초 1회만 온다.** 애플은 첫 로그인 응답에만 fullName 을 주고 그 뒤로는
-//     영영 안 준다. 그래서 앱이 그때 받은 값을 `full_name` 으로 보내 주고, 여기서
-//     빈 칸을 채우는 데만 쓴다.
-//  2) **이메일 가리기(Private Relay).** 사용자가 이메일 가리기를 고르면 `@privaterelay
+// 애플 고유의 것:
+//  - **이메일 가리기(Private Relay).** 사용자가 이메일 가리기를 고르면 `@privaterelay
 //     .appleid.com` 주소가 온다. 정상 값이라 그대로 저장한다. 아예 이메일이 없는 경우도
 //     있어(재로그인 시 미포함) 구글과 같은 방식으로 합성 주소를 쓴다.
 auth.post('/apple', async (c) => {
@@ -1247,7 +1233,6 @@ auth.get('/me', async (c) => {
       user: {
         id: row.id,
         email: row.email,
-        name: LEGACY_EMPTY_NAME,
         plan: row.plan ?? 'free',
         // 탈퇴 유예 상태 — 클라가 복구 전용 화면 게이팅에 쓴다(누락 시 active 로 오인해 진입).
         deletion_status: (row.deletion_status as string | null) ?? 'active',
