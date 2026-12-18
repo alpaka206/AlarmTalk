@@ -17,6 +17,8 @@ import type { ErrorCode } from '@alarmtalk/shared';
 import type { AppEnv } from '../types';
 import { jsonError } from '../lib/api-error';
 import { verifyAppJwt } from '../lib/jwt';
+import { getDB } from '../lib/db';
+import { logStructured } from '../lib/logger';
 
 interface TokenPayload {
   sub: string;
@@ -70,7 +72,6 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
     // 통일됐다(auth.ts). FK 참조(voice_profiles.user_id, messages.user_id, ...)에는
     // `userIdPK` 를 쓴다.
     try {
-      const { getDB } = await import('../lib/db');
       const db = getDB(c.env);
       // sub 은 언제나 users.id 다(2026-07-28 b05c6c195). 그 전에 sub = google_id 로 발급된 토큰을 받던 폴백
       // (`OR google_id = ?`)은 2026-12-18 에 걷었다 — 그 토큰들은 수명이 7일이던 때 발급돼 2026-08-05 에 모두 끝났다.
@@ -127,7 +128,6 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
       // 사용자 행 해석에 실패하면 탈퇴 유예(pending_deletion) 여부를 확인할 수 없다.
       // 이때 요청을 계속 처리(fail-open)하면 유예 계정이 차단을 우회할 수 있으므로,
       // 상태 확인 불가 시에는 요청을 거부한다(fail-closed). PII 는 로그에 남기지 않는다.
-      const { logStructured } = await import('../lib/logger');
       logStructured('error', {
         at: 'auth.user_resolve',
         error: err instanceof Error ? err.message : String(err),
@@ -149,7 +149,6 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
             : 'AUTH_VERIFICATION_FAILED';
     // 검증 실패 상세(토큰 발급자/audience)·구성 단서(GOOGLE_CLIENT_ID 설정 여부)를
     // 평문 콘솔에 남기면 토큰 위조 탐색에 악용될 수 있어, 코드만 구조화 로그로 남긴다.
-    const { logStructured } = await import('../lib/logger');
     logStructured('warn', { at: 'auth.verify_failed', code });
     return jsonError(c, 401, code, message);
   }

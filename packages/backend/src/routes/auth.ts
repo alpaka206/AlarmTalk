@@ -1182,7 +1182,6 @@ auth.get('/me', async (c) => {
     // 클라가 세션을 지우지 않고 다음 기회에 다시 시도하게 한다. 내부 예외 메시지는 반사하지
     // 않고 서버 로그에만 남긴다.
     const detail = err instanceof Error ? err.message : String(err);
-    const { logStructured } = await import('../lib/logger');
     logStructured('error', { at: 'auth.me', error: detail });
     return c.json(
       errorBody('ACCOUNT_STATUS_UNVERIFIED', 'Unable to verify account status'),

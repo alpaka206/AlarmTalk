@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { Env, AppEnv } from './types';
 import { jsonError } from './lib/api-error';
-// 타입만 정적으로 가져온다(런타임에는 지워짐) — 구현은 cron 안에서 동적 import 한다.
 import { authMiddleware } from './middleware/auth';
 import { consentMiddleware } from './middleware/consent';
 import { appPresenceMiddleware } from './middleware/appPresence';
@@ -47,6 +46,26 @@ import pushRoutes from './routes/push';
 import eventsRoutes from './routes/events';
 import holidayRoutes from './routes/holiday';
 import adminRoutes from './routes/admin';
+import { pseudonymizeBillingForRetention, purgeUserAccount } from './lib/account-deletion';
+import { pruneAdRewardHistory, retryUnsettledAdRewardCallbacks } from './lib/ad-reward-sessions';
+import { runAdRevenueSync } from './lib/admin/ad-revenue';
+import { isStoreSyncTick, runStoreDownloadSync } from './lib/admin/store-downloads';
+import { appVersionPolicy } from './lib/app-version';
+import { appleSignInConfig, revokeAppleToken } from './lib/apple-revoke';
+import { cleanupExpiredAudio, cleanupStaleDraftVoices, drainExternalDeletions } from './lib/audio-retention';
+import { BANNER_ADS_ENABLED } from './lib/banner-ads';
+import { processSubscriptionExpiry } from './lib/billing-cancel';
+import { notifyDowngradedAlarms } from './lib/fcm';
+import { unlinkKakaoUser } from './lib/kakao-oauth';
+import { pruneManualRequests } from './lib/manual-tts-requests';
+import { migrationMaxId, runMigrationsRange } from './lib/migrations';
+import { deleteStockClips, findMissingStockTargets, generateStockClip, runPrerenderBatch } from './lib/stock-clips';
+import { withWriteTransaction } from './lib/transactions';
+import { checkDevBudget } from './lib/tts-budget';
+import { checkProviderRemaining, isProviderQuotaCheckTick, ProviderRemainingLowError } from './lib/tts-provider-quota';
+import { WEATHER_ATTRIBUTION } from './lib/weather-attribution';
+import { hasOpenWeatherSlot, hasWeatherSlotLastTick, refreshWeatherRegionDaily } from './lib/weather-region-daily';
+import { kmaServiceKey } from './lib/weather-source';
 
 /**
  * 사용 기록 보관 기간. **처리방침(개인정보 처리방침 3장)에 적은 값과 같아야 한다** —
@@ -156,9 +175,8 @@ app.post('/api/init-db', async (c) => {
     const fromId = c.req.query('fromId');
     const toId = c.req.query('toId');
     if (fromId && toId) {
-      const { runMigrationsRange, migrationMaxId } = await import('./lib/migrations');
       const ran = await runMigrationsRange(
-        (await import('./lib/db')).getDB(c.env),
+        getDB(c.env),
         Number(fromId),
         Number(toId),
       );
@@ -189,8 +207,6 @@ app.post('/api/admin/seed-stock-clips', async (c) => {
     // 해당 클립만 지우면 findMissingStockTargets 가 그것만 다시 채운다 (다른 클립·알람 영향 없음).
     const voice = (c.req.query('voice') || '').trim();
     const category = (c.req.query('category') || '').trim();
-    const { findMissingStockTargets, generateStockClip, deleteStockClips } =
-      await import('./lib/stock-clips');
     const db = getDB(c.env);
     let deleted = 0;
     if (voice) {
@@ -223,9 +239,6 @@ app.post('/api/admin/seed-stock-clips', async (c) => {
 // `weather_attribution` 은 앱의 날씨 출처 줄(약관 및 개인정보 처리 동의 화면)을 켜는 신호다(`lib/weather-attribution.ts`) — 두 앱이 이미
 // 부르는 이 응답에 실어 새 요청 없이 받게 한다. 캐시하지 않으므로(noStore) 원천을 되돌리면 다음 확인부터 꺼진다.
 app.get('/api/app/version', noStore, async (c) => {
-  const { appVersionPolicy } = await import('./lib/app-version');
-  const { WEATHER_ATTRIBUTION } = await import('./lib/weather-attribution');
-  const { BANNER_ADS_ENABLED } = await import('./lib/banner-ads');
   const platform = c.req.query('platform') || c.req.header('X-App-Platform') || 'android';
   const policy = appVersionPolicy(platform);
   return c.json({
@@ -330,7 +343,6 @@ app.onError((err, c) => {
  */
 async function isWeatherSlotLastTick(now: Date): Promise<boolean> {
   try {
-    const { hasWeatherSlotLastTick } = await import('./lib/weather-region-daily');
     return hasWeatherSlotLastTick(now);
   } catch {
     return false;
@@ -351,9 +363,7 @@ async function weatherRegionDailyTick(
   captureCron: (at: string, err: unknown, tags?: Record<string, string>) => void,
 ): Promise<void> {
   try {
-    const { hasOpenWeatherSlot, refreshWeatherRegionDaily } = await import('./lib/weather-region-daily');
     if (!hasOpenWeatherSlot(now)) return;
-    const { kmaServiceKey } = await import('./lib/weather-source');
     const result = await refreshWeatherRegionDaily(db, now, {
       kmaServiceKey: kmaServiceKey(env),
       // 키가 없을 때 dev 는 info 로그만, 운영은 KR 슬롯마다 경보.
@@ -442,8 +452,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
 
   // 외부 자원(ElevenLabs 클론 / R2 오디오) 지연 삭제 큐 드레인 + TTL 정리.
   try {
-    const { drainExternalDeletions, cleanupExpiredAudio, cleanupStaleDraftVoices } =
-      await import('./lib/audio-retention');
     await cleanupExpiredAudio(db, now);
     // 앱 강제종료 등으로 클라이언트 정리를 못 거친 고아 draft 보이스 회수
     // (draft 쿼터·ElevenLabs 슬롯 영구 점유 방지).
@@ -518,7 +526,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
   // 구독 만료 / 결제일 도달 정리. 알람 푸시보다 먼저 처리해 plan 다운그레이드를 반영.
   // env 를 넘겨 만료 처리 전 Play 실상태 재조회(RTDN 유실 대비 reconciliation)를 켠다.
   try {
-    const { processSubscriptionExpiry } = await import('./lib/billing-cancel');
     await processSubscriptionExpiry(db, env, now);
   } catch (err) {
     captureCron('scheduled.subscription_expiry', err);
@@ -527,7 +534,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
   // 광고 보상 — 적어 두었지만 정산이 실패한 SSV 콜백을 다시 정산하고(내부 재시도), 다시 볼 일 없는 기록을 지운다
   // (`lib/ad-reward-sessions.ts`, `docs/spec/ad-rewards.md` §3).
   try {
-    const { pruneAdRewardHistory, retryUnsettledAdRewardCallbacks } = await import('./lib/ad-reward-sessions');
     const retried = await retryUnsettledAdRewardCallbacks(db, now.getTime());
     if (retried.failed > 0) captureCron('scheduled.ad_reward_settle', new Error(`${retried.failed} callbacks failed to settle`));
     await pruneAdRewardHistory(db, now.getTime());
@@ -537,7 +543,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
 
   // 직접 입력의 같은 요청 표식 — 이틀 지난 것을 지운다(`lib/manual-tts-requests.ts`).
   try {
-    const { pruneManualRequests } = await import('./lib/manual-tts-requests');
     await pruneManualRequests(db, now);
   } catch (err) {
     captureCron('scheduled.manual_request_prune', err);
@@ -546,9 +551,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
   // 탈퇴 유예(30일) 경과 계정 영구파기 (개인정보보호법 제21조). 파기 전 결제·구독 기록은
   // 전자상거래법(5년) 보존을 위해 가명처리해 분리 테이블로 옮긴다.
   try {
-    const { purgeUserAccount, pseudonymizeBillingForRetention } =
-      await import('./lib/account-deletion');
-    const { withWriteTransaction } = await import('./lib/transactions');
     // ⚠ **`apple_refresh_token` 을 함께 읽는다.** 파기하면 읽을 곳이 없어져 영영 폐기하지
     // 못하고, 사용자의 '설정 → Apple로 로그인' 목록에 우리 앱이 남는다(애플 심사 5.1.1(v)).
     // 즉시 삭제(`DELETE /user/me`)에는 이 처리가 있었는데 **앱이 실제로 쓰는 경로**는
@@ -574,7 +576,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
     // sendPushNotifications 는 호출마다 OAuth 를 새로 받아, 계정마다 나눠 부르면 틱당
     // 최대 50 왕복이 된다).
     try {
-      const { appleSignInConfig, revokeAppleToken } = await import('./lib/apple-revoke');
       for (const row of due.rows) {
         const userPk = String(row.id);
         const userId = (row.google_id as string | null) ?? userPk;
@@ -623,7 +624,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
             try {
               const adminKey = env.KAKAO_ADMIN_KEY?.trim();
               if (!adminKey) throw new Error('KAKAO_ADMIN_KEY unset: Kakao unlink skipped');
-              const { unlinkKakaoUser } = await import('./lib/kakao-oauth');
               await unlinkKakaoUser(adminKey, String(kakaoId));
             } catch (err) {
               captureCron('scheduled.account_purge.kakao_unlink', err);
@@ -639,7 +639,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
     } finally {
       // 파기된 계정의 목소리를 쓰던 알람의 주인 기기들에 알린다 — 접근권 재확인으로.
       try {
-        const { notifyDowngradedAlarms } = await import('./lib/fcm');
         await notifyDowngradedAlarms(db, env, voiceAccessRevokedUserIds);
       } catch (notifyErr) {
         captureCron('scheduled.account_purge_notify', notifyErr);
@@ -664,7 +663,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
   // 하루 여섯 틱에서만 돈다(한국 시각 0·3·9·12·15·18시 35~39분) — 숫자가 하루 한 번 바뀌어 매 틱 부를 까닭이 없다.
   // 하위 요청은 스스로 24 개 안에서 멈추고 다음 회차가 잇는다. 클론 드레인(아래)은 남은 예산으로 돈다.
   try {
-    const { isStoreSyncTick, runStoreDownloadSync } = await import('./lib/admin/store-downloads');
     if (isStoreSyncTick(now)) {
       await runStoreDownloadSync(db, env, now, {
         onError: (platform, err) => captureCron('scheduled.store_downloads', err, { platform }),
@@ -677,9 +675,7 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
   // 관리자 콘솔의 광고 수익(`lib/admin/ad-revenue.ts`, 스펙 admin-console 「광고 수익」) — 스토어 숫자와 같은 여섯 틱에 돈다.
   // 하위 요청은 fetch 2 + DB 1 이다. 설정이 없으면 아무것도 부르지 않는다.
   try {
-    const { isStoreSyncTick } = await import('./lib/admin/store-downloads');
     if (isStoreSyncTick(now)) {
-      const { runAdRevenueSync } = await import('./lib/admin/ad-revenue');
       await runAdRevenueSync(db, env, now, { onError: (err) => captureCron('scheduled.ad_revenue', err) });
     }
   } catch (err) {
@@ -708,9 +704,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
   // 공급자 계정의 남은 글자 — 문턱(`TTS_PROVIDER_REMAINING_ALERT_CHARS`)을 정했을 때만, 한 시간에 한 번 조회한다
   // (`lib/tts-provider-quota.ts`). dev·prod 가 같은 키라 둘 다 같은 계정을 본다. 키는 로그·경보에 싣지 않는다.
   try {
-    const { checkProviderRemaining, isProviderQuotaCheckTick, ProviderRemainingLowError } = await import(
-      './lib/tts-provider-quota'
-    );
     if (isProviderQuotaCheckTick(now)) {
       const check = await checkProviderRemaining(env);
       if (check.status === 'low') {
@@ -730,7 +723,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
   try {
     // dev 월 합성 예산(`TTS_DEV_MONTHLY_CHAR_BUDGET`)을 다 썼으면 이 틱은 굽지 않는다 — 큐는 그대로 남아 다음 달(또는 예산을
     // 올린 뒤) 이어 굽는다. 운영이거나 예산을 정하지 않았으면 DB 를 부르지 않고 통과한다.
-    const { checkDevBudget } = await import('./lib/tts-budget');
     const devBudget = await checkDevBudget(db, env, 1, now);
     if (!devBudget.ok) {
       logStructured('warn', {
@@ -740,7 +732,6 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
         budget: devBudget.budget,
       });
     } else {
-      const { runPrerenderBatch } = await import('./lib/stock-clips');
       // 틱(5분)당 생성 클립 상한. 클립 1개 = ElevenLabs 합성 + R2 업로드다.
       //
       // ⚠ **6 → 10 으로 올렸다**(2026-08-20). 6은 목소리 1개 풀셋(21클립)에 4틱 = 20분이
