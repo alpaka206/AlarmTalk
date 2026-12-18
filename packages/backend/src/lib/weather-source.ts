@@ -26,7 +26,14 @@
  *   (気象業務法 FAQ 의 '독자 예보' 우려) — null → 클립 8('못 봤어요').
  */
 import type { WeatherRegion } from '@alarmtalk/shared';
-import { isSubrequestLimitError, isTimeoutError, type WeatherSourceKind } from './weather-fetch';
+import {
+  fetchWeatherSource,
+  isSubrequestLimitError,
+  isTimeoutError,
+  logWeatherFetch,
+  type WeatherFetchResult,
+  type WeatherSourceKind,
+} from './weather-fetch';
 import { CODED_SOURCE_RAIN_PROBABILITY_THRESHOLD, type WeatherSignalInput } from './weather-signal';
 
 export const HOUR_MS = 60 * 60 * 1000;
@@ -190,6 +197,55 @@ export function httpFailure(status: number): WeatherSourceError | null {
   if (status >= 200 && status < 300) return null;
   if (status === 429 || status >= 500) return new WeatherSourceError('transient', `http_${status}`);
   return new WeatherSourceError('config', `http_${status}`);
+}
+
+/**
+ * JSON 문서 하나를 주는 원천(JMA·NWS)의 받기 — 예산 → 부르기 → 실패 분류 → 파싱 → 날짜 표본, 그리고 결과 로그 한 줄.
+ * 실패는 `WeatherSourceError` 로 던진다. 즉석 계산(읽기 경로)만 엣지 캐시를 건다.
+ */
+export async function fetchJsonSourceDays(
+  source: 'jma' | 'nws',
+  kind: string,
+  url: URL,
+  options: SourceFetchOptions,
+  spec: {
+    headers?: Record<string, string>;
+    /** 오류 응답 → 실패 갈래(2xx 면 null). */
+    failure: (result: WeatherFetchResult) => WeatherSourceError | null;
+    /** 파싱한 문서 → 날짜별 표본. 판정 실패는 `WeatherSourceError` 로 던진다. */
+    days: (doc: unknown) => Map<string, SourceDay>;
+    /** `WeatherSourceError` 가 아닌 예외(예상 밖의 문서 모양)를 따로 남길 때. */
+    onUnexpectedError?: (err: unknown) => void;
+  },
+): Promise<Map<string, SourceDay>> {
+  if (!options.budget.take(source)) throw new WeatherSourceError('budget', 'fetch_budget');
+  const result = await fetchWeatherSource(source, kind, url, {
+    ...(spec.headers ? { headers: spec.headers } : {}),
+    cacheTtlSeconds: options.cacheTtlSeconds ?? null,
+    deadlineAt: options.deadlineAt ?? null,
+  });
+  const log = (level: 'info' | 'warn', resultCode: string | null, items: number | null) =>
+    logWeatherFetch(level, { source, kind, status: result.status, resultCode, ms: result.ms, timedOut: false, items });
+  const failure = spec.failure(result);
+  if (failure) {
+    log('warn', failure.reason, null);
+    throw failure;
+  }
+  try {
+    let doc: unknown;
+    try {
+      doc = JSON.parse(result.body);
+    } catch {
+      throw new WeatherSourceError('transient', `${source}_unparsable`);
+    }
+    const days = spec.days(doc);
+    log('info', null, days.size);
+    return days;
+  } catch (err) {
+    log('warn', err instanceof WeatherSourceError ? err.reason : null, null);
+    if (!(err instanceof WeatherSourceError)) spec.onUnexpectedError?.(err);
+    throw err;
+  }
 }
 
 /** 이어받기에 쓰는 저장 행 — 같은 (지역, 날짜)의 극값과 계산 시각. */

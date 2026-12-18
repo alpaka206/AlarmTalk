@@ -22,10 +22,10 @@
  */
 import type { WeatherRegion, WeatherSource } from '@alarmtalk/shared';
 import { logStructured } from './logger';
-import { fetchWeatherSource, logWeatherFetch } from './weather-fetch';
 import { WEATHER_PROXY_CODE } from './weather-signal';
 import {
   addDaysToDate,
+  fetchJsonSourceDays,
   HOUR_MS,
   httpFailure,
   MIXED_PRECIPITATION_IS_SNOW,
@@ -288,46 +288,14 @@ function jmaFailure(status: number): WeatherSourceError | null {
   return httpFailure(status);
 }
 
-/**
- * 지역 하나의 예보를 받는다. 실패는 `WeatherSourceError` 로 던진다. 즉석 계산(읽기 경로)만 엣지 캐시를 건다.
- */
+/** 지역 하나의 예보를 받는다(`fetchJsonSourceDays`). */
 export async function fetchJmaDays(
   _region: WeatherRegion,
   source: JmaSource,
   options: SourceFetchOptions,
 ): Promise<Map<string, SourceDay>> {
-  if (!options.budget.take('jma')) throw new WeatherSourceError('budget', 'fetch_budget');
-  const result = await fetchWeatherSource('jma', 'forecast', jmaForecastUrl(source.office), {
-    cacheTtlSeconds: options.cacheTtlSeconds ?? null,
-    deadlineAt: options.deadlineAt ?? null,
+  return fetchJsonSourceDays('jma', 'forecast', jmaForecastUrl(source.office), options, {
+    failure: (result) => jmaFailure(result.status),
+    days: (doc) => jmaDaysFromDocument(doc, source, options.now),
   });
-  const log = (level: 'info' | 'warn', resultCode: string | null, items: number | null) =>
-    logWeatherFetch(level, {
-      source: 'jma',
-      kind: 'forecast',
-      status: result.status,
-      resultCode,
-      ms: result.ms,
-      timedOut: false,
-      items,
-    });
-  const failure = jmaFailure(result.status);
-  if (failure) {
-    log('warn', failure.reason, null);
-    throw failure;
-  }
-  try {
-    let doc: unknown;
-    try {
-      doc = JSON.parse(result.body);
-    } catch {
-      throw new WeatherSourceError('transient', 'jma_unparsable');
-    }
-    const days = jmaDaysFromDocument(doc, source, options.now);
-    log('info', null, days.size);
-    return days;
-  } catch (err) {
-    log('warn', err instanceof WeatherSourceError ? err.reason : null, null);
-    throw err;
-  }
 }
