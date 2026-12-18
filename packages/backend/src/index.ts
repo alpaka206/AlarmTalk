@@ -28,6 +28,7 @@ import { Toucan } from 'toucan-js';
 // 테스트(Node)는 `vitest.config.ts` 의 alias 가 같은 파일을 컴파일해 넘긴다.
 import mp3EncoderWasm from 'wasm-media-encoders/wasm/mp3';
 import { registerMp3EncoderModule } from './lib/voice-pitch';
+import { APPLE_NOTIFICATION_RETENTION_DAYS } from './lib/apple-server-notifications';
 import { getDB, initDB } from './lib/db';
 import { timingSafeEqualStr } from './lib/timing-safe-equal';
 import { logRouteError, logStructured } from './lib/logger';
@@ -478,52 +479,43 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
     captureCron('scheduled.usage_event_prune', err);
   }
 
-  // 앱 빌드·접속 기록 — 90일 동안 접속이 없는 행. `last_seen_at` 은 DDL 기본값 꼴(`YYYY-MM-DD HH:MM:SS`)이라
-  // `datetime(?)` 으로 맞춰 비교한다.
-  try {
-    const cutoff = new Date(now.getTime() - APP_PRESENCE_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
-    await db.execute({
+  // 보관 기간이 끝난 행을 지운다 — 표 한 줄이 한 테이블이고, 한 줄이 실패해도 나머지는 계속 지운다.
+  // 기준 시각 칸이 DDL 기본값 꼴(`YYYY-MM-DD HH:MM:SS`)이면 `datetime(?)` 으로 맞춰 비교한다(ISO 문자열과 그대로
+  // 비교하면 경계에서 어긋난다). ISO 로 적는 칸은 같은 꼴 그대로 비교한다.
+  const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+  const retentionPrunes: Array<{ at: string; sql: string; before: string }> = [
+    // 앱 빌드·접속 기록 — 90일 동안 접속이 없는 행.
+    {
+      at: 'scheduled.app_presence_prune',
       sql: `DELETE FROM user_app_presence WHERE last_seen_at < datetime(?)`,
-      args: [cutoff],
-    });
-  } catch (err) {
-    captureCron('scheduled.app_presence_prune', err);
-  }
-
-  // 애플 서버 알림 수신 기록(#136) — 90일. 중복 거르기는 재전송 창(최대 사흘)이면 충분하고, 나머지는 운영 조사용이다.
-  // `received_at` 은 DDL 기본값 꼴이라 `datetime(?)` 으로 맞춰 비교한다.
-  try {
-    const { APPLE_NOTIFICATION_RETENTION_DAYS } = await import('./lib/apple-server-notifications');
-    const cutoff = new Date(now.getTime() - APPLE_NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
-    await db.execute({
+      before: daysAgo(APP_PRESENCE_RETENTION_DAYS),
+    },
+    // 애플 서버 알림 수신 기록(#136) — 90일. 중복 거르기는 재전송 창(최대 사흘)이면 충분하고, 나머지는 운영 조사용이다.
+    {
+      at: 'scheduled.apple_notification_prune',
       sql: `DELETE FROM apple_server_notifications WHERE received_at < datetime(?)`,
-      args: [cutoff],
-    });
-  } catch (err) {
-    captureCron('scheduled.apple_notification_prune', err);
-  }
-
-  // 만료된 이메일 인증코드(PII) 정리 — 무한 보존 방지. expires_at 은 ISO 문자열로 기록되므로
-  // 동일 포맷으로 비교한다. 만료 후 72h 유예를 두고 일괄 삭제(저렴·멱등).
-  try {
-    const pruneBefore = new Date(now.getTime() - 72 * 60 * 60 * 1000).toISOString();
-    await db.execute({
+      before: daysAgo(APPLE_NOTIFICATION_RETENTION_DAYS),
+    },
+    // 만료된 이메일 인증코드(PII) — 무한 보존 방지. expires_at 은 ISO 문자열이다. 만료 후 72h 유예를 두고 지운다.
+    {
+      at: 'scheduled.email_code_prune',
       sql: 'DELETE FROM email_verification_codes WHERE expires_at < ?',
-      args: [pruneBefore],
-    });
-  } catch (err) {
-    captureCron('scheduled.email_code_prune', err);
-  }
-
-  // 전자상거래법 보존기간이 끝난 가명 결제 기록 파기. retain_until 을 저장만 하고
-  // 지우지 않으면 '5년 보존'이 사실상 무기한 보존이 된다.
-  try {
-    await db.execute({
+      before: new Date(now.getTime() - 72 * 60 * 60 * 1000).toISOString(),
+    },
+    // 전자상거래법 보존기간이 끝난 가명 결제 기록. retain_until 을 저장만 하고 지우지 않으면 '5년 보존'이 사실상
+    // 무기한 보존이 된다.
+    {
+      at: 'scheduled.billing_retention_prune',
       sql: 'DELETE FROM retained_billing_records WHERE retain_until <= ?',
-      args: [now.toISOString()],
-    });
-  } catch (err) {
-    captureCron('scheduled.billing_retention_prune', err);
+      before: now.toISOString(),
+    },
+  ];
+  for (const prune of retentionPrunes) {
+    try {
+      await db.execute({ sql: prune.sql, args: [prune.before] });
+    } catch (err) {
+      captureCron(prune.at, err);
+    }
   }
 
   // 구독 만료 / 결제일 도달 정리. 알람 푸시보다 먼저 처리해 plan 다운그레이드를 반영.
