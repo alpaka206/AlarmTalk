@@ -35,8 +35,6 @@ function buildApp() {
       userId: c.get('userId'),
       userIdPK: c.get('userIdPK'),
       userLoginId: c.get('userLoginId'),
-      userEmail: c.get('userEmail'),
-      userName: c.get('userName'),
     }),
   );
   return app;
@@ -142,12 +140,10 @@ describe('authMiddleware — App JWT (voice-alarm issuer)', () => {
       iss: 'voice-alarm',
       sub: 'user-1',
       email: 'test@test.com',
-      name: 'Test',
     });
     mockVerifyAppJwt.mockResolvedValue({
       sub: 'user-1',
       email: 'test@test.com',
-      name: 'Test',
       iss: 'voice-alarm',
       aud: 'voice-alarm-clients',
       exp: Math.floor(Date.now() / 1000) + 3600,
@@ -157,9 +153,7 @@ describe('authMiddleware — App JWT (voice-alarm issuer)', () => {
     const res = await reqWithEnv(app, req(`Bearer ${token}`));
     expect(res.status).toBe(200);
     const body = await res.json();
-    // userId 는 토큰의 sub 이 아니라 DB 에서 해석한 users.id 다. 이 브랜치 배포 전에
-    // 발급돼 sub 이 google_id 인 구 토큰도 여기서 PK 로 맞춰야, users.id 로만 조회하는
-    // 하류 경로(구독·가족 그룹·코드 등록)에서 자기 데이터를 찾을 수 있다.
+    // userId 는 DB 에서 해석한 users.id 다.
     expect(body.userId).toBe('pk-1');
     expect(body.userIdPK).toBe('pk-1');
     // 토큰이 담고 있던 로그인 식별자는 레거시 행 보조 매칭용으로 따로 남는다.
@@ -169,11 +163,10 @@ describe('authMiddleware — App JWT (voice-alarm issuer)', () => {
   it('구글 계정이면 호환 식별자로 DB 의 google_id 를 쓴다', async () => {
     // sub 은 이제 항상 users.id 라, 재로그인한 구글 사용자는 sub 만으로 옛 google_id 를
     // 알 수 없다. 그러면 user_id 에 google_id 가 저장된 과거 행을 영영 못 찾는다.
-    const token = fakeToken({ iss: 'voice-alarm', sub: 'pk-1', email: 'g@test.com', name: 'G' });
+    const token = fakeToken({ iss: 'voice-alarm', sub: 'pk-1', email: 'g@test.com' });
     mockVerifyAppJwt.mockResolvedValue({
       sub: 'pk-1',
       email: 'g@test.com',
-      name: 'G',
       iss: 'voice-alarm',
       aud: 'voice-alarm-clients',
       exp: Math.floor(Date.now() / 1000) + 3600,
@@ -206,7 +199,6 @@ describe('authMiddleware — App JWT (voice-alarm issuer)', () => {
     mockVerifyAppJwt.mockResolvedValue({
       sub: 'user-1',
       email: 'test@test.com',
-      name: 'Test',
       iss: 'voice-alarm',
       aud: 'voice-alarm-clients',
       exp: Math.floor(Date.now() / 1000) + 3600,
@@ -251,23 +243,6 @@ describe('authMiddleware — App JWT (voice-alarm issuer)', () => {
     expect(res.status).toBe(401);
     const body = await res.json();
     expect(body.error_code).toBe('AUTH_INVALID_ISSUER');
-  });
-
-  it('name 없는 앱 JWT도 정상 처리 (userName="")', async () => {
-    const token = fakeToken({ iss: 'voice-alarm', sub: 'user-2', email: 'no-name@test.com' });
-    mockVerifyAppJwt.mockResolvedValue({
-      sub: 'user-2',
-      email: 'no-name@test.com',
-      iss: 'voice-alarm',
-      aud: 'voice-alarm-clients',
-      exp: Math.floor(Date.now() / 1000) + 3600,
-    });
-
-    const app = buildApp();
-    const res = await reqWithEnv(app, req(`Bearer ${token}`));
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.userName).toBe('');
   });
 });
 
@@ -335,7 +310,6 @@ describe('authMiddleware — 토큰 폐기(token_epoch) 검사 (B5)', () => {
     mockVerifyAppJwt.mockResolvedValue({
       sub: 'user-1',
       email: 'test@test.com',
-      name: 'Test',
       iss: 'voice-alarm',
       aud: 'voice-alarm-clients',
       epoch: 0,
@@ -358,7 +332,6 @@ describe('authMiddleware — 토큰 폐기(token_epoch) 검사 (B5)', () => {
     mockVerifyAppJwt.mockResolvedValue({
       sub: 'user-1',
       email: 'test@test.com',
-      name: 'Test',
       iss: 'voice-alarm',
       aud: 'voice-alarm-clients',
       epoch: 2,

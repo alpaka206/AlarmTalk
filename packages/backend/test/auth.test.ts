@@ -1233,7 +1233,7 @@ describe('GET /auth/me', () => {
     // 같은 초에 발급되면 exp 가 같을 수 있으므로 '뒤로 밀리지 않았다'만 요구한다.
     expect(decodeExp(meBody.token)).toBeGreaterThanOrEqual(decodeExp(token));
 
-    // sub 은 users.id 다 — sub 이 google_id 인 구 토큰을 들고 와도 여기서 정규화된다.
+    // sub 은 users.id 다.
     const decodeSub = (jwt: string) =>
       JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).sub as string;
     expect(decodeSub(meBody.token)).toBe(reg.user.id);
@@ -1241,41 +1241,6 @@ describe('GET /auth/me', () => {
 
   // 폐기된 토큰(전 기기 로그아웃·비밀번호 재설정)은 갱신 대상이 아니다. 여기서 새 토큰을
   // 내주면 token_epoch 로 끊는 수단이 무력화된다.
-  // 정규화가 **실제로 일어나는** 경우: 구 토큰의 sub 이 google_id 라 users.id 와 다르다.
-  // 기존 테스트는 둘이 같은 계정만 써서, 구현을 payload.sub 로 되돌려도 통과했다.
-  it('sub 이 google_id 인 구 토큰을 굴리면 users.id 로 정규화된다', async () => {
-    const { signAppJwt } = await import('../src/lib/jwt');
-    const legacyToken = await signAppJwt(
-      { sub: 'google-oauth-id-999', email: 'legacy@test.com', epoch: 0 },
-      ENV.JWT_SECRET,
-    );
-
-    // users 행은 id 와 google_id 가 다르다(계정 연동으로 갈라진 계정).
-    mockDB.pushResult([
-      {
-        id: 'users-uuid-111',
-        email: 'legacy@test.com',
-        name: '김규원',
-        plan: 'free',
-        token_epoch: 0,
-      },
-    ]);
-
-    const app = buildApp();
-    const meRes = await app.request(
-      new Request('http://localhost/auth/me', {
-        headers: { Authorization: `Bearer ${legacyToken}` },
-      }),
-      undefined,
-      ENV,
-    );
-    expect(meRes.status).toBe(200);
-    const rolled = (await meRes.json()).token as string;
-    const sub = JSON.parse(Buffer.from(rolled.split('.')[1]!, 'base64url').toString()).sub;
-    expect(sub).toBe('users-uuid-111');
-    expect(sub).not.toBe('google-oauth-id-999');
-  });
-
   // TTL 은 이 PR 의 본체다 — 상수를 되돌리면 이 테스트가 잡는다.
   it('발급 토큰의 수명은 365일이다', async () => {
     await pushValidEmailVerification('ttl@test.com');

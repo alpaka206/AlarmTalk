@@ -245,8 +245,6 @@ export function fakeAuthMiddleware(
     c.set('userId', userId);
     c.set('userIdPK', userId);
     c.set('userLoginId', loginId);
-    c.set('userEmail', email);
-    c.set('userName', 'Test User');
     await next();
   };
 }

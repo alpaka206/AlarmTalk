@@ -3,7 +3,6 @@ import { base64UrlDecode, base64UrlEncode } from './jose';
 export interface AppJwtPayload {
   sub: string;
   email: string;
-  name?: string;
   // 토큰 세대(epoch). 발급 시 users.token_epoch 를 박아 넣고, authMiddleware 가
   // 현재 users.token_epoch 와 비교해 더 낮으면 폐기(TOKEN_REVOKED)된 것으로 본다.
   // 클레임이 없는 토큰(레거시)은 0 으로 간주한다.
@@ -48,7 +47,7 @@ async function getKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoK
 }
 
 export async function signAppJwt(
-  payload: { sub: string; email: string; name?: string; epoch?: number },
+  payload: { sub: string; email: string; epoch?: number },
   secret: string,
   ttlSeconds: number = DEFAULT_TTL_SECONDS,
 ): Promise<string> {
@@ -58,7 +57,6 @@ export async function signAppJwt(
   const body: AppJwtPayload = {
     sub: payload.sub,
     email: payload.email,
-    name: payload.name,
     epoch: payload.epoch ?? 0,
     iss: ISSUER,
     aud: AUDIENCE,

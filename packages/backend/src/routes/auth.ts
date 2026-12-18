@@ -1120,8 +1120,8 @@ auth.get('/me', async (c) => {
     const db = getDB(c.env);
     const result = await db.execute({
       sql: `SELECT id, email, plan, token_epoch, deletion_status, dynamic_prompt_settings_json
-            FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
-      args: [payload.sub, payload.sub],
+            FROM users WHERE id = ? LIMIT 1`,
+      args: [payload.sub],
     });
     if (result.rows.length === 0) {
       return c.json(errorBody('AUTH_USER_NOT_FOUND', 'User not found'), 404);
@@ -1201,14 +1201,13 @@ const logout = new Hono<AppEnv>();
 logout.use('*', authMiddleware);
 logout.post('/', async (c) => {
   const userPk = c.get('userIdPK');
-  const userId = c.get('userId');
   const db = getDB(c.env);
   try {
     await db.execute({
       sql: `UPDATE users
             SET token_epoch = token_epoch + 1
-            WHERE id = ? OR google_id = ?`,
-      args: [userPk ?? userId, userId],
+            WHERE id = ?`,
+      args: [userPk],
     });
     return c.json({ success: true });
   } catch (err) {
