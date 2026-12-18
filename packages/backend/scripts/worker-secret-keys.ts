@@ -72,9 +72,7 @@ export const WORKER_SECRET_KEYS = [
   // 카카오 어드민 키 — 탈퇴 파기 뒤 카카오 연결 끊기(`lib/kakao-oauth.ts` `unlinkKakaoUser`). 로그인 확인에는 필요 없다
   // (앱 ID 는 wrangler.toml 의 `KAKAO_APP_ID`). 비어 있으면 skip — 파기 때 연결을 못 끊고 경보가 올라간다.
   'KAKAO_ADMIN_KEY',
-  // 합성 예산(`lib/tts-budget.ts`) — 운영자가 정하는 숫자. 비어 있으면 대량 작업은 dry-run, 공급자 잔여는 조회하지 않는다.
-  'TTS_RERENDER_BATCH_MAX_CHARS',
-  'TTS_RERENDER_CONCURRENCY',
+  // 합성 예산(`lib/tts-budget.ts`) — 운영자가 정하는 숫자. 비어 있으면 공급자 잔여를 조회하지 않는다.
   'TTS_PROVIDER_REMAINING_ALERT_CHARS',
 ] as const;
 

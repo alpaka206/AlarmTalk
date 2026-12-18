@@ -275,7 +275,7 @@ admin.get('/tts/render-backlog', async (c) => {
     return jsonError(c, 400, 'INVALID_REQUEST', 'kind must be one of system_stock, clone_prerender, manual, other.');
   }
   try {
-    const body = await loadRenderBacklog(getDB(c.env), c.env, {
+    const body = await loadRenderBacklog(getDB(c.env), {
       kind: kind ?? null,
       includeLegacy: c.req.query('legacy') === '1',
       limit: Number(c.req.query('limit') ?? 50),
