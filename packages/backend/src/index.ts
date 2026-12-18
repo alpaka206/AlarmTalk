@@ -35,7 +35,9 @@ import voiceRoutes from './routes/voice-profile';
 import ttsRoutes from './routes/tts';
 import userRoutes from './routes/user';
 import authRoutes from './routes/auth';
-import billingRoutes from './routes/billing';
+import billingQuery from './routes/billing-query';
+import billingMutation from './routes/billing-mutation';
+import billingGoogle from './routes/billing-google';
 import billingGoogleRtdn from './routes/billing-google-rtdn';
 import billingAppleNotifications from './routes/billing-apple-notifications';
 import kakaoWebhook from './routes/kakao-webhook';
@@ -311,7 +313,10 @@ api.route('/voice', voiceRoutes);
 api.route('/tts', ttsRoutes);
 api.route('/user', userRoutes);
 api.route('/billing', billingApple);
-api.route('/billing', billingRoutes);
+api.route('/billing', billingQuery);
+api.route('/billing', billingMutation);
+api.route('/billing', billingGoogle);
+// `POST /billing/promo/redeem`(프로모 코드)은 2026-10-12 에 없앴다 — `docs/spec/plan-gates.md` 「프로모 코드 — 폐지」.
 api.route('/push', pushRoutes);
 // 사용 기록 — 앱이 오프라인에 쌓아 둔 이벤트를 모아 보낸다(routes/events.ts).
 api.route('/events', eventsRoutes);

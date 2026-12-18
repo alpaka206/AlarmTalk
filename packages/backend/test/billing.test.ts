@@ -9,7 +9,9 @@ vi.mock('../src/lib/db', () => ({
   getDB: () => mockDB.client,
 }));
 
-import billingRoutes from '../src/routes/billing';
+import billingQuery from '../src/routes/billing-query';
+import billingMutation from '../src/routes/billing-mutation';
+import billingGoogle from '../src/routes/billing-google';
 
 const PLAN_PLUS = {
   id: '70000000-0000-4000-8000-000000000002',
@@ -25,7 +27,9 @@ const PLAN_PLUS = {
 function buildApp(userId = 'user-pk-1', loginId = 'google-1') {
   const app = new Hono<AppEnv>();
   app.use('*', fakeAuthMiddleware(userId, 'user@test.com', loginId));
-  app.route('/billing', billingRoutes);
+  app.route('/billing', billingQuery);
+  app.route('/billing', billingMutation);
+  app.route('/billing', billingGoogle);
   return app;
 }
 
