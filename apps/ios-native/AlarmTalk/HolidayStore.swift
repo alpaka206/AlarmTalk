@@ -445,13 +445,13 @@ final class HolidayStore: ObservableObject {
         inFlightSyncCountries.insert(cc)
         defer { inFlightSyncCountries.remove(cc) }
 
-        // from = today, to = today + ~395일. HolidayStore.formatDate 와 동일한
-        // Asia/Seoul gregorian 시계로 문자열화.
+        // from = today, to = today + ~395일. 날짜 문자열은 기기 시간대의 그레고리력 `yyyy-MM-dd` 다
+        // (`BucketVariantResolver.localDateString` — 예전 `formatDate` 도 시간대를 정하지 않아 기기 시간대였다).
         let seoul = KoreanLunarHolidayEngine.seoulGregorian
         let today = Date()
         let toDate = seoul.date(byAdding: .day, value: 395, to: today) ?? today
-        let from = Self.formatDate(today)
-        let to = Self.formatDate(toDate)
+        let from = BucketVariantResolver.localDateString(today)
+        let to = BucketVariantResolver.localDateString(toDate)
 
         do {
             let result = try await AlarmTalkAPI.shared.fetchHolidays(
@@ -500,16 +500,6 @@ final class HolidayStore: ObservableObject {
         holidays = bucket
         let snapshot = holidays
         Task { [persistence] in await persistence.save(snapshot) }
-    }
-
-    // MARK: Helpers
-
-    static func formatDate(_ date: Date) -> String {
-        let fmt = DateFormatter()
-        fmt.calendar = Calendar(identifier: .gregorian)
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.dateFormat = "yyyy-MM-dd"
-        return fmt.string(from: date)
     }
 }
 
