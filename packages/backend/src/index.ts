@@ -185,12 +185,11 @@ app.post('/api/admin/seed-stock-clips', async (c) => {
   }
   try {
     const max = Math.min(Math.max(parseInt(c.req.query('max') || '2', 10) || 2, 1), 12);
-    const reset = ['1', 'true', 'yes'].includes((c.req.query('reset') || '').toLowerCase());
     // 특정 보이스(+카테고리)만 재생성하고 싶을 때: ?voice=<elevenlabs_voice_id>&category=greeting
     // 해당 클립만 지우면 findMissingStockTargets 가 그것만 다시 채운다 (다른 클립·알람 영향 없음).
     const voice = (c.req.query('voice') || '').trim();
     const category = (c.req.query('category') || '').trim();
-    const { findMissingStockTargets, generateStockClip, deleteAllStockClips, deleteStockClips } =
+    const { findMissingStockTargets, generateStockClip, deleteStockClips } =
       await import('./lib/stock-clips');
     const db = getDB(c.env);
     let deleted = 0;
@@ -199,8 +198,6 @@ app.post('/api/admin/seed-stock-clips', async (c) => {
         elevenlabsVoiceId: voice,
         category: category || undefined,
       });
-    } else if (reset) {
-      deleted = await deleteAllStockClips(db, c.env);
     }
     const missing = await findMissingStockTargets(db);
     const batch = missing.slice(0, max);
@@ -706,7 +703,7 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
   // (등록한 사람의 목소리라서 우리가 미리 갖고 있지 않다).
   //
   // 특정 목소리만 다시 굽는 수동 도구는 남아 있다: `POST /api/admin/seed-stock-clips`
-  // (`?voice=`·`?reset=`). 새 프리셋을 추가했는데 미리 굽지 않았다면 그걸로 채운다.
+  // (`?voice=`). 새 프리셋을 추가했는데 미리 굽지 않았다면 그걸로 채운다.
 
   // 공급자 계정의 남은 글자 — 문턱(`TTS_PROVIDER_REMAINING_ALERT_CHARS`)을 정했을 때만, 한 시간에 한 번 조회한다
   // (`lib/tts-provider-quota.ts`). dev·prod 가 같은 키라 둘 다 같은 계정을 본다. 키는 로그·경보에 싣지 않는다.

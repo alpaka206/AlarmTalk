@@ -1410,11 +1410,6 @@ export async function deleteStockClips(
   return ids.length;
 }
 
-/** 전체 스톡 클립 삭제 (reset). deleteStockClips 의 무필터 호출. */
-export async function deleteAllStockClips(db: Client, env: Env): Promise<number> {
-  return deleteStockClips(db, env);
-}
-
 /**
  * 시스템 스톡 문구 세 벌 — 합성 글자·화면 문구·태그 목록(`messages.delivery_tags_json`).
  *

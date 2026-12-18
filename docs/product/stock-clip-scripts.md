@@ -306,9 +306,8 @@ variant 인덱스가 그 순서와 일치해야 클라가 사주+날짜로 고�
 4. `npm run preview:stock` → 사람이 듣는다 → `npm run publish:stock -- --env dev|prod`(환경별로 두 번).
    절차는 [`docs/ops/tts-model-rerender.md`](../ops/tts-model-rerender.md), 원리는 스펙 §5-3.
 
-⚠ `POST /api/admin/seed-stock-clips?reset` 은 쓰지 않는다 — 행을 지우고 **그 클립을 물고 있던 알람을
-`sound-only` 로 떼어 낸다**(무료 사용자의 기존 알람이 목소리를 잃는다). 선례는 마이그레이션 #45
-(`rename-reassign-stock-voices`).
+전체를 지우고 다시 굽던 `POST /api/admin/seed-stock-clips?reset` 은 2026-12-18 에 걷었다 — 행을 지워 **그 클립을 물고 있던
+알람이 목소리를 잃었다**(선례는 마이그레이션 #45 `rename-reassign-stock-voices`).
 
 # 다른 언어
 
