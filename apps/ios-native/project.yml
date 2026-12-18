@@ -124,6 +124,8 @@ targets:
         buildPhase: resources
         excludes:
           - "license_*.txt"
+          # 안드로이드 기본 알람음(톤). iOS 는 AlarmKit 이 톤을 소유해 쓰지 않는다 — 번들에 싣지 않는다.
+          - "voice_alarm_default.wav"
       # 법무 문서 전문. **단일 출처는 `docs/legal` 하나다** — 안드로이드도 빌드 때 그
       # 원본을 APK 에 복사한다(`build.gradle.kts` 의 copyLegalDocs). 사본을 두지 말 것.
       # ⚠ **동의 화면은 이 번들본을 읽어야 한다.** 실시간 웹 문서를 띄우면 IPA 출시 뒤
