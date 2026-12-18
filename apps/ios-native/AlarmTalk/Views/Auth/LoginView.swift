@@ -640,14 +640,7 @@ struct AuthMethodsView: View {
             }
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: AuthControlHeight)
-            .background(
-                AuthSceneColors.fieldGlass,
-                in: RoundedRectangle(cornerRadius: theme.shapes.extraSmall, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: theme.shapes.extraSmall, style: .continuous)
-                    .stroke(AuthSceneColors.line, lineWidth: 1)
-            )
+            .authFieldChrome(radius: theme.shapes.extraSmall)
             .contentShape(Rectangle())
         }
         .buttonStyle(AuthPlainButtonStyle())
@@ -714,15 +707,18 @@ struct VocaTextField: View {
                 // ⚠ 인증 화면은 고정 다크라 테마 `outline` 만 두면 남색 배경에서 테두리가
                 // 거의 안 보이고 입력칸이 어디부터인지 모른다. 안드로이드는 글라스 채움
                 // (`AuthFieldGlass`) + `AuthLine` 테두리다(`ui/auth/AuthScreen.kt`).
-                .background(
-                    RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-                        .fill(AuthSceneColors.fieldGlass)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-                        .stroke(isError ? AuthSceneColors.error : AuthSceneColors.line, lineWidth: 1)
-                )
+                .authFieldChrome(radius: theme.shapes.vocaButton, isError: isError)
         }
+    }
+}
+
+private extension View {
+    /// 인증 화면 입력칸·이메일 버튼의 바탕 — 옅은 유리 채움 + 1pt 테두리(오류면 빨강).
+    /// 안드로이드 짝은 `AuthFieldGlass` 채움 + `AuthLine` 테두리다(`ui/auth/AuthScreen.kt`).
+    func authFieldChrome(radius: CGFloat, isError: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(shape.fill(AuthSceneColors.fieldGlass))
+            .overlay(shape.stroke(isError ? AuthSceneColors.error : AuthSceneColors.line, lineWidth: 1))
     }
 }
 
@@ -769,14 +765,7 @@ struct VocaSecureField: View {
             }
             .frame(minHeight: AuthControlHeight)
             .padding(.horizontal, 14)
-            .background(
-                RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-                    .fill(AuthSceneColors.fieldGlass)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: theme.shapes.vocaButton, style: .continuous)
-                    .stroke(isError ? AuthSceneColors.error : AuthSceneColors.line, lineWidth: 1)
-            )
+            .authFieldChrome(radius: theme.shapes.vocaButton, isError: isError)
         }
     }
 }
