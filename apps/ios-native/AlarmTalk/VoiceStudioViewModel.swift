@@ -255,11 +255,6 @@ final class VoiceStudioViewModel: ObservableObject {
         Set(profiles.filter { !isSystemVoice($0) }.map { $0.id })
     }
 
-    var selectedProfile: VoiceProfile? {
-        guard let selectedProfileID else { return nil }
-        return profiles.first { $0.id == selectedProfileID }
-    }
-
     func clearUserScopedRemoteState(preservingManifestFor ownerUserID: String? = nil) {
         // 화면 확인 모드에서는 시드를 지우지 않는다 — 세션 변화마다 목록이 비워진다.
         if UIPreviewSeed.isEnabled { return }
