@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -82,6 +83,25 @@ import com.google.android.gms.common.api.ApiException
 @Composable
 private fun GateBackGuard() {
     BackHandler(enabled = true) {}
+}
+
+/**
+ * 사용자가 할 수 있는 일이 업데이트뿐인 게이트 — 뒤로가기를 삼키고([GateBackGuard]) 스토어로 보낸다. 서버가 주소를 안
+ * 줬으면 플레이 스토어 앱 페이지다. 주소는 누를 때 읽는다.
+ */
+@Composable
+private fun UpdateOnlyGate(contentPadding: PaddingValues, storeUrl: () -> String) {
+    val context = LocalContext.current
+    GateBackGuard()
+    UpdateRequiredScreen(
+        contentPadding = contentPadding,
+        onUpdate = {
+            val url = storeUrl().ifBlank {
+                "https://play.google.com/store/apps/details?id=com.alarmtalk.app"
+            }
+            context.openWebUrl(url)
+        },
+    )
 }
 
 @Composable
@@ -1099,16 +1119,7 @@ internal fun AlarmTalkApp(
       // 최소지원버전 미달과, 서버가 모르는 필수 동의를 요구하는 경우. 둘 다 사용자가 할 수
       // 있는 일이 업데이트뿐이라 같은 화면으로 보낸다.
       if (viewModel.updateRequired || viewModel.consentUnsupported) {
-          GateBackGuard()
-          UpdateRequiredScreen(
-              contentPadding = padding,
-              onUpdate = {
-                  val url = viewModel.updateStoreUrl.ifBlank {
-                      "https://play.google.com/store/apps/details?id=com.alarmtalk.app"
-                  }
-                  context.openWebUrl(url)
-              },
-          )
+          UpdateOnlyGate(contentPadding = padding, storeUrl = { viewModel.updateStoreUrl })
           return@Scaffold
       }
       if (authSession == null) {
@@ -1213,16 +1224,7 @@ internal fun AlarmTalkApp(
       //   막는 범위는 **동의 흐름뿐**이다: 이미 동의를 마친 사용자의 알람까지 세우면
       //   빌드 사고 하나로 앱 전체가 벽돌이 된다(그래서 위 업데이트 게이트에 합치지 않는다).
       if (viewModel.showConsentScreen && !legalDocumentsReadable) {
-          GateBackGuard()
-          UpdateRequiredScreen(
-              contentPadding = padding,
-              onUpdate = {
-                  val url = viewModel.updateStoreUrl.ifBlank {
-                      "https://play.google.com/store/apps/details?id=com.alarmtalk.app"
-                  }
-                  context.openWebUrl(url)
-              },
-          )
+          UpdateOnlyGate(contentPadding = padding, storeUrl = { viewModel.updateStoreUrl })
           return@Scaffold
       }
       if (viewModel.showConsentScreen) {
