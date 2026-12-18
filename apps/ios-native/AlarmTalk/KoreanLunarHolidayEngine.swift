@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 // MARK: - KoreanLunarHolidayEngine
 //
@@ -94,18 +95,16 @@ enum KoreanLunarHolidayEngine {
         let substitute: Set<Int>
     }
 
-    // 공유 정적 캐시. NSLock 으로 직렬화하므로 Swift 6 strict concurrency 하에서 nonisolated(unsafe) 로 표시.
-    // (모든 접근은 sets(forYear:) 의 lock/unlock 사이에서만 일어난다.)
-    private static let cacheLock = NSLock()
-    private nonisolated(unsafe) static var cache: [Int: YearHolidaySets] = [:]
+    // 공유 정적 캐시 — Mutex 가 직렬화한다(계산도 잠금 안에서 한다 — 같은 해를 두 번 계산하지 않는다).
+    private static let cache = Mutex<[Int: YearHolidaySets]>([:])
 
     private static func sets(forYear year: Int) -> YearHolidaySets {
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        if let cached = cache[year] { return cached }
-        let computed = computeSets(forYear: year)
-        cache[year] = computed
-        return computed
+        cache.withLock { cache in
+            if let cached = cache[year] { return cached }
+            let computed = computeSets(forYear: year)
+            cache[year] = computed
+            return computed
+        }
     }
 
     // MARK: 공개 멤버십 테스트

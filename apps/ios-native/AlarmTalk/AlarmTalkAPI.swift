@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 // 모든 stored property 가 `let` 이고 URLSession / JSONDecoder / JSONEncoder 는
 // 사실상 thread-safe 이므로 `@unchecked Sendable` 로 노출해 async 컨텍스트에서
@@ -821,29 +822,32 @@ final class AlarmTalkAPI: @unchecked Sendable {
     /// 중앙 처리기를 깨워 **B 를 로그아웃**시킨다 — 개별 호출부에서 막아도 소용없다.
     static let unauthorizedTokenKey = "failedToken"
 
-    /// 디바운스용 상태. 동시 호출이 있을 수 있어 lock 으로 보호한다.
-    private static let unauthorizedLock = NSLock()
-    private nonisolated(unsafe) static var lastUnauthorizedAt: Date?
-    private nonisolated(unsafe) static var lastUnauthorizedToken: String?
-    private nonisolated(unsafe) static var lastConsentRequiredAt: Date?
+    /// 디바운스용 상태. 동시 호출이 있을 수 있어 Mutex 로 보호한다.
+    private struct DebounceState {
+        var lastUnauthorizedAt: Date?
+        var lastUnauthorizedToken: String?
+        var lastConsentRequiredAt: Date?
+    }
+    private static let debounce = Mutex(DebounceState())
 
     private static func handleUnauthorized(token: String?) {
         // 로그인 같은 비인증 요청의 401 은 현재 로그인 세션에 대한 판정이 아니다.
         guard let token, !token.isEmpty else { return }
-        unauthorizedLock.lock()
-        let now = Date()
-        // ⚠ **디바운스는 같은 토큰에만 건다**(코덱스 #734 4차). 토큰까지 묶어 세지 않으면,
-        //   먼저 도착한 **옛 토큰**의 401 이 3초 창을 차지해 **지금 세션의 진짜 401 이
-        //   삼켜진다** — 죽은 세션으로 계속 도는 상태가 된다.
-        if let last = lastUnauthorizedAt,
-           now.timeIntervalSince(last) < 3,
-           lastUnauthorizedToken == token {
-            unauthorizedLock.unlock()
-            return
+        let fire = debounce.withLock { state -> Bool in
+            let now = Date()
+            // ⚠ **디바운스는 같은 토큰에만 건다**(코덱스 #734 4차). 토큰까지 묶어 세지 않으면,
+            //   먼저 도착한 **옛 토큰**의 401 이 3초 창을 차지해 **지금 세션의 진짜 401 이
+            //   삼켜진다** — 죽은 세션으로 계속 도는 상태가 된다.
+            if let last = state.lastUnauthorizedAt,
+               now.timeIntervalSince(last) < 3,
+               state.lastUnauthorizedToken == token {
+                return false
+            }
+            state.lastUnauthorizedAt = now
+            state.lastUnauthorizedToken = token
+            return true
         }
-        lastUnauthorizedAt = now
-        lastUnauthorizedToken = token
-        unauthorizedLock.unlock()
+        guard fire else { return }
         NotificationCenter.default.post(
             name: unauthorizedNotification,
             object: nil,
@@ -859,14 +863,13 @@ final class AlarmTalkAPI: @unchecked Sendable {
     /// 답한 사람은 `collect` 가 비어 있어 **항목이 하나도 없는 화면**을 만난다 —
     /// 체크할 게 없으니 통과 판정은 참이 되고, 제출할 것도 없어 그 자리에서 막힌다.
     private static func handleConsentRequired(consent: String?) {
-        unauthorizedLock.lock()
-        let now = Date()
-        if let last = lastConsentRequiredAt, now.timeIntervalSince(last) < 3 {
-            unauthorizedLock.unlock()
-            return
+        let fire = debounce.withLock { state -> Bool in
+            let now = Date()
+            if let last = state.lastConsentRequiredAt, now.timeIntervalSince(last) < 3 { return false }
+            state.lastConsentRequiredAt = now
+            return true
         }
-        lastConsentRequiredAt = now
-        unauthorizedLock.unlock()
+        guard fire else { return }
         NotificationCenter.default.post(
             name: consentRequiredNotification,
             object: nil,
