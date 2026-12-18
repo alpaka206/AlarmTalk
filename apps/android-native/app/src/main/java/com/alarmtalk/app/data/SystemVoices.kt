@@ -181,6 +181,10 @@ private fun usesFreeSystemVoiceAlarm(
  */
 const val STOCK_GREETING_CATEGORY = "greeting"
 
+/** 앱에 내장한 raw 리소스의 재생 주소(`android.resource://패키지/id`) — 파일 주소처럼 `MediaPlayer`·알람 행에 넘긴다. */
+internal fun android.content.Context.rawResUri(@androidx.annotation.RawRes resId: Int): String =
+    "android.resource://$packageName/$resId"
+
 /**
  * 기본(시스템) 목소리 인사말 샘플은 앱에 내장한다(res/raw, 4보이스 × ko/en/ja) —
  * 온보딩·기본 목소리 선택 미리듣기가 스톡 매니페스트 로딩/네트워크에 의존해

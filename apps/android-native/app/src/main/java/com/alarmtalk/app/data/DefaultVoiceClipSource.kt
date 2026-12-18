@@ -108,9 +108,7 @@ class DefaultVoiceClipSource(
     }
 
     private fun bundledGreetingUri(voiceId: String, language: String): String? =
-        bundledSystemGreetingRes(voiceId, language)?.let { resId ->
-            "android.resource://${context.packageName}/$resId"
-        }
+        bundledSystemGreetingRes(voiceId, language)?.let(context::rawResUri)
 
     /** 알람에 적힌 언어가 먼저, 그다음 기기 언어(선다운로드가 받는 언어). */
     private fun languagesFor(alarm: AlarmEntity): List<String> =

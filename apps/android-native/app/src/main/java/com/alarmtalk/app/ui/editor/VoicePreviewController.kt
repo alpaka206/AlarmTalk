@@ -7,6 +7,7 @@ import com.alarmtalk.app.alarm.openAlarmPreviewPlayer
 import android.content.Context
 import android.media.MediaPlayer
 import android.net.Uri
+import com.alarmtalk.app.data.rawResUri
 import android.util.Base64
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -220,7 +221,7 @@ internal class VoicePreviewController(
             previewRequestId += 1
             stopPreview(invalidateRequest = false)
             val player = runCatching {
-                createPlayer(Uri.parse("android.resource://${context.packageName}/$bundledRes"), alarmVolumePercent)
+                createPlayer(Uri.parse(context.rawResUri(bundledRes)), alarmVolumePercent)
             }.getOrNull() ?: return
             startPreviewPlayer(player, voiceProfileId, alarmVolumePercent)
             return
