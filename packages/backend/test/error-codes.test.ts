@@ -23,8 +23,8 @@ function collectLiterals(): { file: string; line: number; code: string }[] {
     readFileSync(file, 'utf8')
       .split('\n')
       .forEach((text, index) => {
-        // `error_code: 'X'` 와 `errorBody('X', ...)` — 코드가 리터럴로 적히는 두 형태.
-        for (const m of text.matchAll(/(?:error_code:\s*|errorBody\(\s*)'([^']+)'/g)) {
+        // `error_code: 'X'` — 코드가 리터럴로 적히는 형태(`jsonError` 의 code 는 `ErrorCode` 타입이라 컴파일이 본다).
+        for (const m of text.matchAll(/error_code:\s*'([^']+)'/g)) {
           out.push({ file: file.slice(SRC.length + 1), line: index + 1, code: m[1] });
         }
         // 코드를 담아 돌려주는 판정 헬퍼(`{ ok: false, code: 'X' }` / `{ errorCode: 'X' }`).
@@ -143,7 +143,6 @@ describe('에러 코드 목록', () => {
  * 새 헬퍼를 만들면 여기에 적어야 검사를 통과한다 — 그때 "이 헬퍼가 코드를 담는가" 를 본다.
  */
 const KNOWN_INDIRECTIONS = [
-  /^errorBody\(/, //                        auth.ts — 상태만 갈래별로 다른 자리
   /^\{\s*\.\.\./, //                       voice-profile.ts — 공용 거절 상수를 편 것
 ];
 

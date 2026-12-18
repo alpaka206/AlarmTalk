@@ -393,7 +393,7 @@ App Store 가 지침 3.1.1 로 **두 번** 반려했다 — 1.2.11 은 프로모
 ### 에러 코드는 **계약**이다 → [`docs/spec/error-codes.md`](docs/spec/error-codes.md)
 
 서버는 모든 4xx/5xx 에 `error_code` 를 싣고, 앱은 **그 코드로** 문구를 고른다. 목록의 단일
-출처는 `packages/shared/src/schemas/error-codes.ts` 이고, 백엔드는 `jsonError`·`errorBody`
+출처는 `packages/shared/src/schemas/error-codes.ts` 이고, 백엔드는 `jsonError`
 (`lib/api-error.ts`)로만 코드를 내보낸다 — `code` 가 `ErrorCode` 타입이라 목록에 없는 값은
 컴파일이 막는다.
 

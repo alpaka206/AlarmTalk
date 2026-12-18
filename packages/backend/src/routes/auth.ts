@@ -4,7 +4,7 @@ import type { Env, AppEnv } from '../types';
 import { authMiddleware } from '../middleware/auth';
 import { getDB } from '../lib/db';
 import { logRouteError, logStructured } from '../lib/logger';
-import { errorBody } from '../lib/api-error';
+import { jsonError } from '../lib/api-error';
 import type { ErrorCode } from '@alarmtalk/shared';
 import { typedRow } from '../lib/db-types';
 import { DUMMY_BCRYPT_HASH, hashPassword, verifyPassword } from '../lib/password';
@@ -278,17 +278,11 @@ async function classifyExistingAccount(db: Client, email: string): Promise<Exist
   return { kind: 'social', provider };
 }
 
-function existingAccountConflict(account: ExistingAccount) {
+function existingAccountConflict(c: AuthContext, account: ExistingAccount): Response {
   if (account.kind === 'password') {
-    return { body: errorBody('AUTH_EMAIL_TAKEN', 'Email already registered'), status: 409 as const };
+    return jsonError(c, 409, 'AUTH_EMAIL_TAKEN', 'Email already registered');
   }
-  return {
-    body: {
-      ...errorBody('AUTH_EMAIL_SOCIAL', 'Email registered via social login'),
-      provider: account.provider,
-    },
-    status: 409 as const,
-  };
+  return jsonError(c, 409, 'AUTH_EMAIL_SOCIAL', 'Email registered via social login', { provider: account.provider });
 }
 
 type AuthContext = Context<{ Bindings: Env }>;
@@ -317,7 +311,7 @@ async function parseAuthBody<T>(
   try {
     body = await c.req.json();
   } catch {
-    return { ok: false, response: c.json(errorBody('AUTH_INVALID_JSON', 'Invalid JSON body'), 400) };
+    return { ok: false, response: jsonError(c, 400, 'AUTH_INVALID_JSON', 'Invalid JSON body') };
   }
   const parsed = schema.safeParse(body);
   if (parsed.success) return { ok: true, data: parsed.data };
@@ -325,8 +319,8 @@ async function parseAuthBody<T>(
   const custom = options.onInvalid?.(issues);
   if (custom) return { ok: false, response: custom };
   const response = options.withIssues
-    ? c.json({ ...errorBody('AUTH_VALIDATION_FAILED', 'Validation failed'), issues }, 400)
-    : c.json(errorBody('AUTH_VALIDATION_FAILED', 'Validation failed'), 400);
+    ? jsonError(c, 400, 'AUTH_VALIDATION_FAILED', 'Validation failed', { issues })
+    : jsonError(c, 400, 'AUTH_VALIDATION_FAILED', 'Validation failed');
   return { ok: false, response };
 }
 
@@ -378,7 +372,7 @@ async function issueEmailCode(
     logRouteError(c, err);
     const detail = err instanceof Error ? err.message : String(err);
     const status = detail.includes('Email delivery') ? 503 : 500;
-    return c.json(errorBody('AUTH_EMAIL_CODE_SEND_FAILED', 'Failed to send email code'), status);
+    return jsonError(c, status, 'AUTH_EMAIL_CODE_SEND_FAILED', 'Failed to send email code');
   }
 }
 
@@ -394,18 +388,18 @@ async function verifyEmailCodeOnly(
   try {
     const check = await checkEmailVerificationCode(db, c.env, email, code, purpose);
     if (!check.ok) {
-      return c.json(errorBody(check.code, check.message), check.status);
+      return jsonError(c, check.status, check.code, check.message);
     }
     if (requirePasswordAccount) {
       const account = await classifyExistingAccount(db, email);
       if (!account || account.kind !== 'password') {
-        return c.json(errorBody('AUTH_EMAIL_CODE_INVALID', 'Invalid email verification code'), 400);
+        return jsonError(c, 400, 'AUTH_EMAIL_CODE_INVALID', 'Invalid email verification code');
       }
     }
     return c.json({ success: true });
   } catch (err) {
     logRouteError(c, err);
-    return c.json(errorBody('AUTH_EMAIL_CODE_VERIFY_FAILED', 'Failed to verify email code'), 500);
+    return jsonError(c, 500, 'AUTH_EMAIL_CODE_VERIFY_FAILED', 'Failed to verify email code');
   }
 }
 
@@ -610,7 +604,7 @@ function socialSignInFailure(
   } else {
     logStructured('warn', { at: `auth.${provider}.rejected`, reason: detail });
   }
-  return c.json(errorBody(code, message), status);
+  return jsonError(c, status, code, message);
 }
 
 auth.post('/email-code', async (c) => {
@@ -625,8 +619,7 @@ auth.post('/email-code', async (c) => {
     EMAIL_VERIFICATION_PURPOSE_REGISTER,
     (account) => {
       if (!account) return null;
-      const conflict = existingAccountConflict(account);
-      return c.json(conflict.body, conflict.status);
+      return existingAccountConflict(c, account);
     },
     sendEmailVerificationCode,
   );
@@ -695,13 +688,13 @@ auth.post('/password-reset/confirm', async (c) => {
       EMAIL_VERIFICATION_PURPOSE_RESET,
     );
     if (!check.ok) {
-      return c.json(errorBody(check.code, check.message), check.status);
+      return jsonError(c, check.status, check.code, check.message);
     }
 
     // 코드가 유효해도 비밀번호 계정이 아니면(소셜/미가입) 재설정하지 않는다.
     const account = await classifyExistingAccount(db, email);
     if (!account || account.kind !== 'password') {
-      return c.json(errorBody('AUTH_EMAIL_CODE_INVALID', 'Invalid email verification code'), 400);
+      return jsonError(c, 400, 'AUTH_EMAIL_CODE_INVALID', 'Invalid email verification code');
     }
 
     const passwordHash = await hashPassword(parsed.data.password, c.env.PASSWORD_PEPPER);
@@ -717,7 +710,7 @@ auth.post('/password-reset/confirm', async (c) => {
     return c.json({ success: true });
   } catch (err) {
     logRouteError(c, err);
-    return c.json(errorBody('AUTH_PASSWORD_RESET_FAILED', 'Failed to reset password'), 500);
+    return jsonError(c, 500, 'AUTH_PASSWORD_RESET_FAILED', 'Failed to reset password');
   }
 });
 
@@ -740,15 +733,14 @@ auth.post('/register', async (c) => {
       email_verification_code,
     );
     if (!verification.ok) {
-      return c.json(errorBody(verification.code, verification.message), verification.status);
+      return jsonError(c, verification.status, verification.code, verification.message);
     }
 
     // 인증 코드를 통과했더라도(이론상 경쟁 상태) 이미 존재하는 이메일이면 가입 방식에 맞는
     // 409 로 막고 로그인으로 안내한다(email-code 와 동일한 정책).
     const existingAccount = await classifyExistingAccount(db, normalizedEmail);
     if (existingAccount) {
-      const conflict = existingAccountConflict(existingAccount);
-      return c.json(conflict.body, conflict.status);
+      return existingAccountConflict(c, existingAccount);
     }
 
     const id = crypto.randomUUID();
@@ -787,7 +779,7 @@ auth.post('/register', async (c) => {
     );
   } catch (err) {
     logRouteError(c, err);
-    return c.json(errorBody('AUTH_REGISTER_FAILED', 'Registration failed'), 500);
+    return jsonError(c, 500, 'AUTH_REGISTER_FAILED', 'Registration failed');
   }
 });
 
@@ -802,7 +794,7 @@ auth.post('/login', async (c) => {
     // 놓여, 계정 열거를 막으려고 일부러 하나로 합쳐 둔 아래 갈래와 뒤섞인다.
     onInvalid: (issues) =>
       isEmailOnlyValidationFailure(issues)
-        ? c.json(errorBody('AUTH_EMAIL_INVALID', 'Invalid email address'), 400)
+        ? jsonError(c, 400, 'AUTH_EMAIL_INVALID', 'Invalid email address')
         : undefined,
   });
   if (!parsed.ok) return parsed.response;
@@ -827,7 +819,7 @@ auth.post('/login', async (c) => {
     // 응답 시간(타이밍 오라클)으로 새지 않게 한다.
     if (result.rows.length === 0) {
       await verifyPassword(password, DUMMY_BCRYPT_HASH, c.env.PASSWORD_PEPPER);
-      return c.json(errorBody('AUTH_INVALID_CREDENTIALS', 'Invalid email or password'), 401);
+      return jsonError(c, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid email or password');
     }
 
     const row = typedRow<{
@@ -846,7 +838,7 @@ auth.post('/login', async (c) => {
     const passwordHash = row.password_hash ?? DUMMY_BCRYPT_HASH;
     const ok = await verifyPassword(password, passwordHash, c.env.PASSWORD_PEPPER);
     if (!row.password_hash || !ok) {
-      return c.json(errorBody('AUTH_INVALID_CREDENTIALS', 'Invalid email or password'), 401);
+      return jsonError(c, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid email or password');
     }
 
     if (!row.google_id) {
@@ -878,11 +870,11 @@ auth.post('/login', async (c) => {
     });
     if (deletionOutcome === 'missing') {
       // 그 사이 파기됐다 — 없는 계정의 토큰을 내주지 않는다(존재하지 않는 이메일과 같은 응답).
-      return c.json(errorBody('AUTH_INVALID_CREDENTIALS', 'Invalid email or password'), 401);
+      return jsonError(c, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid email or password');
     }
     if (deletionOutcome === 'superseded') {
       // 그 사이 다른 기기가 탈퇴를 신청했거나 세대가 올랐다 — 이 토큰은 쓸 수 없다. 다시 로그인하면 새 상태로 처리한다.
-      return c.json(errorBody('AUTH_LOGIN_FAILED', 'Login failed'), 500);
+      return jsonError(c, 500, 'AUTH_LOGIN_FAILED', 'Login failed');
     }
     if (deletionOutcome === 'cancelled') {
       logStructured('info', { at: 'auth.sign_in', op: 'deletion_cancelled', provider: 'email' });
@@ -893,7 +885,7 @@ auth.post('/login', async (c) => {
     });
   } catch (err) {
     logRouteError(c, err);
-    return c.json(errorBody('AUTH_LOGIN_FAILED', 'Login failed'), 500);
+    return jsonError(c, 500, 'AUTH_LOGIN_FAILED', 'Login failed');
   }
 });
 
@@ -907,7 +899,7 @@ auth.post('/google', async (c) => {
     // 구성 가드. GOOGLE_CLIENT_ID 미설정 시 aud 검증이 무력화되면
     // 안 되므로(oauth.ts 는 fail-closed) 명시적으로 500 을 반환한다.
     if (!c.env.GOOGLE_CLIENT_ID) {
-      return c.json(errorBody('AUTH_GOOGLE_CONFIG_MISSING', 'Google client ID is not configured'), 500);
+      return jsonError(c, 500, 'AUTH_GOOGLE_CONFIG_MISSING', 'Google client ID is not configured');
     }
     const google = await verifyGoogleIdToken(parsed.data.id_token, c.env.GOOGLE_CLIENT_ID);
     const googleId = google.sub;
@@ -961,10 +953,7 @@ auth.post('/apple', async (c) => {
     // 구성 가드 — 구글과 같은 이유로 fail-closed. aud(번들 ID)를 모르면 **다른 앱용으로
     // 발급된 유효한 애플 토큰**도 통과해 그 앱 사용자가 우리 계정을 차지할 수 있다.
     if (!c.env.APPLE_BUNDLE_ID) {
-      return c.json(
-        errorBody('AUTH_APPLE_CONFIG_MISSING', 'Apple bundle ID is not configured'),
-        500,
-      );
+      return jsonError(c, 500, 'AUTH_APPLE_CONFIG_MISSING', 'Apple bundle ID is not configured');
     }
 
     const apple = await verifyAppleIdToken(
@@ -1062,7 +1051,7 @@ auth.post('/kakao', async (c) => {
     // 토큰**도 통과해 그 앱 사용자가 우리 계정을 차지할 수 있다.
     const kakaoAppId = c.env.KAKAO_APP_ID?.trim();
     if (!kakaoAppId) {
-      return c.json(errorBody('AUTH_KAKAO_CONFIG_MISSING', 'Kakao app ID is not configured'), 500);
+      return jsonError(c, 500, 'AUTH_KAKAO_CONFIG_MISSING', 'Kakao app ID is not configured');
     }
 
     const kakao = await verifyKakaoAccessToken(parsed.data.access_token, kakaoAppId);
@@ -1101,7 +1090,7 @@ auth.post('/kakao', async (c) => {
 auth.get('/me', async (c) => {
   const authHeader = c.req.header('Authorization');
   if (!authHeader?.startsWith('Bearer ')) {
-    return c.json(errorBody('AUTH_MISSING', 'Authorization header required'), 401);
+    return jsonError(c, 401, 'AUTH_MISSING', 'Authorization header required');
   }
   const token = authHeader.slice(7);
   // **검증 실패와 그 뒤의 장애를 구조로 가른다.** 하나의 try 로 묶으면 DB 오류까지 401 로
@@ -1114,7 +1103,7 @@ auth.get('/me', async (c) => {
     payload = await verifyAppJwt(token, c.env.JWT_SECRET);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    return c.json(errorBody('AUTH_INVALID_TOKEN', detail), 401);
+    return jsonError(c, 401, 'AUTH_INVALID_TOKEN', detail);
   }
   try {
     const db = getDB(c.env);
@@ -1124,7 +1113,7 @@ auth.get('/me', async (c) => {
       args: [payload.sub],
     });
     if (result.rows.length === 0) {
-      return c.json(errorBody('AUTH_USER_NOT_FOUND', 'User not found'), 404);
+      return jsonError(c, 404, 'AUTH_USER_NOT_FOUND', 'User not found');
     }
     const row = typedRow<
       {
@@ -1145,9 +1134,9 @@ auth.get('/me', async (c) => {
       //   (옛 앱(Android ≤33·iOS 빌드 ≤10)용으로 예전 유예 화면 모양을 주던 갈래는 2026-10-16 에 지웠다 — Android 는
       //   `minSupported` 34 로 막았고 iOS 는 실사용자가 없다.)
       if (row.deletion_status === 'pending_deletion') {
-        return c.json(errorBody('ACCOUNT_PENDING_DELETION', 'Account is scheduled for deletion'), 403);
+        return jsonError(c, 403, 'ACCOUNT_PENDING_DELETION', 'Account is scheduled for deletion');
       }
-      return c.json(errorBody('TOKEN_REVOKED', 'Token has been revoked'), 401);
+      return jsonError(c, 401, 'TOKEN_REVOKED', 'Token has been revoked');
     }
     const dynamicPromptSettings = dynamicPromptSettingsFromRow(row);
     // 세션을 굴린다(rolling refresh). 여기까지 온 토큰은 서명·만료·폐기 검사를 모두
@@ -1183,10 +1172,7 @@ auth.get('/me', async (c) => {
     // 않고 서버 로그에만 남긴다.
     const detail = err instanceof Error ? err.message : String(err);
     logStructured('error', { at: 'auth.me', error: detail });
-    return c.json(
-      errorBody('ACCOUNT_STATUS_UNVERIFIED', 'Unable to verify account status'),
-      503,
-    );
+    return jsonError(c, 503, 'ACCOUNT_STATUS_UNVERIFIED', 'Unable to verify account status');
   }
 });
 
@@ -1211,7 +1197,7 @@ logout.post('/', async (c) => {
     return c.json({ success: true });
   } catch (err) {
     logRouteError(c, err);
-    return c.json(errorBody('AUTH_LOGOUT_FAILED', 'Logout failed'), 500);
+    return jsonError(c, 500, 'AUTH_LOGOUT_FAILED', 'Logout failed');
   }
 });
 auth.route('/logout', logout);

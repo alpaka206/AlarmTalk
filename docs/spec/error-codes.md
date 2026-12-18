@@ -326,7 +326,7 @@ iOS 를 맞췄다).
 ## 5. 코드를 새로 만들 때
 
 1. `packages/shared/src/schemas/error-codes.ts` 의 도메인 묶음에 알파벳 순으로 넣는다.
-2. 백엔드에서 내보낸다 — `jsonError(c, status, code, message)` 또는 `errorBody(code, message)`.
+2. 백엔드에서 내보낸다 — `jsonError(c, status, code, message, extra?)`.
    리터럴로 `error_code: 'FOO'` 를 새로 쓰지 말 것.
 3. 사용자에게 보여 줄 말이 따로 있으면 **두 앱의 표에 같이** 넣는다.
 4. 눈에 띄어야 하면 `ALERTING_ERROR_CODES` 에 넣는다(기준: 사용자가 막혔고, **우리가**
@@ -343,7 +343,7 @@ iOS 를 맞췄다).
 | 규칙 | Android | iOS | 백엔드 |
 | --- | --- | --- | --- |
 | 코드 목록 | — | — | `packages/shared/src/schemas/error-codes.ts` |
-| 코드 붙여 응답 | — | — | `lib/api-error.ts` 의 `jsonError`·`errorBody` |
+| 코드 붙여 응답 | — | — | `lib/api-error.ts` 의 `jsonError` |
 | 본문 크기 제한·소비 시점 | — | — | `middleware/bodyLimit.ts` · `test/bodyLimit.test.ts` |
 | 본문 초과의 서버 장애 오인 방지 | — | — | `lib/logger.ts`의 요청별 초과 표시 확인; 최종 413은 `middleware/errorCode.ts`에서 기록 |
 | 기록·경보 | — | — | `middleware/errorCode.ts` |
