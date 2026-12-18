@@ -97,14 +97,13 @@ class VoiceRegistrationFailureWiringTest {
         )
         assertTrue(functionBody(panel, "if (draftExitWarningOpen)").contains("exitDraftId?.let(onDeleteVoiceDraft)"))
 
-        // 앱이 조용한 길을 뷰모델의 조용한 삭제에 잇고, 목록 화면이 패널에 그대로 넘긴다.
+        // 앱이 조용한 길을 뷰모델의 조용한 삭제에 잇는다 — 목소리 탭 라우트가 패널을 바로 그린다(`VoicesTabScreen`).
         val app = withoutLineComments(readSource("ui/app/AlarmTalkApp.kt"))
         assertTrue(app.contains("onDeleteVoiceDraft = viewModel::deleteVoiceDraft,"))
         assertTrue(
             app.contains("onDiscardVoiceDraftQuietly = { draftId -> viewModel.deleteVoiceDraft(draftId, surfaceFailure = false) }"),
         )
-        val list = withoutLineComments(readSource("ui/alarms/AlarmListScreen.kt"))
-        assertTrue(list.contains("onDiscardVoiceDraftQuietly = onDiscardVoiceDraftQuietly,"))
+        assertTrue(app.contains("VoicesTabScreen("))
     }
 
     @Test

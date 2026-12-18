@@ -34,11 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.alarmtalk.app.data.AlarmEntity
 import com.alarmtalk.app.data.VoiceSources
 import com.alarmtalk.app.data.wasVoiceAlarmConvertedBySystem
-import com.alarmtalk.app.data.VoiceProfileCreationDraft
 import com.alarmtalk.app.network.AuthSession
 import com.alarmtalk.app.network.BillingSubscriptionResponse
-import com.alarmtalk.app.network.TtsGenerateRequest
-import com.alarmtalk.app.network.TtsGenerateResponse
 import com.alarmtalk.app.network.VoiceProfile
 
 // 홈 그라데이션(로그인 딥 네이비 감성)의 단일 출처는 WakerDesign.kt 의
@@ -66,57 +63,13 @@ internal fun AlarmListScreen(
     alarmsLoaded: Boolean,
     authSession: AuthSession?,
     voiceProfiles: List<VoiceProfile>,
-    /** 교체 정리가 끝나지 않은 목소리 — 목소리 탭 목록에 보이지 않는다(`VoiceProfileManagementPanel`). */
-    settlingVoiceProfileIds: Set<String> = emptySet(),
-    pendingVoiceDraft: VoiceProfile?,
-    voiceProfileBusy: Boolean,
-    // 목소리 탭에서 한 일이 안 됐다는 이유(`MainViewModel.voiceTabError`) — 탭 맨 위에 빨간 글자로.
-    voiceTabError: String? = null,
     billingBusy: Boolean,
     subscriptionResponse: BillingSubscriptionResponse?,
-    /** 스토어가 **지금** 유효하다고 확인해 준 상태인가(기한까지 반영된 값). */
-    storeEntitledNow: Boolean,
-    voiceDraftQuotaExhausted: Boolean = false,
     /** 목록 끝에 배너 광고를 그릴지 — 무료가 확인된 계정만(`BannerAdGate.shows`, 스펙 ad-rewards §2-1). */
     showBannerAd: Boolean = false,
     /** 알람 목록의 '내 목소리 녹음' 안내 카드를 그릴지 — 알람 유무를 뺀 나머지 조건(`VoicePreviewEntryGate`). */
     showVoicePreviewCard: Boolean = false,
     onDismissVoicePreviewCard: () -> Unit = {},
-    // 이번 달 목소리 생성 쿼터(추가 버튼 옆 '남은/전체' 표시).
-    voiceDraftQuota: com.alarmtalk.app.network.VoiceDraftQuotaResponse? = null,
-    onCreateVoiceProfile: (VoiceProfileCreationDraft) -> Boolean,
-    onGenerateTts: suspend (TtsGenerateRequest) -> TtsGenerateResponse,
-    stockClips: List<com.alarmtalk.app.network.StockClip>,
-    /** 카테고리별 완전한 세트 크기(서버 제공). 앱에 개수를 박지 않는다. */
-    expectedVariants: com.alarmtalk.app.network.ExpectedVariantCounts? = null,
-    // 알람에 마지막으로 쓴 목소리 — 편집기의 초기 선택에 쓴다.
-    lastUsedVoiceId: String? = null,
-    // 기본 목소리 무료 버킷 프리페치 진행(다운로드 n to 전체). null = 진행 중 아님.
-    voicePrefetchProgress: Pair<Int, Int>? = null,
-    // 유료 클론 사전렌더 준비 상태 조회/재시도 + 매니페스트 강제 재조회(목소리 탭 준비 표시용).
-    onGetVoicePrerenderStatus: suspend (String) -> com.alarmtalk.app.network.VoicePrerenderStatusResponse =
-        { com.alarmtalk.app.network.VoicePrerenderStatusResponse() },
-    onRetryVoicePrerender: suspend (String) -> Boolean = { false },
-    onReloadStockClips: () -> Unit = {},
-    // 목소리 하나의 클립 캐시 — 목소리마다 한 벌만 돈다(드라이브와 나눠 쓴다).
-    onCacheVoiceClips: suspend (String, List<com.alarmtalk.app.network.StockClip>, (Int, Int) -> Unit) -> Boolean =
-        { _, _, _ -> false },
-    // promote 직후 사전렌더 드라이브(ViewModel 스코프) 진행/시작.
-    prerenderDrive: PrerenderDriveState? = null,
-    onStartPrerenderDrive: (String) -> Unit = {},
-    onDownloadStockAudio: suspend (String) -> com.alarmtalk.app.network.TtsMessageAudioResponse,
-    onRenameVoiceProfile: (String, String) -> Unit,
-    onDeleteVoiceProfile: (String) -> Unit,
-    onConfirmVoicePreviewPlayed: suspend (String, String) -> Unit,
-    onPromoteVoiceDraft: (String, Boolean, Float) -> Unit,
-    onDeleteVoiceDraft: (String) -> Unit,
-    // 월 한도로 등록 흐름을 끝내며 초안을 조용히 버린다(실패를 화면에 말하지 않는다) — 목소리 패널에 그대로 넘긴다.
-    onDiscardVoiceDraftQuietly: (String) -> Unit,
-    // 등록 흐름의 거절을 등록 창 안에 그리기 위한 세 가지 — 목소리 패널에 그대로 넘긴다
-    // (`VoiceProfileManagementPanel` 의 같은 이름 인자 참고).
-    voiceRegistrationFailure: VoiceRegistrationFailure? = null,
-    onVoiceRegistrationFailureShown: () -> Unit = {},
-    onRegistrationWindowOpenChange: (Boolean) -> Unit = {},
     planPrices: Map<String, String>,
     /** 플랜 key → 지금 받을 수 있는 무료 체험 기간(ISO 8601). 없으면 빈 표. */
     planTrials: Map<String, String> = emptyMap(),
@@ -124,8 +77,6 @@ internal fun AlarmListScreen(
     onCancelSubscription: (Boolean) -> Unit,
     onRestorePurchases: () -> Unit,
     onCreateAlarm: () -> Unit,
-    /** 목소리 탭의 '이 목소리로 새 알람 만들기' — 그 목소리를 처음 고른 새 알람 편집기를 연다. */
-    onCreateAlarmWithVoice: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
     themeMode: ThemeMode,
     onChangeTheme: (ThemeMode) -> Unit,
@@ -287,59 +238,8 @@ internal fun AlarmListScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         when (selectedTab) {
-            NativeTab.Voices -> {
-                // 페이지 대제목('목소리')은 두지 않는다 — 하단 탭 라벨이 이미 위치를 말해주고,
-                // 첫 섹션 제목('내 목소리')이 곧바로 내용을 연다(알람 탭의 무제목과 일관).
-                voiceTabError?.let { reason ->
-                    item {
-                        Text(
-                            text = reason,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
-                }
-                item {
-                    VoiceProfileManagementPanel(
-                        onCreateAlarmWithVoice = onCreateAlarmWithVoice,
-                        voiceProfiles = voiceProfiles,
-                        settlingVoiceProfileIds = settlingVoiceProfileIds,
-                        pendingVoiceDraft = pendingVoiceDraft,
-                        voiceProfileBusy = voiceProfileBusy,
-                        subscriptionResponse = subscriptionResponse,
-                        voiceDraftQuotaExhausted = voiceDraftQuotaExhausted,
-                        authSession = authSession,
-                        onCreateVoiceProfile = onCreateVoiceProfile,
-                        onGenerateTts = onGenerateTts,
-                        stockClips = stockClips,
-                        expectedVariants = expectedVariants,
-                        onDownloadStockAudio = onDownloadStockAudio,
-                        onRenameVoiceProfile = onRenameVoiceProfile,
-                        onDeleteVoiceProfile = onDeleteVoiceProfile,
-                        onConfirmVoicePreviewPlayed = onConfirmVoicePreviewPlayed,
-                        onPromoteVoiceDraft = onPromoteVoiceDraft,
-                        onDeleteVoiceDraft = onDeleteVoiceDraft,
-                        onDiscardVoiceDraftQuietly = onDiscardVoiceDraftQuietly,
-                        voiceRegistrationFailure = voiceRegistrationFailure,
-                        onVoiceRegistrationFailureShown = onVoiceRegistrationFailureShown,
-                        onRegistrationWindowOpenChange = onRegistrationWindowOpenChange,
-                        onOpenBilling = { onSelectTab(NativeTab.Billing) },
-                        voiceDraftQuota = voiceDraftQuota,
-                        voicePrefetchProgress = voicePrefetchProgress,
-                        onGetVoicePrerenderStatus = onGetVoicePrerenderStatus,
-                        onRetryVoicePrerender = onRetryVoicePrerender,
-                        onReloadStockClips = onReloadStockClips,
-                        onCacheVoiceClips = onCacheVoiceClips,
-                        prerenderDrive = prerenderDrive,
-                        onStartPrerenderDrive = onStartPrerenderDrive,
-                        storeEntitledNow = storeEntitledNow,
-                    )
-                }
-                if (showBannerAd) {
-                    item(key = "banner_ad_voices") { com.alarmtalk.app.ads.ListEndBannerAd() }
-                }
-            }
+            // 목소리 탭은 라우트가 따로 그린다(`VoicesTabScreen`).
+            NativeTab.Voices -> Unit
 
             NativeTab.Alarms -> {
                 // Room 첫 방출 전(alarmsLoaded=false)에는 헤더/빈 상태를 그리지 않는다 —
