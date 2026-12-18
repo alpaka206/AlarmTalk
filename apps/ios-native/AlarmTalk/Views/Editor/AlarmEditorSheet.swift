@@ -591,10 +591,7 @@ struct AlarmEditorSheet: View {
         }
         .alert(
             String(localized: "기본 목소리로 바꿀까요?"),
-            isPresented: Binding(
-                get: { pendingVoiceSwitch != nil },
-                set: { if !$0 { pendingVoiceSwitch = nil } }
-            )
+            isPresented: Binding(presenting: $pendingVoiceSwitch)
         ) {
             // 주행동 = 기본 액션(파란 채움) — 안드로이드 `VoiceAudioCard` 의 `emphasized = true` 짝(스펙 alarm-editor §4).
             Button(String(localized: "바꾸기")) {
@@ -3428,10 +3425,7 @@ private struct DuplicateAlarmReplaceAlert: ViewModifier {
     func body(content view: Content) -> some View {
         view.alert(
             String(localized: "같은 시각 알람이 있어요"),
-            isPresented: Binding(
-                get: { content != nil },
-                set: { if !$0 { content = nil } }
-            ),
+            isPresented: Binding(presenting: $content),
             presenting: content
         ) { item in
             Button(String(localized: "취소"), role: .cancel) {}
@@ -3454,10 +3448,7 @@ private struct EditorNoticeAlert: ViewModifier {
     func body(content view: Content) -> some View {
         view.alert(
             content?.title ?? "",
-            isPresented: Binding(
-                get: { content != nil },
-                set: { if !$0 { content = nil } }
-            ),
+            isPresented: Binding(presenting: $content),
             presenting: content
         ) { _ in
             Button(String(localized: "확인")) {}

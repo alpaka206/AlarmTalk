@@ -16,6 +16,7 @@
 		03A1BBF5895831F6960661FB /* AudioUserFacingErrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 549140C4B45ACA42A0427334 /* AudioUserFacingErrorTests.swift */; };
 		048920F082C065E7968B1839 /* voice_greeting_siwoo_en.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 8D9D9DBCCE8640C26798C1B9 /* voice_greeting_siwoo_en.mp3 */; };
 		05D19CA98ED9856DDDCAFD2E /* AlarmTalkFieldStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 205D0CC3E1C28F766AD8FB8F /* AlarmTalkFieldStyle.swift */; };
+		089AF9D14DEED00CD1F7803A /* BindingPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F50EAE236F813FF33FD2CE7 /* BindingPresence.swift */; };
 		090399E0C7D0B71051595D9A /* TimeTypeInUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF34E13AF50391900495E3FB /* TimeTypeInUITests.swift */; };
 		0A6ACB831790221147A16ECF /* EditorPromptPreferenceUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED15BBE45240517F3F5FA0D0 /* EditorPromptPreferenceUpdate.swift */; };
 		0AB0CBC277334C0CDBEF96E6 /* VoiceLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17ABB1DBD1E69A0359329FF8 /* VoiceLocalizationTests.swift */; };
@@ -696,6 +697,7 @@
 		9E9DC62B90B8D3C7D339AE8E /* AudioPreviewPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPreviewPlayer.swift; sourceTree = "<group>"; };
 		9F00D81D710775948D22F715 /* voice_greeting_mina_ja.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = voice_greeting_mina_ja.mp3; sourceTree = "<group>"; };
 		9F0257F633E24964349ADD8C /* BundledLegalDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundledLegalDocument.swift; sourceTree = "<group>"; };
+		9F50EAE236F813FF33FD2CE7 /* BindingPresence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BindingPresence.swift; sourceTree = "<group>"; };
 		9F64DE0D8C2700FE29E59B63 /* SessionTokenRenewalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionTokenRenewalTests.swift; sourceTree = "<group>"; };
 		9FAA02E16F860ED36A858566 /* AlarmTalkAPIModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmTalkAPIModels.swift; sourceTree = "<group>"; };
 		9FE1C56D44C36C22F69C9EA9 /* AlarmEnumsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmEnumsTests.swift; sourceTree = "<group>"; };
@@ -1064,6 +1066,7 @@
 				205D0CC3E1C28F766AD8FB8F /* AlarmTalkFieldStyle.swift */,
 				A6060CBDBC2E6E31887ADA06 /* AlarmTalkSwitch.swift */,
 				993F13DD98269244F828B44E /* AppSettings.swift */,
+				9F50EAE236F813FF33FD2CE7 /* BindingPresence.swift */,
 				C0F1B0A3B4CA06019853F34D /* BottomSheetHost.swift */,
 				5DE2A85FEF42595620EE8493 /* BottomSheetTitle.swift */,
 				F6B2B49556CF324D4708CAA5 /* ChipStyle.swift */,
@@ -1773,6 +1776,7 @@
 				496C23BF2BF03B282CBF1E97 /* BillingPanelComponents.swift in Sources */,
 				CD004562CD02AB343CF8FFD8 /* BillingScreen.swift in Sources */,
 				9F88731E1E46168EEB53F27E /* BillingViewModel.swift in Sources */,
+				089AF9D14DEED00CD1F7803A /* BindingPresence.swift in Sources */,
 				14D7153F328C6DFE552BBAF9 /* BlockingScreen.swift in Sources */,
 				128C91C62BC6308BA1781AE7 /* BottomNavBar.swift in Sources */,
 				4782087541F062C7FB42F907 /* BottomSheetHost.swift in Sources */,

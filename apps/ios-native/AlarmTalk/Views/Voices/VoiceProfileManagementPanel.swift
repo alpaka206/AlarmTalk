@@ -159,7 +159,7 @@ struct VoiceProfileManagementPanel: View {
         // 내 목소리 행의 ⋮ — 안드로이드와 같은 **바텀시트**(제목 = 목소리 이름, 취소 행 없음 — 바깥 탭·끌어내리기가 닫기다).
         // 안드로이드 `ui/voices/VoiceProfileRowComponents.kt` 의 `VoiceProfileMenuSheet`. 예전에는 시스템 액션시트였다.
         .bottomSheet(
-            isPresented: Binding(get: { actionSheetTarget != nil }, set: { if !$0 { actionSheetTarget = nil } }),
+            isPresented: Binding(presenting: $actionSheetTarget),
             onDismiss: { actionSheetTarget = nil }
         ) {
             SelectionSheet(
@@ -231,10 +231,7 @@ struct VoiceProfileManagementPanel: View {
         // 삭제가 조용히 실패한다. 안드로이드는 선택지를 주지 않고 **항상 강등 삭제**다.
         .alert(
             monthlyExhausted ? String(localized: "정말 삭제할까요?") : String(localized: "목소리 삭제"),
-            isPresented: Binding(
-                get: { deleteTarget != nil },
-                set: { if !$0 { deleteTarget = nil } }
-            ),
+            isPresented: Binding(presenting: $deleteTarget),
             presenting: deleteTarget
         ) { profile in
             Button(String(localized: "삭제"), role: .destructive) {
@@ -580,7 +577,7 @@ struct VoiceProfileManagementPanel: View {
 
     /// `.alert` 는 `item:` 형태가 없어 Bool 바인딩으로 감싼다.
     private var renameAlertBinding: Binding<Bool> {
-        Binding(get: { editTarget != nil }, set: { if !$0 { editTarget = nil } })
+        Binding(presenting: $editTarget)
     }
 }
 

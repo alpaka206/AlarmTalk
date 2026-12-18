@@ -24,10 +24,7 @@ struct VoicePlanGateAlert: ViewModifier {
     func body(content view: Content) -> some View {
         view.alert(
             content?.title ?? "",
-            isPresented: Binding(
-                get: { content != nil },
-                set: { if !$0 { content = nil } }
-            ),
+            isPresented: Binding(presenting: $content),
             presenting: content
         ) { item in
             if item.offersRewardedAd, let onWatchRewardedAd {
