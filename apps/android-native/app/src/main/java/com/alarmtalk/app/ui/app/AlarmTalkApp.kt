@@ -1583,7 +1583,7 @@ internal fun AlarmTalkApp(
               ) { entry ->
                   EditorRoute(
                       alarm = null,
-                      saveAlarm = { draft -> viewModel.createAlarm(draft) { navController.popBackStackOrHome() } },
+                      saveAlarm = { draft -> viewModel.saveAlarm(alarmId = null, draft) { navController.popBackStackOrHome() } },
                       preferredVoiceId = entry.arguments?.getString(AppRoute.AlarmCreateVoiceArg),
                   )
               }
@@ -1601,7 +1601,7 @@ internal fun AlarmTalkApp(
                       EditorRoute(
                           alarm = currentAlarm,
                           saveAlarm = { draft ->
-                              viewModel.updateAlarm(currentAlarm.id, draft) {
+                              viewModel.saveAlarm(currentAlarm.id, draft) {
                                   navController.popBackStackOrHome()
                               }
                           },
