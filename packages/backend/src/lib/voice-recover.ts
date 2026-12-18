@@ -1,7 +1,6 @@
 import type { Client } from '@libsql/client';
 import type { Env } from '../types';
 import { R2VoiceStorage } from './r2-storage';
-import { getSharedInMemoryVoiceStorage } from '@alarmtalk/voice';
 import { createEnrollmentAttempt } from './voice-provider';
 import { evictLruClonesIfOverCapTx, hasCloneSlotCapacity } from './voice-slots';
 import { withWriteTransaction } from './transactions';
@@ -41,10 +40,8 @@ export async function recloneEvictedVoiceProfile(
   const upload = uploadRes.rows[0];
   if (!upload) return null;
 
-  const storage = env.VOICE_BUCKET
-    ? new R2VoiceStorage(env.VOICE_BUCKET)
-    : getSharedInMemoryVoiceStorage();
-  const stored = await storage.get(String(upload.object_key));
+  if (!env.VOICE_BUCKET) return null;
+  const stored = await new R2VoiceStorage(env.VOICE_BUCKET).get(String(upload.object_key));
   if (!stored) return null;
 
   // F1(Codex #599 3차): 슬롯이 꽉 찼는데 evict 후보가 전부 보호 대상이면 재클론해도 상한 초과가

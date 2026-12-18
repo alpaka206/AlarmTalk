@@ -1,6 +1,21 @@
-import type { VoiceStorage, StoreInput, StoredObject } from '@alarmtalk/voice';
+/** 저장할 목소리 원본. 키는 `userId`(JWT 인증 주체)와 시각으로 만든다 — 사용자 입력에서 파생된 세그먼트가 없다. */
+type StoreInput = {
+  userId: string;
+  bytes: Uint8Array<ArrayBufferLike>;
+  mimeType: string;
+  durationMs?: number;
+  originalName?: string;
+};
 
-type StoreAtKeyInput = Omit<StoreInput, 'bytes'> & { bytes: Uint8Array<ArrayBufferLike> };
+type StoredObject = {
+  objectKey: string;
+  userId: string;
+  mimeType: string;
+  sizeBytes: number;
+  durationMs?: number;
+  originalName?: string;
+  createdAt: string;
+};
 
 /**
  * 클론 원본 최대 크기(25 MiB ≈ 2분 음성). voice-profile(/clone) 이 arrayBuffer→R2→ElevenLabs
@@ -13,8 +28,8 @@ export function voiceUploadKeyPrefix(userId: string): string {
   return `voices/${userId}/`;
 }
 
-export class R2VoiceStorage implements VoiceStorage {
-  readonly name = 'r2';
+/** 목소리 원본·합성 음원을 R2 에 두는 얇은 래퍼. 메타데이터는 R2 customMetadata 에 싣는다. */
+export class R2VoiceStorage {
   private bucket: R2Bucket;
   private counter = 0;
 
@@ -28,7 +43,7 @@ export class R2VoiceStorage implements VoiceStorage {
     return this.storeAtKey(objectKey, input);
   }
 
-  async storeAtKey(objectKey: string, input: StoreAtKeyInput): Promise<StoredObject> {
+  async storeAtKey(objectKey: string, input: StoreInput): Promise<StoredObject> {
     const meta: StoredObject = {
       objectKey,
       userId: input.userId,

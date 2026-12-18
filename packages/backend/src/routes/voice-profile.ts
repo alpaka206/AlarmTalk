@@ -41,7 +41,6 @@ import {
   hasCloneSlotCapacity,
 } from '../lib/voice-slots';
 import { MIN_SPEECH_TRANSCRIPT_CHARS, speechCharCount } from '../lib/alarm-text';
-import { getSharedInMemoryVoiceStorage } from '@alarmtalk/voice';
 import {
   VoicePitchSemitonesSchema,
   VOICE_PITCH_MAX_SEMITONES,
@@ -1506,10 +1505,9 @@ voiceProfile.post('/clone', async (c) => {
           c,
           new Error(`Clone source upload skipped: consent withdrawn (${uploadConsentMissing}).`),
         );
-      } else {
-        const uploadStorage = c.env.VOICE_BUCKET
-          ? new R2VoiceStorage(c.env.VOICE_BUCKET)
-          : getSharedInMemoryVoiceStorage();
+      } else if (c.env.VOICE_BUCKET) {
+        // 버킷은 dev·prod 모두 묶여 있다(wrangler.toml). 없는 것은 버킷을 주지 않은 단위 테스트뿐이다.
+        const uploadStorage = new R2VoiceStorage(c.env.VOICE_BUCKET);
         // object key 는 JWT 인증 주체(userId=sub) + 타임스탬프로 생성된다(R2VoiceStorage.store)
         // — 사용자 입력에서 파생된 세그먼트가 없어 경로 조작 불가.
         const uploadMeta = await uploadStorage.store({
