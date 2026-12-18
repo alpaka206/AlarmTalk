@@ -67,8 +67,8 @@ class AlarmEditorStateTest {
         assertEquals(FreeBucketOrder.distinct(), FreeBucketOrder)
         // ⚠ **'기본 인사말'(greeting)은 스톡 목소리의 알람 테마가 아니다**(2026-09-02 리뷰).
         //   스톡 greeting 은 목소리 미리듣기용 자기소개라 매일 아침 울릴 문구가 아니고,
-        //   서버도 시스템 보이스 + greeting 을 `INVALID_BUCKET_ID` 로 거절한다
-        //   (`alarm-mutation.ts`). 넣었다가 되돌린 자리이므로 다시 넣지 말 것 —
+        //   옛 서버 알람 쓰기도 시스템 보이스 + greeting 을 `INVALID_BUCKET_ID` 로 거절했다.
+        //   넣었다가 되돌린 자리이므로 다시 넣지 말 것 —
         //   넣으려면 **기상 인사 스톡 클립을 따로 구워야** 한다.
         assertFalse("greeting" in FreeBucketOrder)
         assertEquals(

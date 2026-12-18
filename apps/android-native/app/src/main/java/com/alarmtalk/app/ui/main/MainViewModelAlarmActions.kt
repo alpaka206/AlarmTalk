@@ -30,7 +30,7 @@ private fun MainViewModel.alarmPermissionBlockedMessage(target: PermissionTarget
 
 /**
  * 무료 플랜의 음성 알람 허용 여부 — 시스템 스톡 보이스 TTS 알람(녹음/파일 없음)이면
- * 무료여도 저장할 수 있다. 백엔드 alarm-mutation 의 usesOnlySystemStockVoice 와 동일 규칙.
+ * 무료여도 저장할 수 있다. iOS `AlarmEditorSheet` 의 같은 판정과 짝이다.
  */
 private fun MainViewModel.voiceAlarmAllowed(draft: AlarmDraft): Boolean {
     if (draft.playMode == AlarmPlayModes.ALARM_ONLY) return true

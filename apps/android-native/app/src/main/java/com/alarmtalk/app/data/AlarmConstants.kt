@@ -244,9 +244,8 @@ object AlarmPlayModes {
     }
 }
 
-/// 다시 알림 간격의 허용 범위. **서버 계약이 원본**이다 —
-/// `packages/backend/src/routes/alarm-helpers.ts` 가 1~30 을 벗어나면
-/// `INVALID_SNOOZE_MINUTES` 로 400 을 낸다.
+/// 다시 알림 간격의 허용 범위(1~30). 옛 서버 알람 쓰기가 이 범위를 계약으로 막았다 — 그 라우트는
+/// 1.3 강제 업데이트 뒤 지웠고, 지금은 이 값이 유일한 출처다.
 ///
 /// ⚠ 리터럴을 다시 박지 말 것. 예전에는 편집기 다이얼로그가 `1..60` 을 통과시키고
 /// `AlarmRepository.validateDraft` 가 `1..30` 으로 던져서, 31~60 을 넣으면 다이얼로그는
