@@ -315,6 +315,26 @@ tasks.named("preBuild").configure {
     dependsOn(copyLegalDocs)
 }
 
+// ⚠ Robolectric 은 기본으로 **테스트가 도는 중에** 안드로이드 런타임 jar(android-all-instrumented, 약 170MB)를
+// Maven Central 에서 내려받는다. 그 다운로드는 재시도가 없어서 CI 에서 한 번 끊기면 그 JVM 의 테스트 클래스가
+// 전부 `MavenArtifactFetcher` AssertionError 로 무더기 실패했다(2026-12 develop 푸시에서 여러 번 — 코드와 무관한 빨간불).
+// 그래서 jar 를 **Gradle 의존성으로** 받게 하고(재시도·캐시가 붙는다), Robolectric 은 오프라인으로 그 폴더만 보게 한다.
+// - 테스트가 쓰는 SDK 는 `@Config(sdk = [34])` 하나다 → 14 판 하나만 받는다. 다른 SDK 를 쓰는 테스트를 더하면
+//   그 판을 여기에 더한다(오프라인이라 없으면 곧바로 실패해 알려 준다).
+// - 판 이름 끝의 `-i7` 은 Robolectric 버전이 정한다. Robolectric 을 올리면 이 값도 함께 맞춘다.
+val robolectricAndroidAll = "14-robolectric-10818077-i7"
+val robolectricRuntime: Configuration by configurations.creating
+val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
+val copyRobolectricJars by tasks.registering(Copy::class) {
+    from(robolectricRuntime)
+    into(robolectricJarsDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJarsDir.get().asFile.absolutePath)
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
 
@@ -378,6 +398,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     // Context/리소스가 필요한 라벨 함수의 단위 테스트용(앱 기본 로케일 = 한국어 리소스 로드).
     testImplementation("org.robolectric:robolectric:4.15.1")
+    // Robolectric 이 테스트 도중에 내려받던 안드로이드 런타임 jar 를 Gradle 이 미리 받는다(아래 `robolectricRuntime`).
+    robolectricRuntime("org.robolectric:android-all-instrumented:$robolectricAndroidAll") { isTransitive = false }
     testImplementation("androidx.test:core-ktx:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
