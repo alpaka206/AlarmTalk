@@ -902,14 +902,13 @@
 들어 보고 `그래도 쓰기` 를 눌러야 등록으로 간다.
 
 **진단** — 판정마다 브레드크럼 한 줄(`recording_quality` — `AlarmTalkLog.breadcrumb`). 싣는 것은 **숫자와 판정 코드뿐**이다:
-`verdict`(rejected·advisory·passed), `reason` 또는 `advisories`, `method`, `duration_ms`, `speech_ms`, `silence_pct`, `peak_dbfs`,
+`verdict`(rejected·advisory·passed), `reason` 또는 `advisories`, `duration_ms`, `speech_ms`, `silence_pct`, `peak_dbfs`,
 `speech_rms_dbfs`, `clipping_permille`, 그리고 멈춘 사정(안드로이드 `interrupted`·`recovered`, iOS `stop_reason`). 오디오·
 받아쓰기 원문·파일 경로는 싣지 않는다. 분석 이벤트(`usage-events.md`)에는 아무것도 적지 않는다.
 
-**말소리 검출기(VAD)** — **꽂지 않았다**(2026-10-26 결정: 이번에는 모델을 번들하지 않는다). 꽂는 자리만 있다 — 판정기가
-검출기를 선택적으로 받는다(안드로이드 `VoiceActivityDetector`, iOS `VoiceActivityDetecting`). 검출기가 말한 시간을 주면
-그 값으로 세고 `method = vad` 다. 꽂히지 않았거나 그 기기에서 돌지 못하면(null) `method = basic_signal` 이다.
-- ⚠ 화면·진단 어디에도 'VAD 통과'·'품질 검사 통과' 라고 말하지 않는다. 지금 모든 판정은 `basic_signal` 이다.
+**말소리 검출기(VAD)** — **꽂지 않았다**(2026-10-26 결정: 이번에는 모델을 번들하지 않는다). 말한 시간은 언제나 기본 신호
+검사로 센다. 구현 없는 꽂는 자리(검출기 인터페이스·`method` 진단 값)는 2026-12-18 에 지웠다 — 꽂을 때 판정기에 다시 낸다.
+- ⚠ 화면·진단 어디에도 'VAD 통과'·'품질 검사 통과' 라고 말하지 않는다.
 - ⚠ 무음 탐지는 **화자 동의·본인 확인·음성 복제 적합성의 증명이 아니다.** 권리 보증은 약관 제7조(가입 필수
   동의)가 맡는다([`consent.md`](consent.md) 「목소리 권리 확인」).
 - 꽂기 전에 고정할 것(2026-10-26 웹에서 확인한 것과 못 한 것):
@@ -3090,7 +3089,7 @@ R2 파일·ElevenLabs 클론은 DB 트랜잭션 안에서 지울 수 없으므�
 | 캐시 키 범위(스톡 / 직접 입력은 그 사람) · 삭제 예약은 다시 넣으면 id 가 바뀐다 | — | — | `lib/audio-cache.ts` 의 `STOCK_TTS_CACHE_SCOPE`·`manualTtsCacheScope` ← `lib/stock-clips.ts` `generateStockClip`·`scripts/publish-stock-clips.ts`·`routes/tts.ts`(`isManualGeneration`) · `lib/audio-retention.ts` 의 `REFRESH_RESERVATION_ON_CONFLICT`(회귀 `publish-stock-clips-contract.test.ts`·`tts.test.ts`·`audio-retention.test.ts`) |
 | 보관 만료 — 행 삭제와 삭제 예약은 한 batch · 쓰기 문장이 고를 때의 조건을 다시 본다(§11) | — | — | `lib/audio-retention.ts` 의 `cleanupExpiredAudio`·`cleanupStaleDraftVoices` ← 예약 문장 `externalDeletionsFromSelectStatement`(`enqueueUploadKeysReferencedByMessagesStatement` 도 같은 문장) · 회귀 `audio-retention-atomic.test.ts`(트리거로 중간 실패 → 롤백)·`audio-retention-source-keep.test.ts` |
 | 직접 입력 음성은 기한 없이 둔다 — 지우는 것은 그 목소리가 사라질 때(삭제·교체·음성 동의 철회·유료 보관 정리)와 탈퇴뿐 · 날씨·운세 등은 30일(§11, 2026-10-29) | — (기기는 자기 30일 정리를 따로 한다) | — (같음) | `cleanupExpiredAudio` 의 직접 입력 가드(살아 있는 `messages.category = 'custom'` 문구가 가리키는 키는 지우지 않는다) · 교체 `replaceVoiceInPlace`(옛 목소리의 직접 입력 음원 — 삭제 큐 → `generated_audio_assets` 삭제 → `audio_url` 비우기) · 목소리 삭제 `DELETE /voice/:id` · `lib/paid-voice-cleanup.ts` · `lib/account-deletion.ts` 의 `purgeUserAccount` — 회귀 `audio-retention-atomic.test.ts` 「직접 입력 음성은 기한 없이 둔다」·`voice-profile.test.ts` 「교체(replace_existing) 시 직접 입력 음원 처리」 |
-| 녹음 품질 판정 — 임계값·판정 셋·정규화(16 kHz)·VAD 꽂는 자리(§4-1 「녹음 품질 판정」) | `data/RecordingQuality.kt`(`RecordingQualityThresholds`·`MonoPcmNormalizer`·`RecordingQualityAnalyzer`·`VoiceActivityDetector`·`diagnostics`) ← 디코더 `data/VoiceAudioDecoder.kt`; 회귀 `data/RecordingQualityAnalyzerTest` | `RecordingQuality.swift`(`RecordingQualityThresholds`·`MonoPcmNormalizer`·`RecordingQualityAnalyzer`·`VoiceActivityDetecting`·`diagnostics`) ← 디코더 `VoiceTuningAnalyzer.decodeMono`; 회귀 `AlarmTalkTests/RecordingQualityAnalyzerTests` | — |
+| 녹음 품질 판정 — 임계값·판정 셋·정규화(16 kHz)(§4-1 「녹음 품질 판정」) | `data/RecordingQuality.kt`(`RecordingQualityThresholds`·`MonoPcmNormalizer`·`RecordingQualityAnalyzer`·`diagnostics`) ← 디코더 `data/VoiceAudioDecoder.kt`; 회귀 `data/RecordingQualityAnalyzerTest` | `RecordingQuality.swift`(`RecordingQualityThresholds`·`MonoPcmNormalizer`·`RecordingQualityAnalyzer`·`VoiceActivityDetecting`·`diagnostics`) ← 디코더 `VoiceTuningAnalyzer.decodeMono`; 회귀 `AlarmTalkTests/RecordingQualityAnalyzerTests` | — |
 | 녹음을 멈춘 뒤 — 거절 줄 / 알럿(`다시 녹음`·`그래도 쓰기`) / 말 없음 · 판정 중 `다음` 잠금 · 진단은 수치만 | `ui/voices/RecordingReview.kt`(`reviewRecording`·`recordingReviewMessage`) ← `VoiceProfileManagementPanel` 의 `reviewRecordedAudio`·`discardRecordedAudio`·`recordingReview` 알럿, `AlarmTalkLog.breadcrumb`; 회귀 `RecordingReviewTest` | `RecordingReview.decide`·`alertMessage`(`RecordingQuality.swift`) ← `Views/Voices/VoiceCloneUploadFlow.swift` 의 `reviewFinishedRecording`·`discardRecording`·`.alert`, `AlarmTalkLog.breadcrumb`; 회귀 `RecordingReviewTests` | — |
 | 멈춘 사정 — 안드로이드 `stop()` 실패 갈래·포커스 상실·복구 / iOS 중단·블루투스·백그라운드·녹음기 실패 | `data/AlarmVoiceRecorder.kt`(`classifyRecordingStopFailure`·`RecordingResult`·`interruption`·`requestAudioFocus`) · 브레드크럼 판정 `AlarmTalkLog.isRecordingEndedByUserOrDevice`; 녹음 루프 `ui/components/RecordingSession.kt` 의 `RecordingProgressEffect`(← `VoiceProfileManagementPanel`·`AlarmEditorScreen`); 회귀 `RecordingReviewTest`·`TransientFailureClassificationTest`, 기기 `AlarmVoiceRecorderInstrumentedTest` | `VoiceRecorder.swift`(`lastStopReason`·`observeSession`·`routeChangeEndsRecording`·`markRecorderFailure`), `RecordingStopReason`; 회귀 `RecordingReviewTests` | — |
 | 응원·기상 인사 문구 원본 하나 · 검수표 · 비용 dry-run(§5-4) | — (매니페스트로 받는다) | — (매니페스트로 받는다) | 원본 `packages/shared/src/stock-content.json` ← `stock-content.ts`(`STOCK_CONTENT_SETS`·`stockContentInfo`·`CHEER_CONTENT_IDS`) → `lib/stock-clips.ts` 의 `presetFromContentSet`(`STOCK_CLIP_PRESETS`)·`cloneSeedsOf`·`CLONE_CONTENT_SUPPLEMENTS` · 검수표 `scripts/gen-stock-content.py`(→ `docs/product/stock-content-review.md`, CI `--check`) · `npm run cost:stock`(`scripts/stock-content-cost.ts`, 합성 없음). 회귀 `packages/shared/test/stock-content.test.ts`(지시서 원문·줄표·금지어·옛 응원 고정)·`cheer-variants.test.ts` |
