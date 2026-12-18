@@ -63,8 +63,6 @@ function authAs(userId = SUB, userPk = PK) {
   return async (c: Context<AppEnv>, next: Next) => {
     c.set('userId', userId);
     c.set('userIdPK', userPk);
-    c.set('userEmail', 'compliance@test.com');
-    c.set('userName', 'Compliance Tester');
     await next();
   };
 }

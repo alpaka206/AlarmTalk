@@ -591,10 +591,7 @@ struct AlarmEditorSheet: View {
         }
         .alert(
             String(localized: "기본 목소리로 바꿀까요?"),
-            isPresented: Binding(
-                get: { pendingVoiceSwitch != nil },
-                set: { if !$0 { pendingVoiceSwitch = nil } }
-            )
+            isPresented: Binding(presenting: $pendingVoiceSwitch)
         ) {
             // 주행동 = 기본 액션(파란 채움) — 안드로이드 `VoiceAudioCard` 의 `emphasized = true` 짝(스펙 alarm-editor §4).
             Button(String(localized: "바꾸기")) {
@@ -1001,22 +998,14 @@ struct AlarmEditorSheet: View {
         // 날짜만 있으면 "8월 7일" 이 오늘인지 내일인지 머릿속으로 계산해야 한다 —
         // 알람은 '언제 울리나' 가 전부라 그 한 단어가 실제로 정보를 준다.
         let fireDate = Date(timeIntervalSince1970: TimeInterval(fireAt) / 1000.0)
-        let label: String = Self.repeatSummaryDateFormatter.string(from: fireDate)
+        // "한 번만" 알람의 다음 발화 날짜 표기(예: 6월 21일 (토)) — 알람 행과 같은 꼴이다.
+        let label: String = fireDate.formatted(Date.FormatStyle.alarmMonthDayWeekday)
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = .autoupdatingCurrent
         if calendar.isDateInToday(fireDate) { return String(localized: "오늘 · \(label)") }
         if calendar.isDateInTomorrow(fireDate) { return String(localized: "내일 · \(label)") }
         return label
     }
-
-    /// "한 번만" 알람의 다음 발화 날짜 표기(예: 6월 21일 (토)). 매 호출 생성 비용을 피하려 static.
-    static let repeatSummaryDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        // 로케일 고정 금지 — 사용자에게 보이는 날짜다(위 `nextFireDateLabel` 주석 참조).
-        formatter.locale = .autoupdatingCurrent
-        formatter.setLocalizedDateFormatFromTemplate("MMMd EEE")
-        return formatter
-    }()
 
     /// 저장을 막을 사유. ⚠ **버튼을 죽이지 않는다**(2026-10-29 두 앱 비교 — CLAUDE.md 「잠그는 것은 '저장 중' 일 때뿐이다」).
     /// 예전 iOS 는 이 값으로 저장 버튼을 회색으로 꺼서, 누를 수도 없고 이유도 듣지 못했다(기록도 남지 않았다). 지금은 버튼을
@@ -1058,7 +1047,7 @@ struct AlarmEditorSheet: View {
         //
         // ⚠ **무료여도 기본(스톡) 프리셋 목소리 알람은 만들 수 있다** — 이건 유료 자산이
         // 아니다. 안드로이드 `MainViewModelAlarmActions.voiceAlarmAllowed` 와 같은 규칙이고,
-        // 서버 `alarm-mutation.ts` 의 `usesOnlySystemStockVoice` 도 같은 선을 긋는다.
+        // 서버도 시스템 목소리 문구는 누구에게나 내준다(`GET /tts/messages/:id/audio`).
         // 무료 플랜에서 목소리를 고른 경우는 위 `selectedVoiceUnusable` 가 먼저 잡는다 —
         // 여기 남는 것은 로그아웃과 목소리를 아직 안 고른 경우다.
         if planAccess != .paid, !usesFreeSystemVoiceSelection { return .voiceMissing }
@@ -1244,8 +1233,8 @@ struct AlarmEditorSheet: View {
                 VoiceSelectionSheet.Option(
                     id: $0.id,
                     name: $0.displayName,
-                    // 관계 라벨이 아니라 '내 목소리' — 안드로이드 `ownedVoiceDetail`.
-                    detail: ownVoiceOptionDetail(),
+                    // 관계 라벨이 아니라 '내 목소리' — 안드로이드 `ui/editor/VoiceAudioCard.kt` 의 `ownedVoiceDetail`.
+                    detail: String(localized: "내 목소리"),
                     locked: false
                 )
             }
@@ -2138,7 +2127,7 @@ struct AlarmEditorSheet: View {
     /// `authSession == null` 로 판별하듯, 세션 유무를 discriminator 로 쓴다.
     var planAccess: PlanAccess {
         guard auth.session != nil else { return .loggedOut }
-        return currentPlan.meetsOrExceeds(.personal) ? .paid : .free
+        return currentPlan.isPaid ? .paid : .free
     }
 
     /// 로그아웃 상태에서만 음성 모드를 통째로 막는다 (재생 방식 picker + 저장/로드 시
@@ -3064,7 +3053,7 @@ struct AlarmEditorSheet: View {
             )
             return false
         }
-        store.upsertPreservingServerSyncFields(merged)
+        store.upsertExcludingFromPromotion(merged)
         // 예약 직후의 행 — 교체 정리가 실패하면 롤백이 이 사본과 견줘 그 사이 바뀐 행은 덮지 않는다(`rollbackAlarmReplacement`).
         var staged: LocalAlarmRecord?
         // 충돌을 지우는 사이 계정이 바뀌었으면(자동 401 포함) 그것도 정리 실패다 — 임시 저장을 롤백한다.
@@ -3084,7 +3073,7 @@ struct AlarmEditorSheet: View {
         switch outcome {
         case .scheduleFailed:
             if let existing, auth.session?.user.id == ownerID, store.record(id: merged.id) != nil {
-                store.upsertPreservingServerSyncFields(existing)
+                store.upsertExcludingFromPromotion(existing)
             } else if existing == nil, auth.session?.user.id == ownerID {
                 // 신규 저장 롤백. 반환되는 releasedAudioCacheKey 는 의도적으로
                 // 무시한다 — 같은 키의 음원을 voiceStudio.preparedAlarm 이 아직
@@ -3428,10 +3417,7 @@ private struct DuplicateAlarmReplaceAlert: ViewModifier {
     func body(content view: Content) -> some View {
         view.alert(
             String(localized: "같은 시각 알람이 있어요"),
-            isPresented: Binding(
-                get: { content != nil },
-                set: { if !$0 { content = nil } }
-            ),
+            isPresented: Binding(presenting: $content),
             presenting: content
         ) { item in
             Button(String(localized: "취소"), role: .cancel) {}
@@ -3454,10 +3440,7 @@ private struct EditorNoticeAlert: ViewModifier {
     func body(content view: Content) -> some View {
         view.alert(
             content?.title ?? "",
-            isPresented: Binding(
-                get: { content != nil },
-                set: { if !$0 { content = nil } }
-            ),
+            isPresented: Binding(presenting: $content),
             presenting: content
         ) { _ in
             Button(String(localized: "확인")) {}

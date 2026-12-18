@@ -255,11 +255,6 @@ final class VoiceStudioViewModel: ObservableObject {
         Set(profiles.filter { !isSystemVoice($0) }.map { $0.id })
     }
 
-    var selectedProfile: VoiceProfile? {
-        guard let selectedProfileID else { return nil }
-        return profiles.first { $0.id == selectedProfileID }
-    }
-
     func clearUserScopedRemoteState(preservingManifestFor ownerUserID: String? = nil) {
         // 화면 확인 모드에서는 시드를 지우지 않는다 — 세션 변화마다 목록이 비워진다.
         if UIPreviewSeed.isEnabled { return }
@@ -1259,37 +1254,18 @@ final class VoiceStudioViewModel: ObservableObject {
     private func recordManualGenerationAnswer(_ response: TtsGenerateResponse) {
         guard let track = manualGenerationTrack else { return }
         manualGenerationTrack = nil
-        if response.cacheHit == true {
-            UsageEventQueue.shared.record(
-                .manualResultReused,
-                voiceProfileID: track.voiceProfileID,
-                messageID: response.messageId,
-                attemptID: track.attemptID,
-                featureVersion: "manual-1",
-                props: UsageEventProps(
-                    reuseLocation: .server,
-                    chargedSource: response.chargedSource.flatMap(UsageEventProps.ChargedSource.init(rawValue:)),
-                    usageMonth: response.usageMonth,
-                    resultID: response.messageId,
-                    requestID: track.requestID,
-                    charCount: track.charCount
-                ),
-                userID: track.ownerUserID
-            )
-            if response.chargedSource == UsageEventProps.ChargedSource.ad.rawValue {
-                AdRewardAttempts.spent(requestID: track.requestID, userID: track.ownerUserID)
-            }
-            return
-        }
+        // 두 갈래가 다른 것은 이벤트 종류와 앞 칸뿐이다 — 서버 재사용은 어디서 재사용했는지(server), 새 제작은 걸린 시간·성공.
+        let reusedOnServer = response.cacheHit == true
         UsageEventQueue.shared.record(
-            .generationOutcome,
+            reusedOnServer ? .manualResultReused : .generationOutcome,
             voiceProfileID: track.voiceProfileID,
             messageID: response.messageId,
             attemptID: track.attemptID,
             featureVersion: "manual-1",
             props: UsageEventProps(
-                durationMs: UsageEventContract.elapsedMs(since: track.startedAt),
-                outcome: .success,
+                durationMs: reusedOnServer ? nil : UsageEventContract.elapsedMs(since: track.startedAt),
+                outcome: reusedOnServer ? nil : .success,
+                reuseLocation: reusedOnServer ? .server : nil,
                 chargedSource: response.chargedSource.flatMap(UsageEventProps.ChargedSource.init(rawValue:)),
                 usageMonth: response.usageMonth,
                 resultID: response.messageId,
@@ -1762,7 +1738,6 @@ final class VoiceStudioViewModel: ObservableObject {
                 binding: binding,
                 nowMillis: now
             )
-            updated.syncState = AlarmSyncState.dirty.rawValue
             _ = alarmStore.upsert(updated)
         }
 

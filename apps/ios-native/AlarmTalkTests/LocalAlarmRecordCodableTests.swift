@@ -216,7 +216,7 @@ final class LocalAlarmRecordCodableTests: XCTestCase {
         XCTAssertEqual(converted.playModeEnum, .voiceOnly)
         // 보낸 사람의 목소리·문구·이름과 서버 연결은 걷어 내고, 미나의 아직 안 올린 내 알람이 된다.
         XCTAssertEqual(converted.origin, AlarmOrigin.localOwned)
-        XCTAssertEqual(converted.syncState, AlarmSyncState.localOnly.rawValue)
+        XCTAssertEqual(converted.syncState, AlarmSyncState.synced.rawValue, "동기 칸은 받은 그대로 둔다(읽는 곳 없음)")
         XCTAssertNil(converted.remoteAlarmId)
         XCTAssertNil(converted.lastSyncedAtMillis)
         XCTAssertEqual(converted.voiceSourceEnum, .ttsProfile)

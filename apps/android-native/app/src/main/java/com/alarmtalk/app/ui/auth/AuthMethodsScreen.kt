@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -101,15 +102,49 @@ private fun EmailContinueButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    AuthMethodButton(
+        enabled = enabled,
+        onClick = onClick,
+        label = stringResource(R.string.auth_continue_with_email),
+        containerColor = AuthFieldGlass,
+        contentColor = TextOnScene,
+        border = BorderStroke(1.dp, AuthLine),
+        modifier = modifier,
+    ) { iconModifier, contentAlpha ->
+        Icon(
+            imageVector = Icons.Outlined.Email,
+            contentDescription = null,
+            tint = TextOnScene.copy(alpha = contentAlpha),
+            modifier = iconModifier,
+        )
+    }
+}
+
+/**
+ * 고르기 화면 세 버튼(카카오·구글·이메일)의 공통 골격 — 같은 높이([AuthControlHeight])·모서리 12(`WakerTileShape`), 아이콘(21)을
+ * 글자 **바로 앞**에 붙여 한 덩어리로 가운데([AuthSignInIconGap]), 글자는 OS 기본 글꼴 16/22 Medium. 다른 것은 바탕·글자색·
+ * 테두리·아이콘뿐이다. 꺼지면 아이콘·글자를 38% 로 흐린다(글자는 [contentColor] 의 알파에 곱한다).
+ */
+@Composable
+internal fun AuthMethodButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    border: BorderStroke? = null,
+    icon: @Composable (iconModifier: Modifier, contentAlpha: Float) -> Unit,
+) {
     val contentAlpha = if (enabled) 1f else 0.38f
     Surface(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(AuthControlHeight),
         shape = WakerTileShape,
-        color = AuthFieldGlass,
-        contentColor = TextOnScene,
-        border = BorderStroke(1.dp, AuthLine),
+        color = containerColor,
+        contentColor = contentColor,
+        border = border,
     ) {
         Row(
             modifier = Modifier
@@ -118,17 +153,12 @@ private fun EmailContinueButton(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Email,
-                contentDescription = null,
-                tint = TextOnScene.copy(alpha = contentAlpha),
-                modifier = Modifier.size(21.dp),
-            )
+            icon(Modifier.size(21.dp), contentAlpha)
             Spacer(Modifier.width(AuthSignInIconGap))
             Text(
-                text = stringResource(R.string.auth_continue_with_email),
-                color = TextOnScene.copy(alpha = contentAlpha),
-                // 카카오·구글 버튼과 같은 글꼴·크기·굵기 — 셋이 한 묶음으로 읽힌다.
+                text = label,
+                color = contentColor.copy(alpha = contentColor.alpha * contentAlpha),
+                // 카카오 가이드: 글꼴은 OS 기본. 세 버튼이 같은 글꼴·크기·굵기라 한 묶음으로 읽힌다.
                 fontFamily = FontFamily.Default,
                 fontWeight = FontWeight.Medium,
                 fontSize = 16.sp,

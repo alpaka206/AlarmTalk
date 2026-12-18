@@ -16,13 +16,12 @@ import { kstDay } from '../src/lib/kst';
 import {
   checkDevBudget,
   parseBudgetNumber,
-  planBulkRerender,
   readTtsBudgetConfig,
-  runWithConcurrency,
   holdDevBudget,
   releaseDevBudget,
 } from '../src/lib/tts-budget';
 import { listRerenderTargets, readRerenderBacklog } from '../src/lib/render-backlog';
+import { planBulkRerender, readBulkRenderConfig, runWithConcurrency } from '../scripts/bulk-render';
 import { currentRenderRevision, logicalResultRenders } from '../src/lib/render-fingerprint';
 import {
   checkProviderRemaining,
@@ -105,31 +104,25 @@ describe('예산 — 정하지 않은 예산은 없는 예산이다', () => {
   });
 
   it('운영에서는 dev 월 예산을 읽지 않는다', () => {
-    const source = { TTS_DEV_MONTHLY_CHAR_BUDGET: '1000', TTS_RERENDER_BATCH_MAX_CHARS: '500' };
+    const source = { TTS_DEV_MONTHLY_CHAR_BUDGET: '1000' };
     expect(readTtsBudgetConfig(source, 'production').devMonthlyCharBudget).toBeNull();
     expect(readTtsBudgetConfig(source, 'development').devMonthlyCharBudget).toBe(1000);
-    expect(readTtsBudgetConfig(source, 'production').rerenderBatchMaxChars).toBe(500);
   });
 
-  it('대량 작업은 회차 상한·동시 수(dev 면 월 예산까지)가 다 있어야 돈다 — 아니면 dry-run', () => {
+  it('대량 굽기(로컬 스크립트)는 회차 상한·동시 수가 다 있어야 돈다 — 아니면 dry-run', () => {
     const items = [{ characters: 40 }, { characters: 30 }, { characters: 50 }];
-    const unset = planBulkRerender(items, { rerenderBatchMaxChars: null, rerenderConcurrency: null });
+    const unset = planBulkRerender(items, readBulkRenderConfig({}));
     expect(unset.mode).toBe('dry-run');
     expect(unset.missing).toEqual(['TTS_RERENDER_BATCH_MAX_CHARS', 'TTS_RERENDER_CONCURRENCY']);
     expect(unset.totalCharacters).toBe(120);
 
-    const local = planBulkRerender(items, { rerenderBatchMaxChars: 75, rerenderConcurrency: 2 });
+    const local = planBulkRerender(
+      items,
+      readBulkRenderConfig({ TTS_RERENDER_BATCH_MAX_CHARS: '75', TTS_RERENDER_CONCURRENCY: '2' }),
+    );
     expect(local.mode).toBe('execute');
     expect(local.selected).toEqual([{ characters: 40 }, { characters: 30 }]);
     expect(local).toMatchObject({ selectedCharacters: 70, deferred: 1, deferredCharacters: 50, concurrency: 2 });
-
-    const devUnset = planBulkRerender(items, { rerenderBatchMaxChars: 75, rerenderConcurrency: 2 }, { budget: null, monthUsed: 0 });
-    expect(devUnset.mode).toBe('dry-run');
-    expect(devUnset.missing).toEqual(['TTS_DEV_MONTHLY_CHAR_BUDGET']);
-
-    // 이번 달 남은 dev 예산(100 − 60 = 40)이 회차 상한보다 작으면 그게 상한이다.
-    const devTight = planBulkRerender(items, { rerenderBatchMaxChars: 75, rerenderConcurrency: 2 }, { budget: 100, monthUsed: 60 });
-    expect(devTight.selected).toEqual([{ characters: 40 }]);
   });
 
   it('dev 월 예산 — 정했으면 장부로 판정하고, 정하지 않았거나 운영이면 DB 를 보지 않는다', async () => {
@@ -313,7 +306,7 @@ describe('관리자 JSON — 읽기만 한다', () => {
     } as unknown as AppEnv['Bindings']);
   }
 
-  it('다시 구울 목록과 예상 글자, 예산을 안 정했으면 dry-run 과 빠진 설정 이름을 싣는다', async () => {
+  it('다시 구울 목록과 예상 글자를 싣는다 — 합성 계획은 싣지 않는다(대량 굽기는 로컬 스크립트)', async () => {
     await seedLedger();
     const res = await request('/admin/tts/render-backlog');
     expect(res.status).toBe(200);
@@ -321,56 +314,29 @@ describe('관리자 JSON — 읽기만 한다', () => {
     expect(body.render_revision).toBe(await currentRenderRevision());
     // 미리 굽는 종류(기본 목소리·클론)의 '다른 세대' 만 — 지문 이전·직접 입력은 넣지 않는다.
     expect(body.needed.clips).toBe(2);
-    expect(body.plan.mode).toBe('dry-run');
-    expect(body.plan.missing_settings).toEqual([
-      'TTS_RERENDER_BATCH_MAX_CHARS',
-      'TTS_RERENDER_CONCURRENCY',
-      'TTS_DEV_MONTHLY_CHAR_BUDGET',
-    ]);
+    expect(body.plan).toBeUndefined();
+    expect(body.targets).toBeNull();
     const listed = await (await request('/admin/tts/render-backlog?kind=clone_prerender')).json();
     expect(listed.targets.map((t: { message_id: string }) => t.message_id)).toEqual(['m-clone-stale']);
     expect(JSON.stringify(listed)).not.toContain('좋은 아침이야'); // 문구 원문은 싣지 않는다
     expect((await request('/admin/tts/render-backlog?kind=bogus')).status).toBe(400);
   });
 
-  it('기본 계획은 클립 하나하나로 세운다 — 합이 회차 상한보다 커도 들어가는 만큼은 고른다(코덱스 #954)', async () => {
-    await db.execute(`INSERT INTO voice_profiles (id, user_id, name, status, is_system, elevenlabs_voice_id)
-                      VALUES ('sys', 'system', '미나', 'ready', 1, 'el-sys')`);
-    const text = '가'.repeat(100);
-    for (let i = 0; i < 30; i++) {
-      const id = `m-many-${i}`;
-      await db.execute({
-        sql: `INSERT INTO messages (id, user_id, voice_profile_id, text, category, is_preset, audio_url)
-              VALUES (?, 'u1', 'sys', ?, 'medication', 1, ?)`,
-        args: [id, text, `r2://k/${id}`],
-      });
-      await db.execute({
-        sql: `INSERT INTO generated_audio_assets
-                (id, user_id, voice_profile_id, message_id, provider, provider_voice_id, model_id, language,
-                 request_hash, text, audio_url, audio_object_key, audio_format, render_revision)
-              VALUES (?, 'u1', 'sys', ?, 'elevenlabs', 'el', 'eleven_v4_turbo', 'ko', ?, ?, ?, ?, 'mp3', 'rv1-old')`,
-        args: [`ga-${id}`, id, `h-${id}`, text, `r2://k/${id}`, `k/${id}`],
-      });
-    }
-    const body = await (
-      await request('/admin/tts/render-backlog', { TTS_RERENDER_BATCH_MAX_CHARS: '1000', TTS_RERENDER_CONCURRENCY: '2' })
-    ).json();
-    expect(body.needed.characters).toBe(3000);
-    expect(body.plan.selected_characters).toBe(1000);
-    expect(body.plan.deferred_characters).toBe(2000);
-  });
-
   it('사용량·예산·클론 슬롯을 싣고, 키는 어디에도 없다', async () => {
     await recordTtsUsage(db, { kind: 'manual', outcome: 'success', characters: 12, latencyMs: 200 }, new Date());
     await db.execute(`INSERT INTO voice_profiles (id, user_id, name, status, is_system, elevenlabs_voice_id, evicted_at)
                       VALUES ('c1', 'u1', 'a', 'ready', 0, 'el-1', NULL), ('c2', 'u2', 'b', 'ready', 0, NULL, datetime('now'))`);
-    const res = await request('/admin/tts/usage?days=7', { TTS_RERENDER_BATCH_MAX_CHARS: '5000' });
+    const res = await request('/admin/tts/usage?days=7', { TTS_PROVIDER_REMAINING_ALERT_CHARS: '5000' });
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).not.toContain(FAKE_KEY);
     const body = JSON.parse(text);
     expect(body.usage.find((u: { kind: string }) => u.kind === 'manual')).toMatchObject({ characters: 12, latency_ms_avg: 200 });
-    expect(body.budget).toMatchObject({ rerender_batch_max_chars: 5000, dev_monthly_char_budget: null });
+    expect(body.budget).toEqual({
+      dev_monthly_char_budget: null,
+      dev_month_to_date_characters: expect.any(Number),
+      provider_remaining_alert_chars: 5000,
+    });
     expect(body.clone_slots).toMatchObject({ active: 1, evicted: 1 });
     expect(body.provider).toBeNull(); // ?provider=1 이 아니면 조회하지 않는다
   });

@@ -64,24 +64,6 @@ enum class RecordingAdvisory(val diagnosticValue: String) {
     CLIPPING("clipping"),
 }
 
-/**
- * 말한 시간을 무엇으로 셌는가. ⚠ VAD 가 꽂히지 않은 환경은 언제나 [BASIC_SIGNAL] 이다 — 화면·진단 어디에도
- * 'VAD 통과' 라고 말하지 않는다.
- */
-enum class SpeechDetectionMethod(val diagnosticValue: String) {
-    BASIC_SIGNAL("basic_signal"),
-    VAD("vad"),
-}
-
-/**
- * 말소리 구간 검출기(Silero VAD 등)를 꽂는 자리. 지금은 번들한 구현이 **없다**(스펙 「녹음 품질 판정」 — 출처·
- * 라이선스 기록). 돌지 못하면 null 을 돌려주고, 그러면 판정은 기본 신호 검사로 센다.
- */
-fun interface VoiceActivityDetector {
-    /** [samples] 는 [RecordingQualityThresholds.ANALYSIS_SAMPLE_RATE] 의 모노(-1..1)다. 말한 시간(ms) 또는 null. */
-    fun speechMillis(samples: FloatArray, sampleRate: Int): Long?
-}
-
 /** 판단에 필요한 수치만 — 오디오·받아쓰기 원문은 싣지 않는다. */
 data class RecordingQualityMetrics(
     val durationMillis: Long,
@@ -91,7 +73,6 @@ data class RecordingQualityMetrics(
     /** 말소리 프레임의 평균 크기. 말소리 프레임이 없으면 null. */
     val speechRmsDbfs: Double?,
     val clippingRatio: Double,
-    val method: SpeechDetectionMethod,
 )
 
 sealed interface RecordingQualityVerdict {
@@ -126,7 +107,6 @@ fun RecordingQualityVerdict.diagnostics(): Map<String, Any> = buildMap {
         is RecordingQualityVerdict.Passed -> Unit
     }
     metrics?.let { m ->
-        put("method", m.method.diagnosticValue)
         put("duration_ms", m.durationMillis)
         put("speech_ms", m.speechMillis)
         put("silence_pct", (m.silenceRatio * 100).roundToInt())
@@ -172,7 +152,6 @@ object RecordingQualityAnalyzer {
         samples: FloatArray?,
         minDurationMillis: Long,
         sampleRate: Int = RecordingQualityThresholds.ANALYSIS_SAMPLE_RATE,
-        voiceActivityDetector: VoiceActivityDetector? = null,
     ): RecordingQualityVerdict {
         if (samples == null || samples.isEmpty() || sampleRate <= 0) {
             return RecordingQualityVerdict.Rejected(RecordingRejection.UNREADABLE, null)
@@ -216,10 +195,7 @@ object RecordingQualityAnalyzer {
                 activeEnergy += frameEnergy[frame]
             }
         }
-        val basicSpeechMillis = activeFrames.toLong() * RecordingQualityThresholds.FRAME_MILLIS
-        val vadSpeechMillis = voiceActivityDetector?.speechMillis(samples, sampleRate)
-        val method = if (vadSpeechMillis != null) SpeechDetectionMethod.VAD else SpeechDetectionMethod.BASIC_SIGNAL
-        val speechMillis = (vadSpeechMillis ?: basicSpeechMillis).coerceIn(0L, durationMillis)
+        val speechMillis = (activeFrames.toLong() * RecordingQualityThresholds.FRAME_MILLIS).coerceIn(0L, durationMillis)
         val silenceRatio = if (durationMillis == 0L) 1.0 else 1.0 - speechMillis.toDouble() / durationMillis
         val speechRmsDbfs = if (activeFrames > 0) toDb(activeEnergy / activeFrames) else null
 
@@ -230,7 +206,6 @@ object RecordingQualityAnalyzer {
             peakDbfs = peakDbfs,
             speechRmsDbfs = speechRmsDbfs,
             clippingRatio = clippingRatio,
-            method = method,
         )
 
         if (durationMillis + RecordingQualityThresholds.DECODED_DURATION_TOLERANCE_MILLIS < minDurationMillis) {

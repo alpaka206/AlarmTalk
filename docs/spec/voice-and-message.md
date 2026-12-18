@@ -88,7 +88,7 @@
 모르는 값으로 보여 `preset` 으로 떨어진다(응원을 골랐는데 기본 인사말이 울린다).
 접는 자리는 **여섯**이고, 접기 표는 서버에 하나·앱에 다섯이다:
 - 서버 — `RENAMED_STOCK_CATEGORIES`(`lib/stock-clips.ts` 의 `normalizeStockCategory` — 버킷 id·요청 카테고리 쪽.
-  `routes/tts.ts` 의 `normalizeTtsCategory` 와 `routes/alarm-helpers.ts` 가 **이걸 부를 뿐** 제 표를 갖지 않는다).
+  `routes/tts.ts` 의 `normalizeTtsCategory` 가 **이걸 부를 뿐** 제 표를 갖지 않는다).
   `random_context` 를 접던 `RENAMED_RANDOM_CONTEXTS` 는 2026-11-23 에 라이브 랜덤 갈래와 함께 지웠다 — 서버가 그 값을
   더는 읽지 않는다(`random` 요청은 400 `RANDOM_TTS_RETIRED`).
 - 안드로이드 — `normalizedRandomPromptContext` · `randomPromptContextForBucket`
@@ -902,13 +902,13 @@
 들어 보고 `그래도 쓰기` 를 눌러야 등록으로 간다.
 
 **진단** — 판정마다 브레드크럼 한 줄(`recording_quality` — `AlarmTalkLog.breadcrumb`). 싣는 것은 **숫자와 판정 코드뿐**이다:
-`verdict`(rejected·advisory·passed), `reason` 또는 `advisories`, `method`, `duration_ms`, `speech_ms`, `silence_pct`, `peak_dbfs`,
+`verdict`(rejected·advisory·passed), `reason` 또는 `advisories`, `duration_ms`, `speech_ms`, `silence_pct`, `peak_dbfs`,
 `speech_rms_dbfs`, `clipping_permille`, 그리고 멈춘 사정(안드로이드 `interrupted`·`recovered`, iOS `stop_reason`). 오디오·
 받아쓰기 원문·파일 경로는 싣지 않는다. 분석 이벤트(`usage-events.md`)에는 아무것도 적지 않는다.
 
-**말소리 검출기(VAD)** — **꽂지 않았다**(2026-10-26 결정: 이번에는 모델을 번들하지 않는다). 꽂는 자리만 있다 — 판정기가
-검출기를 선택적으로 받는다(안드로이드 `VoiceActivityDetector`, iOS `VoiceActivityDetecting`). 검출기가 말한 시간을 주면
-그 값으로 세고 `method = vad` 다. 꽂히지 않았거나 그 기기에서 돌지 못하면(null) `method = basic_signal` 이다.
+**말소리 검출기(VAD)** — **꽂지 않았다**(2026-10-26 결정: 이번에는 모델을 번들하지 않는다). 그래서 모든 판정은
+`method = basic_signal` 이다. 검출기를 꽂던 빈 자리(안드로이드 `VoiceActivityDetector`, iOS `VoiceActivityDetecting`)는
+쓰는 곳이 없어 2026-12-18 에 지웠다 — 꽂을 때 판정기에 검출기 인자를 다시 낸다(안드로이드는 진단의 `method` 칸도 함께 지웠고, iOS 는 `basic_signal` 하나만 남은 값으로 둔다).
 - ⚠ 화면·진단 어디에도 'VAD 통과'·'품질 검사 통과' 라고 말하지 않는다. 지금 모든 판정은 `basic_signal` 이다.
 - ⚠ 무음 탐지는 **화자 동의·본인 확인·음성 복제 적합성의 증명이 아니다.** 권리 보증은 약관 제7조(가입 필수
   동의)가 맡는다([`consent.md`](consent.md) 「목소리 권리 확인」).
@@ -2288,14 +2288,13 @@ iOS `selectedBucketDraft`).
 | 배포 직후 공백 | 기본 목소리 클립이 0개가 된다(게시는 뒤에 온다 — 위 ⑤) |
 
 **버킷 없이 클립 하나만 물린 옛 알람의 테마 힌트**(매니페스트의 `legacy_bucket_hints` — 서버 `findLegacyBucketHints`)는
-2026-10-29 부터 **기본 목소리의 무료 테마 프리셋 전부 — 지금 것(①)과 은퇴한 것(②)** 을 싣는다. 예전 ①은 그 사용자의 서버 알람
-사본이 문 클립이었다 — 사본이 없으니 누가 무엇을 무는지 모르고, 그래서 ①이 고를 수 있던 전부를 준다. 1.3 앱은 은퇴하지 않은
-클립을 매니페스트의 클립 목록(테마와 함께 실려 있다)에서 **스스로 힌트로 만들어 서버 힌트와 합친다**(서버 힌트가 이긴다 — 안드로이드
-`legacyBucketHintsOf`, iOS `VoiceStudioViewModel.legacyBucketHints(from:)`).
-⚠ **① 을 빼지 말 것 — 옛 앱(1.2.16)은 힌트를 서버 칸에서만 읽는다**(코덱스 #977). 빼면 그 앱의 버킷 없는 옛 알람이 언어를 바꿔도
-다시 묶이지 않는다. ①은 1.3 강제 업데이트(`minSupported`) 뒤에 지운다 — 그때부터 서버에서만 올 수 있는 것은 목록에서 빠진 ②뿐이다.
-②는 최근에 은퇴한 것부터 상한(400)까지다. `retired_at` 이 없는 배포 창(#110 전)에는 전부가 ①이다 — 매니페스트를 500 으로 만들지
-않는다.
+**기본 목소리의 은퇴한 무료 테마 프리셋**을 싣는다(최근에 은퇴한 것부터 상한 400까지). 2026-10-29 전에는 그 사용자의 서버 알람
+사본이 문 클립이었다 — 사본이 없으니 누가 무엇을 무는지 모르고, 그래서 고를 수 있던 전부를 준다. 은퇴하지 않은 클립은 앱이
+매니페스트의 클립 목록(테마와 함께 실려 있다)에서 **스스로 힌트로 만들어 서버 힌트와 합친다**(서버 힌트가 이긴다 — 안드로이드
+`legacyBucketHintsOf`, iOS `VoiceStudioViewModel.legacyBucketHints(from:)`, 1.3.0 부터). 서버에서만 올 수 있는 것은 목록에서 빠진
+은퇴 클립뿐이다.
+(2026-10-29 ~ 2026-12-18 에는 은퇴하지 않은 것까지 실었다 — 힌트를 서버 칸에서만 읽던 옛 앱(1.2.16, 코덱스 #977)을 위해서였고,
+1.3.0 강제 업데이트(`minSupported`) 뒤 걷었다.)
 ⚠ **앱이 만드는 힌트도 무료 테마만 담는다 — 기본 목소리의 `greeting` 은 빠진다**(안드로이드 `FreeBucketOrder`, iOS
 `FreeBucket.order`). 그 클립은 목소리 소개라 테마가 아니다 — 서버 힌트는 같은 이유로 `FREE_BUCKET_CATEGORIES` 로 걸렀다. 거르지
 않으면 그 클립을 문 '기본 인사말' 알람이 `greeting` 테마로 다시 묶여 소개 문구로 운다. 클립은 카테고리가 아니라 테마로 본다
@@ -2343,8 +2342,8 @@ cron 이 한 자리를 먼저 커밋하면 게시는 그 자리를 '이미 있�
 
 - 시스템 스톡: `npm run publish:stock` 의 교체 갈래가 살아 있는 행의 `audio_url` 이 지금 문구·모델로 계산한 키와
   다르면 바꾼다(비교 후 교체 — 겹친 게시가 서로를 덮지 않는다. 원장 행을 남기고 옛 키는 삭제 큐로).
-  `--dry-run` 이 `[교체]` 로 보여 준다. ⚠ `seed-stock-clips?reset` 은 쓰지 않는다 — 행을 지운다(위 「왜 지우면 안 되는가」.
-  2026-10-29 전에는 서버 알람 사본의 참조도 뗐다).
+  `--dry-run` 이 `[교체]` 로 보여 준다. (전체를 지우고 다시 굽던 `seed-stock-clips?reset` 은 행을 지워서(위 「왜 지우면
+  안 되는가」) 2026-12-18 에 걷었다.)
 - 클론: 마이그레이션 #124 가 굽혀 있는 클론을 교체 회차(`refresh_existing`)로 큐에 다시 넣는다 — 서버 cron 이
   같은 message_id 에 덮어쓴다(§5-2 의 교체 경로와 같다). 새 등록은 그 대기열 앞에 선다(claim 이 `refresh_existing
   = 0` 을 먼저 잡는다).
@@ -2439,10 +2438,9 @@ cron 이 한 자리를 먼저 커밋하면 게시는 그 자리를 '이미 있�
 | `cheerMode` | `vary`(다양하게) / `pinned`(이 문구로 고정). 없으면 `vary` | `cheer_mode` |
 | `cheerPinnedContentId` | 고정한 문구의 ID | `cheer_pinned_content_id` |
 
-서버에는 알람이 없다(2026-10-29 — [alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」). 옛 앱의 올리기에 두
-칸이 오면 서버는 값만 검사하고(모드는 둘 중 하나, ID 는 카탈로그에 있는 응원 ID — 어긋나면 400 `INVALID_CHEER_SETTING`)
-받은 그대로 되돌려 준다. (그 전에는 서버 사본의 `alarms.cheer_mode`·`cheer_pinned_content_id`(#143)에 값이 왔을 때만 적었다 —
-표와 함께 지웠다.)
+서버에는 알람이 없다(2026-10-29 — [alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」). 두 칸은 기기에만 있다.
+(그 전에는 서버 사본의 `alarms.cheer_mode`·`cheer_pinned_content_id`(#143)에 값이 왔을 때만 적었다 — 표와 함께 지웠다.
+옛 앱의 올리기에서 값만 검사하던 호환 경로(`INVALID_CHEER_SETTING`)도 1.3 강제 업데이트 뒤 지웠다.)
 
 **기기 로컬 상태**(서버로 가지 않는다 — 회전 자리와 같은 층위):
 
@@ -2505,8 +2503,7 @@ cron 이 한 자리를 먼저 커밋하면 게시는 그 자리를 '이미 있�
 - 줄이 나오는 조건은 §2 의 규칙 1 그대로다 — 그 (목소리 · 언어)로 `wake` 클립이 매니페스트에 있을 때. 공개 전에는 없다.
 - ⚠ **목소리 미리듣기 `greeting`(자기소개)을 알람에 다시 노출하지 않는다.** 기상 인사는 따로 구운 다른 클립이다
   (§2 규칙 2 의 "기상 인사 스톡 클립을 따로 구워야 한다" 가 이것이다). 막는 곳은 앱의 목록이다 — 서버의 알람 쓰기가 시스템
-  보이스 + `greeting` 을 `INVALID_BUCKET_ID` 로 거절하던 검사는 서버 알람 사본과 함께 없어졌다(2026-10-29, §2). 버킷 id
-  `wake` 는 옛 앱 올리기의 칸 검사(`validateAlarmFields`)도 받는다.
+  보이스 + `greeting` 을 `INVALID_BUCKET_ID` 로 거절하던 검사는 서버 알람 사본과 함께 없어졌다(2026-10-29, §2).
 - 고르는 방법은 약과 같은 **순차 회전**이다(§5). 다양하게/고정은 응원에만 있다.
 - 기본 목소리의 '처음 폴백'(§4 — 추가 입력이 필요 없는 첫 테마)은 목록 순서상 공개 뒤 `wake` 가 된다.
 
@@ -2990,12 +2987,12 @@ R2 파일·ElevenLabs 클론은 DB 트랜잭션 안에서 지울 수 없으므�
 | 대사 교체 = 은퇴 | — | — | `messages.retired_at` (마이그레이션 #110) |
 | 은퇴 행을 빼는 곳 **전부** | — | — | `findMissingStockTargets` · `GET /tts/stock-clips` · `generateStockClip` 의 INSERT 가드와 게시본 조회 · `deleteStockClips` · `voice-profile.ts` 의 `GET /:id/prerender-status`(진행률)와 `POST /:id/prerender/advance`(게시 개수) (**일곱 곳** = `retired_at IS NULL` 가드 전부) |
 | 은퇴해도 그대로 두는 것 | — | — | `is_preset` = 읽기 인가(`/tts/messages/:id/audio`) · TTL 면제(`audio-retention.ts`). (쓰기 인가 `messageBelongsToCaller` 는 2026-10-29 서버 알람 사본과 함께 지웠다) |
-| 버킷 없는 옛 알람의 테마 힌트 — 서버는 기본 목소리 무료 테마 프리셋(지금 것은 옛 앱용 — 1.3 강제 업데이트 뒤 뺀다 · 은퇴한 것) · 앱이 매니페스트 클립 목록의 기본 목소리 클립으로 채운다(서버 힌트가 이긴다 · 무료 테마만, `greeting` 제외)(§5-3) | `sync/StockClipLanguageRebinder.kt` 의 `legacyBucketHintsOf` ← `StockClipPrefetchWorker`(재바인딩·정리가 같은 힌트) — 회귀 `ServerCopyRemovalTest` | `VoiceStudioViewModel.legacyBucketHints(from:)` ← `adoptStockClipManifest` | `lib/stock-clips.ts` 의 `findLegacyBucketHints`(사용자 인자 없음 · `retired_at` 이 없으면 빈 목록) ← `GET /tts/stock-clips` — 회귀 `legacy-bucket-hints.test.ts` |
+| 버킷 없는 옛 알람의 테마 힌트 — 서버는 기본 목소리의 은퇴한 무료 테마 프리셋 · 앱이 매니페스트 클립 목록의 기본 목소리 클립으로 채운다(서버 힌트가 이긴다 · 무료 테마만, `greeting` 제외)(§5-3) | `sync/StockClipLanguageRebinder.kt` 의 `legacyBucketHintsOf` ← `StockClipPrefetchWorker`(재바인딩·정리가 같은 힌트) — 회귀 `ServerCopyRemovalTest` | `VoiceStudioViewModel.legacyBucketHints(from:)` ← `adoptStockClipManifest` | `lib/stock-clips.ts` 의 `findLegacyBucketHints`(사용자 인자 없음 · 은퇴한 것만) ← `GET /tts/stock-clips` — 회귀 `legacy-bucket-hints.test.ts` |
 | 스톡 클립 삭제는 알람을 건드리지 않는다(서버에 알람이 없다 — 기기가 매니페스트에서 빠진 것을 보고 다시 묶는다) | — | — | `lib/stock-clips.ts` 의 `deleteStockClips`(2026-10-29 전에는 문 알람 행을 `sound-only` 로 내렸다) |
 | 스톡 게시 | — | — | `scripts/prerender-stock-preview.ts` → `scripts/publish-stock-clips.ts`. cron(`index.ts` 의 `scheduled`)의 **시스템 드레인은 꺼져 있다** — 클론 드레인만 산다 |
 | 소리만 바꾸는 회차 = 제자리 교체(은퇴 아님) | 매니페스트 `audio_url` 이 바뀌면 다시 받는다(`StockClipPrefetchWorker` 의 낡음 판정) | `VoiceStudioViewModel.refreshChangedCachedStockClips` | 시스템: `scripts/publish-stock-clips.ts` 의 교체 갈래 → `replaceStockClipInPlace`(`lib/stock-clip-replace.ts`, 회귀 `stock-clip-replace.test.ts`) · 문구 함수 `systemStockTexts`(`lib/stock-clips.ts`) · 클론: 마이그레이션 #124(회귀 `migrations-v4-turbo-requeue.test.ts`) → `generateStockClip` 의 교체 갈래 · 새 등록 먼저 `claimPendingPrerenderVoices`(`ORDER BY refresh_existing`) |
 | 재바인딩이 편집을 안 덮는다 | `applyClipFields` (`sync/StockClipLanguageRebinder.kt`) | `applyClipFields` (`StockClipLanguageRebinder.swift`) | — |
-| 재바인딩 뒤 서버 반영 | `nextLocalSyncState` (`data/AlarmEntity.kt`) | `nextLocalSyncState(for:)` (`LocalAlarmStore.swift`) | — |
+| 재바인딩 뒤 서버 반영 | — (서버 사본과 함께 없앴다 — Room 칸은 `MIGRATION_31_32` 가 지웠다) | 없음 — 서버 사본을 지워(2026-10-29) 동기 칸을 고치지 않는다 | — |
 | 알람마다 필요한 목소리만 본다(설정 관문) | `StockClipPrefetchWorker.defaultVoiceProgress(context, userId, voiceId)` → `AlarmTalkApp.whenAlarmVoiceReady`(`requestCreateAlarm` 은 `initialVoiceForNewAlarm`, `onEditAlarm` 은 그 알람의 목소리) ← `DefaultVoiceGate`(IO·탭당 1회·도는 중 탭은 버림·화면/계정이 바뀌면 결과 버림, 회귀 `DefaultVoiceGateTest`) | `StockClipPrefetcher.voiceGate`(탭당 1회) → `MainTabsView.openEditorIfVoiceReady` · 받기 화면 판정(`RootView`)은 첫 알람에 쓸 목소리 하나 · 회귀 `StockClipProgressScanTests` | `GET /tts/stock-clips` |
 | 편집기에서 다 받지 못한 기본 목소리는 못 고른다 | `systemVoiceStillDownloading`(`ClipPreparationGate.kt`) ← `AlarmEditorScreen` 의 `onNeedsClipPreparation`·`openClipPreparation`(`onPrioritizeVoice`) ← `EditorRoute` 의 `systemVoiceDownload`(`defaultVoiceProgressByVoice`, 2초 폴링) · 회귀 `StockClipPrefetchPriorityTest` | `StockClipPrefetcher.isStillDownloading` ← `AlarmEditorSheet` 목소리 선택 · 회귀 `StockClipPriorityTests` | — |
 | 미리듣기로 가는 입구(알람 목록 안내 카드) | `VoicePreviewEntryGate`·`VoicePreviewEntryCard`(`ui/home/HomeCards.kt`) → `AlarmListScreen`, 닫음 기억 `DefaultVoicePreferenceStore.markPreviewCardDismissed` | `VoicePreviewEntryGate`·`VoicePreviewEntryCard`(`Views/Alarms/VoicePreviewEntryCard.swift`) → `AlarmsListView`, 같은 저장소 | — |
@@ -3065,7 +3062,7 @@ R2 파일·ElevenLabs 클론은 DB 트랜잭션 안에서 지울 수 없으므�
 | 지역마다 원천의 칸 고정(`source` — KR 격자 = LCC(lat,lon), JP office·class10·지점·주간 후보, US NWS 격자) | — (앱으로 내보내지 않는다) | — | `WeatherSourceSchema`(`packages/shared/src/weather-regions.ts`, 필수·나라↔원천 검사), 회귀 `packages/shared/test/weather-regions.test.ts` · 수동 점검 `npm run check:weather`(`scripts/weather-sources-check.ts` — NWS /points 재조회·JMA 상수 대조·133곳 드라이런, DB 무접촉) · 드라이런 분류 `dryRunVariants`(`scripts/weather-sources-dry-run.ts` — 운영과 같은 분류, `finalizeSourceDay` 에 원천 종류를 넘긴다), 회귀 `weather-sources-dry-run.test.ts`(스크립트가 부르는 그 함수를 거친다 · JP 오늘의 시각별 기대값 — 자정 ~ 05시 발표 전은 해결, 17시 발표 뒤는 미해결, 실측 원본) · `source` 가 필수라 빠뜨리면 `npm run typecheck`(`tsc -p scripts/tsconfig.json`)가 막는다 |
 | 되짚지 못한 옛 글자 → `null`(지오코딩 없음, 네트워크 없음) | — | — | `GET /tts/prerender-variant`(`routes/tts.ts`), 회귀 `prerender-variant.test.ts` |
 | KMA 키 · NWS User-Agent(로그에 키·URL 없음) | — | — | `KMA_SERVICE_KEY`(`types.ts` `Env`, `scripts/worker-secret-keys.ts`, `kmaServiceKey` — `lib/weather-source.ts`) · `NWS_USER_AGENT`(`lib/weather-nws.ts`) · 로그 `logWeatherFetch`(`lib/weather-fetch.ts`) |
-| 발사 날짜가 바뀌면 인덱스를 버린다(울린 뒤 포함) | `shouldResetWeatherVariant`(`data/AlarmRepository.kt` 의 편집·재활성화·해제 롤오버, `AlarmDao.upsertPreservingServerSyncFields`) | `LocalAlarmStore.invalidateWeatherVariantIfFireDateChanges`(정지·다시 켜기·지나간 회차) → 정지 뒤 `AlarmAppContext.reconcileAfterStop` 이 새 소리로 다시 건다 — 회귀 `WeatherVariantRolloverTests` | — |
+| 발사 날짜가 바뀌면 인덱스를 버린다(울린 뒤 포함) | `shouldResetWeatherVariant`(`data/AlarmRepository.kt` 의 편집·재활성화·해제 롤오버, `AlarmDao.upsertKeepingFreshWeatherVariant`) | `LocalAlarmStore.invalidateWeatherVariantIfFireDateChanges`(정지·다시 켜기·지나간 회차) → 정지 뒤 `AlarmAppContext.reconcileAfterStop` 이 새 소리로 다시 건다 — 회귀 `WeatherVariantRolloverTests` | — |
 | 공휴일 국가 = 지역의 나라 | [alarm-lifecycle.md](alarm-lifecycle.md) 구현 지도 | 같음 | — |
 | 날씨 준비창 갱신 | `AlarmRepository.resolveDueCloneBucketVariants` + `weatherVariantNeedsRefresh` | `WeatherVariantRefreshService` + `BucketVariantResolver.weatherVariantNeedsRefresh` | 같은 라우트 |
 | 조건 스냅샷 영속 | `AlarmEntity.contextVariantIndex` / `contextResolvedAtMillis` | `LocalAlarmRecord.contextVariantIndex` / `contextResolvedAtMillis` | — |
@@ -3090,17 +3087,17 @@ R2 파일·ElevenLabs 클론은 DB 트랜잭션 안에서 지울 수 없으므�
 | 캐시 키 범위(스톡 / 직접 입력은 그 사람) · 삭제 예약은 다시 넣으면 id 가 바뀐다 | — | — | `lib/audio-cache.ts` 의 `STOCK_TTS_CACHE_SCOPE`·`manualTtsCacheScope` ← `lib/stock-clips.ts` `generateStockClip`·`scripts/publish-stock-clips.ts`·`routes/tts.ts`(`isManualGeneration`) · `lib/audio-retention.ts` 의 `REFRESH_RESERVATION_ON_CONFLICT`(회귀 `publish-stock-clips-contract.test.ts`·`tts.test.ts`·`audio-retention.test.ts`) |
 | 보관 만료 — 행 삭제와 삭제 예약은 한 batch · 쓰기 문장이 고를 때의 조건을 다시 본다(§11) | — | — | `lib/audio-retention.ts` 의 `cleanupExpiredAudio`·`cleanupStaleDraftVoices` ← 예약 문장 `externalDeletionsFromSelectStatement`(`enqueueUploadKeysReferencedByMessagesStatement` 도 같은 문장) · 회귀 `audio-retention-atomic.test.ts`(트리거로 중간 실패 → 롤백)·`audio-retention-source-keep.test.ts` |
 | 직접 입력 음성은 기한 없이 둔다 — 지우는 것은 그 목소리가 사라질 때(삭제·교체·음성 동의 철회·유료 보관 정리)와 탈퇴뿐 · 날씨·운세 등은 30일(§11, 2026-10-29) | — (기기는 자기 30일 정리를 따로 한다) | — (같음) | `cleanupExpiredAudio` 의 직접 입력 가드(살아 있는 `messages.category = 'custom'` 문구가 가리키는 키는 지우지 않는다) · 교체 `replaceVoiceInPlace`(옛 목소리의 직접 입력 음원 — 삭제 큐 → `generated_audio_assets` 삭제 → `audio_url` 비우기) · 목소리 삭제 `DELETE /voice/:id` · `lib/paid-voice-cleanup.ts` · `lib/account-deletion.ts` 의 `purgeUserAccount` — 회귀 `audio-retention-atomic.test.ts` 「직접 입력 음성은 기한 없이 둔다」·`voice-profile.test.ts` 「교체(replace_existing) 시 직접 입력 음원 처리」 |
-| 녹음 품질 판정 — 임계값·판정 셋·정규화(16 kHz)·VAD 꽂는 자리(§4-1 「녹음 품질 판정」) | `data/RecordingQuality.kt`(`RecordingQualityThresholds`·`MonoPcmNormalizer`·`RecordingQualityAnalyzer`·`VoiceActivityDetector`·`diagnostics`) ← 디코더 `data/VoiceAudioDecoder.kt`; 회귀 `data/RecordingQualityAnalyzerTest` | `RecordingQuality.swift`(`RecordingQualityThresholds`·`MonoPcmNormalizer`·`RecordingQualityAnalyzer`·`VoiceActivityDetecting`·`diagnostics`) ← 디코더 `VoiceTuningAnalyzer.decodeMono`; 회귀 `AlarmTalkTests/RecordingQualityAnalyzerTests` | — |
+| 녹음 품질 판정 — 임계값·판정 셋·정규화(16 kHz)(§4-1 「녹음 품질 판정」) | `data/RecordingQuality.kt`(`RecordingQualityThresholds`·`MonoPcmNormalizer`·`RecordingQualityAnalyzer`·`diagnostics`) ← 디코더 `data/VoiceAudioDecoder.kt`; 회귀 `data/RecordingQualityAnalyzerTest` | `RecordingQuality.swift`(`RecordingQualityThresholds`·`MonoPcmNormalizer`·`RecordingQualityAnalyzer`·`diagnostics`) ← 디코더 `VoiceTuningAnalyzer.decodeMono`; 회귀 `AlarmTalkTests/RecordingQualityAnalyzerTests` | — |
 | 녹음을 멈춘 뒤 — 거절 줄 / 알럿(`다시 녹음`·`그래도 쓰기`) / 말 없음 · 판정 중 `다음` 잠금 · 진단은 수치만 | `ui/voices/RecordingReview.kt`(`reviewRecording`·`recordingReviewMessage`) ← `VoiceProfileManagementPanel` 의 `reviewRecordedAudio`·`discardRecordedAudio`·`recordingReview` 알럿, `AlarmTalkLog.breadcrumb`; 회귀 `RecordingReviewTest` | `RecordingReview.decide`·`alertMessage`(`RecordingQuality.swift`) ← `Views/Voices/VoiceCloneUploadFlow.swift` 의 `reviewFinishedRecording`·`discardRecording`·`.alert`, `AlarmTalkLog.breadcrumb`; 회귀 `RecordingReviewTests` | — |
 | 멈춘 사정 — 안드로이드 `stop()` 실패 갈래·포커스 상실·복구 / iOS 중단·블루투스·백그라운드·녹음기 실패 | `data/AlarmVoiceRecorder.kt`(`classifyRecordingStopFailure`·`RecordingResult`·`interruption`·`requestAudioFocus`) · 브레드크럼 판정 `AlarmTalkLog.isRecordingEndedByUserOrDevice`; 녹음 루프 `ui/components/RecordingSession.kt` 의 `RecordingProgressEffect`(← `VoiceProfileManagementPanel`·`AlarmEditorScreen`); 회귀 `RecordingReviewTest`·`TransientFailureClassificationTest`, 기기 `AlarmVoiceRecorderInstrumentedTest` | `VoiceRecorder.swift`(`lastStopReason`·`observeSession`·`routeChangeEndsRecording`·`markRecorderFailure`), `RecordingStopReason`; 회귀 `RecordingReviewTests` | — |
-| 응원·기상 인사 문구 원본 하나 · 검수표 · 비용 dry-run(§5-4) | — (매니페스트로 받는다) | — (매니페스트로 받는다) | 원본 `packages/shared/src/stock-content.json` ← `stock-content.ts`(`STOCK_CONTENT_SETS`·`stockContentInfo`·`CHEER_CONTENT_IDS`) → `lib/stock-clips.ts` 의 `presetFromContentSet`(`STOCK_CLIP_PRESETS`)·`cloneSeedsOf`·`CLONE_CONTENT_SUPPLEMENTS` · 검수표 `scripts/gen-stock-content.py`(→ `docs/product/stock-content-review.md`, CI `--check`) · `npm run cost:stock`(`scripts/stock-content-cost.ts`, 합성 없음). 회귀 `packages/shared/test/stock-content.test.ts`(지시서 원문·줄표·금지어·옛 응원 고정)·`cheer-variants.test.ts` |
+| 응원·기상 인사 문구 원본 하나 · 검수표 · 비용 dry-run(§5-4) | — (매니페스트로 받는다) | — (매니페스트로 받는다) | 원본 `packages/shared/src/stock-content.json` ← `stock-content.ts`(`STOCK_CONTENT_SETS`·`stockContentInfo`) → `lib/stock-clips.ts` 의 `presetFromContentSet`(`STOCK_CLIP_PRESETS`)·`cloneSeedsOf`·`CLONE_CONTENT_SUPPLEMENTS` · 검수표 `scripts/gen-stock-content.py`(→ `docs/product/stock-content-review.md`, CI `--check`) · `npm run cost:stock`(`scripts/stock-content-cost.ts`, 합성 없음). 회귀 `packages/shared/test/stock-content.test.ts`(지시서 원문·줄표·금지어·옛 응원 고정)·`cheer-variants.test.ts` |
 | 공개 표식 — 매니페스트 목록·`expected_variants`·표지(`theme`·`content_id`·`selectable`)를 한 요청에서(§5-4) | `network/TtsApi.kt` 의 `StockClip.theme`·`contentId`·`selectable`, `data/CheerVariety.kt` 의 `bucketTheme` | `StockClip.theme`·`contentId`·`selectable`·`bucketTheme`(`AlarmTalkAPIModels.swift`) | `stock_content_releases`(#143) ← `releasedStockContentSets`·`stockCategoryReleased`(`lib/stock-clips.ts`) ← `GET /tts/stock-clips`·`expectedVariantCounts(released)`(`routes/tts.ts`) · 대상 계산 `findMissingStockTargets` · 게시 `scripts/publish-stock-clips.ts` 의 `categoryIncluded`·`releaseContentSet`(`--category`·`--all`·`--release`). 회귀 `cheer-variants.test.ts`·`stock-clips.test.ts`·`spec-doc-counts.test.ts` |
-| 새 응원은 따로 카테고리(`cheer_v2`) · 버킷은 테마 · 선다운로드·준비도는 테마로 센다(§5-4) | `sync/StockClipPrefetchWorker.kt` 의 `isDefaultVoiceTarget`·`ui/main/MainViewModelClipReadiness.kt` 의 `themeByCategory`·`MainViewModelVoiceActions.kt` 의 무료 테마 받기 | `StockClipPrefetcher.isDefaultVoiceTarget`·`ClipReadinessModel` 의 `themeByCategory` | `FREE_BUCKET_CATEGORIES`(테마만, `lib/stock-clips.ts`) ← `validateAlarmFields`(`routes/alarm-helpers.ts`) |
-| 응원 다양하게 / 이 문구로 고정 — 저장값은 기기에만(§5-4 — 서버 사본 왕복은 2026-10-29 에 지웠다) | `AlarmEntity.cheerMode`·`cheerPinnedContentId`(Room 28→29 `MIGRATION_28_29`) · `AlarmEditorState.cheerMode`·`toDraft`. 회귀 `AlarmEditorStateTest` | `LocalAlarmRecord.cheerMode`·`cheerPinnedContentId` · `AlarmEditDraft.cheerMode`·`toRecord`. 회귀 `CheerVarietyTests.test_cheerFieldsRoundTripThroughDisk` | 옛 앱 올리기의 칸 검사만 `cheerFieldsOf`·`validateAlarmFields`(`INVALID_CHEER_SETTING`) ← `POST`·`PATCH /alarm`(`routes/alarm-mutation.ts` — 저장 없이 되돌려 준다). 회귀 `cheer-variants.test.ts` 「옛 앱의 알람 올리기 — 응원 저장값」 |
+| 새 응원은 따로 카테고리(`cheer_v2`) · 버킷은 테마 · 선다운로드·준비도는 테마로 센다(§5-4) | `sync/StockClipPrefetchWorker.kt` 의 `isDefaultVoiceTarget`·`ui/main/MainViewModelClipReadiness.kt` 의 `themeByCategory`·`MainViewModelVoiceActions.kt` 의 무료 테마 받기 | `StockClipPrefetcher.isDefaultVoiceTarget`·`ClipReadinessModel` 의 `themeByCategory` | `FREE_BUCKET_CATEGORIES`(테마만, `lib/stock-clips.ts`) |
+| 응원 다양하게 / 이 문구로 고정 — 저장값은 기기에만(§5-4 — 서버 사본 왕복은 2026-10-29 에 지웠다) | `AlarmEntity.cheerMode`·`cheerPinnedContentId`(Room 28→29 `MIGRATION_28_29`) · `AlarmEditorState.cheerMode`·`toDraft`. 회귀 `AlarmEditorStateTest` | `LocalAlarmRecord.cheerMode`·`cheerPinnedContentId` · `AlarmEditDraft.cheerMode`·`toRecord`. 회귀 `CheerVarietyTests.test_cheerFieldsRoundTripThroughDisk` | 없음 — 옛 앱 올리기의 칸 검사(`POST`·`PATCH /alarm`)는 1.3 강제 업데이트 뒤 라우트와 함께 지웠다 |
 | 응원 선택 — 후보·최근 7개 제외·가장 오래된 것·회차에 묶기·이력은 준비한 것·**고른 목소리에 묶기**(§5-4) | `data/CheerVariety.kt`(`cheerCandidatesFrom`·`pickCheerContent`·`cheerSeedIndex`·`preparedCheer`·`activeCheerSelection`·`isCheerSelectionFor`) ← 저장 `AlarmRepository.createAlarm`·`updateAlarm`, 해제 `AlarmRepository.dismiss`, 울림 `AlarmRepository.resolveBucketClipSelection`(`BucketClipSelection.text` → `ringing/RingingActivity.kt`). 회귀 `CheerVarietyTest`(`downgradedAlarmDoesNotPlayTheOldVoiceSelection`·`editingTheVoiceForTheSameOccurrencePicksTheNewVoiceClip`) | `CheerVariety.swift`(같은 셈, `isSelection(_:for:)`·`needsPreparation`) ← 저장 `AlarmEditorSheet.saveFlow`, 관측된 해제 `LocalAlarmStore.markStopped`·지나간 회차 `prepareForScheduleRecovery`(`prepareCheerForNextOccurrence`), 앱 복귀 `LocalAlarmStore.prepareCheerSelections` ← `AlarmTalkApp.refreshWeatherVariantsAndReconcile`, 예약 `AlarmSoundResolver.rotatedBucketClipKey`. 회귀 `CheerVarietyTests`(`test_downgradedAlarmDoesNotPlayTheOldVoiceSelection`·`test_editingTheVoiceForTheSameOccurrencePicksTheNewVoiceClip`) | — |
 | 응원 카드 — 매니페스트에 새 응원이 없으면 그리지 않는다(§5-4) | `ui/editor/AlarmRandomPromptSettings.kt`(`cheerPhrases`) ← `AlarmEditorScreen.kt`(`cheerPhrasesFrom`)·`applyRandomPromptSettings` | `MessageSettingsPane.cheerVarietyCard`·`onCheerSettingsChange` ← `AlarmEditorSheet.cheerPhrases`·`applyMessageSettings` | — |
 | 기상 인사(`wake`) — 기본 목소리 전용 · 클론 목록에서 뺀다 · greeting 은 여전히 알람이 아니다(§5-4) | `EditorMessageContexts`·`RandomPromptContexts`(`WakeMessageContext`)·`clonePrerenderBucketCategoryFor`·`randomPromptContextForBucket` · `AlarmEditorScreen.kt` 의 클론 `availableContexts`. 회귀 `AlarmEditorStateTest.wakeIsAStockOnlyThemeThatMapsBothWays`·`freeBucketOrderIsDerivedFromTheOneMessageList` | `RandomPromptContext.wake`·`FreeBucket.wake` · `AlarmEditorSheet` 의 클론 `availableContexts`. 회귀 `CheerVarietyTests.test_wakeIsAStockOnlyThemeThatMapsBothWays` | `FREE_BUCKET_CATEGORIES`(`wake` 포함). 시스템 보이스 + `greeting` 의 `INVALID_BUCKET_ID` 는 2026-10-29 서버 알람 사본과 함께 없어졌다 — 막는 곳은 앱의 목록이다(§2) |
-| 클론 보충 — 응원·운세(사주)를 고른 클론만(테마·목소리를 새로 고른 저장 뒤 앱이 알린다. 운세는 업데이트 전 알람도 매니페스트를 받을 때 묻는다 — §5-1 「운세 — 사주 일진」) · 줄 맨 뒤 · 진행 조회는 done · 실패해도 failed 아님 · 교체 회차가 같이 굽는다 · 다시 굽기가 보충 표시를 내린다 · 직접 입력 장부 무관(§5-4) | 판정 `data/CheerVariety.kt` 의 `cloneContentSupplementTheme` ← `ui/main/MainViewModelAlarmActions.kt` 의 `requestCloneContentSupplementIfNeeded`(`createAlarm`·`updateAlarm` 의 성공 — 고치기 전 행과 견준다, 답을 기다리지 않는다) → `network/VoiceProfileApi.kt` 의 `requestVoiceContentSupplement`. 회귀 `ServerCopyRemovalTest` | 판정 `CheerVariety.cloneSupplementTheme` ← `AlarmEditorSheet.finishScheduling`(저장 성공 뒤, 답을 기다리지 않는다) → `AlarmTalkAPI.requestVoiceContentSupplement` | `POST /voice/:id/content-supplement`(`routes/voice-profile.ts` — 응원·운세 말고는 400 `INVALID_BUCKET_ID`(`CLONE_SUPPLEMENT_THEMES`) · 권한 403 · 내 ready 클론만 404) → `requestCloneContentSupplement`. 옛 앱의 알람 올리기는 보충을 열지 않는다(2026-10-29 전에는 `routes/alarm-mutation.ts` 가 저장 뒤 요청했다) · 다시 굽기 `replaceVoiceInPlace`·`runSpeechStyleAnalysis`(`routes/voice-profile.ts`, `supplement = 0`; 회귀 `voice-replace-in-place.test.ts`·`voice-profile-speech-style.test.ts`) · `voice_prerender_queue.content_sets`·`supplement`(#143) ← `claimPendingPrerenderVoices`(순서)·`markPrerenderDone`·`markPrerenderFailed`·`listReadyCloneVoices`(`parseContentSets`)·`findMissingStockTargets`·`runPrerenderBatch`(알림) · `GET /voice/:id/prerender-status`(`excludeSupplementCategoriesSql`)·`prerender/advance`. 회귀 `cheer-variants.test.ts` |
+| 클론 보충 — 응원·운세(사주)를 고른 클론만(테마·목소리를 새로 고른 저장 뒤 앱이 알린다. 운세는 업데이트 전 알람도 매니페스트를 받을 때 묻는다 — §5-1 「운세 — 사주 일진」) · 줄 맨 뒤 · 진행 조회는 done · 실패해도 failed 아님 · 교체 회차가 같이 굽는다 · 다시 굽기가 보충 표시를 내린다 · 직접 입력 장부 무관(§5-4) | 판정 `data/CheerVariety.kt` 의 `cloneContentSupplementTheme` ← `ui/main/MainViewModelAlarmActions.kt` 의 `requestCloneContentSupplementIfNeeded`(`saveAlarm` 의 성공 — 고치기 전 행과 견준다, 답을 기다리지 않는다) → `network/VoiceProfileApi.kt` 의 `requestVoiceContentSupplement`. 회귀 `ServerCopyRemovalTest` | 판정 `CheerVariety.cloneSupplementTheme` ← `AlarmEditorSheet.finishScheduling`(저장 성공 뒤, 답을 기다리지 않는다) → `AlarmTalkAPI.requestVoiceContentSupplement` | `POST /voice/:id/content-supplement`(`routes/voice-profile.ts` — 응원·운세 말고는 400 `INVALID_BUCKET_ID`(`CLONE_SUPPLEMENT_THEMES`) · 권한 403 · 내 ready 클론만 404) → `requestCloneContentSupplement`. 알람 올리기는 보충을 열지 않는다(2026-10-29 전에는 서버의 알람 쓰기가 저장 뒤 요청했다 — 그 라우트는 1.3 강제 업데이트 뒤 지웠다) · 다시 굽기 `replaceVoiceInPlace`·`runSpeechStyleAnalysis`(`routes/voice-profile.ts`, `supplement = 0`; 회귀 `voice-replace-in-place.test.ts`·`voice-profile-speech-style.test.ts`) · `voice_prerender_queue.content_sets`·`supplement`(#143) ← `claimPendingPrerenderVoices`(순서)·`markPrerenderDone`·`markPrerenderFailed`·`listReadyCloneVoices`(`parseContentSets`)·`findMissingStockTargets`·`runPrerenderBatch`(알림) · `GET /voice/:id/prerender-status`(`excludeSupplementCategoriesSql`)·`prerender/advance`. 회귀 `cheer-variants.test.ts` |
 | 제공자 장애를 녹음 탓으로 말하지 않는다(`VOICE_CLONING_FAILED`) | `api_error_voice_cloning_failed`(`res/values{,-en,-ja}/strings.xml`); 회귀 `RecordingReviewTest.cloningFailureDoesNotBlameTheRecording` | `APIErrorMessages.message(for:)`; 회귀 `RecordingReviewTests.test_cloningFailureDoesNotBlameTheRecording` | `POST /voice/clone` 의 마지막 catch(`routes/voice-profile.ts`) |
 
 ## 검증 방법

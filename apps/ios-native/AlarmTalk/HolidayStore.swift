@@ -9,16 +9,11 @@ struct HolidayEntity: Codable, Hashable, Equatable {
     let epochDay: Int           // LocalDate.toEpochDay 동일 (1970-01-01 = 0)
 }
 
-/// HolidayDate (이름 + Date) — 시드 입력용 보조 구조.
-struct HolidayDate: Hashable, Equatable {
-    let date: Date
-    let name: String
-}
-
 // MARK: - HolidaySeedData
-// Android `AlarmEntity.kt:117-148` 의 한국 2026 공휴일 시드를 그대로 이식.
+// Android `AlarmEntity.kt:117-148` 의 한국 2026 공휴일 시드를 그대로 이식. 값은 날(epochDay)이다 — 이름은 읽는 곳이
+// 없어 주석으로만 남기고, 예전의 서울 시각 `Date` 왕복(만들었다가 곧바로 날로 되돌렸다)도 걷어냈다(2026-12-18).
 enum HolidaySeedData {
-    static func holidays(countryCode: String, year: Int) -> [HolidayDate] {
+    static func holidays(countryCode: String, year: Int) -> [Int] {
         switch countryCode.uppercased() {
         case "KR":
             return koreanHolidaysByYear[year] ?? []
@@ -27,98 +22,93 @@ enum HolidaySeedData {
         }
     }
 
-    private static let koreanHolidaysByYear: [Int: [HolidayDate]] = [
+    private static let koreanHolidaysByYear: [Int: [Int]] = [
         2026: [
-            HolidayDate(date: ymd(2026, 1, 1), name: "신정"),
-            HolidayDate(date: ymd(2026, 2, 16), name: "설날 연휴"),
-            HolidayDate(date: ymd(2026, 2, 17), name: "설날"),
-            HolidayDate(date: ymd(2026, 2, 18), name: "설날 연휴"),
-            HolidayDate(date: ymd(2026, 3, 1), name: "삼일절"),
-            HolidayDate(date: ymd(2026, 3, 2), name: "대체공휴일"),
-            HolidayDate(date: ymd(2026, 5, 5), name: "어린이날"),
-            HolidayDate(date: ymd(2026, 5, 24), name: "부처님오신날"),
-            HolidayDate(date: ymd(2026, 5, 25), name: "대체공휴일"),
-            HolidayDate(date: ymd(2026, 6, 3), name: "전국동시지방선거"),
-            HolidayDate(date: ymd(2026, 6, 6), name: "현충일"),
-            HolidayDate(date: ymd(2026, 8, 15), name: "광복절"),
-            HolidayDate(date: ymd(2026, 8, 17), name: "대체공휴일"),
-            HolidayDate(date: ymd(2026, 9, 24), name: "추석 연휴"),
-            HolidayDate(date: ymd(2026, 9, 25), name: "추석"),
-            HolidayDate(date: ymd(2026, 9, 26), name: "추석 연휴"),
-            HolidayDate(date: ymd(2026, 10, 3), name: "개천절"),
-            HolidayDate(date: ymd(2026, 10, 5), name: "대체공휴일"),
-            HolidayDate(date: ymd(2026, 10, 9), name: "한글날"),
-            HolidayDate(date: ymd(2026, 12, 25), name: "기독탄신일"),
+            ymd(2026, 1, 1), // 신정
+            ymd(2026, 2, 16), // 설날 연휴
+            ymd(2026, 2, 17), // 설날
+            ymd(2026, 2, 18), // 설날 연휴
+            ymd(2026, 3, 1), // 삼일절
+            ymd(2026, 3, 2), // 대체공휴일
+            ymd(2026, 5, 5), // 어린이날
+            ymd(2026, 5, 24), // 부처님오신날
+            ymd(2026, 5, 25), // 대체공휴일
+            ymd(2026, 6, 3), // 전국동시지방선거
+            ymd(2026, 6, 6), // 현충일
+            ymd(2026, 8, 15), // 광복절
+            ymd(2026, 8, 17), // 대체공휴일
+            ymd(2026, 9, 24), // 추석 연휴
+            ymd(2026, 9, 25), // 추석
+            ymd(2026, 9, 26), // 추석 연휴
+            ymd(2026, 10, 3), // 개천절
+            ymd(2026, 10, 5), // 대체공휴일
+            ymd(2026, 10, 9), // 한글날
+            ymd(2026, 12, 25), // 기독탄신일
         ],
         2027: [
-            HolidayDate(date: ymd(2027, 1, 1), name: "신정"),
-            HolidayDate(date: ymd(2027, 2, 6), name: "설날 연휴"),
-            HolidayDate(date: ymd(2027, 2, 7), name: "설날"),
-            HolidayDate(date: ymd(2027, 2, 8), name: "설날 연휴"),
-            HolidayDate(date: ymd(2027, 2, 9), name: "대체공휴일(설날)"),
-            HolidayDate(date: ymd(2027, 3, 1), name: "삼일절"),
-            HolidayDate(date: ymd(2027, 5, 5), name: "어린이날"),
-            HolidayDate(date: ymd(2027, 5, 13), name: "부처님오신날"),
-            HolidayDate(date: ymd(2027, 6, 6), name: "현충일"),
-            HolidayDate(date: ymd(2027, 8, 15), name: "광복절"),
-            HolidayDate(date: ymd(2027, 8, 16), name: "대체공휴일(광복절)"),
-            HolidayDate(date: ymd(2027, 9, 14), name: "추석 연휴"),
-            HolidayDate(date: ymd(2027, 9, 15), name: "추석"),
-            HolidayDate(date: ymd(2027, 9, 16), name: "추석 연휴"),
-            HolidayDate(date: ymd(2027, 10, 3), name: "개천절"),
-            HolidayDate(date: ymd(2027, 10, 4), name: "대체공휴일(개천절)"),
-            HolidayDate(date: ymd(2027, 10, 9), name: "한글날"),
-            HolidayDate(date: ymd(2027, 10, 11), name: "대체공휴일(한글날)"),
-            HolidayDate(date: ymd(2027, 12, 25), name: "성탄절"),
-            HolidayDate(date: ymd(2027, 12, 27), name: "대체공휴일(성탄절)"),
+            ymd(2027, 1, 1), // 신정
+            ymd(2027, 2, 6), // 설날 연휴
+            ymd(2027, 2, 7), // 설날
+            ymd(2027, 2, 8), // 설날 연휴
+            ymd(2027, 2, 9), // 대체공휴일(설날)
+            ymd(2027, 3, 1), // 삼일절
+            ymd(2027, 5, 5), // 어린이날
+            ymd(2027, 5, 13), // 부처님오신날
+            ymd(2027, 6, 6), // 현충일
+            ymd(2027, 8, 15), // 광복절
+            ymd(2027, 8, 16), // 대체공휴일(광복절)
+            ymd(2027, 9, 14), // 추석 연휴
+            ymd(2027, 9, 15), // 추석
+            ymd(2027, 9, 16), // 추석 연휴
+            ymd(2027, 10, 3), // 개천절
+            ymd(2027, 10, 4), // 대체공휴일(개천절)
+            ymd(2027, 10, 9), // 한글날
+            ymd(2027, 10, 11), // 대체공휴일(한글날)
+            ymd(2027, 12, 25), // 성탄절
+            ymd(2027, 12, 27), // 대체공휴일(성탄절)
         ],
         2028: [
-            HolidayDate(date: ymd(2028, 1, 1), name: "신정"),
-            HolidayDate(date: ymd(2028, 1, 26), name: "설날 연휴"),
-            HolidayDate(date: ymd(2028, 1, 27), name: "설날"),
-            HolidayDate(date: ymd(2028, 1, 28), name: "설날 연휴"),
-            HolidayDate(date: ymd(2028, 3, 1), name: "삼일절"),
-            HolidayDate(date: ymd(2028, 5, 2), name: "부처님오신날"),
-            HolidayDate(date: ymd(2028, 5, 5), name: "어린이날"),
-            HolidayDate(date: ymd(2028, 6, 6), name: "현충일"),
-            HolidayDate(date: ymd(2028, 8, 15), name: "광복절"),
-            HolidayDate(date: ymd(2028, 10, 2), name: "추석 연휴"),
-            HolidayDate(date: ymd(2028, 10, 3), name: "추석/개천절"),
-            HolidayDate(date: ymd(2028, 10, 4), name: "추석 연휴"),
-            HolidayDate(date: ymd(2028, 10, 5), name: "대체공휴일(개천절)"),
-            HolidayDate(date: ymd(2028, 10, 9), name: "한글날"),
-            HolidayDate(date: ymd(2028, 12, 25), name: "성탄절"),
+            ymd(2028, 1, 1), // 신정
+            ymd(2028, 1, 26), // 설날 연휴
+            ymd(2028, 1, 27), // 설날
+            ymd(2028, 1, 28), // 설날 연휴
+            ymd(2028, 3, 1), // 삼일절
+            ymd(2028, 5, 2), // 부처님오신날
+            ymd(2028, 5, 5), // 어린이날
+            ymd(2028, 6, 6), // 현충일
+            ymd(2028, 8, 15), // 광복절
+            ymd(2028, 10, 2), // 추석 연휴
+            ymd(2028, 10, 3), // 추석/개천절
+            ymd(2028, 10, 4), // 추석 연휴
+            ymd(2028, 10, 5), // 대체공휴일(개천절)
+            ymd(2028, 10, 9), // 한글날
+            ymd(2028, 12, 25), // 성탄절
         ],
         2029: [
-            HolidayDate(date: ymd(2029, 1, 1), name: "신정"),
-            HolidayDate(date: ymd(2029, 2, 12), name: "설날 연휴"),
-            HolidayDate(date: ymd(2029, 2, 13), name: "설날"),
-            HolidayDate(date: ymd(2029, 2, 14), name: "설날 연휴"),
-            HolidayDate(date: ymd(2029, 3, 1), name: "삼일절"),
-            HolidayDate(date: ymd(2029, 5, 5), name: "어린이날"),
-            HolidayDate(date: ymd(2029, 5, 7), name: "대체공휴일(어린이날)"),
-            HolidayDate(date: ymd(2029, 5, 20), name: "부처님오신날"),
-            HolidayDate(date: ymd(2029, 5, 21), name: "대체공휴일(부처님오신날)"),
-            HolidayDate(date: ymd(2029, 6, 6), name: "현충일"),
-            HolidayDate(date: ymd(2029, 8, 15), name: "광복절"),
-            HolidayDate(date: ymd(2029, 9, 21), name: "추석 연휴"),
-            HolidayDate(date: ymd(2029, 9, 22), name: "추석"),
-            HolidayDate(date: ymd(2029, 9, 23), name: "추석 연휴"),
-            HolidayDate(date: ymd(2029, 9, 24), name: "대체공휴일(추석)"),
-            HolidayDate(date: ymd(2029, 10, 3), name: "개천절"),
-            HolidayDate(date: ymd(2029, 10, 9), name: "한글날"),
-            HolidayDate(date: ymd(2029, 12, 25), name: "성탄절"),
+            ymd(2029, 1, 1), // 신정
+            ymd(2029, 2, 12), // 설날 연휴
+            ymd(2029, 2, 13), // 설날
+            ymd(2029, 2, 14), // 설날 연휴
+            ymd(2029, 3, 1), // 삼일절
+            ymd(2029, 5, 5), // 어린이날
+            ymd(2029, 5, 7), // 대체공휴일(어린이날)
+            ymd(2029, 5, 20), // 부처님오신날
+            ymd(2029, 5, 21), // 대체공휴일(부처님오신날)
+            ymd(2029, 6, 6), // 현충일
+            ymd(2029, 8, 15), // 광복절
+            ymd(2029, 9, 21), // 추석 연휴
+            ymd(2029, 9, 22), // 추석
+            ymd(2029, 9, 23), // 추석 연휴
+            ymd(2029, 9, 24), // 대체공휴일(추석)
+            ymd(2029, 10, 3), // 개천절
+            ymd(2029, 10, 9), // 한글날
+            ymd(2029, 12, 25), // 성탄절
         ],
     ]
 
-    private static func ymd(_ year: Int, _ month: Int, _ day: Int) -> Date {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "Asia/Seoul") ?? .current
-        var comps = DateComponents()
-        comps.year = year
-        comps.month = month
-        comps.day = day
-        return cal.date(from: comps) ?? Date(timeIntervalSince1970: 0)
+    /// 양력 날 → epochDay. 시간대를 타지 않는 산술이다(`SajuFortune.epochDay(year:month:day:)`).
+    private static func ymd(_ year: Int, _ month: Int, _ day: Int) -> Int {
+        SajuFortune.epochDay(year: year, month: month, day: day)
     }
 }
 
@@ -455,13 +445,13 @@ final class HolidayStore: ObservableObject {
         inFlightSyncCountries.insert(cc)
         defer { inFlightSyncCountries.remove(cc) }
 
-        // from = today, to = today + ~395일. HolidayStore.formatDate 와 동일한
-        // Asia/Seoul gregorian 시계로 문자열화.
+        // from = today, to = today + ~395일. 날짜 문자열은 기기 시간대의 그레고리력 `yyyy-MM-dd` 다
+        // (`BucketVariantResolver.localDateString` — 예전 `formatDate` 도 시간대를 정하지 않아 기기 시간대였다).
         let seoul = KoreanLunarHolidayEngine.seoulGregorian
         let today = Date()
         let toDate = seoul.date(byAdding: .day, value: 395, to: today) ?? today
-        let from = Self.formatDate(today)
-        let to = Self.formatDate(toDate)
+        let from = BucketVariantResolver.localDateString(today)
+        let to = BucketVariantResolver.localDateString(toDate)
 
         do {
             let result = try await AlarmTalkAPI.shared.fetchHolidays(
@@ -487,13 +477,8 @@ final class HolidayStore: ObservableObject {
         var collected: [HolidayEntity] = []
         for year in years {
             let seeded = HolidaySeedData.holidays(countryCode: Self.defaultCountryCode, year: year)
-            for date in seeded {
-                collected.append(
-                    HolidayEntity(
-                        countryCode: Self.defaultCountryCode,
-                        epochDay: KoreanLunarHolidayEngine.epochDay(of: date.date)
-                    )
-                )
+            for epochDay in seeded {
+                collected.append(HolidayEntity(countryCode: Self.defaultCountryCode, epochDay: epochDay))
             }
         }
         guard !collected.isEmpty else { return }
@@ -515,16 +500,6 @@ final class HolidayStore: ObservableObject {
         holidays = bucket
         let snapshot = holidays
         Task { [persistence] in await persistence.save(snapshot) }
-    }
-
-    // MARK: Helpers
-
-    static func formatDate(_ date: Date) -> String {
-        let fmt = DateFormatter()
-        fmt.calendar = Calendar(identifier: .gregorian)
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.dateFormat = "yyyy-MM-dd"
-        return fmt.string(from: date)
     }
 }
 

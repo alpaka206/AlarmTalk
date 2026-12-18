@@ -9,9 +9,10 @@ import { parsePageParams, UUID_RE } from '../lib/validate';
 import { errorName, logRouteError, logStructured } from '../lib/logger';
 import { jsonError } from '../lib/api-error';
 import { R2VoiceStorage, MAX_VOICE_UPLOAD_BYTES } from '../lib/r2-storage';
-import { createEnrollmentAttempt } from '../lib/voice-provider';
+import { enrollVoice } from '../lib/voice-provider';
 import { hasPersonalVoiceAccess, loadHasPersonalVoiceAccess, paidUserPlanSql } from '../lib/billing-helpers';
 import { missingConsentType, SENSITIVE_REQUIRED_CONSENTS } from '../lib/consent';
+import type { Row } from '@libsql/client/web';
 import { withWriteTransaction, type DbExecutor } from '../lib/transactions';
 import {
   enqueuePrerender,
@@ -41,7 +42,6 @@ import {
   hasCloneSlotCapacity,
 } from '../lib/voice-slots';
 import { MIN_SPEECH_TRANSCRIPT_CHARS, speechCharCount } from '../lib/alarm-text';
-import { getSharedInMemoryVoiceStorage } from '@alarmtalk/voice';
 import {
   VoicePitchSemitonesSchema,
   VOICE_PITCH_MAX_SEMITONES,
@@ -120,6 +120,27 @@ const VOICE_MONTHLY_LIMIT = {
 
 function monthlyVoiceChangeLimitResponse(c: Context<AppEnv>) {
   return c.json({ ...VOICE_MONTHLY_LIMIT }, 429);
+}
+
+/**
+ * 호출자 계정(`ownerIds` — users.id 와 옛 google_id)의 목소리 한 행 — 지워지지 않았을 때만(IDOR 게이트, CLAUDE.md
+ * 「입력/SQL 보안 규약」). `columns`·`where` 는 **개발자 고정 조각**만 넣는다 — 값은 언제나 `?`-바인딩이다.
+ */
+async function findOwnedVoiceProfile(
+  db: DbExecutor,
+  id: string,
+  ownerIds: string[],
+  options: { columns?: string; where?: string } = {},
+): Promise<Row | undefined> {
+  const result = await db.execute({
+    sql: `SELECT ${options.columns ?? 'id'} FROM voice_profiles
+          WHERE id = ? AND user_id IN (${inPlaceholders(ownerIds)}) AND deleted_at IS NULL${
+            options.where ? ` AND ${options.where}` : ''
+          }
+          LIMIT 1`,
+    args: [id, ...ownerIds],
+  });
+  return result.rows[0];
 }
 
 /**
@@ -521,16 +542,10 @@ export async function replaceVoiceInPlace(
     // ⚠ **조회도 이 트랜잭션 안이다.** 밖에서 읽으면 읽은 뒤 쓰기 전에 같은 초안이
     // 다른 요청에 소비되거나 플랜·동의가 바뀔 수 있다. 단일 writer 안에서 읽고 써야
     // 게이트 판정과 쓰기가 같은 스냅샷이 된다.
-    const draftRes = await tx.execute({
-      sql: `SELECT id, user_id, name, elevenlabs_voice_id, preview_text, preview_language,
-                   previewed_at, status
-            FROM voice_profiles
-            WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
-              AND COALESCE(is_draft, 0) = 1
-            LIMIT 1`,
-      args: [draftProfileId, ...targetUserIds],
+    const draft = await findOwnedVoiceProfile(tx, draftProfileId, targetUserIds, {
+      columns: 'id, user_id, name, elevenlabs_voice_id, preview_text, preview_language, previewed_at, status',
+      where: 'COALESCE(is_draft, 0) = 1',
     });
-    const draft = draftRes.rows[0];
     if (!draft) return { status: 'not_found' as const };
     // 미리듣기를 들었는지(`previewed_at`)는 보지 않는다 — 듣지 않고도 저장할 수 있다(2026-12-14 오너).
     // 승격 경로도 같다. ⚠ 대신 **다 만들어진 초안인지**는 여기서 직접 본다 — 예전에는 청취 기록이 그것을 함께
@@ -891,13 +906,10 @@ voiceProfile.patch('/:id', async (c) => {
   }
 
   const ph = inPlaceholders(ids);
-  const existing = await db.execute({
-    sql: `SELECT id, COALESCE(is_draft, 0) as is_draft, previewed_at, status, elevenlabs_voice_id
-          FROM voice_profiles
-          WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL`,
-    args: [id, ...ids],
+  const existing = await findOwnedVoiceProfile(db, id, ids, {
+    columns: 'id, COALESCE(is_draft, 0) as is_draft, previewed_at, status, elevenlabs_voice_id',
   });
-  if (existing.rows.length === 0) {
+  if (!existing) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   if (legacyPersonaOnly) {
@@ -908,7 +920,7 @@ voiceProfile.patch('/:id', async (c) => {
     return c.json({ profile: { id, name: String(current.rows[0]?.name ?? '') } });
   }
   const promotesDraftToOfficial =
-    hasDraft && isDraftUpdate === false && Number(existing.rows[0]!.is_draft ?? 0) === 1;
+    hasDraft && isDraftUpdate === false && Number(existing.is_draft ?? 0) === 1;
 
   /** 이미 정식인 목소리에 같은 높이로 다시 온 등록 확정 — 응답만 잃은 요청의 재시도다(아래). */
   let pitchRetryOfRegistration = false;
@@ -918,20 +930,16 @@ voiceProfile.patch('/:id', async (c) => {
     //   같은 요청이 다시 오고, 그때는 이미 정식이다. 적힌 높이와 같으면 높이 없는 재시도와 똑같이 200 이다(이 기능
     //   이전 동작) — 막으면 등록은 됐는데 앱은 실패를 띄운다. 다른 값이면 바꾸려는 것이라 409 다.
     //   적힌 값은 이 갈래에서만 읽는다 — 위 조회에 넣으면 #128 배포 창에 모든 PATCH 가 500 이 된다.
-    if (hasDraft && isDraftUpdate === false && Number(existing.rows[0]!.is_draft ?? 0) === 0) {
-      const stored = await db.execute({
-        sql: `SELECT pitch_semitones FROM voice_profiles
-              WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL`,
-        args: [id, ...ids],
-      });
-      const storedPitch = Number(stored.rows[0]?.pitch_semitones ?? 0);
+    if (hasDraft && isDraftUpdate === false && Number(existing.is_draft ?? 0) === 0) {
+      const stored = await findOwnedVoiceProfile(db, id, ids, { columns: 'pitch_semitones' });
+      const storedPitch = Number(stored?.pitch_semitones ?? 0);
       pitchRetryOfRegistration = storedPitch === pitchSemitones;
     }
     if (!pitchRetryOfRegistration) {
       return jsonError(c, 409, 'VOICE_PITCH_LOCKED', 'Voice pitch can only be set when a draft is registered.');
     }
   }
-  if (hasDraft && isDraftUpdate === true && Number(existing.rows[0]!.is_draft ?? 0) === 0) {
+  if (hasDraft && isDraftUpdate === true && Number(existing.is_draft ?? 0) === 0) {
     return jsonError(c, 409, 'INVALID_VOICE_TRANSITION', 'An official voice cannot become a draft.');
   }
   // 미리듣기를 들었는지는 묻지 않는다(2026-12-14 오너 — "재생 안 해도 저장할 수 있게"). `VOICE_PREVIEW_REQUIRED` 는
@@ -939,7 +947,7 @@ voiceProfile.patch('/:id', async (c) => {
   // ⚠ 다 만들어진 초안인지는 직접 본다 — 예전에는 청취 기록이 함께 보증했다(Codex CLI #1028).
   if (
     promotesDraftToOfficial &&
-    (existing.rows[0]!.status !== 'ready' || !existing.rows[0]!.elevenlabs_voice_id)
+    (existing.status !== 'ready' || !existing.elevenlabs_voice_id)
   ) {
     return jsonError(c, 409, 'VOICE_NOT_READY', 'Voice draft is not ready yet.');
   }
@@ -1134,11 +1142,7 @@ voiceProfile.patch('/:id/relationship', async (c) => {
   if (!UUID_RE.test(id)) {
     return invalidVoiceProfileId(c);
   }
-  const owned = await db.execute({
-    sql: `SELECT id FROM voice_profiles WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL`,
-    args: [id, userPk, userId],
-  });
-  if (owned.rows.length === 0) {
+  if (!(await findOwnedVoiceProfile(db, id, [userPk, userId]))) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   return c.json({ profile: { id } });
@@ -1422,17 +1426,13 @@ voiceProfile.post('/clone', async (c) => {
     monthlyLedgerId = insertResult.ledgerId;
     insertedProfileId = profileId;
 
-    const attempt = createEnrollmentAttempt({
+    const voiceId = await enrollVoice({
       env: c.env,
       audioData: audioBuffer,
       name,
       audioMimeType,
       audioFileName: audioFile.name || undefined,
     });
-    if (!attempt) throw new Error('No voice provider is configured.');
-    const enrolled = await attempt.enroll();
-    const provider = enrolled.provider;
-    const voiceId = enrolled.providerVoiceId;
     providerVoiceCreated = true;
     createdProviderVoiceId = voiceId;
     if (!voiceId) throw new Error('No voice provider is configured.');
@@ -1506,10 +1506,9 @@ voiceProfile.post('/clone', async (c) => {
           c,
           new Error(`Clone source upload skipped: consent withdrawn (${uploadConsentMissing}).`),
         );
-      } else {
-        const uploadStorage = c.env.VOICE_BUCKET
-          ? new R2VoiceStorage(c.env.VOICE_BUCKET)
-          : getSharedInMemoryVoiceStorage();
+      } else if (c.env.VOICE_BUCKET) {
+        // 버킷은 dev·prod 모두 묶여 있다(wrangler.toml). 없는 것은 버킷을 주지 않은 단위 테스트뿐이다.
+        const uploadStorage = new R2VoiceStorage(c.env.VOICE_BUCKET);
         // object key 는 JWT 인증 주체(userId=sub) + 타임스탬프로 생성된다(R2VoiceStorage.store)
         // — 사용자 입력에서 파생된 세그먼트가 없어 경로 조작 불가.
         const uploadMeta = await uploadStorage.store({
@@ -1556,7 +1555,7 @@ voiceProfile.post('/clone', async (c) => {
           id: profileId,
           name,
           voice_id: voiceId,
-          provider,
+          provider: 'elevenlabs',
           status: 'ready',
           is_draft: isDraft,
         },
@@ -1769,14 +1768,8 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const ph = inPlaceholders(ids);
-  const profileRes = await db.execute({
-    sql: `SELECT id FROM voice_profiles
-          WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
-            AND COALESCE(is_system, 0) = 0`,
-    args: [id, ...ids],
-  });
-  if (profileRes.rows.length === 0) {
+  const profileRes = await findOwnedVoiceProfile(db, id, ids, { where: 'COALESCE(is_system, 0) = 0' });
+  if (!profileRes) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   return c.json({ success: true, status: 'done' });
@@ -1793,14 +1786,10 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const ph = inPlaceholders(ids);
-  const profileRes = await db.execute({
-    sql: `SELECT id FROM voice_profiles
-          WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
-            AND COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0`,
-    args: [id, ...ids],
+  const profileRes = await findOwnedVoiceProfile(db, id, ids, {
+    where: 'COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0',
   });
-  if (profileRes.rows.length === 0) {
+  if (!profileRes) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
 
@@ -1878,16 +1867,12 @@ voiceProfile.post('/:id/prerender-retry', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const ph = inPlaceholders(ids);
   // 사전렌더 대상은 확정(공식)·ready 클론뿐 — draft/시스템/타인은 404.
-  const profileRes = await db.execute({
-    sql: `SELECT id, preview_language FROM voice_profiles
-          WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
-            AND COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0
-            AND status = 'ready'`,
-    args: [id, ...ids],
+  const profileRes = await findOwnedVoiceProfile(db, id, ids, {
+    columns: 'id, preview_language',
+    where: "COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0 AND status = 'ready'",
   });
-  if (profileRes.rows.length === 0) {
+  if (!profileRes) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
 
@@ -1901,7 +1886,7 @@ voiceProfile.post('/:id/prerender-retry', async (c) => {
   if ((reset.rowsAffected ?? 0) === 0) {
     // failed 행이 없었다면: 행 자체가 없을 때만 재적재된다(enqueuePrerender 는
     // ON CONFLICT DO NOTHING 이라 pending/done 행은 건드리지 않는 멱등 no-op).
-    await enqueuePrerender(db, id, userPk, String(profileRes.rows[0]!.preview_language ?? 'ko'));
+    await enqueuePrerender(db, id, userPk, String(profileRes.preview_language ?? 'ko'));
   }
   return c.json({ success: true });
 });
@@ -1935,15 +1920,10 @@ voiceProfile.post('/:id/content-supplement', async (c) => {
   if (!(await loadHasPersonalVoiceAccess(db, userPk))) {
     return jsonError(c, 403, 'VOICE_FEATURE_REQUIRES_PAID_PLAN', 'Voice alarms require a paid plan.');
   }
-  const ph = inPlaceholders(ids);
-  const profileRes = await db.execute({
-    sql: `SELECT id FROM voice_profiles
-          WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
-            AND COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0
-            AND status = 'ready'`,
-    args: [id, ...ids],
+  const profileRes = await findOwnedVoiceProfile(db, id, ids, {
+    where: "COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0 AND status = 'ready'",
   });
-  if (profileRes.rows.length === 0) {
+  if (!profileRes) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
 
@@ -1969,16 +1949,11 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const ph = inPlaceholders(ids);
-  const profileRes = await db.execute({
-    sql: `SELECT id, preview_language
-          FROM voice_profiles
-          WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
-            AND COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0
-            AND status = 'ready'`,
-    args: [id, ...ids],
+  const profileRes = await findOwnedVoiceProfile(db, id, ids, {
+    columns: 'id, preview_language',
+    where: "COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0 AND status = 'ready'",
   });
-  if (profileRes.rows.length === 0) {
+  if (!profileRes) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   // 생성은 소유자 원본 음성 파생물(생체정보) 처리다 — cron 과 동일하게 민감 동의를 강제한다.
@@ -2034,7 +2009,7 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
           WHERE voice_profile_id = ? AND status = 'failed'`,
     args: [id],
   });
-  await enqueuePrerender(db, id, userPk, String(profileRes.rows[0]!.preview_language ?? 'ko'));
+  await enqueuePrerender(db, id, userPk, String(profileRes.preview_language ?? 'ko'));
 
   // 클레임 규칙 (Codex #609 P1 — 동시 advance 가 서로의 claim 을 덮어써 유료 합성이 중복되는
   // 것 방지):
@@ -2196,17 +2171,12 @@ voiceProfile.delete('/:id', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const ph = inPlaceholders(ids);
   const draftOnly = c.req.query('draftOnly') === 'true';
   const noRevocation = { voiceAccessRevokedUserIds: [] };
 
   const deletionState = await withWriteTransaction(db, async (tx) => {
-    const current = await tx.execute({
-      sql: `SELECT * FROM voice_profiles
-            WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL`,
-      args: [id, ...ids],
-    });
-    if (current.rows.length === 0) {
+    const current = await findOwnedVoiceProfile(tx, id, ids, { columns: '*' });
+    if (!current) {
       return {
         status: 'not_found' as const,
         profile: null,
@@ -2214,7 +2184,7 @@ voiceProfile.delete('/:id', async (c) => {
         revocation: noRevocation,
       };
     }
-    const currentProfile = current.rows[0]!;
+    const currentProfile = current;
     if (draftOnly && Number(currentProfile.is_draft ?? 0) !== 1) {
       return {
         status: 'not_a_draft' as const,

@@ -29,7 +29,7 @@ struct MainTabsView: View {
     @State private var settingsPresented = false
 
     /// 보조 화면 표시 — 이용권.
-    @State private var auxiliaryScreen: AuxiliaryScreen?
+    @State private var billingPresented = false
 
     /// ＋FAB 가 알람 목록에 '만들기' 를 요청하는 신호. 값이 바뀌면 목록이
     /// `openCreateAlarm()`(권한 확인)을 탄다.
@@ -94,7 +94,7 @@ struct MainTabsView: View {
             selected: nil,
             readyOwn: readyOwn,
             lastUsedID: voiceStudio.lastUsedVoiceId,
-            freeTier: auth.session != nil && !plan.meetsOrExceeds(.personal)
+            freeTier: auth.session != nil && !plan.isPaid
         )
     }
 
@@ -240,7 +240,7 @@ struct MainTabsView: View {
                         Task { @MainActor in
                             // 편집기가 팝되는 애니메이션과 겹치지 않게 짧게 지연한다.
                             try? await Task.sleep(nanoseconds: 300_000_000)
-                            auxiliaryScreen = .billing
+                            billingPresented = true
                         }
                     },
                     onSchedulingDidFinish: {
@@ -254,8 +254,8 @@ struct MainTabsView: View {
                     onClose: { settingsPresented = false }
                 )
             }
-            .navigationDestination(item: $auxiliaryScreen) { screen in
-                AuxiliarySheetHost(screen: screen)
+            .navigationDestination(isPresented: $billingPresented) {
+                BillingScreen()
             }
             // ⚠ **토큰을 id 로 쓰지 말 것 — 스스로를 취소한다.**
             // `GET /auth/me` 는 부를 때마다 **새 JWT** 를 발급하고
@@ -290,7 +290,7 @@ struct MainTabsView: View {
 
     /// 하단 탭이 가려져 있는가 — 편집기·설정·이용권은 push 화면이라 하단바·＋FAB 가 함께 사라진다.
     private var tabChromeHidden: Bool {
-        editorTarget != nil || settingsPresented || auxiliaryScreen != nil
+        editorTarget != nil || settingsPresented || billingPresented
     }
 
     /// 하단 탭이 보이는지를 "N 후에 울려요" 안내에 알린다(§7). 다시 보일 때는 가려진 동안 켠 알람을 **지금의 행**으로 다시
@@ -325,7 +325,7 @@ struct MainTabsView: View {
                 onRequestBilling: {
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 300_000_000)
-                        auxiliaryScreen = .billing
+                        billingPresented = true
                     }
                 },
                 onCreateAlarmWithVoice: { voiceID in
@@ -342,7 +342,7 @@ struct MainTabsView: View {
         case .menu:
             MenuView(
                 onOpenSettings: { settingsPresented = true },
-                onOpenBilling: { auxiliaryScreen = .billing }
+                onOpenBilling: { billingPresented = true }
             )
         }
     }

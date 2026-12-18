@@ -1,6 +1,7 @@
 import type { Client } from '@libsql/client/web';
 
 import { externalDeletionStatement } from './audio-retention';
+import { generatedAudioAssetInsert } from './audio-cache';
 
 /**
  * **게시된 스톡 클립의 소리를 같은 message_id 에서 갈아 끼운다** — `scripts/publish-stock-clips.ts` 의 교체 갈래.
@@ -73,18 +74,27 @@ export async function replaceStockClipInPlace(
     // `findMissingStockTargets` 는 보이스 + audio_url 로도 원장을 찾는다. 없으면 반드시 남긴다(무시되지 않는다 —
     // 다른 오브젝트의 행은 위에서 걸렀다).
     if (ledgerUrl === null) {
-      await tx.execute({
-        sql: `INSERT INTO generated_audio_assets
-                (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-                 model_id, language, request_hash, text,
-                 audio_url, audio_object_key, audio_format, render_fingerprint, render_revision, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
-        args: [
-          crypto.randomUUID(), r.ownerUserId, r.voiceProfileId, r.messageId, r.provider, r.providerVoiceId,
-          r.modelId, r.language, r.cacheKey, r.synthesisText, audioUrl, r.objectKey, r.outputFormat,
-          r.renderFingerprint, r.renderRevision,
-        ],
-      });
+      await tx.execute(
+        generatedAudioAssetInsert(
+          {
+            userId: r.ownerUserId,
+            voiceProfileId: r.voiceProfileId,
+            messageId: r.messageId,
+            provider: r.provider,
+            providerVoiceId: r.providerVoiceId,
+            modelId: r.modelId,
+            language: r.language,
+            requestHash: r.cacheKey,
+            text: r.synthesisText,
+            audioUrl,
+            audioObjectKey: r.objectKey,
+            audioFormat: r.outputFormat,
+            renderFingerprint: r.renderFingerprint,
+            renderRevision: r.renderRevision,
+          },
+          { createdAtMs: true },
+        ),
+      );
     }
     await tx.execute({
       sql: `DELETE FROM pending_external_deletions WHERE kind = 'r2_object' AND ref = ?`,

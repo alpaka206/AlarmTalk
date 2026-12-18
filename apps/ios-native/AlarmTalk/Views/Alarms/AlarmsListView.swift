@@ -228,7 +228,7 @@ struct AlarmsListView: View {
     }
 
     /// 알람 행 둘째 줄에 붙일 목소리 이름. 관계 라벨(엄마·할머니)은 쓰지 않는다 — 저장된
-    /// 한국어 그대로라 en·ja 화면에 「엄마」가 섞였다. 안드로이드도 이름만 쓴다(`alarmRowVoiceName`).
+    /// 한국어 그대로라 en·ja 화면에 「엄마」가 섞였다. 안드로이드도 이름만 쓴다(`ui/alarms/AlarmListScreen.kt` 의 `voiceName`).
     private func voiceName(for alarm: LocalAlarmRecord) -> String? {
         guard let id = alarm.voiceProfileId, !id.isEmpty else { return nil }
         // ⚠ **옛 모양으로 잠긴 알람에는 목소리 이름을 보여주지 않는다.** 2026-09-29 전의 무료
@@ -237,7 +237,7 @@ struct AlarmsListView: View {
         // 지금의 잠금은 행을 **기본 목소리 알람**으로 고쳐 쓰므로(`DefaultVoiceSubstitute.locked`)
         // 그 기본 목소리 이름이 보여야 한다 — 보관본(`preLockVoice`)이 있으면 막지 않는다.
         guard alarm.preLockPlayMode == nil || alarm.preLockVoice != nil else { return nil }
-        return alarmRowVoiceName(voiceProfileID: id, profiles: voiceStudio.profiles)
+        return voiceStudio.profiles.first(where: { $0.id == id })?.displayName
     }
 
     /// 빈 상태 카드 — 안드로이드 `ui/home/HomeCards.kt:28-91`.

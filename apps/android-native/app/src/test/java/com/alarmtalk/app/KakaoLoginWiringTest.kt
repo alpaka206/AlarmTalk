@@ -63,7 +63,8 @@ class KakaoLoginWiringTest {
         val actions = withoutLineComments(readSource("ui/main/MainViewModelAuthActions.kt"))
         val login = functionBody(actions, "internal fun MainViewModel.finishKakaoLogin(")
         assertTrue(login.contains("authSessionStore.saveKakaoSession(response)"))
-        assertTrue(login.contains("""recordAuthSuccess(method = "kakao")"""))
+        assertTrue(login.contains("""method = "kakao""""))
+        assertTrue(functionBody(actions, "private fun MainViewModel.exchangeSocialToken(").contains("recordAuthSuccess(method = method)"))
         for (signature in listOf("internal fun MainViewModel.logout(", "internal fun MainViewModel.requestAccountDeletion(")) {
             // 두 함수 모두 기본값 람다(`= {}`)를 받아 `functionBody` 가 그 `{}` 를 본문으로 읽는다 — 다음 함수 앞까지 본다.
             val start = actions.indexOf(signature)

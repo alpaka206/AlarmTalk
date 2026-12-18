@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -82,6 +83,25 @@ import com.google.android.gms.common.api.ApiException
 @Composable
 private fun GateBackGuard() {
     BackHandler(enabled = true) {}
+}
+
+/**
+ * 사용자가 할 수 있는 일이 업데이트뿐인 게이트 — 뒤로가기를 삼키고([GateBackGuard]) 스토어로 보낸다. 서버가 주소를 안
+ * 줬으면 플레이 스토어 앱 페이지다. 주소는 누를 때 읽는다.
+ */
+@Composable
+private fun UpdateOnlyGate(contentPadding: PaddingValues, storeUrl: () -> String) {
+    val context = LocalContext.current
+    GateBackGuard()
+    UpdateRequiredScreen(
+        contentPadding = contentPadding,
+        onUpdate = {
+            val url = storeUrl().ifBlank {
+                "https://play.google.com/store/apps/details?id=com.alarmtalk.app"
+            }
+            context.openWebUrl(url)
+        },
+    )
 }
 
 @Composable
@@ -1099,16 +1119,7 @@ internal fun AlarmTalkApp(
       // 최소지원버전 미달과, 서버가 모르는 필수 동의를 요구하는 경우. 둘 다 사용자가 할 수
       // 있는 일이 업데이트뿐이라 같은 화면으로 보낸다.
       if (viewModel.updateRequired || viewModel.consentUnsupported) {
-          GateBackGuard()
-          UpdateRequiredScreen(
-              contentPadding = padding,
-              onUpdate = {
-                  val url = viewModel.updateStoreUrl.ifBlank {
-                      "https://play.google.com/store/apps/details?id=com.alarmtalk.app"
-                  }
-                  context.openWebUrl(url)
-              },
-          )
+          UpdateOnlyGate(contentPadding = padding, storeUrl = { viewModel.updateStoreUrl })
           return@Scaffold
       }
       if (authSession == null) {
@@ -1213,16 +1224,7 @@ internal fun AlarmTalkApp(
       //   막는 범위는 **동의 흐름뿐**이다: 이미 동의를 마친 사용자의 알람까지 세우면
       //   빌드 사고 하나로 앱 전체가 벽돌이 된다(그래서 위 업데이트 게이트에 합치지 않는다).
       if (viewModel.showConsentScreen && !legalDocumentsReadable) {
-          GateBackGuard()
-          UpdateRequiredScreen(
-              contentPadding = padding,
-              onUpdate = {
-                  val url = viewModel.updateStoreUrl.ifBlank {
-                      "https://play.google.com/store/apps/details?id=com.alarmtalk.app"
-                  }
-                  context.openWebUrl(url)
-              },
-          )
+          UpdateOnlyGate(contentPadding = padding, storeUrl = { viewModel.updateStoreUrl })
           return@Scaffold
       }
       if (viewModel.showConsentScreen) {
@@ -1452,123 +1454,138 @@ internal fun AlarmTalkApp(
           ) {
               NativeTab.values().forEach { tab ->
                   composable(tab.route) {
-                      AlarmListScreen(
-                          contentPadding = padding,
-                          onAlarmSelectionModeChange = { alarmSelectionActive = it },
-                          selectedTab = tab,
-                          onSelectTab = { navigateToTab(it) },
-                          // 하위 화면 뒤로가기는 설정·라이선스와 **같은 한 가지**다.
-                          onNavigateBack = { goBackInApp() },
-                          alarms = alarms,
-                          alarmsLoaded = viewModel.alarmsLoaded,
-                          authSession = authSession,
-                          voiceProfiles = voiceProfiles,
-                          settlingVoiceProfileIds = viewModel.settlingVoiceProfileIds,
-                          pendingVoiceDraft = pendingVoiceDraft,
-                          voiceProfileBusy = voiceProfileBusy,
-                          voiceTabError = viewModel.voiceTabError,
-                          billingBusy = billingBusy,
-                          subscriptionResponse = subscriptionResponse,
-                          showVoicePreviewCard = com.alarmtalk.app.VoicePreviewEntryGate.shows(
-                              // 무료 확인은 배너와 같은 신호다 — 이번 실행의 서버·스토어 답만 센다(아래 `showBannerAd` 주석).
-                              confirmedFree = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun &&
-                                  viewModel.storeEntitlementChecked && !viewModel.purchaseStartedThisRun &&
-                                  viewModel.paidVoiceAccess() == com.alarmtalk.app.PaidVoiceAccess.NotEntitled,
-                              // 목록은 번들 기본 목소리로 시작한다 — 비어 있지 않다고 받은 것이 아니다. 이번 실행의 서버 답만 센다.
-                              voicesLoaded = viewModel.voiceProfilesLoadedFresh,
-                              hasOwnVoice = voiceProfiles.any { it.isSystem != true },
-                              // 알람 유무는 목록이 본다(Room 첫 방출 뒤) — 여기서는 열어 둔다.
-                              hasAnyAlarm = true,
-                              dismissed = voicePreviewCardDismissed,
-                          ),
-                          onDismissVoicePreviewCard = {
-                              voicePreviewCardStore.markPreviewCardDismissed(authSession?.user?.id)
-                              voicePreviewCardDismissed = true
-                          },
-                          showBannerAd = com.alarmtalk.app.ads.BannerAdGate.shows(
-                              serverEnabled = viewModel.bannerAdsEnabled,
-                              configured = com.alarmtalk.app.ads.BannerAds.configured,
-                              // ⚠ `subscriptionResponse != null` 로 보지 말 것 — 그 값은 디스크에서 되살린 지난 실행의 답일 수
-                              //   있다(다른 기기에서 결제한 사람에게 광고가 뜬다, Codex CLI 리뷰 P2). 이번 실행의 서버 답만 센다.
-                              //   plan 답도 함께 기다린다 — 판정기는 세션의 `plan` 을 구독 행보다 먼저 읽는데, 그 값도 지난 실행의
-                              //   것일 수 있다(3차 리뷰). 받았던 알람의 승격이 보는 것과 같은 한 쌍이다(`serverAnswered`).
-                              //   스토어(Play)에도 물어본 뒤다 — 결제하고 서버 검증 전에 앱을 닫았다 열면 서버는 아직 free 로 답한다(5차 리뷰).
-                              subscriptionLoaded = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun &&
-                                  viewModel.storeEntitlementChecked && !viewModel.purchaseStartedThisRun,
-                              // 판정은 뷰모델 것을 쓴다 — plan 답은 스냅샷(`storeSnapshotUserPlan`)에 실리고 세션의 `plan` 은 그대로일 수
-                              //   있다(결제 전 조회가 `/auth/me` 보다 먼저 끝난 경우, 4차 리뷰). 손으로 조립하면 그 옛 값을 읽는다.
-                              access = viewModel.paidVoiceAccess(),
-                          ),
-                          // 삭제 경고('지금 지우면 이번 달엔 못 만들어요')는 초안 시도 쿼터가 아니라
-                          // 정식 등록 쿼터로 판정해야 한다. 초안 쿼터의 remaining 은 제한 해제 후
-                          // 호환용으로 0 고정이라, 그대로 쓰면 이번 달 등록이 남아 있어도 경고가 뜬다.
-                          // 판정은 `추가` 버튼과 같은 함수다 — 두 곳이 같은 숫자로 같은 답을 낸다.
-                          voiceDraftQuotaExhausted = monthlyRegistrationUsedUp(viewModel.voiceDraftQuota),
-                          voiceDraftQuota = viewModel.voiceDraftQuota,
-                          onCreateVoiceProfile = viewModel::createVoiceProfile,
-                          onGenerateTts = viewModel::generateTtsAudio,
-                          stockClips = viewModel.stockClips,
-                          expectedVariants = viewModel.expectedVariants,
-                          onDownloadStockAudio = { messageId -> viewModel.downloadTtsMessageAudio(messageId) },
-                          onRenameVoiceProfile = viewModel::renameVoiceProfile,
-                          onDeleteVoiceProfile = viewModel::deleteVoiceProfile,
-                          onConfirmVoicePreviewPlayed = viewModel::confirmVoicePreviewPlayed,
-                          onPromoteVoiceDraft = viewModel::promoteVoiceDraft,
-                          onDeleteVoiceDraft = viewModel::deleteVoiceDraft,
-                          // 월 한도로 흐름을 끝내며 버리는 초안 — 사용자가 고른 삭제가 아니라 실패를 말하지 않는다
-                          // (스펙 voice-and-message §4-1 「월 등록 한도」 ③ — 남은 초안은 서버가 거둔다).
-                          onDiscardVoiceDraftQuietly = { draftId -> viewModel.deleteVoiceDraft(draftId, surfaceFailure = false) },
-                          // 등록 흐름의 거절은 등록 창이 자기 안에 그린다 — 그 창은 화면을 다 덮는
-                          // 자기 창이라 아래 스낵바가 그 뒤에 가려진다(스펙 voice-and-message §4-1 ③).
-                          voiceRegistrationFailure = viewModel.voiceRegistrationFailure,
-                          onVoiceRegistrationFailureShown = { viewModel.consumeVoiceRegistrationFailure() },
-                          onRegistrationWindowOpenChange = { open -> viewModel.voiceRegistrationWindowChanged(open) },
-                          lastUsedVoiceId = viewModel.lastUsedVoiceId,
-                          // 워커(온보딩·앱 시작의 선다운로드)가 받는 중이면 그 진행을 먼저 보여 준다.
-                          // '백그라운드에서 계속' 으로 받기 화면을 닫은 뒤 진행을 볼 곳이 여기다.
-                          voicePrefetchProgress = backgroundPrefetchProgress ?: viewModel.voicePrefetchProgress,
-                          onGetVoicePrerenderStatus = viewModel::fetchVoicePrerenderStatus,
-                          onRetryVoicePrerender = viewModel::retryVoicePrerender,
-                          prerenderDrive = viewModel.prerenderDrive,
-                          onStartPrerenderDrive = viewModel::startPrerenderDrive,
-                          // 목소리 탭이 '서버는 다 만들었는데 목록에 없다' 를 볼 때 부른다 — 그 뒤에
-                          // 출발한 매니페스트여야 한다.
-                          onReloadStockClips = { viewModel.loadStockClips(com.alarmtalk.app.ManifestNeed.LATEST) },
-                          onCacheVoiceClips = { voiceId, clips, onProgress ->
-                              viewModel.cacheVoiceClips(voiceId, clips, onProgress)
-                          },
-                          planPrices = viewModel.billingPlanPrices,
-                          planTrials = viewModel.billingPlanTrials,
-                          onPurchasePlay = viewModel::startPlayPurchase,
-                          onCancelSubscription = viewModel::cancelSubscription,
-                          onRestorePurchases = viewModel::restorePurchases,
-                          onCreateAlarm = { requestCreateAlarm() },
-                          onCreateAlarmWithVoice = { voiceId -> requestCreateAlarm(voiceId) },
-                          onOpenSettings = { navController.navigate(AppRoute.Settings) },
-                          themeMode = themeMode,
-                          onChangeTheme = viewModel::setThemeMode,
-                          onToggleEnabled = { id, enabled ->
-                              if (enabled && !permissions.alarmReady) {
-                                  requestFirstMissingAlarmPermission()
-                              } else {
-                                  viewModel.setAlarmEnabled(id, enabled)
-                              }
-                          },
-                          // 권한이 하나라도 빠지면 편집기에 들어가지 않는다 — 들어가 봐야 저장이 막힌다.
-                          onEditAlarm = { alarm ->
-                              // 막히면 이유는 알럿이 말한다(`whenAlarmVoiceReady`). 목소리를 쓰지 않는 알람(알람 전용·직접
-                              // 녹음)도 그 알람의 목소리 값으로 본다 — 편집기에서 목소리로 옮길 수 있다.
-                              whenAlarmVoiceReady(alarm.voiceProfileId) {
-                                  if (permissions.alarmReady) {
-                                      navController.navigate(AppRoute.alarmEdit(alarm.id))
-                                  } else {
-                                      requestFirstMissingAlarmPermission()
-                                  }
-                              }
-                          },
-                          onDeleteAlarm = viewModel::deleteAlarm,
-                          storeEntitledNow = viewModel.isStoreEntitledNow(),
+                      val showBannerAd = com.alarmtalk.app.ads.BannerAdGate.shows(
+                          serverEnabled = viewModel.bannerAdsEnabled,
+                          configured = com.alarmtalk.app.ads.BannerAds.configured,
+                          // ⚠ `subscriptionResponse != null` 로 보지 말 것 — 그 값은 디스크에서 되살린 지난 실행의 답일 수
+                          //   있다(다른 기기에서 결제한 사람에게 광고가 뜬다, Codex CLI 리뷰 P2). 이번 실행의 서버 답만 센다.
+                          //   plan 답도 함께 기다린다 — 판정기는 세션의 `plan` 을 구독 행보다 먼저 읽는데, 그 값도 지난 실행의
+                          //   것일 수 있다(3차 리뷰). 받았던 알람의 승격이 보는 것과 같은 한 쌍이다(`serverAnswered`).
+                          //   스토어(Play)에도 물어본 뒤다 — 결제하고 서버 검증 전에 앱을 닫았다 열면 서버는 아직 free 로 답한다(5차 리뷰).
+                          subscriptionLoaded = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun &&
+                              viewModel.storeEntitlementChecked && !viewModel.purchaseStartedThisRun,
+                          // 판정은 뷰모델 것을 쓴다 — plan 답은 스냅샷(`storeSnapshotUserPlan`)에 실리고 세션의 `plan` 은 그대로일 수
+                          //   있다(결제 전 조회가 `/auth/me` 보다 먼저 끝난 경우, 4차 리뷰). 손으로 조립하면 그 옛 값을 읽는다.
+                          access = viewModel.paidVoiceAccess(),
                       )
+                      if (tab == NativeTab.Voices) {
+                          // 목소리 탭은 패널을 라우트에서 바로 그린다 — 알람 목록 화면을 거치지 않는다(`VoicesTabScreen`).
+                          VoicesTabScreen(
+                              contentPadding = padding,
+                              errorText = viewModel.voiceTabError,
+                              showBannerAd = showBannerAd,
+                          ) {
+                              VoiceProfileManagementPanel(
+                                  onCreateAlarmWithVoice = { voiceId -> requestCreateAlarm(voiceId) },
+                                  voiceProfiles = voiceProfiles,
+                                  settlingVoiceProfileIds = viewModel.settlingVoiceProfileIds,
+                                  pendingVoiceDraft = pendingVoiceDraft,
+                                  voiceProfileBusy = voiceProfileBusy,
+                                  subscriptionResponse = subscriptionResponse,
+                                  // 삭제 경고('지금 지우면 이번 달엔 못 만들어요')는 초안 시도 쿼터가 아니라
+                                  // 정식 등록 쿼터로 판정해야 한다. 초안 쿼터의 remaining 은 제한 해제 후
+                                  // 호환용으로 0 고정이라, 그대로 쓰면 이번 달 등록이 남아 있어도 경고가 뜬다.
+                                  // 판정은 `추가` 버튼과 같은 함수다 — 두 곳이 같은 숫자로 같은 답을 낸다.
+                                  voiceDraftQuotaExhausted = monthlyRegistrationUsedUp(viewModel.voiceDraftQuota),
+                                  authSession = authSession,
+                                  onCreateVoiceProfile = viewModel::createVoiceProfile,
+                                  onGenerateTts = viewModel::generateTtsAudio,
+                                  stockClips = viewModel.stockClips,
+                                  expectedVariants = viewModel.expectedVariants,
+                                  onDownloadStockAudio = { messageId -> viewModel.downloadTtsMessageAudio(messageId) },
+                                  onRenameVoiceProfile = viewModel::renameVoiceProfile,
+                                  onDeleteVoiceProfile = viewModel::deleteVoiceProfile,
+                                  onConfirmVoicePreviewPlayed = viewModel::confirmVoicePreviewPlayed,
+                                  onPromoteVoiceDraft = viewModel::promoteVoiceDraft,
+                                  onDeleteVoiceDraft = viewModel::deleteVoiceDraft,
+                                  // 월 한도로 흐름을 끝내며 버리는 초안 — 사용자가 고른 삭제가 아니라 실패를 말하지 않는다
+                                  // (스펙 voice-and-message §4-1 「월 등록 한도」 ③ — 남은 초안은 서버가 거둔다).
+                                  onDiscardVoiceDraftQuietly = { draftId -> viewModel.deleteVoiceDraft(draftId, surfaceFailure = false) },
+                                  // 등록 흐름의 거절은 등록 창이 자기 안에 그린다 — 그 창은 화면을 다 덮는
+                                  // 자기 창이라 아래 스낵바가 그 뒤에 가려진다(스펙 voice-and-message §4-1 ③).
+                                  voiceRegistrationFailure = viewModel.voiceRegistrationFailure,
+                                  onVoiceRegistrationFailureShown = { viewModel.consumeVoiceRegistrationFailure() },
+                                  onRegistrationWindowOpenChange = { open -> viewModel.voiceRegistrationWindowChanged(open) },
+                                  onOpenBilling = { navigateToTab(NativeTab.Billing) },
+                                  voiceDraftQuota = viewModel.voiceDraftQuota,
+                                  // 워커(온보딩·앱 시작의 선다운로드)가 받는 중이면 그 진행을 먼저 보여 준다.
+                                  // '백그라운드에서 계속' 으로 받기 화면을 닫은 뒤 진행을 볼 곳이 여기다.
+                                  voicePrefetchProgress = backgroundPrefetchProgress ?: viewModel.voicePrefetchProgress,
+                                  onGetVoicePrerenderStatus = viewModel::fetchVoicePrerenderStatus,
+                                  onRetryVoicePrerender = viewModel::retryVoicePrerender,
+                                  // 목소리 탭이 '서버는 다 만들었는데 목록에 없다' 를 볼 때 부른다 — 그 뒤에
+                                  // 출발한 매니페스트여야 한다.
+                                  onReloadStockClips = { viewModel.loadStockClips(com.alarmtalk.app.ManifestNeed.LATEST) },
+                                  onCacheVoiceClips = { voiceId, clips, onProgress ->
+                                      viewModel.cacheVoiceClips(voiceId, clips, onProgress)
+                                  },
+                                  prerenderDrive = viewModel.prerenderDrive,
+                                  onStartPrerenderDrive = viewModel::startPrerenderDrive,
+                                  storeEntitledNow = viewModel.isStoreEntitledNow(),
+                              )
+                          }
+                      } else {
+                          AlarmListScreen(
+                              contentPadding = padding,
+                              onAlarmSelectionModeChange = { alarmSelectionActive = it },
+                              selectedTab = tab,
+                              onSelectTab = { navigateToTab(it) },
+                              // 하위 화면 뒤로가기는 설정·라이선스와 **같은 한 가지**다.
+                              onNavigateBack = { goBackInApp() },
+                              alarms = alarms,
+                              alarmsLoaded = viewModel.alarmsLoaded,
+                              authSession = authSession,
+                              voiceProfiles = voiceProfiles,
+                              billingBusy = billingBusy,
+                              subscriptionResponse = subscriptionResponse,
+                              showVoicePreviewCard = com.alarmtalk.app.VoicePreviewEntryGate.shows(
+                                  // 무료 확인은 배너와 같은 신호다 — 이번 실행의 서버·스토어 답만 센다(위 `showBannerAd` 주석).
+                                  confirmedFree = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun &&
+                                      viewModel.storeEntitlementChecked && !viewModel.purchaseStartedThisRun &&
+                                      viewModel.paidVoiceAccess() == com.alarmtalk.app.PaidVoiceAccess.NotEntitled,
+                                  // 목록은 번들 기본 목소리로 시작한다 — 비어 있지 않다고 받은 것이 아니다. 이번 실행의 서버 답만 센다.
+                                  voicesLoaded = viewModel.voiceProfilesLoadedFresh,
+                                  hasOwnVoice = voiceProfiles.any { it.isSystem != true },
+                                  // 알람 유무는 목록이 본다(Room 첫 방출 뒤) — 여기서는 열어 둔다.
+                                  hasAnyAlarm = true,
+                                  dismissed = voicePreviewCardDismissed,
+                              ),
+                              onDismissVoicePreviewCard = {
+                                  voicePreviewCardStore.markPreviewCardDismissed(authSession?.user?.id)
+                                  voicePreviewCardDismissed = true
+                              },
+                              showBannerAd = showBannerAd,
+                              planPrices = viewModel.billingPlanPrices,
+                              planTrials = viewModel.billingPlanTrials,
+                              onPurchasePlay = viewModel::startPlayPurchase,
+                              onCancelSubscription = viewModel::cancelSubscription,
+                              onRestorePurchases = viewModel::restorePurchases,
+                              onCreateAlarm = { requestCreateAlarm() },
+                              onOpenSettings = { navController.navigate(AppRoute.Settings) },
+                              themeMode = themeMode,
+                              onChangeTheme = viewModel::setThemeMode,
+                              onToggleEnabled = { id, enabled ->
+                                  if (enabled && !permissions.alarmReady) {
+                                      requestFirstMissingAlarmPermission()
+                                  } else {
+                                      viewModel.setAlarmEnabled(id, enabled)
+                                  }
+                              },
+                              // 권한이 하나라도 빠지면 편집기에 들어가지 않는다 — 들어가 봐야 저장이 막힌다.
+                              onEditAlarm = { alarm ->
+                                  // 막히면 이유는 알럿이 말한다(`whenAlarmVoiceReady`). 목소리를 쓰지 않는 알람(알람 전용·직접
+                                  // 녹음)도 그 알람의 목소리 값으로 본다 — 편집기에서 목소리로 옮길 수 있다.
+                                  whenAlarmVoiceReady(alarm.voiceProfileId) {
+                                      if (permissions.alarmReady) {
+                                          navController.navigate(AppRoute.alarmEdit(alarm.id))
+                                      } else {
+                                          requestFirstMissingAlarmPermission()
+                                      }
+                                  }
+                              },
+                              onDeleteAlarm = viewModel::deleteAlarm,
+                          )
+                      }
                   }
               }
               composable(
@@ -1583,7 +1600,7 @@ internal fun AlarmTalkApp(
               ) { entry ->
                   EditorRoute(
                       alarm = null,
-                      saveAlarm = { draft -> viewModel.createAlarm(draft) { navController.popBackStackOrHome() } },
+                      saveAlarm = { draft -> viewModel.saveAlarm(alarmId = null, draft) { navController.popBackStackOrHome() } },
                       preferredVoiceId = entry.arguments?.getString(AppRoute.AlarmCreateVoiceArg),
                   )
               }
@@ -1601,7 +1618,7 @@ internal fun AlarmTalkApp(
                       EditorRoute(
                           alarm = currentAlarm,
                           saveAlarm = { draft ->
-                              viewModel.updateAlarm(currentAlarm.id, draft) {
+                              viewModel.saveAlarm(currentAlarm.id, draft) {
                                   navController.popBackStackOrHome()
                               }
                           },

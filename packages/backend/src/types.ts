@@ -137,16 +137,12 @@ export interface Env {
   ADMOB_PUBLISHER_ID?: string;
   /**
    * **합성 예산**(`lib/tts-budget.ts`, `docs/spec/tts-render-and-budget.md` §3) — 운영자가 정하는 양의 정수(글자·개수).
-   * 비밀값은 아니지만 값이 운영 판단이라 코드·저장소에 적지 않는다. 비어 있으면 그 예산은 **없다**: 대량 작업은 dry-run,
-   * 공급자 잔여 경보는 조회하지 않는다.
+   * 비밀값은 아니지만 값이 운영 판단이라 코드·저장소에 적지 않는다. 비어 있으면 그 예산은 **없다**: 공급자 잔여 경보는
+   * 조회하지 않는다.
    *  - `TTS_DEV_MONTHLY_CHAR_BUDGET` — dev 의 KST 월 합성 글자 상한. **운영(production)에서는 읽지 않는다.**
-   *  - `TTS_RERENDER_BATCH_MAX_CHARS` — 대량 다시 굽기 한 회차의 글자 상한.
-   *  - `TTS_RERENDER_CONCURRENCY` — 대량 다시 굽기의 동시 합성 수.
    *  - `TTS_PROVIDER_REMAINING_ALERT_CHARS` — 공급자 계정의 남은 글자가 이 밑이면 cron 이 경보한다(시간당 한 번 조회).
    */
   TTS_DEV_MONTHLY_CHAR_BUDGET?: string;
-  TTS_RERENDER_BATCH_MAX_CHARS?: string;
-  TTS_RERENDER_CONCURRENCY?: string;
   TTS_PROVIDER_REMAINING_ALERT_CHARS?: string;
   /**
    * **광고 신규 시청 스위치**(`true`/`1` 이면 켜짐, 그 밖은 꺼짐 — fail-closed). 꺼지면 새 승인 세션만 막는다 — 이미 승인한
@@ -160,7 +156,6 @@ export interface Env {
    */
   ADMIN_AD_PUSH_ENABLED?: string;
   INIT_DB_SECRET?: string;
-  BILLING_STUB_ENABLED?: string;
   SENTRY_DSN?: string;
   VOICE_BUCKET?: R2Bucket;
   // `PERSO_API_KEY` 는 없앴다(2026-12-07) — 랜딩 이벤트 페이지와 그 라우트를 지웠다. 워커에 남은 값은 읽지 않는다.
@@ -188,19 +183,16 @@ export interface SentryClient {
 type AuthVariables = {
   /**
    * users.id (PK). 미들웨어가 JWT sub 을 DB 에서 해석해 항상 이 값으로 정규화한다.
-   * 배포 전에 발급돼 sub 이 google_id 인 구(舊) 토큰도 여기서는 users.id 가 된다.
    */
   userId: string;
   /** users.id PK. userId 와 같은 값 — FK 참조를 명시하고 싶은 곳에서 쓴다. */
   userIdPK: string;
   /**
-   * 토큰이 실제로 담고 있던 로그인 식별자(raw JWT sub). 구 토큰이면 google_id 다.
+   * 옛 로그인 식별자 — 구글 계정이면 DB 의 google_id, 아니면 users.id(JWT sub).
    * 과거에 user_id 컬럼에 로그인 식별자가 저장된 행(알람·목소리 등)을 함께 매칭해야 하는
    * 곳에서만 쓴다. 소유권 판정의 기준은 userId(=users.id) 이고, 이 값은 보조 매칭용이다.
    */
   userLoginId: string;
-  userEmail: string;
-  userName: string;
   /**
    * 이 요청이 쓴 앱 JWT 의 세대(`epoch`). 미들웨어가 폐기 검사를 지난 뒤에 심는다. 미들웨어를 지난 뒤 오래 걸리는 쓰기가
    * **그 사이 폐기되지 않았는지** 같은 문장에서 다시 볼 때 쓴다(`/push/register` — 코덱스 #904).

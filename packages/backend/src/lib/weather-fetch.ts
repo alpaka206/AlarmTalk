@@ -24,7 +24,7 @@ import { errorName, logStructured } from './logger';
  * 다시 받는다(Android `DynamicVoiceRefreshWorker`, iOS `WeatherVariantRefreshService.refreshDue`). cron 은 같은
  * 슬롯의 다음 틱이 다시 한다. 정상 응답은 1초 안팎(KMA 1.3초)이라 오래 기다려 얻을 게 없다.
  */
-export const WEATHER_FETCH_TIMEOUT_MS = 5_000;
+const WEATHER_FETCH_TIMEOUT_MS = 5_000;
 
 /**
  * 즉석 계산(읽기 경로)의 엣지 캐시 TTL — JMA·NWS 만. 같은 지역의 같은 응답을 짧은 사이에 여러 사람이

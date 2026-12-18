@@ -383,20 +383,16 @@ internal fun VoiceOutputSettingsPane(
     onDismiss: () -> Unit,
 ) {
     Surface(
-        // 편집기와 같은 밤하늘 그라데이션이다(CLAUDE.md 디자인 토큰 — 하위 전체화면 포함, iOS 편집기 pane 과 같다).
-        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션도 불투명하다. 2026-11-15 전까지 단색 `background`.
-        modifier = Modifier.fillMaxSize().background(homeGradientBrush()),
+        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션 바탕도 불투명하다(2026-11-15 전까지 단색 `background`).
+        modifier = Modifier.fillMaxSize(),
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 상단바는 공용 `WakerTopBar` 하나다 — 화면마다 손으로 그리지 말 것
-            // (알람 목록·설정·문구 pane 이 모두 이걸 쓴다).
-            WakerTopBar(
-                title = stringResource(R.string.editor_voice_volume),
-                onBack = onDismiss,
-                modifier = Modifier.padding(top = 24.dp),
-            )
+        GradientSubScreen(
+            title = stringResource(R.string.editor_voice_volume),
+            onBack = onDismiss,
+            topPadding = EditorPaneTopPadding,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -652,11 +648,12 @@ private fun VoiceVolumeSummaryRow(volumePercent: Int, onClick: () -> Unit) {
 }
 
 /**
- * 목소리 카드의 '제목 / 값 + 셰브론' 요약 행 — 누르면 시트·상세 화면을 연다(목소리·문구·목소리 크기).
- * 상위 목소리 카드 안에 놓이므로 자체 박스를 그리지 않는다(투명).
+ * 편집기의 '제목 / 값 + 셰브론' 행 — 누르면 시트·상세 화면을 연다(목소리·문구·목소리 크기, 알람음 화면의 '알람음').
+ * 상위 카드 안에 놓이므로 자체 박스를 그리지 않는다(투명). 기본값은 목소리 카드의 행이고, 알람음 화면의 행은
+ * 여백·제목 크기·모양을 그 자리 값으로 넘긴다(`AlarmSettingsCard.kt` 의 `AlarmSoundSettingsPane`).
  */
 @Composable
-private fun EditorChevronRow(
+internal fun EditorChevronRow(
     title: String,
     value: String,
     onClick: () -> Unit,
@@ -664,15 +661,19 @@ private fun EditorChevronRow(
     singleLineValue: Boolean = false,
     /** 값을 흐리게 — 아직 고를 수 없는 상태(정리 중인 목소리의 '준비 중'). */
     valueMuted: Boolean = false,
+    titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
+    shape: androidx.compose.ui.graphics.Shape = WakerChipShape,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues =
+        androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
 ) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = WakerChipShape,
+        shape = shape,
         color = Color.Transparent,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(contentPadding),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -682,7 +683,7 @@ private fun EditorChevronRow(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = titleStyle,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(

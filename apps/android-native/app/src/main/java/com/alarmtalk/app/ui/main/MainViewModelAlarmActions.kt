@@ -30,7 +30,7 @@ private fun MainViewModel.alarmPermissionBlockedMessage(target: PermissionTarget
 
 /**
  * 무료 플랜의 음성 알람 허용 여부 — 시스템 스톡 보이스 TTS 알람(녹음/파일 없음)이면
- * 무료여도 저장할 수 있다. 백엔드 alarm-mutation 의 usesOnlySystemStockVoice 와 동일 규칙.
+ * 무료여도 저장할 수 있다. iOS `AlarmEditorSheet` 의 같은 판정과 짝이다.
  */
 private fun MainViewModel.voiceAlarmAllowed(draft: AlarmDraft): Boolean {
     if (draft.playMode == AlarmPlayModes.ALARM_ONLY) return true
@@ -80,31 +80,44 @@ private fun MainViewModel.recordAlarmReadyIfReady(saved: com.alarmtalk.app.data.
     if (ready) com.alarmtalk.app.data.AlarmSaveAttempts.ready(getApplication(), saved.id)
 }
 
-internal fun MainViewModel.createAlarm(
+/**
+ * 편집기 저장 — [alarmId] 가 null 이면 새 알람을 만들고, 있으면 그 알람을 고친다.
+ *
+ * ⚠ **`alarmSaving` 은 성공·실패 모두에서 내린다**(CLAUDE.md 「저장 뒤 검은 화면」). 내리는 건 finally 한 곳뿐이다.
+ */
+internal fun MainViewModel.saveAlarm(
+    alarmId: String?,
     draft: AlarmDraft,
     replaceExisting: Boolean = false,
     onDone: () -> Unit,
 ) {
     if (!voiceAlarmAllowed(draft)) {
-        message = getApplication<Application>().getString(R.string.plan_gate_paid_message)
+        message = str(R.string.plan_gate_paid_message)
         return
     }
     if (!requireAlarmPermissionsForMutation()) return
     // 저장을 시작한 계정 — 아래 성공 기록(`content_selected`)은 그 계정의 것이다(날씨 조회를 기다리는 사이 계정이 바뀌어도).
     val ownerUserId = authSession?.user?.id
+    // 고치기 전의 행 — 응원 보충은 테마·목소리를 새로 골랐을 때만 알린다(`cloneContentSupplementTheme`).
+    val previous = alarmId?.let { id -> alarms.value.firstOrNull { it.id == id } }
     // 여기부터가 '저장 중' 이다 — 아래는 전부 비동기고, 날씨 버킷이면 네트워크까지 탄다.
     // 내리는 건 finally 한 곳뿐: 실패로 편집기가 남았는데 켜진 채면 다시 저장할 길이 없다.
     alarmSaving = true
     viewModelScope.launch {
       try {
         runCatching {
-            repository.createAlarm(withResolvedWeatherVariant(draft), replaceExisting)
+            val resolved = withResolvedWeatherVariant(draft)
+            if (alarmId == null) {
+                repository.createAlarm(resolved, replaceExisting)
+            } else {
+                repository.updateAlarm(alarmId, resolved, replaceExisting)
+            }
         }.onSuccess { saved ->
             recordAlarmReadyIfReady(saved)
             rememberVoiceUsed(draft.voiceProfileId)
             rememberMessageChoiceUsed(draft)
             com.alarmtalk.app.data.recordContentSelected(getApplication(), saved, ownerUserId)
-            requestCloneContentSupplementIfNeeded(saved, previous = null)
+            requestCloneContentSupplementIfNeeded(saved, previous)
             // '저장했어요' 같은 성공 토스트는 띄우지 않는다 — 리스트에 행이 생기는 것이 곧 결과다. 대신 그 알람이
             // 언제 우는지를 화면 아래에 잠깐 말한다(`docs/spec/alarm-editor.md` §7 — 전체의 다음 알람이 아니라 이 알람).
             noteRingInApplied(saved)
@@ -112,55 +125,13 @@ internal fun MainViewModel.createAlarm(
         }.onFailure { error ->
             if (error is DuplicateAlarmTimeException) {
                 // 같은 시각 알람이 있으면 교체 여부를 모달로 묻고, 동의 시 교체로 재시도.
-                promptReplaceDuplicateAlarm(error) { createAlarm(draft, replaceExisting = true, onDone) }
-            } else {
+                promptReplaceDuplicateAlarm(error) { saveAlarm(alarmId, draft, replaceExisting = true, onDone) }
+            } else if (alarmId == null) {
                 AlarmTalkLog.reportError("Failed to create alarm", error)
-                message = userFacingError(error, getApplication<Application>().getString(R.string.msg_alarm_save_failed))
-            }
-        }
-      } finally {
-        alarmSaving = false
-      }
-    }
-}
-
-internal fun MainViewModel.updateAlarm(
-    alarmId: String,
-    draft: AlarmDraft,
-    replaceExisting: Boolean = false,
-    onDone: () -> Unit,
-) {
-    if (!voiceAlarmAllowed(draft)) {
-        message = getApplication<Application>().getString(R.string.plan_gate_paid_message)
-        return
-    }
-    if (!requireAlarmPermissionsForMutation()) return
-    val ownerUserId = authSession?.user?.id
-    // 고치기 전의 행 — 응원 보충은 테마·목소리를 새로 골랐을 때만 알린다(`cloneContentSupplementTheme`).
-    val previous = alarms.value.firstOrNull { it.id == alarmId }
-    // 생성과 같은 규약 — 아래 [MainViewModel.alarmSaving] 주석 참고.
-    alarmSaving = true
-    viewModelScope.launch {
-      try {
-        runCatching {
-            repository.updateAlarm(alarmId, withResolvedWeatherVariant(draft), replaceExisting)
-        }.onSuccess { saved ->
-            recordAlarmReadyIfReady(saved)
-            rememberVoiceUsed(draft.voiceProfileId)
-            rememberMessageChoiceUsed(draft)
-            com.alarmtalk.app.data.recordContentSelected(getApplication(), saved, ownerUserId)
-            requestCloneContentSupplementIfNeeded(saved, previous)
-            // 생성과 동일 — 성공 토스트는 생략하고, 고친 알람이 언제 우는지만 아래에 잠깐(§7).
-            noteRingInApplied(saved)
-            onDone()
-        }.onFailure { error ->
-            if (error is DuplicateAlarmTimeException) {
-                promptReplaceDuplicateAlarm(error) {
-                    updateAlarm(alarmId, draft, replaceExisting = true, onDone)
-                }
+                message = userFacingError(error, str(R.string.msg_alarm_save_failed))
             } else {
                 AlarmTalkLog.reportError("Failed to update alarm id=$alarmId", error)
-                message = userFacingError(error, getApplication<Application>().getString(R.string.msg_alarm_update_failed))
+                message = userFacingError(error, str(R.string.msg_alarm_update_failed))
             }
         }
       } finally {
@@ -202,7 +173,7 @@ internal fun MainViewModel.setAlarmEnabled(alarmId: String, enabled: Boolean) {
             noteRingInApplied(updated)
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to change alarm enabled id=$alarmId", error)
-            message = userFacingError(error, getApplication<Application>().getString(R.string.msg_alarm_toggle_failed))
+            message = userFacingError(error, str(R.string.msg_alarm_toggle_failed))
         }
     }
 }
@@ -216,7 +187,7 @@ internal fun MainViewModel.deleteAlarm(alarmId: String) {
             applyRingInEvent(RingInEvent.Deleted(alarmId))
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to delete alarm id=$alarmId", error)
-            message = userFacingError(error, getApplication<Application>().getString(R.string.msg_alarm_delete_failed))
+            message = userFacingError(error, str(R.string.msg_alarm_delete_failed))
         }
     }
 }

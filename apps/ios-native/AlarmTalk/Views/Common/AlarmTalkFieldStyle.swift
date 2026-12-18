@@ -15,7 +15,7 @@ import SwiftUI
 ///     그전에는 48 · 14 · 시스템 글꼴이라 목소리 등록 칸이 안드로이드보다 낮고 글자가 SF 였다).
 ///
 /// 쓰는 곳은 목소리 등록 세부 정보의 칸들이다(이름·나를 부를 이름·관계 직접 입력). 버튼과 한 줄에 나란히 두는 칸이 생기면
-/// 그 자리는 컴팩트 칸(48 — `AlarmTalkControl.height`)을 따로 쓴다.
+/// 그 자리는 컴팩트 칸(48 — 안드로이드 `WakerControlHeight`)을 따로 쓴다.
 struct AlarmTalkFieldStyle: ViewModifier {
     @Environment(\.voiceAlarmTheme) private var theme
 

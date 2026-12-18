@@ -48,7 +48,7 @@ const TTL_BATCH_SIZE = 10;
  */
 const REFRESH_RESERVATION_ON_CONFLICT = 'ON CONFLICT(kind, ref) DO UPDATE SET id = excluded.id';
 
-export type ExternalDeletionKind = 'elevenlabs_voice' | 'r2_object';
+type ExternalDeletionKind = 'elevenlabs_voice' | 'r2_object';
 
 /**
  * 큐 일괄 적재 — ref 하나당 INSERT 를 날리면 자산이 많은 목소리 삭제(사전렌더 21클립×언어

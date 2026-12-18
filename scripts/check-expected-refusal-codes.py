@@ -39,6 +39,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
 
+from localization_lexers import blank_comments, string_end
+
 ROOT = Path(__file__).resolve().parents[1]
 
 SHARED = ROOT / "packages/shared/src/schemas/error-codes.ts"
@@ -97,63 +99,6 @@ IOS_SPEC = Spec(
     shape_hint='static let expectedRefusalCodes: Set<String> = ["…", …]',
     nested_comments=True,
 )
-
-
-def string_end(text: str, i: int) -> int:
-    """`text[i]` 에서 시작하는 문자열 리터럴이 끝난 다음 위치. 세 겹 따옴표(여러 줄 문자열)도 다룬다."""
-    n = len(text)
-    if text.startswith('"""', i):
-        end = text.find('"""', i + 3)
-        return n if end == -1 else end + 3
-    quote = text[i]
-    j = i + 1
-    while j < n:
-        if text[j] == "\\":
-            j += 2
-            continue
-        if text[j] == quote:
-            return j + 1
-        if text[j] == "\n" and quote != "`":
-            return j  # 닫히지 않은 한 줄 문자열 — 줄 끝에서 멈춘다
-        j += 1
-    return n
-
-
-def blank_comments(text: str, nested: bool) -> str:
-    """주석을 공백으로 지운다(줄바꿈·길이는 그대로). 문자열 안의 `//`·`/*` 는 주석이 아니다."""
-    out = list(text)
-    n = len(text)
-
-    def blank(start: int, end: int) -> None:
-        for k in range(start, end):
-            if out[k] != "\n":
-                out[k] = " "
-
-    i = 0
-    while i < n:
-        if text.startswith("//", i):
-            end = text.find("\n", i)
-            end = n if end == -1 else end
-            blank(i, end)
-            i = end
-        elif text.startswith("/*", i):
-            depth, j = 1, i + 2
-            while j < n and depth > 0:
-                if nested and text.startswith("/*", j):
-                    depth += 1
-                    j += 2
-                elif text.startswith("*/", j):
-                    depth -= 1
-                    j += 2
-                else:
-                    j += 1
-            blank(i, j)
-            i = j
-        elif text[i] in "\"'`":
-            i = string_end(text, i)
-        else:
-            i += 1
-    return "".join(out)
 
 
 def blank_strings(text: str) -> str:
@@ -219,7 +164,7 @@ class Found:
 def find_declarations(spec: Spec, files: Iterable[Tuple[str, str]]) -> List[Found]:
     found: List[Found] = []
     for path, text in files:
-        no_comments = blank_comments(text, spec.nested_comments)
+        no_comments = blank_comments(text, nested=spec.nested_comments, quotes="\"'`")
         code = blank_strings(no_comments)
         for match in spec.declaration.finditer(code):
             where = f"{path}:{code.count(chr(10), 0, match.start()) + 1}"

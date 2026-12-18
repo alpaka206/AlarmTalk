@@ -79,9 +79,8 @@ final class LoginViewModelTests: XCTestCase {
     }
 
     func testPlanTierOrdering() {
-        XCTAssertTrue(PlanTier.personal.meetsOrExceeds(.free))
-        XCTAssertTrue(PlanTier.personal.meetsOrExceeds(.personal))
-        XCTAssertFalse(PlanTier.free.meetsOrExceeds(.personal))
+        XCTAssertTrue(PlanTier.personal.isPaid)
+        XCTAssertFalse(PlanTier.free.isPaid)
         XCTAssertEqual(PlanTier.allCases, [.free, .personal])
     }
 }

@@ -5,7 +5,7 @@ const SECRET = 'test-secret-at-least-32-chars-long!';
 
 describe('appJwt', () => {
   it('서명한 토큰은 같은 시크릿으로 검증 성공', async () => {
-    const token = await signAppJwt({ sub: 'u1', email: 'u@test.com', name: 'kim' }, SECRET);
+    const token = await signAppJwt({ sub: 'u1', email: 'u@test.com' }, SECRET);
     const payload = await verifyAppJwt(token, SECRET);
     expect(payload.sub).toBe('u1');
     expect(payload.email).toBe('u@test.com');

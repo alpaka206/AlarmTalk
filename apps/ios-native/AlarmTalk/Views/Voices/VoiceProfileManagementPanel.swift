@@ -28,7 +28,7 @@ struct VoiceProfileManagementPanel: View {
     @Binding var monthlyLimitNoticeOpen: Bool
 
     /// Phase 4-D1: PlanGate "결제 화면으로" 를 눌렀을 때 호출되는 라우팅 콜백.
-    /// 부모가 MainTabsView 의 `auxiliaryScreen = .billing` 으로 chain 한다.
+    /// 부모가 MainTabsView 의 `billingPresented = true` 으로 chain 한다.
     /// 시트 충돌을 피하기 위해 본 화면의 시트를 먼저 닫고, 다음 runloop 에서
     /// 부모가 BillingPanel 시트를 띄우는 패턴을 사용한다.
     var onRequestBilling: (() -> Void)? = nil
@@ -97,11 +97,7 @@ struct VoiceProfileManagementPanel: View {
         // '세션이 free 면 모름을 낙관하지 않는다' 는 **판정기 안으로 옮겼다**(2026-09-01 리뷰,
         // 안드로이드 `ui/util/PlatformAndLabelUtils.kt` 와 같은 규칙) — 같은 규칙을 화면마다
         // 손으로 쓰면 또 갈라진다.
-        PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(
-            subscriptionResponse: billing.subscription,
-            storeTier: subscriptions.currentTier,
-            user: auth.session?.user
-        ))
+        PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(billing: billing, subscriptions: subscriptions, auth: auth))
     }
 
     var body: some View {
@@ -159,7 +155,7 @@ struct VoiceProfileManagementPanel: View {
         // 내 목소리 행의 ⋮ — 안드로이드와 같은 **바텀시트**(제목 = 목소리 이름, 취소 행 없음 — 바깥 탭·끌어내리기가 닫기다).
         // 안드로이드 `ui/voices/VoiceProfileRowComponents.kt` 의 `VoiceProfileMenuSheet`. 예전에는 시스템 액션시트였다.
         .bottomSheet(
-            isPresented: Binding(get: { actionSheetTarget != nil }, set: { if !$0 { actionSheetTarget = nil } }),
+            isPresented: Binding(presenting: $actionSheetTarget),
             onDismiss: { actionSheetTarget = nil }
         ) {
             SelectionSheet(
@@ -231,10 +227,7 @@ struct VoiceProfileManagementPanel: View {
         // 삭제가 조용히 실패한다. 안드로이드는 선택지를 주지 않고 **항상 강등 삭제**다.
         .alert(
             monthlyExhausted ? String(localized: "정말 삭제할까요?") : String(localized: "목소리 삭제"),
-            isPresented: Binding(
-                get: { deleteTarget != nil },
-                set: { if !$0 { deleteTarget = nil } }
-            ),
+            isPresented: Binding(presenting: $deleteTarget),
             presenting: deleteTarget
         ) { profile in
             Button(String(localized: "삭제"), role: .destructive) {
@@ -580,7 +573,7 @@ struct VoiceProfileManagementPanel: View {
 
     /// `.alert` 는 `item:` 형태가 없어 Bool 바인딩으로 감싼다.
     private var renameAlertBinding: Binding<Bool> {
-        Binding(get: { editTarget != nil }, set: { if !$0 { editTarget = nil } })
+        Binding(presenting: $editTarget)
     }
 }
 

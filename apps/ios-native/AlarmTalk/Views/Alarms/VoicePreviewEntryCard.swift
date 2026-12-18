@@ -40,11 +40,7 @@ struct VoicePreviewEntryCard: View {
             // 무료 확인은 배너와 같은 신호다 — 이번 실행의 서버·스토어 답만 센다(`ListEndBannerAd.shows` 주석).
             confirmedFree: billing.entitlementSnapshotComplete && subscriptions.hasLoadedEntitlements
                 && !subscriptions.purchaseStartedThisRun
-                && PaidVoiceGate.resolve(snapshot: PaidVoiceGate.liveSnapshot(
-                    subscriptionResponse: billing.subscription,
-                    storeTier: subscriptions.currentTier,
-                    user: auth.session?.user
-                )) == .notEntitled,
+                && PaidVoiceGate.resolve(snapshot: PaidVoiceGate.liveSnapshot(billing: billing, subscriptions: subscriptions, auth: auth)) == .notEntitled,
             // 목록은 번들 기본 목소리로 시작한다 — 비어 있지 않다고 받은 것이 아니다. 이번 실행에 서버가 확정해 준 목록만 센다.
             voicesLoaded: voiceStudio.accessibleVoicesAreAuthoritative,
             hasOwnVoice: voiceStudio.profiles.contains { $0.isSystem != true },

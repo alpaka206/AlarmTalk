@@ -257,12 +257,7 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
     /// ABBREV_WEEKDAY|NO_YEAR)` 로 만든다. 라벨(알람 이름) 대신 이걸 두는 게 의도다 —
     /// 기본 시계 앱의 라벨보다 '언제 울리나' 가 실용적이라서.
     func nextFireDateLabel() -> String {
-        // ⚠ **로케일을 고정하지 말 것.** 사용자에게 보여 주는 날짜라 기기 언어를 따라야 한다
-        // (안드로이드는 어디에서도 로케일을 고정하지 않는다). 기계 파싱용 포맷터만
-        // `en_US_POSIX` 를 쓴다.
-        let formatter = DateFormatter()
-        formatter.locale = .autoupdatingCurrent
-        formatter.setLocalizedDateFormatFromTemplate("MMMEd")
+        let style = Date.FormatStyle.alarmMonthDayWeekday
         // ⚠ **꺼진 알람은 저장된 시각이 아니라 다시 계산한 다음 울림을 말한다**(2026-10-29 두 앱 비교 — 안드로이드
         //   `ui/components/ControlsAndPermissions.kt` 의 `AlarmRow` 짝). 끄거나 한 번 울고 꺼진 알람은 `fireAtMillis` 를 그대로
         //   둔다 — 그 값을 읽으면 어제 울린 일회성·지난주에 끈 반복 알람이 지난 날짜를 보였다. 켜진 알람은 실제 예약값이다.
@@ -271,9 +266,9 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
                nowMillis: Date().epochMillis,
                isHoliday: { LocalHolidayCalendar.isHoliday($0) }
            ) {
-            return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(next) / 1000.0))
+            return Date(timeIntervalSince1970: TimeInterval(next) / 1000.0).formatted(style)
         }
-        return formatter.string(from: nextFireDate)
+        return nextFireDate.formatted(style)
     }
 
     /// AlarmKit UUID 호환 헬퍼.
@@ -781,5 +776,24 @@ extension LocalAlarmRecord {
         if let bucket = bucketId.nilIfBlank { return bucket.trimmingCharacters(in: .whitespaces) }
         if voiceRandomPrompt { return voiceRandomContext.nilIfBlank?.trimmingCharacters(in: .whitespaces) ?? "preset" }
         return "manual"
+    }
+}
+
+extension Date.FormatStyle {
+    /// 알람 날짜 표기 — "6월 9일 (화)" / "Tue, Jun 9" / "6月9日(火)"(기기 로케일의 '월 일 요일'). 알람 행의 다음 울림
+    /// (`LocalAlarmRecord.nextFireDateLabel`)과 편집기의 한 번만 알람 요약(`AlarmEditorSheet.repeatSummary`)이 쓴다.
+    /// 예전 두 DateFormatter 템플릿(`MMMEd` / `MMMd EEE`)과 글자까지 같다(2026-12-18 ko·en·ja 외 8개 로케일 400일 비교,
+    /// 고정 테스트 `DisplayDateFormatTests`).
+    ///
+    /// ⚠ **로케일을 고정하지 말 것.** 사용자에게 보여 주는 날짜라 기기 언어를 따라야 한다
+    /// (안드로이드는 어디에서도 로케일을 고정하지 않는다). 기계 파싱용 포맷터만 `en_US_POSIX` 를 쓴다.
+    static var alarmMonthDayWeekday: Date.FormatStyle {
+        alarmMonthDayWeekday(locale: .autoupdatingCurrent)
+    }
+
+    /// 위와 같다 — 로케일만 받는다(테스트가 ko·en·ja 를 고정한다). 달력은 그 로케일의 것(DateFormatter 의 기본과 같다).
+    static func alarmMonthDayWeekday(locale: Locale, timeZone: TimeZone = .autoupdatingCurrent) -> Date.FormatStyle {
+        Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: timeZone)
+            .month(.abbreviated).day().weekday(.abbreviated)
     }
 }

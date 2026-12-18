@@ -125,7 +125,8 @@ export const ERROR_CODES = [
   'PLAY_CANCEL_FAILED',
   'PLAY_REVOKE_FAILED',
   'STORE_CANCEL_UNSUPPORTED',
-  // 알람 공통 검증 (alarm-helpers.ts)
+  // 알람 공통 검증 — 옛 앱의 알람 올리기(`/alarm`)가 내던 코드. 1.3 강제 업데이트 뒤 그 라우트를 지웠지만 코드는 계약이라
+  // 남긴다(`INVALID_BUCKET_ID`·`INVALID_MESSAGE_ID`·`INVALID_VOICE_PROFILE_ID` 는 다른 라우트도 낸다).
   'INVALID_ALARM_MODE',
   'INVALID_BUCKET_ID',
   // 응원 테마의 다양하게/고정 값(`cheer_mode`·`cheer_pinned_content_id`)이 어긋났다 — 스펙 voice-and-message §5-4.
@@ -139,8 +140,8 @@ export const ERROR_CODES = [
   'INVALID_VIBRATION_PATTERN',
   'INVALID_VOICE_PROFILE_ID',
   'INVALID_WAKE_MODE',
-  // 알람 쓰기 (alarm-mutation.ts) — 옛 앱의 올리기를 저장 없이 받는 호환 경로다(2026-10-29 서버 알람 사본 삭제). 행이 없으니
-  // `ALARM_NOT_FOUND`·`ALARM_DELETE_FAILED`·`NO_UPDATE_FIELDS` 는 더 나가지 않아 뺐다.
+  // 알람 쓰기 — 옛 앱의 올리기 호환 경로가 내던 코드(라우트는 1.3 강제 업데이트 뒤 지웠다). `ALARM_NOT_FOUND`·
+  // `ALARM_DELETE_FAILED`·`NO_UPDATE_FIELDS` 는 2026-10-29 서버 알람 사본과 함께 뺐다.
   'INVALID_ALARM_ID',
   'MESSAGE_NOT_FOUND',
   /** `POST /alarm` 의 `target_user_id` 가 남의 계정이다 — 남에게 보내는 알람은 없다(옛 앱의 가족 알람 보내기). */

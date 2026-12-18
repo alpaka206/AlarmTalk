@@ -2,9 +2,9 @@
 // 요청이 실제 워커(인증·동의 미들웨어 포함)와 실제 libSQL 위에서 기대하던 모양의 답을 받는지 본다. 옛 앱은 실패한
 // 응답을 재시도·경고·디코더 실패로 다루므로, 기능을 없앤 자리도 응답의 모양은 지킨다(강제 업데이트가 끝나면 지운다).
 //
-// 라우트 단위 확인(목 DB)은 `alarm-compat`·`code`·`billing-query`·`voice-profile` 테스트에 있다. 여기서는 그것들이
-// 실제 체인에서도 같은지, 그리고 옛 앱이 함께 싣는 옛 칸(`target_user_id`·`is_shared`)이 아무것도 바꾸지 않는지 본다.
-// 서버 알람 사본은 #147 에서 지웠다 — 옛 앱의 알람 올리기는 저장 없이 되돌려 받는다.
+// 라우트 단위 확인(목 DB)은 `code`·`billing-query`·`voice-profile` 테스트에 있다. 여기서는 그것들이
+// 실제 체인에서도 같은지, 그리고 옛 앱이 함께 싣는 옛 칸(`is_shared`)이 아무것도 바꾸지 않는지 본다.
+// 서버 알람 사본은 #147 에서 지웠고, 옛 앱의 알람 올리기 경로도 1.3 강제 업데이트 뒤 지웠다(이제 404).
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient, type Client, type InStatement } from '@libsql/client';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -200,6 +200,10 @@ describe('강제 업데이트 뒤 지운 호환 응답 — 이제 코드가 있�
     ['GET', '/api/alarm?pagination=cursor&limit=50', undefined],
     ['GET', '/api/alarm/declined?since=2026-10-01T00:00:00Z', undefined],
     ['POST', `/api/alarm/${ALARM_ID}/decline`, undefined],
+    // 옛 앱(1.2.x)의 알람 올리기 — 1.3 강제 업데이트(안드로이드 39·iOS 15) 뒤 지웠다. 1.3 은 부르지 않는다.
+    ['POST', '/api/alarm', { time: '07:00', repeat_days: [], target_user_id: 'other', timezone: 'Asia/Seoul' }],
+    ['PATCH', `/api/alarm/${ALARM_ID}`, { is_active: false }],
+    ['DELETE', `/api/alarm/${ALARM_ID}`, undefined],
     ['POST', '/api/code/register', { code: 'INV-AAAA-BBBB-CCCC' }],
   ] as const)('%s %s', async (method, path, body) => {
     const res = await call(method, path, 'me', body);
@@ -216,37 +220,6 @@ describe('강제 업데이트 뒤 지운 호환 응답 — 이제 코드가 있�
     // 최상위 칸은 이게 전부다 — 기간 한정 개인 플랜·관리자 기간 지급의 칸은 2026-11-23 에 뺐다(옛 앱은 없으면 넘긴다).
     // `user_plan` 은 스토어를 다시 확인한 요청(`refresh_store=1`)에만 싣는다.
     expect(Object.keys(res.json).sort()).toEqual(['next_plan', 'plan', 'store_renewal_providers', 'subscription']);
-  });
-});
-
-describe('옛 앱이 싣는 가족 알람 칸(target_user_id)', () => {
-  it.each(['other', 'no-such-account'])(
-    'POST /alarm 이 남(%s)을 가리키면 403 NOT_CONNECTED — 알람 표를 부르지 않는다',
-    async (target) => {
-      const res = await call('POST', '/api/alarm', 'me', {
-        time: '07:00',
-        repeat_days: [],
-        target_user_id: target,
-        timezone: 'Asia/Seoul',
-      });
-      expect(res.status).toBe(403);
-      expect(res.json.error_code).toBe('NOT_CONNECTED');
-      expect(alarmTableSql()).toEqual([]);
-    },
-  );
-
-  it('자기 자신을 가리키면 받아 되돌려 주고 응답에 그 칸을 싣지 않는다 — 저장하지 않는다', async () => {
-    const res = await call('POST', '/api/alarm', 'me', {
-      time: '07:10',
-      repeat_days: [],
-      target_user_id: 'me',
-      timezone: 'Asia/Seoul',
-    });
-    expect(res.status).toBe(201);
-    expect(res.json.alarm).toMatchObject({ time: '07:10', timezone: 'Asia/Seoul' });
-    expect(res.json.alarm.id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(res.json.alarm).not.toHaveProperty('target_user_id');
-    expect(alarmTableSql()).toEqual([]);
   });
 });
 

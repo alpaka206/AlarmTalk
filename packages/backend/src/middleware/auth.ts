@@ -17,11 +17,12 @@ import type { ErrorCode } from '@alarmtalk/shared';
 import type { AppEnv } from '../types';
 import { jsonError } from '../lib/api-error';
 import { verifyAppJwt } from '../lib/jwt';
+import { getDB } from '../lib/db';
+import { logStructured } from '../lib/logger';
 
 interface TokenPayload {
   sub: string;
   email?: string;
-  name?: string;
   iss: string;
   aud: string;
   exp: number;
@@ -56,7 +57,6 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
     const verified: TokenPayload = {
       sub: app.sub,
       email: app.email,
-      name: app.name,
       iss: app.iss,
       aud: app.aud,
       exp: app.exp,
@@ -67,21 +67,17 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
     // 덮어쓰므로, 레거시 행 보조 매칭이 필요한 곳은 이 값을 쓴다.
     c.set('userLoginId', verified.sub);
     c.set('userId', verified.sub);
-    c.set('userEmail', verified.email || '');
-    c.set('userName', verified.name || '');
 
     // `userId`(JWT sub)와 `userIdPK`(users.id)는 이제 같은 값이다 — sub 이 users.id 로
     // 통일됐다(auth.ts). FK 참조(voice_profiles.user_id, messages.user_id, ...)에는
     // `userIdPK` 를 쓴다.
     try {
-      const { getDB } = await import('../lib/db');
       const db = getDB(c.env);
-      // sub 은 이제 항상 users.id 다. `OR google_id = ?` 는 이 변경 전에 발급돼 아직
-      // 만료되지 않은 토큰(sub = google_id)을 위한 한시적 폴백이며, 토큰 만료 주기가
-      // 한 번 지나면 제거할 수 있다.
+      // sub 은 언제나 users.id 다(2026-07-28 b05c6c195). 그 전에 sub = google_id 로 발급된 토큰을 받던 폴백
+      // (`OR google_id = ?`)은 2026-12-18 에 걷었다 — 그 토큰들은 수명이 7일이던 때 발급돼 2026-08-05 에 모두 끝났다.
       const found = await db.execute({
-        sql: 'SELECT id, google_id, deletion_status, token_epoch FROM users WHERE google_id = ? OR id = ?',
-        args: [verified.sub, verified.sub],
+        sql: 'SELECT id, google_id, deletion_status, token_epoch FROM users WHERE id = ?',
+        args: [verified.sub],
       });
       let pk: string;
       let googleId: string | null = null;
@@ -106,10 +102,6 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
       // user_id 에 google_id 가 저장된 과거 알람·메시지·목소리를 영영 못 찾고, 계정 삭제도
       // 그 행들을 남긴다. 구글 계정이 아니면(google_id 없음) sub 을 그대로 쓴다.
       if (googleId && googleId.trim() !== '') c.set('userLoginId', googleId);
-      // sub 이 google_id 인 구 토큰(이 브랜치 배포 전 발급분)이면 여기서 users.id 로
-      // 맞춘다. 정규화하지 않으면 users.id 로만 조회하는 하류 경로에서 자기 데이터를
-      // 못 찾는다 — 유료 구독이 null 로 보여 무료로 취급된다(그 결과 음성 알람이
-      // sound-only 로 강등된다).
       c.set('userId', pk);
 
       // 탈퇴 유예(pending_deletion) 계정은 **모든** 인증 API 사용을 차단한다(개인정보보호법 제21조, migrations #41 주석).
@@ -136,7 +128,6 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
       // 사용자 행 해석에 실패하면 탈퇴 유예(pending_deletion) 여부를 확인할 수 없다.
       // 이때 요청을 계속 처리(fail-open)하면 유예 계정이 차단을 우회할 수 있으므로,
       // 상태 확인 불가 시에는 요청을 거부한다(fail-closed). PII 는 로그에 남기지 않는다.
-      const { logStructured } = await import('../lib/logger');
       logStructured('error', {
         at: 'auth.user_resolve',
         error: err instanceof Error ? err.message : String(err),
@@ -158,7 +149,6 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
             : 'AUTH_VERIFICATION_FAILED';
     // 검증 실패 상세(토큰 발급자/audience)·구성 단서(GOOGLE_CLIENT_ID 설정 여부)를
     // 평문 콘솔에 남기면 토큰 위조 탐색에 악용될 수 있어, 코드만 구조화 로그로 남긴다.
-    const { logStructured } = await import('../lib/logger');
     logStructured('warn', { at: 'auth.verify_failed', code });
     return jsonError(c, 401, code, message);
   }

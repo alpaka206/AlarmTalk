@@ -1308,23 +1308,6 @@
         }
       }
     },
-    "날씨가 들어간 문구는 지역을 골라 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For phrases with weather, please choose a region."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "天気を含む文には、地域を選んでください。"
-          }
-        }
-      }
-    },
     "남성" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4288,23 +4271,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "占い情報"
-          }
-        }
-      }
-    },
-    "운세가 들어간 문구는 성별, 생년월일, 태어난 시간을 입력해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For phrases with fortune, please enter gender, date of birth, and time of birth."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "占いを含む文には、性別・生年月日・生まれた時間を入力してください。"
           }
         }
       }

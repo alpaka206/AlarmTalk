@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../src/types';
 import { createMockDB, fakeAuthMiddleware, jsonReq } from './helpers';
-import { resetSharedInMemoryVoiceStorage } from '@alarmtalk/voice';
 
 const V1 = '40000000-0000-4000-8000-000000000001';
 const V404 = '40000000-0000-4000-8000-0000000000ff';
@@ -50,7 +49,6 @@ function reqWithEnv(app: Hono<AppEnv>, r: Request) {
 
 beforeEach(() => {
   mockDB.reset();
-  resetSharedInMemoryVoiceStorage();
   mockCreateInstantClone.mockReset();
   mockDeleteVoice.mockReset();
   // 등록의 말소리 확인을 통과하는 전사(`MIN_SPEECH_TRANSCRIPT_CHARS` 자 이상). 막히는 쪽은 `voice-clone-speech-gate.test.ts`.

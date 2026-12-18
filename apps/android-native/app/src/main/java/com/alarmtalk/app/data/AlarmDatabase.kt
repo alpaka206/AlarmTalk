@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [AlarmEntity::class, HolidayEntity::class, UsageEventEntity::class],
-    version = 31,
+    version = 32,
     exportSchema = false,
 )
 abstract class AlarmDatabase : RoomDatabase() {
@@ -66,6 +66,7 @@ abstract class AlarmDatabase : RoomDatabase() {
                 MIGRATION_28_29,
                 MIGRATION_29_30,
                 MIGRATION_30_31,
+                MIGRATION_31_32,
             )
                 // ⚠ **`fallbackToDestructiveMigration()` 을 다시 넣지 말 것**(2026-08-18 제거).
                 //
@@ -99,7 +100,7 @@ abstract class AlarmDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE alarms ADD COLUMN remoteAlarmId TEXT")
                 db.execSQL("ALTER TABLE alarms ADD COLUMN lastSyncedAtMillis INTEGER")
-                db.execSQL("ALTER TABLE alarms ADD COLUMN syncState TEXT NOT NULL DEFAULT '${AlarmSyncStates.LOCAL_ONLY}'")
+                db.execSQL("ALTER TABLE alarms ADD COLUMN syncState TEXT NOT NULL DEFAULT 'local_only'")
             }
         }
 
@@ -139,7 +140,7 @@ abstract class AlarmDatabase : RoomDatabase() {
 
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE alarms ADD COLUMN origin TEXT NOT NULL DEFAULT '${AlarmOrigins.LOCAL_OWNED}'")
+                db.execSQL("ALTER TABLE alarms ADD COLUMN origin TEXT NOT NULL DEFAULT 'local_owned'")
                 db.execSQL("ALTER TABLE alarms ADD COLUMN alarmVolumePercent INTEGER NOT NULL DEFAULT 100")
                 db.execSQL("ALTER TABLE alarms ADD COLUMN alarmSoundUri TEXT")
                 db.execSQL("ALTER TABLE alarms ADD COLUMN alarmSoundLabel TEXT")
@@ -370,6 +371,59 @@ abstract class AlarmDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE alarms ADD COLUMN targetTimezone TEXT")
             }
         }
+
+        /**
+         * **아무도 읽지 않는 `alarms` 칸 여섯을 지운다**(2026-12-18) — 서버 알람 사본(2026-10-29, 서버 #147)과 함께 쓸모를
+         * 잃은 동기 칸 셋(`remoteAlarmId`·`lastSyncedAtMillis`·`syncState`), 27→28 뒤로 늘 `local_owned` 인 `origin`, 날짜
+         * 지정 알람(2026-11-09 제거)이 남긴 `targetDate`·`targetTimezone`. API 34 아래의 SQLite 에는 `DROP COLUMN` 이
+         * 없어 27→28 과 같은 방법으로 표를 새로 만든다 — CREATE 문은 Room 이 엔티티로 만든 것 그대로이고, 열은
+         * **이름으로** 옮긴다(기기마다 열 순서가 다를 수 있다). `alarms` 에는 인덱스가 없다.
+         * 회귀 테스트: `AlarmColumnCleanupMigrationTest`.
+         */
+        internal val MIGRATION_31_32 = object : Migration(31, 32) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `alarms_new`")
+                db.execSQL(CREATE_ALARMS_V32.replace("`alarms`", "`alarms_new`"))
+                db.execSQL("INSERT INTO alarms_new ($ALARM_COLUMNS_V32) SELECT $ALARM_COLUMNS_V32 FROM alarms")
+                db.execSQL("DROP TABLE alarms")
+                db.execSQL("ALTER TABLE alarms_new RENAME TO alarms")
+            }
+        }
+
+        /** Room 이 만든 v32 `alarms` CREATE 문 그대로(`AlarmDatabase_Impl.createAllTables`). */
+        internal const val CREATE_ALARMS_V32 =
+            "CREATE TABLE IF NOT EXISTS `alarms` (`id` TEXT NOT NULL, `label` TEXT NOT NULL, " +
+                "`hour` INTEGER NOT NULL, `minute` INTEGER NOT NULL, `fireAtMillis` INTEGER NOT NULL, " +
+                "`repeatDaysMask` INTEGER NOT NULL, `holidayOff` INTEGER NOT NULL, `snoozeEnabled` INTEGER NOT NULL, " +
+                "`snoozeMinutes` INTEGER NOT NULL, `snoozeRepeatLimit` INTEGER NOT NULL, " +
+                "`snoozeCount` INTEGER NOT NULL, `vibrationPattern` TEXT NOT NULL, `playMode` TEXT NOT NULL, " +
+                "`defaultAlarmSoundId` TEXT NOT NULL, `localAudioUri` TEXT, `audioCacheKey` TEXT, " +
+                "`rawAudioUri` TEXT, `voiceSource` TEXT NOT NULL, `voiceProfileId` TEXT, `voiceListenerTitle` TEXT, " +
+                "`voiceText` TEXT, `voiceCategory` TEXT, `voiceLanguage` TEXT, `voiceRandomPrompt` INTEGER NOT NULL, " +
+                "`voiceRandomContext` TEXT, `voiceWeatherCountry` TEXT, `voiceWeatherCity` TEXT, " +
+                "`voiceFortuneGender` TEXT, `voiceFortuneBirthDate` TEXT, `voiceFortuneBirthTime` TEXT, " +
+                "`dynamicVoicePreparedForFireAtMillis` INTEGER, `voiceRepeat` INTEGER NOT NULL, " +
+                "`voiceVolumePercent` INTEGER NOT NULL, `ttsMessageId` TEXT, `bucketId` TEXT, " +
+                "`bucketRotationIndex` INTEGER NOT NULL, `bucketClipKeysJson` TEXT, `bucketClipTextsJson` TEXT, " +
+                "`contextVariantIndex` INTEGER, `contextResolvedAtMillis` INTEGER, " +
+                "`alarmVolumePercent` INTEGER NOT NULL, `alarmSoundUri` TEXT, `alarmSoundLabel` TEXT, " +
+                "`alarmSoundEnabled` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, `state` TEXT NOT NULL, " +
+                "`createdAtMillis` INTEGER NOT NULL, `updatedAtMillis` INTEGER NOT NULL, `preLockPlayMode` TEXT, " +
+                "`preLockVoiceJson` TEXT, `ownerUserId` TEXT, `cheerMode` TEXT, `cheerPinnedContentId` TEXT, " +
+                "`cheerHistoryJson` TEXT, `cheerSelectionJson` TEXT, PRIMARY KEY(`id`))"
+
+        /** v32 의 열 — 위 CREATE 문과 같은 순서. */
+        internal const val ALARM_COLUMNS_V32 =
+            "id, label, hour, minute, fireAtMillis, repeatDaysMask, holidayOff, snoozeEnabled, snoozeMinutes, " +
+                "snoozeRepeatLimit, snoozeCount, vibrationPattern, playMode, defaultAlarmSoundId, localAudioUri, " +
+                "audioCacheKey, rawAudioUri, voiceSource, voiceProfileId, voiceListenerTitle, voiceText, " +
+                "voiceCategory, voiceLanguage, voiceRandomPrompt, voiceRandomContext, voiceWeatherCountry, " +
+                "voiceWeatherCity, voiceFortuneGender, voiceFortuneBirthDate, voiceFortuneBirthTime, " +
+                "dynamicVoicePreparedForFireAtMillis, voiceRepeat, voiceVolumePercent, ttsMessageId, bucketId, " +
+                "bucketRotationIndex, bucketClipKeysJson, bucketClipTextsJson, contextVariantIndex, " +
+                "contextResolvedAtMillis, alarmVolumePercent, alarmSoundUri, alarmSoundLabel, alarmSoundEnabled, " +
+                "enabled, state, createdAtMillis, updatedAtMillis, preLockPlayMode, preLockVoiceJson, ownerUserId, " +
+                "cheerMode, cheerPinnedContentId, cheerHistoryJson, cheerSelectionJson"
 
         /**
          * 커플·가족 이용권 폐지(2026-10-20) — [ReceivedAlarmConversionMigration]. 기본 라벨과 승격 기록에 기기

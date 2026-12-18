@@ -67,7 +67,7 @@ export function stockThemeForCategory(category: string): string {
   return stockContentSetForCategory(category)?.theme ?? category;
 }
 
-export interface StockContentInfo {
+interface StockContentInfo {
   contentId: string;
   setId: string;
   theme: string;
@@ -88,12 +88,3 @@ export function stockContentInfo(category: string | null | undefined, variant: n
 export function stockContentSet(setId: string): StockContentSet | undefined {
   return STOCK_CONTENT_SETS.find((set) => set.id === setId);
 }
-
-/** 응원 테마의 모든 항목 ID(옛 묶음 포함). 알람의 고정 문구 검증에 쓴다. */
-export const CHEER_CONTENT_IDS: ReadonlySet<string> = new Set(
-  STOCK_CONTENT_SETS.filter((set) => set.theme === 'cheer').flatMap((set) => set.items.map((item) => item.id)),
-);
-
-/** 응원 테마의 선택 방식 — `alarms.cheer_mode`. 값이 없으면 `vary` 로 읽는다. */
-export const CHEER_MODES = ['vary', 'pinned'] as const;
-export type CheerMode = (typeof CHEER_MODES)[number];

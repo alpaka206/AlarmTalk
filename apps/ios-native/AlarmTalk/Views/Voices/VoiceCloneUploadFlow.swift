@@ -257,10 +257,7 @@ struct VoiceCloneUploadFlow: View {
         }
         .alert(
             String(localized: "녹음을 확인해 주세요"),
-            isPresented: Binding(
-                get: { recordingReview != nil },
-                set: { if !$0 { recordingReview = nil } }
-            ),
+            isPresented: Binding(presenting: $recordingReview),
             presenting: recordingReview
         ) { _ in
             Button(String(localized: "다시 녹음")) {

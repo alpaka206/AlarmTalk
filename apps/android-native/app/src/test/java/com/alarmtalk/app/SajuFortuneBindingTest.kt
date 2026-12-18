@@ -1,11 +1,9 @@
 package com.alarmtalk.app
 
 import com.alarmtalk.app.data.AlarmEntity
-import com.alarmtalk.app.data.AlarmOrigins
 import com.alarmtalk.app.data.AlarmPlayModes
 import com.alarmtalk.app.data.AlarmStates
 import com.alarmtalk.app.data.CHEER_BUCKET_ID
-import com.alarmtalk.app.data.AlarmSyncStates
 import com.alarmtalk.app.data.DefaultAlarmSounds
 import com.alarmtalk.app.data.FORTUNE_BUCKET_ID
 import com.alarmtalk.app.data.SAJU_FORTUNE_CATEGORY
@@ -179,10 +177,6 @@ class SajuFortuneBindingTest {
         ttsMessageId = clipKeys.firstOrNull()?.removePrefix("stock_"),
         bucketId = FORTUNE_BUCKET_ID,
         bucketClipKeysJson = encodeBucketClipKeys(clipKeys),
-        remoteAlarmId = null,
-        lastSyncedAtMillis = null,
-        syncState = AlarmSyncStates.LOCAL_ONLY,
-        origin = AlarmOrigins.LOCAL_OWNED,
         alarmVolumePercent = 100,
         alarmSoundUri = null,
         alarmSoundLabel = null,

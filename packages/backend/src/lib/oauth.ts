@@ -1,4 +1,4 @@
-export interface ExternalTokenPayload {
+interface ExternalTokenPayload {
   sub: string;
   email?: string;
   email_verified?: boolean | string;

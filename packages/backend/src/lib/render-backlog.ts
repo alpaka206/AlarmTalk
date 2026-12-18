@@ -19,10 +19,10 @@ import { clampPage } from './validate';
  *  - `other` — 동적 문구·등록 미리듣기. 다시 굽지 않는다(요청마다 새로 만든다).
  */
 
-export const RERENDER_KINDS = ['system_stock', 'clone_prerender', 'manual', 'other'] as const;
+const RERENDER_KINDS = ['system_stock', 'clone_prerender', 'manual', 'other'] as const;
 export type RerenderKind = (typeof RERENDER_KINDS)[number];
 
-export const RERENDER_ACTION: Record<RerenderKind, 'publish_stock' | 'prerender_queue' | 'lazy_no_charge' | 'none'> = {
+const RERENDER_ACTION: Record<RerenderKind, 'publish_stock' | 'prerender_queue' | 'lazy_no_charge' | 'none'> = {
   system_stock: 'publish_stock',
   clone_prerender: 'prerender_queue',
   manual: 'lazy_no_charge',
@@ -50,7 +50,7 @@ const PUBLISHED_FROM_SQL = `FROM generated_audio_assets ga
   WHERE m.retired_at IS NULL
     AND (ga.render_revision IS NULL OR ga.render_revision <> ?)`;
 
-export interface RerenderBacklogRow {
+interface RerenderBacklogRow {
   kind: RerenderKind;
   /** `legacy` = 지문 이전(설정 미상), `stale` = 다른 세대. */
   state: 'legacy' | 'stale';
@@ -85,7 +85,7 @@ export async function readRerenderBacklog(db: DbExecutor, currentRevision: strin
     });
 }
 
-export interface RerenderTarget {
+interface RerenderTarget {
   messageId: string;
   voiceProfileId: string;
   language: string;

@@ -44,7 +44,6 @@ class RecordingQualityAnalyzerTest {
         val verdict = RecordingQualityAnalyzer.analyze(recording(20, speechDbfs = -22.0), minimum)
         assertTrue("$verdict", verdict is RecordingQualityVerdict.Passed)
         val metrics = verdict.metrics!!
-        assertEquals(SpeechDetectionMethod.BASIC_SIGNAL, metrics.method)
         assertTrue("speech=${metrics.speechMillis}", metrics.speechMillis in 15_000L..16_500L)
         assertTrue("silence=${metrics.silenceRatio}", metrics.silenceRatio < RecordingQualityThresholds.MOSTLY_SILENT_RATIO)
     }
@@ -114,32 +113,19 @@ class RecordingQualityAnalyzerTest {
     }
 
     @Test
-    fun aPluggedDetectorDecidesSpeechTimeAndIsNamed() {
-        val samples = recording(20, speechDbfs = -22.0)
-        val verdict = RecordingQualityAnalyzer.analyze(samples, minimum, voiceActivityDetector = { _, _ -> 1_000L })
-        verdict as RecordingQualityVerdict.Advisory
-        assertEquals(SpeechDetectionMethod.VAD, verdict.metrics.method)
-        assertEquals(listOf(RecordingAdvisory.LITTLE_SPEECH), verdict.advisories)
-        // 검출기가 이 기기에서 돌지 못하면(null) 기본 신호 검사다 — 'VAD' 로 꾸미지 않는다.
-        val fallback = RecordingQualityAnalyzer.analyze(samples, minimum, voiceActivityDetector = { _, _ -> null })
-        assertEquals(SpeechDetectionMethod.BASIC_SIGNAL, fallback.metrics!!.method)
-    }
-
-    @Test
     fun diagnosticsCarryOnlyNumbersAndCodes() {
         val verdict = RecordingQualityAnalyzer.analyze(recording(20, speechDbfs = -47.0, noiseDbfs = -72.0), minimum)
         val diagnostics = verdict.diagnostics()
         assertEquals(
             setOf(
-                "verdict", "advisories", "method", "duration_ms", "speech_ms", "silence_pct", "peak_dbfs",
+                "verdict", "advisories", "duration_ms", "speech_ms", "silence_pct", "peak_dbfs",
                 "speech_rms_dbfs", "clipping_permille",
             ),
             diagnostics.keys,
         )
         assertEquals("advisory", diagnostics["verdict"])
         assertEquals("quiet", diagnostics["advisories"])
-        assertEquals("basic_signal", diagnostics["method"])
-        diagnostics.filterKeys { it !in setOf("verdict", "advisories", "method") }.values.forEach {
+        diagnostics.filterKeys { it !in setOf("verdict", "advisories") }.values.forEach {
             assertTrue("$it", it is Number)
         }
     }

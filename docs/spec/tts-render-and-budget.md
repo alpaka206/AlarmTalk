@@ -75,9 +75,9 @@ ElevenLabs 키는 **dev·prod 공용**이고 한 계정의 한도를 나눠 쓴�
 
 | 설정(워커 변수 · 스크립트 환경 변수) | 뜻 | 비어 있으면 |
 | --- | --- | --- |
-| `TTS_DEV_MONTHLY_CHAR_BUDGET` | dev(운영이 아닌 환경)의 KST 월 합성 글자 상한. **dev 전용** — 동기화 스크립트가 운영에 올리기를 거절하고, 워커도 운영에서는 읽지 않는다 | dev 요청은 막지 않는다. 워커 dev 의 대량 작업 계획은 dry-run |
-| `TTS_RERENDER_BATCH_MAX_CHARS` | 대량 작업 한 회차의 글자 상한 | 대량 작업은 dry-run |
-| `TTS_RERENDER_CONCURRENCY` | 대량 작업의 동시 합성 수 | 대량 작업은 dry-run |
+| `TTS_DEV_MONTHLY_CHAR_BUDGET` | dev(운영이 아닌 환경)의 KST 월 합성 글자 상한. **dev 전용** — 동기화 스크립트가 운영에 올리기를 거절하고, 워커도 운영에서는 읽지 않는다 | dev 요청은 막지 않는다 |
+| `TTS_RERENDER_BATCH_MAX_CHARS` | 대량 작업 한 회차의 글자 상한 — **로컬 스크립트의 환경 변수**(워커 변수가 아니다) | 대량 작업은 dry-run |
+| `TTS_RERENDER_CONCURRENCY` | 대량 작업의 동시 합성 수 — **로컬 스크립트의 환경 변수** | 대량 작업은 dry-run |
 | `TTS_PROVIDER_REMAINING_ALERT_CHARS` | 공급자 계정의 남은 글자가 이 밑이면 경보 | 공급자를 조회하지 않는다 |
 
 - 값은 양의 정수만 받는다. 빈 값·0·음수·소수는 '정하지 않음' 이다. 코드에 기본값을 두지 않는다.
@@ -128,10 +128,9 @@ ElevenLabs 키는 **dev·prod 공용**이고 한 계정의 한도를 나눠 쓴�
 - `GET /admin/tts/render-backlog` — 지금 게시 중인 렌더(문구 행이 그 오브젝트를 가리키고 은퇴하지 않은 것) 중 세대가
   지금과 다른 것을 **종류 × 상태(stale·legacy)** 별 개수와 예상 글자로 센다. 제자리 교체로 밀려난 옛 원장 행은 세지
   않는다. `?kind=`(`system_stock`·`clone_prerender`·`manual`·`other`)를 주면 그 종류의 대상 목록 한 쪽(`limit` ≤ 100,
-  `offset` ≥ 0 — 식별자와 글자 수만, 문구 원문 없음), `?legacy=1` 은 지문 이전 행도 넣는다. 응답의 `plan` 은 지금
-  예산으로 한 회차를 고른 결과다(`mode`·빠진 설정 이름·고른/남은 글자) — **합성하지 않는다.** 계획은 **클립 하나하나로**
-  세운다(종류를 안 고르면 미리 굽는 종류마다 첫 쪽을 모은다) — 종류 합을 한 덩어리로 넣으면 회차 상한보다 큰 합이 통째로
-  미뤄져 '이번 회차 0' 으로 보였다. 남은 글자는 그 쪽 밖의 몫까지 넣어 전체 필요량에서 뺀다.
+  `offset` ≥ 0 — 식별자와 글자 수만, 문구 원문 없음), `?legacy=1` 은 지문 이전 행도 넣는다. **합성하지 않는다.**
+  (한 회차 계획 `plan` 을 워커 변수로 세워 싣던 것은 2026-12-18 에 걷었다 — 대량 굽기는 로컬 스크립트가 하고, 회차 상한·동시
+  수도 그 스크립트가 읽는다. 워커가 쓰지 않는 숫자를 워커 비밀로 두고 있었다.)
 - `GET /admin/tts/usage` — 장부(기본 31일, `?days=` 1~100), 예산 설정, 클론 슬롯. `?provider=1` 이면 공급자 잔여도
   조회한다(문턱을 정했을 때만).
 
@@ -163,7 +162,8 @@ ElevenLabs 키는 **dev·prod 공용**이고 한 계정의 한도를 나눠 쓴�
 | 원장에 지문 적기 | `routes/tts.ts`(직접 입력·동적·미리듣기), `lib/stock-clips.ts` 의 `generateStockClip`, `lib/stock-clip-replace.ts`, `scripts/publish-stock-clips.ts` | — | — |
 | 서비스 재렌더도 한 번 센다(2026-10-27) — 판정은 장부 갈래 전용 | `routes/tts.ts` 의 `serviceRerender`(캐시 미스 뒤 — `usageKind` 만 고른다) → `reserveManualGeneration` 은 갈래와 무관 · 회귀 `test/tts.test.ts` 「렌더 지문과 서비스 재렌더」 | 서버 응답 `charged_source` 를 사용 기록에 그대로 싣는다 | 같음 |
 | 옛 행의 논리 키 채우기 | `routes/tts.ts` 캐시 히트 갈래 | — | — |
-| 예산 설정·dev 월 예산·대량 작업 계획 | `lib/tts-budget.ts`(`checkDevBudget`·`planBulkRerender`), `src/index.ts` 사전렌더 cron, `scripts/prerender-stock-preview.ts` | — | — |
+| 예산 설정·dev 월 예산 | `lib/tts-budget.ts`(`checkDevBudget`·`holdDevBudget`), `src/index.ts` 사전렌더 cron | — | — |
+| 대량 작업 계획(로컬) | `scripts/bulk-render.ts`(`planBulkRerender`·`runWithConcurrency`) ← `scripts/prerender-stock-preview.ts` | — | — |
 | dev 전용 예산 키 | `scripts/worker-secret-keys.ts` 의 `DEV_ONLY_SECRET_KEYS` | — | — |
 | 사용량 장부 | `lib/tts-usage.ts`, `lib/voice-recover.ts`(재등록 지연) | — | — |
 | 공급자 잔여 경보 | `lib/tts-provider-quota.ts`, `src/index.ts` 의 `scheduled.tts_provider_remaining` | — | — |

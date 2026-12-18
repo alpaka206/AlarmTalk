@@ -7,7 +7,8 @@ struct AlarmTalkApp: App {
     /// SwiftUI `App` 에는 원격 알림 콜백이 없어 델리게이트로 받는다.
     @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(AlarmTalkThemeMode.storageKey) private var themeModeRaw = AlarmTalkThemeMode.system.rawValue
+    // 저장값은 rawValue 문자열 그대로다(키 `theme_mode`) — 모르는 값이면 기본값(.system)으로 읽는다.
+    @AppStorage(AlarmTalkThemeMode.storageKey) private var themeMode: AlarmTalkThemeMode = .system
 
     // 화면 확인 모드(-UIPreviewSeed)에서는 **임시 파일**을 쓴다 — 표본 알람이 진짜
     // 저장소에 남으면 다음 실행에서 사용자 알람으로 취급돼 서버에 올라간다
@@ -484,7 +485,7 @@ struct AlarmTalkApp: App {
             // 안 보인다. 기본값이 `.system` 이라 **출고 상태가 그랬다.**
             // (다크 아이폰에서는 우연히 멀쩡해서 캡처로도 안 잡혔다.)
             .modifier(PreferredColorSchemeIfSet(
-                scheme: AlarmTalkThemeMode.normalized(themeModeRaw).preferredColorScheme
+                scheme: themeMode.preferredColorScheme
             ))
         }
         // **앱에 들어온 것을 센다** — 진입 번호의 유일한 출처(`AppEntrySignal`). 콜드 스타트의
@@ -1068,7 +1069,7 @@ struct AlarmTalkApp: App {
         // 남긴 채 plan 만 회수)에서 이 자리가 유료로 읽혀 **잠그지 않을 뿐 아니라 아래 복원
         // 갈래로 빠져 이미 잠긴 알람까지 되돌렸다.** 되돌릴 수 없는 판단은 판정기가 한다.
         // 스토어는 지금 StoreKit 이 들고 있는 값이 곧 1단이라 따로 본다(기한 불필요).
-        let storeSaysPaid = subscriptions.currentTier.meetsOrExceeds(.personal)
+        let storeSaysPaid = subscriptions.currentTier.isPaid
         let snapshot = AccessSnapshot(
             subscriptionResponse: billing.subscription,
             storePlanKey: nil,

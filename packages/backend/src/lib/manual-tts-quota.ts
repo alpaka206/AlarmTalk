@@ -28,7 +28,7 @@ const USER_PLAN_TO_KEY: Record<string, string> = {
 
 // 월 경계는 KST(UTC+9) 기준(`KST_MONTH_SQL`). voice_profile_change_ledger 와 동일 규약.
 
-export interface ManualTtsPool {
+interface ManualTtsPool {
   // 풀 식별자 — 본인 PK.
   poolKey: string;
   // 판정된 플랜 key(personal) 또는 null.
@@ -99,7 +99,7 @@ export async function readManualTtsUsage(db: DbExecutor, poolKey: string): Promi
   return res.rows.length > 0 ? Number(res.rows[0]!.used_count ?? 0) : 0;
 }
 
-export interface ManualTtsReservation {
+interface ManualTtsReservation {
   ok: boolean;
   used: number;
   limit: number;

@@ -1,6 +1,7 @@
 import AVFoundation
 import CryptoKit
 import Foundation
+import Synchronization
 
 // MARK: - CachedVoiceAudio (legacy compat)
 
@@ -96,23 +97,16 @@ enum AudioCacheError: LocalizedError {
 /// 그래서 관측자는 [current] 하나이고 **`@TaskLocal`** 이다 — 재는 쪽의 작업 범위 안에서
 /// 일어난 스캔만 센다. `Task.detached` 는 태스크 로컬을 **물려받지 않으므로** 그 청소는
 /// 여기 새지 않는다. 아무도 재고 있지 않으면 `nil` 이라 증가 비용도 없다.
-final class AudioCacheScanCounter: @unchecked Sendable {
+final class AudioCacheScanCounter: Sendable {
     /// 지금 재고 있는 관측자. 재는 쪽이 [measuringScans] 로 묶는 동안에만 채워진다.
     @TaskLocal static var current: AudioCacheScanCounter?
 
-    private let lock = NSLock()
-    private var value = 0
+    private let value = Mutex(0)
 
-    var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
+    var count: Int { value.withLock { $0 } }
 
     fileprivate func increment() {
-        lock.lock()
-        value += 1
-        lock.unlock()
+        value.withLock { $0 += 1 }
     }
 
     /// `body` 를 돌리고, **그 안에서 일어난** 전량 스캔 횟수를 함께 돌려준다.

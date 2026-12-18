@@ -85,7 +85,7 @@ export function parseDeveloperNotification(body: unknown): DeveloperNotification
   }
 }
 
-export type SubscriptionAction = 'entitle' | 'cancel_at_period_end' | 'deactivate';
+type SubscriptionAction = 'entitle' | 'cancel_at_period_end' | 'deactivate';
 
 /**
  * 재조회한 권위 상태(subscriptionState)와 만료시각으로 동기화 액션을 결정한다.

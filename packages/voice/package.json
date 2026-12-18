@@ -1,17 +1,13 @@
 {
   "name": "@alarmtalk/voice",
   "version": "0.1.0",
-  "description": "Voice audio helpers (loudness boost, pitch shift), the VoiceStorage port and the text-quality eval tool for the AlarmTalk monorepo",
+  "description": "Voice audio helpers (loudness boost, pitch shift) for the AlarmTalk monorepo",
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "eval": "node --experimental-strip-types text-quality/cli.ts"
-  },
-  "dependencies": {
-    "zod": "^4.6.7"
+    "test": "vitest run"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

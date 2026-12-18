@@ -95,7 +95,7 @@ export function parseDelimited(text: string): string[][] {
 }
 
 /** 머리줄 비교용 — 'Daily User Installs' · 'daily_user_installs' · ' DAILY USER INSTALLS ' 가 같은 값이 된다. */
-export function normalizeHeader(header: string): string {
+function normalizeHeader(header: string): string {
   return header.replace(/^\uFEFF/, '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 

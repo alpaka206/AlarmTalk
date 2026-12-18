@@ -86,7 +86,7 @@ export async function findActiveSubscriptionsByUserPk(
  * ⚠ 다중 활성 구독이 각각 다른 토큰에 묶인 경우까지 전부 가져온다 — 첫 구독의 토큰만
  * 취소하면 나머지 토큰이 계속 과금된다.
  */
-export interface SubscriptionStoreTransaction {
+interface SubscriptionStoreTransaction {
   provider: string;
   purchaseToken: string;
   productId: string;

@@ -41,13 +41,10 @@ func removeReplacementConflicts<Conflict>(
 }
 
 /// 인증은 사라져도 로컬 알람의 소유자와 임시 예약은 남는다. 그 행이 여전히 같은
-/// 편집본일 때만 되돌린다. 서버 응답의 메타데이터는 편집 세대에 포함하지 않는다.
+/// 편집본일 때만 되돌린다. 저장 시각은 편집 세대에 포함하지 않는다.
 private func sameStagedEdit(_ lhs: LocalAlarmRecord, _ rhs: LocalAlarmRecord) -> Bool {
     func snapshot(_ value: LocalAlarmRecord) -> LocalAlarmRecord {
         var copy = value
-        copy.remoteAlarmId = nil
-        copy.lastSyncedAtMillis = nil
-        copy.syncState = AlarmSyncState.localOnly.rawValue
         copy.updatedAtMillis = 0
         return copy
     }
@@ -79,7 +76,7 @@ func rollbackAlarmReplacement(
     if var previous {
         // 자동 만료가 소유자 미기록의 옛 행을 새겼을 때도 그 연결을 되돌리지 않는다.
         previous.ownerUserId = staged.ownerUserId
-        store.upsertPreservingServerSyncFields(previous)
+        store.upsertExcludingFromPromotion(previous)
     } else {
         // 재시도에 쓰는 음원은 남긴다. 반환된 캐시 키를 여기서 삭제하지 않는다.
         store.deleteByID(staged.id)

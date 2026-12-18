@@ -36,9 +36,9 @@ npm run test        # vitest
 ## 사용 예
 
 ```ts
-import { DisplayNameSchema } from "@alarmtalk/shared";
+import { normalizeDisplayName, VOICE_NAME_MAX_LENGTH } from "@alarmtalk/shared";
 
-const displayName = DisplayNameSchema.parse(input);
+const name = normalizeDisplayName(input); // 길이는 VOICE_NAME_MAX_LENGTH 와 견준다
 ```
 
 백엔드가 런타임 검증에 직접 사용한다. 네이티브 앱은 같은 상한과 정리 규칙을 각 언어의

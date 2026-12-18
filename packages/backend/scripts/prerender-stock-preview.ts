@@ -42,7 +42,7 @@ import { resolve, dirname } from 'node:path';
 import { STOCK_CLIP_PRESETS, systemStockTexts } from '../src/lib/stock-clips.ts';
 import { ELEVENLABS_TTS_OUTPUT_FORMAT } from '../src/lib/elevenlabs.ts';
 import { TTS_MODEL_ID, TTS_VOICE_SETTINGS } from '../src/lib/tts-model.ts';
-import { planBulkRerender, readTtsBudgetConfig, runWithConcurrency } from '../src/lib/tts-budget.ts';
+import { planBulkRerender, readBulkRenderConfig, runWithConcurrency } from './bulk-render.ts';
 import { speechCharacters } from '../src/lib/tts-usage.ts';
 import { argValue, hasFlag, readEnvVar } from './env-file.ts';
 import {
@@ -221,13 +221,10 @@ async function main(): Promise<void> {
     return;
   }
   // 예산 — 플래그가 환경 변수보다 앞선다. 값은 찍지 않는다(이름과 정했는지만).
-  const budget = readTtsBudgetConfig(
-    {
-      TTS_RERENDER_BATCH_MAX_CHARS: argValue('--max-chars') ?? process.env.TTS_RERENDER_BATCH_MAX_CHARS,
-      TTS_RERENDER_CONCURRENCY: argValue('--concurrency') ?? process.env.TTS_RERENDER_CONCURRENCY,
-    },
-    'script',
-  );
+  const budget = readBulkRenderConfig({
+    TTS_RERENDER_BATCH_MAX_CHARS: argValue('--max-chars') ?? process.env.TTS_RERENDER_BATCH_MAX_CHARS,
+    TTS_RERENDER_CONCURRENCY: argValue('--concurrency') ?? process.env.TTS_RERENDER_CONCURRENCY,
+  });
   const plan = planBulkRerender(
     pending.map((t) => ({ target: t, characters: speechCharacters(providerTextFor(t.text)) })),
     budget,

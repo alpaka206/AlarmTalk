@@ -69,6 +69,15 @@ internal val KNOWN_CONSENT_TYPES =
     listOf("terms", "privacy", "age14", "marketing", "voice_biometric", "overseas_transfer")
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+    /**
+     * 앱 문자열 — 뷰모델이 스낵바·오류 문구를 만들 때 쓴다. 인자가 없으면 서식을 거치지 않는다(`getString(id)` 그대로 —
+     * 인자 없이 서식을 거치면 `%%` 같은 글자가 바뀐다).
+     */
+    internal fun str(@androidx.annotation.StringRes id: Int, vararg args: Any): String {
+        val app = getApplication<Application>()
+        return if (args.isEmpty()) app.getString(id) else app.getString(id, *args)
+    }
+
     internal val repository = AlarmAppContainer.repository(application)
     internal val authSessionStore = AuthSessionStore(application)
     internal val accessSnapshotStore = AccessSnapshotStore(application)
@@ -151,7 +160,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             override fun onPurchasePending(productId: String) {
                 viewModelScope.launch {
                     billingBusy = false
-                    message = getApplication<android.app.Application>().getString(R.string.r3misc_billing_purchase_pending)
+                    message = str(R.string.r3misc_billing_purchase_pending)
                 }
             }
 
@@ -305,7 +314,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { authSessionStore.markSessionExpired(session.user.id) }
                 .onFailure { error -> Log.w(TAG, "Failed to mark session expired owner", error) }
             clearSessionKeepingAlarms()
-            message = getApplication<android.app.Application>().getString(R.string.api_error_session_expired)
+            message = str(R.string.api_error_session_expired)
         }
     }
 
@@ -428,7 +437,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return@launch
             }
-            message = getApplication<android.app.Application>().getString(R.string.r3misc_consent_required)
+            message = str(R.string.r3misc_consent_required)
             if (consentCollect.isNotEmpty()) {
                 needsConsent = true
                 consentChecked = true
@@ -1521,7 +1530,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun requestDeleteAccount() {
         if (authSession == null) {
-            message = getApplication<android.app.Application>().getString(R.string.r3misc_login_required_generic)
+            message = str(R.string.r3misc_login_required_generic)
             return
         }
         deleteAccountConfirmOpen = true

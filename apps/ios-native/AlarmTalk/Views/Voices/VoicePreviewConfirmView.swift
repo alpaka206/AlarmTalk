@@ -49,11 +49,7 @@ struct VoicePreviewConfirmView: View {
     /// 목소리 탭(`VoiceProfileManagementPanel.paidVoiceEntitledNow`)과 **같은 판정기**다 — 모르면 잠그지 않는다(서버가
     /// 확정을 다시 판정한다).
     private var paidVoiceEntitledNow: Bool {
-        PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(
-            subscriptionResponse: billing.subscription,
-            storeTier: subscriptions.currentTier,
-            user: auth.session?.user
-        ))
+        PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(billing: billing, subscriptions: subscriptions, auth: auth))
     }
 
     @State private var previewText: String = ""
@@ -232,7 +228,7 @@ struct VoicePreviewConfirmView: View {
         // 닫으면 이 화면으로 돌아와 이어 저장한다.
         .sheet(isPresented: $billingOpen) {
             NavigationStack {
-                AuxiliarySheetHost(screen: .billing)
+                BillingScreen()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(String(localized: "닫기")) { billingOpen = false }
@@ -394,7 +390,8 @@ struct VoicePreviewConfirmView: View {
             .foregroundStyle(content)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: AlarmTalkControl.height)
+            // 48 — 한 줄에 나란히 놓이는 컨트롤의 공통 높이(안드로이드 `WakerControlHeight` 와 같은 값). 한쪽만 바꾸지 말 것.
+            .frame(maxWidth: .infinity, minHeight: 48)
             .background(active ? accent.opacity(0.12) : Color.clear, in: shape)
             // 쉴 때는 카드 테두리색 — 안드로이드 `TuningListenButton` 의 `wakerCardBorder()`.
             .overlay(shape.stroke(active ? accent : theme.palette.cardBorder, lineWidth: 1))

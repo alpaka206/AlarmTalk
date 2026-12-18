@@ -176,7 +176,7 @@ enum UsageEventContract {
 
     /// **적는 순간의** 앱 빌드 번호(`CFBundleVersion`). 서버 모양에 안 맞으면 비운다.
     static let appVersion: String? = {
-        guard let raw = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String else { return nil }
+        guard let raw = AppBuild.build else { return nil }
         return version(raw)
     }()
 

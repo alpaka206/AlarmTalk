@@ -1,24 +1,6 @@
 import Foundation
 import SwiftUI
 
-/// 본 메인 탭 3개 외에 시트로 띄우는 보조 화면들의 식별자.
-///
-/// ContentView 안에 `private enum` 으로 묶여 있던 것을 internal 로 끌어올린다.
-/// MainTabsView, Settings 화면, Home 의 빠른 가기 카드 모두에서 참조한다.
-enum AuxiliaryScreen: String, Identifiable, Hashable {
-    case billing
-
-    var id: String { rawValue }
-
-    // 반환형이 `LocalizedStringKey` 여야 리터럴이 카탈로그 키로 잡힌다
-    // (`String` 이면 `Text(변수)` 로 그려져 번역이 죽는다 — `GradientCta.title` 주석).
-    var title: LocalizedStringKey {
-        switch self {
-        case .billing: return "이용권"
-        }
-    }
-}
-
 /// 알람 편집 시트의 입력 식별자.
 ///
 /// `.sheet(item:)` 패턴으로 시트를 띄우기 위해 식별 가능한 wrapper 가 필요하다.

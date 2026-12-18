@@ -72,7 +72,7 @@ enum InputSanitizer {
     /// 상한까지 자른다. **길이는 서버와 같은 단위(UTF-16 코드 유닛)로 센다.**
     ///
     /// ⚠ Swift `String.count` 는 **grapheme cluster** 단위라 서버와 다르다. 서버
-    /// (`@alarmtalk/shared` 의 `DisplayNameSchema`)는 JS `String.length` = UTF-16 코드
+    /// (`@alarmtalk/shared` 의 `normalizeDisplayName` 과 상한 검사)는 JS `String.length` = UTF-16 코드
     /// 유닛으로 센다. 이모지 하나가 Swift 로는 1, 서버로는 2다.
     ///
     /// 그래서 `count` 로 자르면 **앱은 통과시키는데 서버가 거절하는 이름**이 생긴다 —
@@ -81,7 +81,7 @@ enum InputSanitizer {
     /// 가입 자체가 막힌다.
     ///
     /// 자를 때 **서러게이트 쌍을 반으로 가르지 않는다** — 깨진 문자가 DB·JWT 에 실린다.
-    /// 서버 `clampDisplayName` 도 같은 보호를 한다.
+    /// 서버는 상한을 넘으면 자르지 않고 거부한다.
     static func clamp(_ raw: String, max maxLength: Int) -> String {
         let units = Array(raw.utf16)
         guard units.count > maxLength else { return raw }

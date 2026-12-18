@@ -158,12 +158,27 @@ enum PaidVoiceGate {
         storeTier: PlanTier,
         user: AuthUser?
     ) -> AccessSnapshot {
-        let storeEntitled = storeTier.meetsOrExceeds(.personal)
+        let storeEntitled = storeTier.isPaid
         return AccessSnapshot(
             subscriptionResponse: subscriptionResponse,
             storePlanKey: storeEntitled ? storeTier.rawValue : nil,
             storeEntitlementUntilMillis: storeEntitled ? Int64.max : nil,
             userPlan: user?.plan
+        )
+    }
+
+    /// 화면이 들고 있는 세 모델로 지금의 스냅샷을 만든다 — 목소리 탭·등록 확정·광고 배너·미리듣기 카드가 같은 세 값을
+    /// 손으로 넘기고 있었다.
+    @MainActor
+    static func liveSnapshot(
+        billing: BillingViewModel,
+        subscriptions: SubscriptionManager,
+        auth: AuthViewModel
+    ) -> AccessSnapshot {
+        liveSnapshot(
+            subscriptionResponse: billing.subscription,
+            storeTier: subscriptions.currentTier,
+            user: auth.session?.user
         )
     }
 

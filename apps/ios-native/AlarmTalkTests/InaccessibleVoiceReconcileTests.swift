@@ -120,7 +120,6 @@ final class InaccessibleVoiceReconcileTests: XCTestCase {
         XCTAssertEqual(mine?.voiceProfileId, substituteSystemVoiceID)
         XCTAssertNil(mine?.preLockPlayMode, "되돌릴 목소리가 없으니 표시도 남기지 않는다")
         XCTAssertNil(mine?.preLockVoice)
-        XCTAssertEqual(mine?.syncState, AlarmSyncState.dirty.rawValue)
     }
 
     /// **추가 음성팩을 없앤 뒤의 옛 팩 목소리 알람**(내부 시험 기기에만 있다) — 그 목소리 id 는 `GET /voice` 에 없는

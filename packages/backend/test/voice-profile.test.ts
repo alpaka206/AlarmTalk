@@ -1074,7 +1074,13 @@ describe('POST /clone — 음성 클론 (voice-profile)', () => {
       return origExecute(q);
     };
     try {
-      const res = await req(buildApp(), cloneForm(new Uint8Array([1, 2, 3]), '엄마'));
+      const puts: string[] = [];
+      const bucket = { put: async (key: string) => void puts.push(key) } as unknown as R2Bucket;
+      const res = await buildApp().request(cloneForm(new Uint8Array([1, 2, 3]), '엄마'), undefined, {
+        ...ENV,
+        VOICE_BUCKET: bucket,
+      });
+      expect(puts).toHaveLength(1);
       // 원본 보관은 best-effort — 클론 자체는 성공(201).
       expect(res.status).toBe(201);
       const enqueueCall = mockDB.calls.find((call) =>
@@ -1082,7 +1088,7 @@ describe('POST /clone — 음성 클론 (voice-profile)', () => {
       );
       expect(enqueueCall).toBeDefined();
       expect(enqueueCall!.args[1]).toBe('r2_object'); // kind
-      expect(String(enqueueCall!.args[2] ?? '')).not.toBe(''); // 고아 objectKey
+      expect(enqueueCall!.args[2]).toBe(puts[0]); // 고아 objectKey
     } finally {
       mockDB.client.execute = origExecute;
     }

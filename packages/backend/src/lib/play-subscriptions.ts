@@ -136,7 +136,7 @@ export function isRecoverablePlayState(state: string): boolean {
 export type PlayEnv = Pick<Env, 'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON' | 'ANDROID_PACKAGE_NAME'>;
 
 /** 서비스 계정/패키지 env 미설정 — 호출자가 스텁 폴백이나 스킵을 판단한다. */
-export class PlayBillingUnconfiguredError extends Error {
+class PlayBillingUnconfiguredError extends Error {
   constructor() {
     super('Google Play billing is not configured (service account or package name missing)');
     this.name = 'PlayBillingUnconfiguredError';

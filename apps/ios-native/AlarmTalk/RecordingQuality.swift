@@ -60,18 +60,11 @@ enum RecordingAdvisory: String, Equatable, Sendable {
     }
 }
 
-/// 말한 시간을 무엇으로 셌는가. ⚠ VAD 가 꽂히지 않은 환경은 언제나 `basicSignal` 이다 — 화면·진단 어디에도
-/// 'VAD 통과' 라고 말하지 않는다.
+/// 말한 시간을 무엇으로 셌는가 — 진단의 `method` 값. 말소리 검출기(VAD)는 번들하지 않아(스펙 「녹음 품질 판정」)
+/// 언제나 `basicSignal` 이다 — 화면·진단 어디에도 'VAD 통과' 라고 말하지 않는다. 검출기를 꽂던 빈 자리
+/// (`VoiceActivityDetecting`)는 쓰는 곳이 없어 2026-12-18 에 지웠다 — 꽂을 때 판정기 인자로 다시 낸다.
 enum SpeechDetectionMethod: String, Equatable, Sendable {
     case basicSignal = "basic_signal"
-    case vad
-}
-
-/// 말소리 구간 검출기(Silero VAD 등)를 꽂는 자리. 지금은 번들한 구현이 **없다**(스펙 「녹음 품질 판정」 — 출처·
-/// 라이선스 기록). 돌지 못하면 nil 을 돌려주고, 그러면 판정은 기본 신호 검사로 센다.
-protocol VoiceActivityDetecting: Sendable {
-    /// `samples` 는 `RecordingQualityThresholds.analysisSampleRate` 의 모노(-1...1)다. 말한 시간(ms) 또는 nil.
-    func speechMillis(samples: [Float], sampleRate: Int) -> Int?
 }
 
 /// 판단에 필요한 수치만 — 오디오·받아쓰기 원문은 싣지 않는다.
@@ -154,8 +147,7 @@ enum RecordingQualityAnalyzer {
     static func analyze(
         samples: [Float]?,
         minDurationMillis: Int,
-        sampleRate: Int = RecordingQualityThresholds.analysisSampleRate,
-        voiceActivityDetector: (any VoiceActivityDetecting)? = nil
+        sampleRate: Int = RecordingQualityThresholds.analysisSampleRate
     ) -> RecordingQualityVerdict {
         guard let samples, !samples.isEmpty, sampleRate > 0 else {
             return .rejected(.unreadable, nil)
@@ -201,10 +193,7 @@ enum RecordingQualityAnalyzer {
             activeFrames += 1
             activeEnergy += frameEnergy[frame]
         }
-        let basicSpeechMillis = activeFrames * RecordingQualityThresholds.frameMillis
-        let vadSpeechMillis = voiceActivityDetector?.speechMillis(samples: samples, sampleRate: sampleRate)
-        let method: SpeechDetectionMethod = vadSpeechMillis != nil ? .vad : .basicSignal
-        let speechMillis = min(max(vadSpeechMillis ?? basicSpeechMillis, 0), durationMillis)
+        let speechMillis = min(activeFrames * RecordingQualityThresholds.frameMillis, durationMillis)
         let silenceRatio = durationMillis == 0 ? 1.0 : 1.0 - Double(speechMillis) / Double(durationMillis)
         let speechRmsDbfs = activeFrames > 0 ? toDb(activeEnergy / Double(activeFrames)) : nil
 
@@ -215,7 +204,7 @@ enum RecordingQualityAnalyzer {
             peakDbfs: peakDbfs,
             speechRmsDbfs: speechRmsDbfs,
             clippingRatio: clippingRatio,
-            method: method
+            method: .basicSignal
         )
 
         if durationMillis + RecordingQualityThresholds.decodedDurationToleranceMillis < minDurationMillis {

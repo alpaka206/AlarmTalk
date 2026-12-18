@@ -1,14 +1,9 @@
 import Foundation
 import StoreKit
 
-/// 앱이 사용자에게 보여주려고 만든 오류 문구. 일반 LocalizedError는 개발자 진단일 수도 있다.
-protocol AppUserFacingError: LocalizedError {
-    var userFacingDescription: String? { get }
-}
-
-extension AppUserFacingError {
-    var userFacingDescription: String? { errorDescription }
-}
+/// 앱이 사용자에게 보여주려고 만든 오류 문구 — 이 표시를 단 오류만 `errorDescription` 을 그대로 화면에 낸다.
+/// 일반 LocalizedError는 개발자 진단일 수도 있다.
+protocol AppUserFacingError: LocalizedError {}
 
 extension LocalAlarmValidationError: AppUserFacingError {}
 extension AudioCacheError: AppUserFacingError {}
@@ -22,7 +17,7 @@ func userFacingErrorMessage(_ error: Error, fallback: String) -> String {
     if isCancellation(error) { return fallback }
     if error is APIError { return fallback }
     if let appError = error as? AppUserFacingError {
-        return appError.userFacingDescription ?? fallback
+        return appError.errorDescription ?? fallback
     }
     if let purchaseError = error as? Product.PurchaseError {
         return purchaseError.errorDescription ?? fallback

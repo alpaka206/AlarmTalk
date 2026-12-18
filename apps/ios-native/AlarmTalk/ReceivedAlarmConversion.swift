@@ -105,7 +105,6 @@ enum ReceivedAlarmConversion {
         next.remoteAlarmId = nil
         next.lastSyncedAtMillis = nil
         next.origin = AlarmOrigin.localOwned
-        next.syncState = AlarmSyncState.localOnly.rawValue
         next.updatedAtMillis = nowMillis
         if next.alarmKitID != nil { next.scheduledSoundFingerprint = staleScheduleFingerprint }
         return next
@@ -463,7 +462,6 @@ extension VoiceStudioViewModel {
             case .promote(let greeting):
                 guard let record else { continue }
                 var next = ReceivedAlarmPromotion.promoted(record, greeting: greeting, nowMillis: now)
-                next.syncState = alarmStore.nextLocalSyncState(for: next).rawValue
                 _ = alarmStore.upsert(next)
                 promoted += 1
                 promotedOriginals.append(record)

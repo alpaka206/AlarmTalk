@@ -159,10 +159,7 @@ struct BillingPanel: View {
         }
         .alert(
             pendingPurchaseTitle,
-            isPresented: Binding(
-                get: { pendingPurchase != nil },
-                set: { if !$0 { pendingPurchase = nil } }
-            ),
+            isPresented: Binding(presenting: $pendingPurchase),
             presenting: pendingPurchase
         ) { pending in
             // 주행동 = 기본 액션(파란 채움) — 안드로이드 `BillingPanels` 의 `emphasized = true` 짝(스펙 alarm-editor §4).

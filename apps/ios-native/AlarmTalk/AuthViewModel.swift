@@ -227,6 +227,19 @@ final class AuthViewModel: ObservableObject {
         await current.value
     }
 
+    /// 화면을 잠그고(`isBusy`) `body` 를 돈다. 이미 잠겨 있으면 돌지 않고 `whenBusy` 를 돌려준다 —
+    /// 겹친 두 번째 탭은 버린다.
+    private func withBusy<T>(else whenBusy: T, _ body: () async -> T) async -> T {
+        guard !isBusy else { return whenBusy }
+        isBusy = true
+        defer { isBusy = false }
+        return await body()
+    }
+
+    private func withBusy(_ body: () async -> Void) async {
+        await withBusy(else: (), body)
+    }
+
     // MARK: - 로그인 (서버 뒷정리와 한 줄로)
 
     /// ⚠ **줄에 서기 **전에** busy 를 세운다**(Codex #699 P2). 앞선 뒷정리가 느리면 줄에서
@@ -244,11 +257,10 @@ final class AuthViewModel: ObservableObject {
         authorizationCode: String? = nil,
         appleUserIdHint: String? = nil
     ) async {
-        guard !isBusy else { return }
-        isBusy = true
-        defer { isBusy = false }
-        await serializeAuthServerMutation { [weak self] in
-            await self?.performLoginWithApple(idToken: idToken, rawNonce: rawNonce, authorizationCode: authorizationCode, appleUserIdHint: appleUserIdHint)
+        await withBusy {
+            await serializeAuthServerMutation { [weak self] in
+                await self?.performLoginWithApple(idToken: idToken, rawNonce: rawNonce, authorizationCode: authorizationCode, appleUserIdHint: appleUserIdHint)
+            }
         }
     }
 
@@ -268,22 +280,32 @@ final class AuthViewModel: ObservableObject {
             return
         }
         guard case .token(let accessToken) = outcome else { return }
-        guard !isBusy else { return }
-        isBusy = true
-        defer { isBusy = false }
-        await serializeAuthServerMutation { [weak self] in
-            await self?.performLoginWithKakao(accessToken: accessToken)
+        await withBusy {
+            await serializeAuthServerMutation { [weak self] in
+                await self?.performLoginWithKakao(accessToken: accessToken)
+            }
         }
+    }
+
+    /// 애플·카카오·이메일 로그인의 공통 걸음. `exchange` 만 던지고, 던지면 세션을 건드리지 않은 채 호출부가 문구를 고른다.
+    /// 가입(`performRegisterWithEmail`)은 뒤처리가 달라(`/auth/me` 를 부르지 않는다) 여기를 쓰지 않는다.
+    private func signIn(method: String, _ exchange: () async throws -> AuthSession) async throws {
+        // 보낸 순번을 응답까지 들고 간다(`recordAccountAnswer`).
+        let accountRequest = beginAccountRequest()
+        let nextSession = try await exchange()
+        // 로그인 응답의 user 도 계정 응답이다(plan 이 실려 온다).
+        await adoptSignedInSession(nextSession, accountRequest: accountRequest, method: method)
+        // 탈퇴 유예 상태 점검 — 유예 중인 계정이 다시 로그인하면 복구 화면을 띄운다.
+        await refreshUser()
+        // 필수 약관 미동의면 동의 화면으로 게이팅.
+        await checkConsentStatus()
     }
 
     private func performLoginWithKakao(accessToken: String) async {
         do {
-            let accountRequest = beginAccountRequest()
-            let nextSession = try await AlarmTalkAPI.shared.loginWithKakao(accessToken: accessToken)
-            await adoptSignedInSession(nextSession, accountRequest: accountRequest, method: "kakao")
-            // 애플 로그인과 같은 뒤처리 — 탈퇴 유예 점검과 필수 약관 동의 게이트.
-            await refreshUser()
-            await checkConsentStatus()
+            try await signIn(method: "kakao") {
+                try await AlarmTalkAPI.shared.loginWithKakao(accessToken: accessToken)
+            }
         } catch {
             reportFailure("Kakao token exchange failed", error)
             failStatus(userFacingErrorMessage(error, fallback: String(localized: "카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요.")))
@@ -291,11 +313,10 @@ final class AuthViewModel: ObservableObject {
     }
 
     func loginWithEmail(email: String, password: String) async {
-        guard !isBusy else { return }
-        isBusy = true
-        defer { isBusy = false }
-        await serializeAuthServerMutation { [weak self] in
-            await self?.performLoginWithEmail(email: email, password: password)
+        await withBusy {
+            await serializeAuthServerMutation { [weak self] in
+                await self?.performLoginWithEmail(email: email, password: password)
+            }
         }
     }
 
@@ -304,11 +325,10 @@ final class AuthViewModel: ObservableObject {
         password: String,
         verificationCode: String
     ) async {
-        guard !isBusy else { return }
-        isBusy = true
-        defer { isBusy = false }
-        await serializeAuthServerMutation { [weak self] in
-            await self?.performRegisterWithEmail(email: email, password: password, verificationCode: verificationCode)
+        await withBusy {
+            await serializeAuthServerMutation { [weak self] in
+                await self?.performRegisterWithEmail(email: email, password: password, verificationCode: verificationCode)
+            }
         }
     }
 
@@ -822,25 +842,20 @@ final class AuthViewModel: ObservableObject {
     ) async {
 
         do {
-            // 보낸 순번을 응답까지 들고 간다(`recordAccountAnswer`).
-            let accountRequest = beginAccountRequest()
-            var nextSession = try await AlarmTalkAPI.shared.loginWithApple(
-                idToken: idToken,
-                nonce: rawNonce,
-                authorizationCode: authorizationCode
-            )
-            // 백엔드가 `apple_user_id` 를 비워서 돌려주는 경우에도 클라이언트가
-            // 갖고 있던 credential.user 를 보존. 백엔드 변경 전/후 모두 호환.
-            if nextSession.user.appleUserId.nilIfBlank == nil,
-               let hint = appleUserIdHint, !hint.isEmpty {
-                nextSession.user.appleUserId = hint
+            try await signIn(method: "apple") {
+                var nextSession = try await AlarmTalkAPI.shared.loginWithApple(
+                    idToken: idToken,
+                    nonce: rawNonce,
+                    authorizationCode: authorizationCode
+                )
+                // 백엔드가 `apple_user_id` 를 비워서 돌려주는 경우에도 클라이언트가
+                // 갖고 있던 credential.user 를 보존. 백엔드 변경 전/후 모두 호환.
+                if nextSession.user.appleUserId.nilIfBlank == nil,
+                   let hint = appleUserIdHint, !hint.isEmpty {
+                    nextSession.user.appleUserId = hint
+                }
+                return nextSession
             }
-            // 로그인 응답의 user 도 계정 응답이다(plan 이 실려 온다).
-            await adoptSignedInSession(nextSession, accountRequest: accountRequest, method: "apple")
-            // 탈퇴 유예 상태 점검 — 유예 중인 계정이 다시 로그인하면 복구 화면을 띄운다.
-            await refreshUser()
-            // 필수 약관 미동의면 동의 화면으로 게이팅.
-            await checkConsentStatus()
         } catch {
             failStatus(userFacingErrorMessage(error, fallback: String(localized: "Apple 로그인에 실패했어요. 다시 시도해 주세요.")))
         }
@@ -860,40 +875,40 @@ final class AuthViewModel: ObservableObject {
     /// 영영 안 열린다. 형제 함수 `verifyEmailCode` 는 이미 Bool 을 돌려준다.
     @discardableResult
     func requestEmailVerification(email: String) async -> Bool {
-        guard !isBusy, !email.isEmpty else { return false }
-        isBusy = true
-        defer { isBusy = false }
-        // 새 시도다 — 앞 코드에 대한 경고("…다시 받아 주세요")를 다시 받는 중에 남기지 않는다.
-        emailCodeError = nil
+        guard !email.isEmpty else { return false }
+        return await withBusy(else: false) {
+            // 새 시도다 — 앞 코드에 대한 경고("…다시 받아 주세요")를 다시 받는 중에 남기지 않는다.
+            emailCodeError = nil
 
-        do {
-            _ = try await emailCodeAPI.requestEmailVerification(email: email)
-            // 안드로이드 `msg_verification_code_sent` 와 같은 말이다(2026-11-16 — 재설정 화면도 안드로이드와 맞췄다).
-            statusMessage = String(localized: "인증 코드를 보냈어요")
-            // 다시 받았으면 칸에 남은 앞 코드를 비운다(`emailCodeFieldClearTick` 주석).
-            // 서버가 보내지 않고 답한 성공(다시 받기 간격 · 하루 상한)도 응답이 같아 구분하지 못하고 같이
-            // 비운다. 그 뒤에 할 일은 둘이 다르다:
-            // - 간격이면 쥐고 있던 코드가 아직 살아 있다 — 서버는 간격 안의 코드를 **아직 쓸 수 있을
-            //   때만** 붙잡는다(`routes/auth.ts` 의 `shouldSkipEmailCodeSend`). 가장 새 메일의 숫자를 다시
-            //   치면 된다.
-            // - 하루 상한이면 아니다 — 새 코드가 오지 않으므로, 쥐고 있던 코드가 상한에 닿았거나
-            //   만료됐으면 최근 24시간에 보낸 수가 상한 아래로 내려갈 때까지 이 주소로는 가입을 마칠 수
-            //   없다(`docs/spec/session-and-auth.md` 「거절된 숫자를 칸에 남기지 않는다」).
-            emailCodeFieldClearTick &+= 1
-            return true
-        } catch {
-            reportFailure("Email verification request failed", error)
-            if showDuplicateEmailIfNeeded(error) { return false }
-            // 실패도 인라인 자리로 보낸다 — 다시 받기를 누르는 사람은 대개 방금 "…다시 받아 주세요"
-            // 를 읽은 사람이다. 그 답이 하단 상태 줄(키패드 뒤)로 가면 눌러도 아무 반응이 없는 것처럼
-            // 보인다(2026-10-11 리뷰). 안드로이드도 같은 실패를 인라인 `registerError` 에 둔다.
-            // 문장은 그대로다 — 코드 요청은 공용 표를 부르는 자리가 아니다(`docs/spec/error-codes.md` §4).
-            // 칸은 건드리지 않는다 — 쥐고 있는 코드가 아직 살아 있을 수 있다.
-            showEmailCodeError(
-                userFacingErrorMessage(error, fallback: String(localized: "인증 코드를 보내지 못했어요")),
-                refused: false
-            )
-            return false
+            do {
+                _ = try await emailCodeAPI.requestEmailVerification(email: email)
+                // 안드로이드 `msg_verification_code_sent` 와 같은 말이다(2026-11-16 — 재설정 화면도 안드로이드와 맞췄다).
+                statusMessage = String(localized: "인증 코드를 보냈어요")
+                // 다시 받았으면 칸에 남은 앞 코드를 비운다(`emailCodeFieldClearTick` 주석).
+                // 서버가 보내지 않고 답한 성공(다시 받기 간격 · 하루 상한)도 응답이 같아 구분하지 못하고 같이
+                // 비운다. 그 뒤에 할 일은 둘이 다르다:
+                // - 간격이면 쥐고 있던 코드가 아직 살아 있다 — 서버는 간격 안의 코드를 **아직 쓸 수 있을
+                //   때만** 붙잡는다(`routes/auth.ts` 의 `shouldSkipEmailCodeSend`). 가장 새 메일의 숫자를 다시
+                //   치면 된다.
+                // - 하루 상한이면 아니다 — 새 코드가 오지 않으므로, 쥐고 있던 코드가 상한에 닿았거나
+                //   만료됐으면 최근 24시간에 보낸 수가 상한 아래로 내려갈 때까지 이 주소로는 가입을 마칠 수
+                //   없다(`docs/spec/session-and-auth.md` 「거절된 숫자를 칸에 남기지 않는다」).
+                emailCodeFieldClearTick &+= 1
+                return true
+            } catch {
+                reportFailure("Email verification request failed", error)
+                if showDuplicateEmailIfNeeded(error) { return false }
+                // 실패도 인라인 자리로 보낸다 — 다시 받기를 누르는 사람은 대개 방금 "…다시 받아 주세요"
+                // 를 읽은 사람이다. 그 답이 하단 상태 줄(키패드 뒤)로 가면 눌러도 아무 반응이 없는 것처럼
+                // 보인다(2026-10-11 리뷰). 안드로이드도 같은 실패를 인라인 `registerError` 에 둔다.
+                // 문장은 그대로다 — 코드 요청은 공용 표를 부르는 자리가 아니다(`docs/spec/error-codes.md` §4).
+                // 칸은 건드리지 않는다 — 쥐고 있는 코드가 아직 살아 있을 수 있다.
+                showEmailCodeError(
+                    userFacingErrorMessage(error, fallback: String(localized: "인증 코드를 보내지 못했어요")),
+                    refused: false
+                )
+                return false
+            }
         }
     }
 
@@ -904,30 +919,29 @@ final class AuthViewModel: ObservableObject {
     @discardableResult
     func verifyEmailCode(email: String, code: String) async -> Bool {
         // 확인이 도는 동안의 두 번째 탭은 버린다 — 겹쳐 보낸 같은 숫자가 틀린 횟수를 태운다.
-        guard !isBusy else { return false }
-        isBusy = true
-        defer { isBusy = false }
-        emailCodeError = nil
+        return await withBusy(else: false) {
+            emailCodeError = nil
 
-        do {
-            let response = try await emailCodeAPI.verifyEmailCode(email: email, code: code)
-            if response.verified == false {
-                // 지금 서버는 거절을 4xx 로만 답한다(`routes/auth.ts` 의 `/email-code/verify`).
-                // 이 갈래는 옛 응답 모양을 위한 것이고, 틀린 코드와 같은 자리·같은 신호로 다룬다.
-                showEmailCodeError(String(localized: "인증 코드가 맞지 않아요."), refused: true)
+            do {
+                let response = try await emailCodeAPI.verifyEmailCode(email: email, code: code)
+                if response.verified == false {
+                    // 지금 서버는 거절을 4xx 로만 답한다(`routes/auth.ts` 의 `/email-code/verify`).
+                    // 이 갈래는 옛 응답 모양을 위한 것이고, 틀린 코드와 같은 자리·같은 신호로 다룬다.
+                    showEmailCodeError(String(localized: "인증 코드가 맞지 않아요."), refused: true)
+                    return false
+                }
+                statusMessage = String(localized: "이메일 인증이 완료됐어요")
+                return true
+            } catch {
+                reportFailure("Email verification confirm failed", error)
+                showEmailCodeError(
+                    // 코드가 없거나 표에 없는 실패(네트워크·5xx)는 중립 문장이다 — 맞는 코드를 든
+                    // 사람에게 틀렸다고 말하지 않는다.
+                    APIErrorMessages.message(for: error, fallback: APIErrorMessages.temporaryFailure),
+                    refused: Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode)
+                )
                 return false
             }
-            statusMessage = String(localized: "이메일 인증이 완료됐어요")
-            return true
-        } catch {
-            reportFailure("Email verification confirm failed", error)
-            showEmailCodeError(
-                // 코드가 없거나 표에 없는 실패(네트워크·5xx)는 중립 문장이다 — 맞는 코드를 든
-                // 사람에게 틀렸다고 말하지 않는다.
-                APIErrorMessages.message(for: error, fallback: APIErrorMessages.temporaryFailure),
-                refused: Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode)
-            )
-            return false
         }
     }
 
@@ -948,15 +962,9 @@ final class AuthViewModel: ObservableObject {
         clearLoginError()
         authNotice = nil
         do {
-            // 보낸 순번을 응답까지 들고 간다(`recordAccountAnswer`).
-            let accountRequest = beginAccountRequest()
-            let nextSession = try await AlarmTalkAPI.shared.loginWithEmail(email: email, password: password)
-            // 로그인 응답의 user 도 계정 응답이다(plan 이 실려 온다).
-            await adoptSignedInSession(nextSession, accountRequest: accountRequest, method: "email")
-            // 탈퇴 유예 상태 점검 — 유예 중인 계정이 다시 로그인하면 복구 화면을 띄운다.
-            await refreshUser()
-            // 필수 약관 미동의면 동의 화면으로 게이팅.
-            await checkConsentStatus()
+            try await signIn(method: "email") {
+                try await AlarmTalkAPI.shared.loginWithEmail(email: email, password: password)
+            }
         } catch {
             // ⚠ **하단 `failStatus` 로 보내지 말 것** — 그 자리는 눈에 안 걸린다.
             // 판정과 문구는 `loginErrorMessage(for:)` 에 있다.
@@ -1011,23 +1019,22 @@ final class AuthViewModel: ObservableObject {
     /// 다음 단계(코드 + 새 비밀번호)를 노출한다. Android `MainViewModel.requestPasswordReset`.
     func requestPasswordReset(email: String) async {
         let normalized = AuthEmailFormat.normalize(email)
-        guard !isBusy, !normalized.isEmpty else { return }
-        isBusy = true
-        defer { isBusy = false }
-
-        do {
-            _ = try await emailCodeAPI.requestPasswordReset(email: normalized)
-            passwordResetCodeSentTo = normalized
-            // 새 코드를 받았으면 앞의 확인은 끝났다 — 서버는 가장 새 코드만 본다.
-            passwordResetVerifiedEmail = nil
-            // 안드로이드 `msg_password_reset_code_sent` 와 같은 말이다(2026-11-16 오너 "안드로이드랑 통일").
-            statusMessage = String(localized: "인증 코드를 보냈어요. 메일을 확인해 주세요.")
-            // 다시 받았으면 칸에 남은 앞 코드를 비운다 — 가입 화면과 같은 규칙이다
-            // (`emailCodeFieldClearTick` 주석).
-            emailCodeFieldClearTick &+= 1
-        } catch {
-            reportFailure("Password reset request failed", error)
-            failStatus(userFacingErrorMessage(error, fallback: String(localized: "인증 코드를 보내지 못했어요")))
+        guard !normalized.isEmpty else { return }
+        await withBusy {
+            do {
+                _ = try await emailCodeAPI.requestPasswordReset(email: normalized)
+                passwordResetCodeSentTo = normalized
+                // 새 코드를 받았으면 앞의 확인은 끝났다 — 서버는 가장 새 코드만 본다.
+                passwordResetVerifiedEmail = nil
+                // 안드로이드 `msg_password_reset_code_sent` 와 같은 말이다(2026-11-16 오너 "안드로이드랑 통일").
+                statusMessage = String(localized: "인증 코드를 보냈어요. 메일을 확인해 주세요.")
+                // 다시 받았으면 칸에 남은 앞 코드를 비운다 — 가입 화면과 같은 규칙이다
+                // (`emailCodeFieldClearTick` 주석).
+                emailCodeFieldClearTick &+= 1
+            } catch {
+                reportFailure("Password reset request failed", error)
+                failStatus(userFacingErrorMessage(error, fallback: String(localized: "인증 코드를 보내지 못했어요")))
+            }
         }
     }
 
@@ -1065,23 +1072,22 @@ final class AuthViewModel: ObservableObject {
         let normalized = AuthEmailFormat.normalize(email)
         let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
         // 확인이 도는 동안의 두 번째 탭은 버린다 — 겹쳐 보낸 같은 숫자가 틀린 횟수를 태운다.
-        guard !isBusy, !normalized.isEmpty, trimmedCode.count == 6 else { return false }
-        isBusy = true
-        defer { isBusy = false }
-
-        do {
-            _ = try await emailCodeAPI.verifyPasswordResetCode(email: normalized, code: trimmedCode)
-            passwordResetVerifiedEmail = normalized
-            statusMessage = String(localized: "이메일 인증이 완료됐어요")
-            return true
-        } catch {
-            reportFailure("Password reset code verify failed", error)
-            // 코드가 없거나 표에 없는 실패(네트워크·5xx)는 중립 문장이다 — 맞는 코드를 든 사람에게 틀렸다고 말하지 않는다.
-            failStatus(APIErrorMessages.message(for: error, fallback: APIErrorMessages.temporaryFailure))
-            if Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode) {
-                emailCodeFieldClearTick &+= 1
+        guard !normalized.isEmpty, trimmedCode.count == 6 else { return false }
+        return await withBusy(else: false) {
+            do {
+                _ = try await emailCodeAPI.verifyPasswordResetCode(email: normalized, code: trimmedCode)
+                passwordResetVerifiedEmail = normalized
+                statusMessage = String(localized: "이메일 인증이 완료됐어요")
+                return true
+            } catch {
+                reportFailure("Password reset code verify failed", error)
+                // 코드가 없거나 표에 없는 실패(네트워크·5xx)는 중립 문장이다 — 맞는 코드를 든 사람에게 틀렸다고 말하지 않는다.
+                failStatus(APIErrorMessages.message(for: error, fallback: APIErrorMessages.temporaryFailure))
+                if Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode) {
+                    emailCodeFieldClearTick &+= 1
+                }
+                return false
             }
-            return false
         }
     }
 
@@ -2022,25 +2028,23 @@ final class AuthViewModel: ObservableObject {
             statusMessage = String(localized: "앱을 업데이트해야 동의를 진행할 수 있어요.")
             return false
         }
-        guard !isBusy else { return false }
-        isBusy = true
-        defer { isBusy = false }
-
-        let version = Self.currentPolicyVersion
-        let request = RecordConsentsRequest(
-            consents: recordable.map { ConsentItemRequest(type: $0, agreed: true, version: version) }
-        )
-        do {
-            _ = try await recordConsentsRetrying(request, token: token)
-            guard session?.user.id == ownerUserID else { return false }
-            // 위 `submitConsents` 와 같은 이유 — 진행 중인 조회의 답이 이 결과를 덮지 않게 한다.
-            invalidateInFlightConsentStatus()
-            consentSensitiveMissing.removeAll { recordable.contains($0) }
-            return true
-        } catch {
-            if handleConsentVersionMismatch(error, action: .sensitiveConsent) { return false }
-            failAction(.sensitiveConsent, userFacingErrorMessage(error, fallback: String(localized: "동의 기록에 실패했어요. 다시 시도해 주세요")))
-            return false
+        return await withBusy(else: false) {
+            let version = Self.currentPolicyVersion
+            let request = RecordConsentsRequest(
+                consents: recordable.map { ConsentItemRequest(type: $0, agreed: true, version: version) }
+            )
+            do {
+                _ = try await recordConsentsRetrying(request, token: token)
+                guard session?.user.id == ownerUserID else { return false }
+                // 위 `submitConsents` 와 같은 이유 — 진행 중인 조회의 답이 이 결과를 덮지 않게 한다.
+                invalidateInFlightConsentStatus()
+                consentSensitiveMissing.removeAll { recordable.contains($0) }
+                return true
+            } catch {
+                if handleConsentVersionMismatch(error, action: .sensitiveConsent) { return false }
+                failAction(.sensitiveConsent, userFacingErrorMessage(error, fallback: String(localized: "동의 기록에 실패했어요. 다시 시도해 주세요")))
+                return false
+            }
         }
     }
 

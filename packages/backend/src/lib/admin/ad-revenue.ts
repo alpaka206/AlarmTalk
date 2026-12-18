@@ -22,9 +22,9 @@ export class AdRevenueError extends Error {
 }
 
 /** 한 회차가 다시 받는 날 수 — AdMob 은 며칠 동안 숫자를 고친다(예상 수익). */
-export const AD_REVENUE_LOOKBACK_DAYS = 14;
+const AD_REVENUE_LOOKBACK_DAYS = 14;
 /** 수익을 받는 통화. 마이크로 단위(1원 = 1,000,000)로 온다. */
-export const AD_REVENUE_CURRENCY = 'KRW';
+const AD_REVENUE_CURRENCY = 'KRW';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REPORT_URL = (publisher: string) => `https://admob.googleapis.com/v1/accounts/${publisher}/networkReport:generate`;
@@ -57,7 +57,7 @@ export function adRevenueMissingSettings(env: AdEnv): string[] {
   return missing;
 }
 
-export interface AdRevenueRow {
+interface AdRevenueRow {
   day: string;
   platform: string;
   format: string;
@@ -124,7 +124,7 @@ async function readJson(res: Response, what: string): Promise<unknown> {
 }
 
 /** 갱신 토큰 → 접근 토큰 → 보고서. 하위 요청 2 개. */
-export async function fetchAdRevenue(env: AdEnv, from: string, to: string, fetchImpl: typeof fetch = fetch): Promise<AdRevenueRow[]> {
+async function fetchAdRevenue(env: AdEnv, from: string, to: string, fetchImpl: typeof fetch = fetch): Promise<AdRevenueRow[]> {
   const publisher = adPublisherId(env);
   if (!publisher) throw new AdRevenueError('게시자 id 가 없어요');
   const tokenRes = await fetchImpl(TOKEN_URL, {
@@ -163,7 +163,7 @@ export async function fetchAdRevenue(env: AdEnv, from: string, to: string, fetch
   return parseNetworkReport(await readJson(reportRes, 'AdMob 보고서'));
 }
 
-export interface AdRevenueSyncOutcome {
+interface AdRevenueSyncOutcome {
   status: 'unconfigured' | 'ok' | 'failed';
   stored: number;
 }

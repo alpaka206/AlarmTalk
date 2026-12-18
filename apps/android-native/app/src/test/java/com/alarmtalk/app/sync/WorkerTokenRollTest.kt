@@ -55,7 +55,9 @@ class WorkerTokenRollTest {
                 source.contains("tokenAfterRoll("),
             )
             // 워커는 `endWorkerSession` 으로 끝낸다(원인이 탈퇴 유예면 떠나기, 아니면 자동 만료 — 2026-10-15).
-            val args = argumentsOf(source, "endWorkerSession(", path)
+            // 공용 마무리(`finishSyncWorkerFailure`)를 지나는 워커는 거기 넘기는 인자가 곧 귀속이다.
+            val finisher = if (source.contains("finishSyncWorkerFailure(")) "finishSyncWorkerFailure(" else "endWorkerSession("
+            val args = argumentsOf(source, finisher, path)
             assertTrue(
                 "$path: 401 귀속에 시작 토큰을 넘기고 있다(usedToken = usedToken 이어야 한다). " +
                     "토큰이 굴러간 뒤의 401 이 '지나간 토큰' 으로 판정돼 끊어야 할 세션을 못 끊는다. 넘긴 인자: $args",

@@ -16,7 +16,7 @@ import type { DbExecutor } from './transactions';
  */
 
 export const MANUAL_REQUEST_STALE_MS = 2 * 60 * 1000;
-export const MANUAL_REQUEST_RETENTION_DAYS = 2;
+const MANUAL_REQUEST_RETENTION_DAYS = 2;
 const REQUEST_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ManualRequestClaim {
@@ -39,7 +39,7 @@ export async function manualRequestFingerprint(parts: {
   return (await sha256Hex(data)).slice(0, 32);
 }
 
-export type ClaimOutcome =
+type ClaimOutcome =
   /**
    * 잡았다. `reclaimedDone` = **끝난 표식을 다시 잡았다** — 그 요청은 이미 성공해 셌다. 부른 쪽은 다시 세지 않고 결과를
    * 준다. 캐시에 없으면 서비스가 설정을 바꿔 다시 굽는 경우만 세지 않고, 결과가 지워진 것이면 새로 센다(`routes/tts.ts`).

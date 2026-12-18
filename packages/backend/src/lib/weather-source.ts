@@ -26,7 +26,14 @@
  *   (気象業務法 FAQ 의 '독자 예보' 우려) — null → 클립 8('못 봤어요').
  */
 import type { WeatherRegion } from '@alarmtalk/shared';
-import { isSubrequestLimitError, isTimeoutError, type WeatherSourceKind } from './weather-fetch';
+import {
+  fetchWeatherSource,
+  isSubrequestLimitError,
+  isTimeoutError,
+  logWeatherFetch,
+  type WeatherFetchResult,
+  type WeatherSourceKind,
+} from './weather-fetch';
 import { CODED_SOURCE_RAIN_PROBABILITY_THRESHOLD, type WeatherSignalInput } from './weather-signal';
 
 export const HOUR_MS = 60 * 60 * 1000;
@@ -35,7 +42,7 @@ export const HOUR_MS = 60 * 60 * 1000;
  * 오늘 행의 극값을 이어받을 수 있는 저장 행의 나이 상한. 읽기 경로가 행을 믿는 나이
  * (`WEATHER_REGION_READ_STALE_MS`)와 같다 — 슬롯 두 번이 연달아 실패해도 버틴다.
  */
-export const WEATHER_INHERIT_MAX_AGE_MS = 36 * HOUR_MS;
+const WEATHER_INHERIT_MAX_AGE_MS = 36 * HOUR_MS;
 
 /**
  * **결정 D1 — 섞인 강수는 눈으로 본다**(세 나라 일관): KR PTY 2(비/눈), JP '雨か雪'(106·107·118·206·207·218·
@@ -144,7 +151,7 @@ export type SourceFetchOptions = {
 };
 
 /** `weather-kma.ts` 의 `KmaRun` 과 같은 모양 — 이 모듈이 어댑터를 정적으로 가져오지 않으려고 따로 둔다. */
-export type KmaRunRef = { baseDate: string; baseTime: string };
+type KmaRunRef = { baseDate: string; baseTime: string };
 
 /** 지역의 원천을 골라 날짜별 표본을 받는다. 던지지 않는다 — 실패는 `{ ok: false }` 로 돌아온다. */
 export async function fetchRegionSourceDays(
@@ -175,7 +182,7 @@ export async function fetchRegionSourceDays(
 }
 
 /** 어댑터 밖으로 나온 예외를 세 갈래로. 모르는 예외는 일시 실패다(다음 틱이 다시 한다). */
-export function classifySourceError(err: unknown): Extract<SourceOutcome, { ok: false }> {
+function classifySourceError(err: unknown): Extract<SourceOutcome, { ok: false }> {
   if (err instanceof WeatherSourceError) {
     return { ok: false, failure: err.failure, reason: err.reason, scope: err.scope };
   }
@@ -192,11 +199,60 @@ export function httpFailure(status: number): WeatherSourceError | null {
   return new WeatherSourceError('config', `http_${status}`);
 }
 
+/**
+ * JSON 문서 하나를 주는 원천(JMA·NWS)의 받기 — 예산 → 부르기 → 실패 분류 → 파싱 → 날짜 표본, 그리고 결과 로그 한 줄.
+ * 실패는 `WeatherSourceError` 로 던진다. 즉석 계산(읽기 경로)만 엣지 캐시를 건다.
+ */
+export async function fetchJsonSourceDays(
+  source: 'jma' | 'nws',
+  kind: string,
+  url: URL,
+  options: SourceFetchOptions,
+  spec: {
+    headers?: Record<string, string>;
+    /** 오류 응답 → 실패 갈래(2xx 면 null). */
+    failure: (result: WeatherFetchResult) => WeatherSourceError | null;
+    /** 파싱한 문서 → 날짜별 표본. 판정 실패는 `WeatherSourceError` 로 던진다. */
+    days: (doc: unknown) => Map<string, SourceDay>;
+    /** `WeatherSourceError` 가 아닌 예외(예상 밖의 문서 모양)를 따로 남길 때. */
+    onUnexpectedError?: (err: unknown) => void;
+  },
+): Promise<Map<string, SourceDay>> {
+  if (!options.budget.take(source)) throw new WeatherSourceError('budget', 'fetch_budget');
+  const result = await fetchWeatherSource(source, kind, url, {
+    ...(spec.headers ? { headers: spec.headers } : {}),
+    cacheTtlSeconds: options.cacheTtlSeconds ?? null,
+    deadlineAt: options.deadlineAt ?? null,
+  });
+  const log = (level: 'info' | 'warn', resultCode: string | null, items: number | null) =>
+    logWeatherFetch(level, { source, kind, status: result.status, resultCode, ms: result.ms, timedOut: false, items });
+  const failure = spec.failure(result);
+  if (failure) {
+    log('warn', failure.reason, null);
+    throw failure;
+  }
+  try {
+    let doc: unknown;
+    try {
+      doc = JSON.parse(result.body);
+    } catch {
+      throw new WeatherSourceError('transient', `${source}_unparsable`);
+    }
+    const days = spec.days(doc);
+    log('info', null, days.size);
+    return days;
+  } catch (err) {
+    log('warn', err instanceof WeatherSourceError ? err.reason : null, null);
+    if (!(err instanceof WeatherSourceError)) spec.onUnexpectedError?.(err);
+    throw err;
+  }
+}
+
 /** 이어받기에 쓰는 저장 행 — 같은 (지역, 날짜)의 극값과 계산 시각. */
 export type StoredExtremes = { tempMin: number | null; tempMax: number | null; computedAt: string | null };
 
 /** `finalizeSourceDay` 의 결과. `approximated` 는 로그·집계용 표시다 — 분류·저장에는 쓰지 않는다. */
-export type FinalizedSourceDay = WeatherSignalInput & {
+type FinalizedSourceDay = WeatherSignalInput & {
   /** 오늘의 최저·최고 가운데 하나라도 근사값(`SourceDay.approxMinTemp`·`approxMaxTemp`)으로 메웠다. */
   approximated?: true;
 };

@@ -1,8 +1,7 @@
 import type { Client } from '@libsql/client';
 import type { Env } from '../types';
 import { R2VoiceStorage } from './r2-storage';
-import { getSharedInMemoryVoiceStorage } from '@alarmtalk/voice';
-import { createEnrollmentAttempt } from './voice-provider';
+import { enrollVoice } from './voice-provider';
 import { evictLruClonesIfOverCapTx, hasCloneSlotCapacity } from './voice-slots';
 import { withWriteTransaction } from './transactions';
 import { missingConsentType, SENSITIVE_REQUIRED_CONSENTS } from './consent';
@@ -41,10 +40,8 @@ export async function recloneEvictedVoiceProfile(
   const upload = uploadRes.rows[0];
   if (!upload) return null;
 
-  const storage = env.VOICE_BUCKET
-    ? new R2VoiceStorage(env.VOICE_BUCKET)
-    : getSharedInMemoryVoiceStorage();
-  const stored = await storage.get(String(upload.object_key));
+  if (!env.VOICE_BUCKET) return null;
+  const stored = await new R2VoiceStorage(env.VOICE_BUCKET).get(String(upload.object_key));
   if (!stored) return null;
 
   // F1(Codex #599 3차): 슬롯이 꽉 찼는데 evict 후보가 전부 보호 대상이면 재클론해도 상한 초과가
@@ -73,24 +70,21 @@ export async function recloneEvictedVoiceProfile(
     stored.bytes.byteOffset + stored.bytes.byteLength,
   ) as ArrayBuffer;
 
-  const attempt = createEnrollmentAttempt({
-    env,
-    audioData: audioBuffer,
-    name: name || '목소리',
-    audioMimeType: (upload.mime_type as string | null) ?? stored.meta.mimeType,
-    audioFileName: (upload.original_name as string | null) ?? stored.meta.originalName ?? undefined,
-  });
   let newVoiceId = '';
   let enrollError: unknown = new Error('No voice provider is configured.');
   // 재등록의 실제 지연을 장부에 남긴다(글자 0 — 합성이 아니다). 슬롯을 다시 차지하는 비용이 얼마나 자주·오래 드는지 본다
   // (`docs/spec/tts-render-and-budget.md` §4). 원본이 없거나 슬롯이 없어 부르지 않은 경우는 세지 않는다.
   const enrollStarted = Date.now();
-  if (attempt) {
-    try {
-      newVoiceId = (await attempt.enroll()).providerVoiceId;
-    } catch (err) {
-      enrollError = err;
-    }
+  try {
+    newVoiceId = await enrollVoice({
+      env,
+      audioData: audioBuffer,
+      name: name || '목소리',
+      audioMimeType: (upload.mime_type as string | null) ?? stored.meta.mimeType,
+      audioFileName: (upload.original_name as string | null) ?? stored.meta.originalName ?? undefined,
+    });
+  } catch (err) {
+    enrollError = err;
   }
   await recordTtsUsage(db, {
     kind: 'clone_reregister',

@@ -25,7 +25,7 @@ struct VoicesPanelView: View {
         : (UIPreviewSeed.voiceCloneStep != nil ? .clone : .management)
 
     /// Phase 4-D1: PlanGate 시트에서 "결제 화면으로" 를 누르면 Root 의
-    /// BillingPanel(auxiliaryScreen = .billing) 을 열도록 부모(MainTabsView) 가
+    /// BillingPanel(`billingPresented = true`) 을 열도록 부모(MainTabsView) 가
     /// 주입하는 콜백. 콜백이 없으면 PlanGate 는 단순히 닫힌다.
     var onRequestBilling: (() -> Void)? = nil
     /// '이 목소리로 새 알람 만들기'(`VoiceProfileManagementPanel.onCreateAlarmWithVoice`).

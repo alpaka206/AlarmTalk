@@ -227,12 +227,12 @@ iOS 26 의 `UIAlertController` 를 시뮬레이터에서 재서 얻은 값이다
   재생 방식이 '알람' 일 때만 있으므로, 행 사이 구분선은 **알람음 행에 붙어** 함께 나타나고
   사라진다. iOS 에는 진동 행이 없다(AlarmKit 이 진동을 소유한다 — 「의도된 차이」).
 - **진동 값은 안드로이드 목록 18종이다**(2026-10-12). 1.3 앱은 알람을 서버로 올리지 않는다(2026-10-29 — 서버에는 알람이
-  없다). 서버의 같은 목록(`VIBRATION_PATTERNS`)은 옛 앱(1.2.16)의 올리기를 검사하는 데만 쓴다 — 그 앱이 고른 패턴이
-  400 `INVALID_VIBRATION_PATTERN` 을 맞지 않게. (2026-10-12 전에는 서버가 `default`·`strong`·`none` 셋만 받아 그 밖의 패턴을
+  없다). 서버에는 진동 목록이 없다 — 옛 앱(1.2.x)의 올리기를 검사하던 `VIBRATION_PATTERNS` 는 그 라우트와 함께 지웠다(1.3 강제
+  업데이트 뒤). (2026-10-12 전에는 서버가 `default`·`strong`·`none` 셋만 받아 그 밖의 패턴을
   고른 알람이 동기화마다 400 이었다(ALARMTALK-ANDROID-14) — 알람은 폰에서 울렸지만 서버 사본이 갱신되지 않았다.) iOS 는 진동
   화면이 없지만 같은 18종 enum 으로 읽고 편집기 저장 때 그 값으로 다시 적는다 — enum 에 없는 값은 '기본' 으로 덮인다. 그래서
-  패턴을 더하면 **세 곳**(안드로이드·iOS·서버)을 같이 고친다 — `scripts/check-vibration-patterns.py`(CI lint)가 세 목록을
-  비교한다(서버 목록은 옛 앱 호환 경로를 지울 때 함께 뺀다).
+  패턴을 더하면 **두 곳**(안드로이드·iOS)을 같이 고친다 — `scripts/check-vibration-patterns.py`(CI lint)가 두 목록을
+  비교한다.
 
 ## 5-1. 편집기 틀 — 여백과 아래 버튼은 **두 앱이 같다** (2026-11-15)
 
@@ -362,7 +362,7 @@ iOS 26 의 `UIAlertController` 를 시뮬레이터에서 재서 얻은 값이다
 충돌 삭제 중 계정이 바뀌면(자동 401 포함) 그 삭제는 실패로 보고 임시 저장을 롤백한다. 저장 당시 소유자·내용·
 예약 핸들이 여전히 같은 행인지 확인해 기존 편집본/예약을 복원하거나 신규 행을 지운다.
 현재 인증 여부만으로 복원을 생략하지 않는다. 동시 삭제·끄기·다른 소유자/예약으로 교체된
-행은 덮어쓰지 않는다(같은 편집본인지 볼 때 동기 칸 — `remoteAlarmId`·`syncState` 등 — 은 보지 않는다).
+행은 덮어쓰지 않는다(같은 편집본인지 볼 때 동기 칸 — iOS 의 `remoteAlarmId`·`syncState` 등, 안드로이드는 Room 31→32 가 지웠다 — 은 보지 않는다).
 (2026-10-29 전에는 **서버 삭제 성공을 확인한 행만** 로컬에서 지웠고, 정리 대기 중인 새 내용을 서버 push 대상에서 뺐다 —
 서버 알람 사본을 지워 그 단계가 없다.)
 
@@ -397,7 +397,7 @@ iOS 26 의 `UIAlertController` 를 시뮬레이터에서 재서 얻은 값이다
 | 저장할 수 없는 사유 — 버튼은 끄지 않고 누르면 알럿(녹음·목소리·지역·운세 정보·문구 준비 중) | `ui/editor/AlarmEditorScreen.kt` 의 `editorSaveBlockReason` → `saveBlockAlertStrings` | `AlarmEditorSheet.editorSaveBlockReason` → `saveFlow` 의 알럿 · 문구 `AlarmEditDraft.swift` 의 `EditorSaveBlockReason`(iOS 는 2026-10-29 까지 이 사유로 버튼을 회색으로 껐다) |
 | 저장 버튼의 로컬 확인 — IO 에서 · 찾는 동안은 '저장 중'(두 번째 탭은 버림) · 오프라인 판정도 그 확인으로(§6) | `ui/editor/ManualAudioReuseGate.kt` 의 `ManualAudioReuseGate`(`request` · `inFlight` — 편집기의 `busy` 가 함께 본다) ← `AlarmEditorScreen` 의 `saveEditor`(찾으면 `submitDraft`, 못 찾으면 오프라인 알럿 또는 `startGeneration`) · 찾기 `data/AlarmAudioStore.kt` 의 `findReusableTtsAudio` · 알럿 문자열 `saveBlockAlertStrings`(저장 버튼과 저장 흐름이 함께 쓴다) | — |
 | 세부 설정 행 순서(알람음 → 진동) | `ui/editor/AlarmSettingsCard.kt` 의 `AlarmSettingsCard` | 알람음 행 하나(`AlarmEditorSheet.detailSettingsSection`) |
-| 진동 값 18종(서버 `packages/backend/src/routes/alarm-helpers.ts` 의 `VIBRATION_PATTERNS` 는 옛 앱 올리기의 검사용, 세 목록 비교 `scripts/check-vibration-patterns.py`) | `data/AlarmConstants.kt` 의 `VibrationPatterns.all`(서버로 보내지 않는다 — 2026-10-29) | `AlarmEnums.swift` 의 `VibrationPattern`(18종 — 화면은 없다) ← `LocalAlarmRecord.vibrationPatternEnum`(모르는 값은 `.default`) → `AlarmEditorSheet` 저장이 `rawValue` 로 적는다 |
+| 진동 값 18종(서버에는 목록이 없다, 두 목록 비교 `scripts/check-vibration-patterns.py`) | `data/AlarmConstants.kt` 의 `VibrationPatterns.all`(서버로 보내지 않는다 — 2026-10-29) | `AlarmEnums.swift` 의 `VibrationPattern`(18종 — 화면은 없다) ← `LocalAlarmRecord.vibrationPatternEnum`(모르는 값은 `.default`) → `AlarmEditorSheet` 저장이 `rawValue` 로 적는다 |
 | 음성 출력(크기·반복) | `ui/editor/VoiceAudioCard.kt` 의 `VoiceVolumeSelector` | `Views/Editor/AlarmSettingsPanes.swift` 의 `VoiceOutputSettingsPane` |
 | 목록 바텀시트 | `ui/components/WakerModal.kt` 의 `WakerSelectionSheet` | `Views/Common/BottomSheetHost.swift` + `Views/Common/SelectionSheet.swift` |
 | 폼 시트 | `ui/components/WakerModal.kt` 의 `WakerFormSheet` | `Views/Common/FormSheet.swift` |

@@ -149,54 +149,11 @@ class AlarmRepository(
             .atZone(java.time.ZoneId.systemDefault())
             .toLocalTime()
         requireUniqueTime(localTime.hour, localTime.minute)
-        val alarm = AlarmEntity(
-            id = UUID.randomUUID().toString(),
+        val alarm = newAlarmRow(now).copy(
             label = context.getString(R.string.rd_test_alarm_label),
             hour = localTime.hour,
             minute = localTime.minute,
             fireAtMillis = fireAtMillis,
-            repeatDaysMask = 0,
-            holidayOff = false,
-            snoozeEnabled = true,
-            snoozeMinutes = 5,
-            snoozeRepeatLimit = SnoozeRepeatLimits.THREE,
-            snoozeCount = 0,
-            vibrationPattern = VibrationPatterns.DEFAULT,
-            playMode = AlarmPlayModes.ALARM_ONLY,
-            defaultAlarmSoundId = DefaultAlarmSounds.BUNDLED_DEFAULT,
-            localAudioUri = null,
-            audioCacheKey = null,
-            rawAudioUri = null,
-            voiceSource = VoiceSources.LOCAL_AUDIO,
-            voiceProfileId = null,
-            voiceListenerTitle = null,
-            voiceText = null,
-            voiceCategory = null,
-            voiceLanguage = null,
-            voiceRandomPrompt = false,
-            voiceRandomContext = null,
-            voiceWeatherCountry = null,
-            voiceWeatherCity = null,
-            voiceFortuneGender = null,
-            voiceFortuneBirthDate = null,
-            voiceFortuneBirthTime = null,
-            dynamicVoicePreparedForFireAtMillis = null,
-            voiceRepeat = true,
-            voiceVolumePercent = 100,
-            ttsMessageId = null,
-            remoteAlarmId = null,
-            lastSyncedAtMillis = null,
-            syncState = AlarmSyncStates.LOCAL_ONLY,
-            origin = AlarmOrigins.LOCAL_OWNED,
-            ownerUserId = currentUserIdProvider(),
-            alarmVolumePercent = 100,
-            alarmSoundUri = null,
-            alarmSoundLabel = null,
-            alarmSoundEnabled = true,
-            enabled = true,
-            state = AlarmStates.SCHEDULED,
-            createdAtMillis = now,
-            updatedAtMillis = now,
         )
 
         alarmScheduler.schedule(alarm)
@@ -227,68 +184,10 @@ class AlarmRepository(
         val conflict = findReplaceableConflict(draft.hour, draft.minute, excludeAlarmId = null, replaceExisting = replaceExisting)
 
         val now = System.currentTimeMillis()
-        val holidayPredicate = holidayCalendarStore.holidayPredicate(
-            countryCode = currentHolidayCountry(),
-            startDate = currentLocalDate(now),
-        )
+        val holidayPredicate = holidayPredicateFrom(now)
         val fireAtMillis = fireAtFor(draft, now, holidayPredicate)
-        val built = AlarmEntity(
-            id = UUID.randomUUID().toString(),
-            label = draft.label.trim().ifBlank { context.getString(R.string.rd_default_alarm_label) },
-            hour = draft.hour,
-            minute = draft.minute,
-            fireAtMillis = fireAtMillis,
-            repeatDaysMask = draft.repeatDaysMask,
-            holidayOff = draft.holidayOff,
-            snoozeEnabled = draft.snoozeEnabled,
-            snoozeMinutes = draft.snoozeMinutes,
-            snoozeRepeatLimit = draft.snoozeRepeatLimit,
-            snoozeCount = 0,
-            vibrationPattern = draft.vibrationPattern,
-            playMode = draft.playMode,
-            defaultAlarmSoundId = draft.defaultAlarmSoundId,
-            localAudioUri = draft.localAudioUri,
-            audioCacheKey = draft.audioCacheKey,
-            rawAudioUri = draft.rawAudioUri,
-            voiceSource = draft.voiceSource,
-            voiceProfileId = draft.voiceProfileId,
-            voiceListenerTitle = draft.voiceListenerTitle,
-            voiceText = draft.voiceText,
-            voiceCategory = draft.voiceCategory,
-            voiceLanguage = draft.voiceLanguage,
-            voiceRandomPrompt = draft.voiceRandomPrompt,
-            voiceRandomContext = draft.voiceRandomContext,
-            voiceWeatherCountry = draft.voiceWeatherCountry,
-            voiceWeatherCity = draft.voiceWeatherCity,
-            voiceFortuneGender = draft.voiceFortuneGender,
-            voiceFortuneBirthDate = draft.voiceFortuneBirthDate,
-            voiceFortuneBirthTime = draft.voiceFortuneBirthTime,
-            dynamicVoicePreparedForFireAtMillis = draft.dynamicVoicePreparedForFireAtMillis
-                ?: fireAtMillis.takeIf { draft.voiceRandomPrompt && !draft.localAudioUri.isNullOrBlank() },
-            voiceRepeat = draft.voiceRepeat,
-            voiceVolumePercent = draft.voiceVolumePercent,
-            ttsMessageId = draft.ttsMessageId,
-            bucketId = draft.bucketId,
-            bucketRotationIndex = 0,
-            bucketClipKeysJson = draft.bucketClipKeysJson,
-            bucketClipTextsJson = draft.bucketClipTextsJson,
-            contextVariantIndex = draft.contextVariantIndex,
-            remoteAlarmId = null,
-            lastSyncedAtMillis = null,
-            syncState = AlarmSyncStates.LOCAL_ONLY,
-            origin = AlarmOrigins.LOCAL_OWNED,
-            ownerUserId = currentUserIdProvider(),
-            alarmVolumePercent = draft.alarmVolumePercent,
-            alarmSoundUri = draft.alarmSoundUri,
-            alarmSoundLabel = draft.alarmSoundLabel,
-            alarmSoundEnabled = draft.alarmSoundEnabled,
-            enabled = true,
-            state = AlarmStates.SCHEDULED,
-            createdAtMillis = now,
-            updatedAtMillis = now,
-            cheerMode = draft.cheerMode.takeIf { draft.bucketId == CHEER_BUCKET_ID },
-            cheerPinnedContentId = draft.cheerPinnedContentId.takeIf { draft.bucketId == CHEER_BUCKET_ID },
-        )
+        val built = newAlarmRow(now).applyDraft(draft, fireAtMillis, now)
+            .copy(contextVariantIndex = draft.contextVariantIndex)
         // 새 알람은 첫 회차의 응원을 지금 고른다(스펙 voice-and-message §5-4 — 저장이 새 회차를 확정한다).
         val alarm = built.preparedCheer(built.fireAtMillis, cheerCandidates(built), explicitChange = true)
 
@@ -314,10 +213,7 @@ class AlarmRepository(
         val current = requireNotNull(alarmDao.getById(alarmId)) { "Alarm not found." }
         val conflict = findReplaceableConflict(draft.hour, draft.minute, excludeAlarmId = alarmId, replaceExisting = replaceExisting)
         val now = System.currentTimeMillis()
-        val holidayPredicate = holidayCalendarStore.holidayPredicate(
-            countryCode = currentHolidayCountry(),
-            startDate = currentLocalDate(now),
-        )
+        val holidayPredicate = holidayPredicateFrom(now)
         val nextFireAt = fireAtFor(draft, now, holidayPredicate)
         val resetWeatherVariant = shouldResetWeatherVariant(
             currentBucketId = current.bucketId,
@@ -339,47 +235,10 @@ class AlarmRepository(
             currentResolvedAtMillis = current.contextResolvedAtMillis,
             draftResolvedNow = draft.contextResolvedNow,
         )
-        val edited = current.copy(
-            label = draft.label.trim().ifBlank { context.getString(R.string.rd_default_alarm_label) },
-            hour = draft.hour,
-            minute = draft.minute,
-            fireAtMillis = nextFireAt,
-            repeatDaysMask = draft.repeatDaysMask,
-            holidayOff = draft.holidayOff,
-            snoozeEnabled = draft.snoozeEnabled,
-            snoozeMinutes = draft.snoozeMinutes,
-            snoozeRepeatLimit = draft.snoozeRepeatLimit,
-            snoozeCount = 0,
-            vibrationPattern = draft.vibrationPattern,
-            playMode = draft.playMode,
-            defaultAlarmSoundId = draft.defaultAlarmSoundId,
-            localAudioUri = draft.localAudioUri,
-            audioCacheKey = draft.audioCacheKey,
-            rawAudioUri = draft.rawAudioUri,
-            voiceSource = draft.voiceSource,
-            voiceProfileId = draft.voiceProfileId,
-            voiceListenerTitle = draft.voiceListenerTitle,
-            voiceText = draft.voiceText,
-            voiceCategory = draft.voiceCategory,
-            voiceLanguage = draft.voiceLanguage,
-            voiceRandomPrompt = draft.voiceRandomPrompt,
-            voiceRandomContext = draft.voiceRandomContext,
-            voiceWeatherCountry = draft.voiceWeatherCountry,
-            voiceWeatherCity = draft.voiceWeatherCity,
-            voiceFortuneGender = draft.voiceFortuneGender,
-            voiceFortuneBirthDate = draft.voiceFortuneBirthDate,
-            voiceFortuneBirthTime = draft.voiceFortuneBirthTime,
-            dynamicVoicePreparedForFireAtMillis = draft.dynamicVoicePreparedForFireAtMillis
-                ?: nextFireAt.takeIf { draft.voiceRandomPrompt && !draft.localAudioUri.isNullOrBlank() },
-            voiceRepeat = draft.voiceRepeat,
-            voiceVolumePercent = draft.voiceVolumePercent,
-            ttsMessageId = draft.ttsMessageId,
-            bucketId = draft.bucketId,
+        val edited = current.applyDraft(draft, nextFireAt, now).copy(
             // 같은 버킷이면 회전 위치 유지, 버킷이 바뀌었으면(또는 해제) 0 으로 리셋.
             bucketRotationIndex =
                 if (draft.bucketId != null && draft.bucketId == current.bucketId) current.bucketRotationIndex else 0,
-            bucketClipKeysJson = draft.bucketClipKeysJson,
-            bucketClipTextsJson = draft.bucketClipTextsJson,
             contextVariantIndex = weatherVariantState.index,
             contextResolvedAtMillis = weatherVariantState.resolvedAtMillis,
             // 명시적 편집은 사용자의 최신 재생모드 의도를 확정하므로 무료 잠금 스냅샷을 비운다.
@@ -392,16 +251,6 @@ class AlarmRepository(
             // 잠금 보관본도 같은 이유로 비운다 — 남으면 재결제 때 복원이 편집 결과를 옛 유료
             // 목소리로 덮는다(billing-lifecycle.md 「목소리를 못 쓰게 되면」).
             preLockVoiceJson = null,
-            syncState = current.nextLocalSyncState(),
-            alarmVolumePercent = draft.alarmVolumePercent,
-            alarmSoundUri = draft.alarmSoundUri,
-            alarmSoundLabel = draft.alarmSoundLabel,
-            alarmSoundEnabled = draft.alarmSoundEnabled,
-            enabled = true,
-            state = AlarmStates.SCHEDULED,
-            updatedAtMillis = now,
-            cheerMode = draft.cheerMode.takeIf { draft.bucketId == CHEER_BUCKET_ID },
-            cheerPinnedContentId = draft.cheerPinnedContentId.takeIf { draft.bucketId == CHEER_BUCKET_ID },
         )
         // 응원 — 발사 시각이 바뀌었거나(새 회차) 모드·고정 문구를 바꿨으면 새로 고르고, 아니면 고른 것을 그대로 쓴다
         // (스펙 voice-and-message §5-4 「회차에 묶는다」 — 같은 회차의 다시 저장은 이력을 더하지 않는다).
@@ -423,10 +272,9 @@ class AlarmRepository(
         // ⚠ **새 예약을 먼저 건다**(`docs/spec/alarm-lifecycle.md` §1-8). 같은 `PendingIntent` 라 거는 순간 옛 예약을
         //   대신한다 — 먼저 취소하면 거는 데 실패했을 때 옛 정상 예약까지 잃는다.
         scheduleKeepingPrevious(previous = current, next = updated)
-        // 전체행 upsert 대신 서버 발급 필드(remoteAlarmId/lastSyncedAtMillis) 보존 커밋을 쓴다.
-        // getById 스냅샷(remoteAlarmId=null)을 여러 suspend 지점 뒤에 그대로 되쓰면, 그 사이
-        // sync 가 방금 커밋한 remoteAlarmId 를 stale null 로 덮어 → 다음 sync 가 중복 create 로 재진입.
-        alarmDao.upsertPreservingServerSyncFields(updated)
+        // 전체행 upsert 대신 날씨 조건 자리 보존 커밋을 쓴다 — getById 스냅샷을 여러 suspend 지점 뒤에 그대로
+        // 되쓰면 그 사이 준비창 워커가 받은 조건을 옛 값으로 덮는다.
+        alarmDao.upsertKeepingFreshWeatherVariant(updated)
         // 갱신본 저장 후 충돌 알람 삭제 — 공유 audioCacheKey 음성 보존.
         conflict?.let { deleteAlarmLocked(it.id) }
         // 수정으로 반복 랜덤 문구 알람이 됐을 수 있으니 동적 음성 갱신 워커를 재예약한다.
@@ -469,55 +317,26 @@ class AlarmRepository(
         if (!enabled) stopRingingIfThisAlarm(alarmId)
 
         val updated = if (enabled) {
-            val holidayPredicate = holidayCalendarStore.holidayPredicate(
-                countryCode = currentHolidayCountry(),
-                startDate = currentLocalDate(now),
-            )
-            val nextFireAt = AlarmTimeCalculator.nextFireAtMillis(
-                hour = current.hour,
-                minute = current.minute,
-                repeatDaysMask = current.repeatDaysMask,
-                holidayOff = current.holidayOff,
-                nowMillis = now,
-                isHoliday = holidayPredicate,
-            )
+            val holidayPredicate = holidayPredicateFrom(now)
             // 재활성화로 다음 발사 날짜가 바뀌면 날씨 variant 를 무효화(이전 날짜 조건이 12h 게이트 동안
             // 남아 오재생되는 것 방지). 버킷/보이스/위치는 안 바뀌므로 사실상 날짜 변경만 반영된다.
-            val resetWeatherVariant = shouldResetWeatherVariant(
-                currentBucketId = current.bucketId,
-                nextBucketId = current.bucketId,
-                currentVoiceProfileId = current.voiceProfileId,
-                nextVoiceProfileId = current.voiceProfileId,
-                currentCountry = current.voiceWeatherCountry,
-                nextCountry = current.voiceWeatherCountry,
-                currentCity = current.voiceWeatherCity,
-                nextCity = current.voiceWeatherCity,
-                currentFireAtMillis = current.fireAtMillis,
-                nextFireAtMillis = nextFireAt,
-            )
-            current.copy(
-                fireAtMillis = nextFireAt,
+            current.withNextFireAt(current.nextFireAt(now, holidayPredicate)).copy(
                 enabled = true,
                 snoozeCount = 0,
                 state = AlarmStates.SCHEDULED,
-                syncState = current.nextLocalSyncState(),
-                contextVariantIndex = if (resetWeatherVariant) null else current.contextVariantIndex,
-                contextResolvedAtMillis = if (resetWeatherVariant) null else current.contextResolvedAtMillis,
                 updatedAtMillis = now,
             )
         } else {
             current.copy(
                 enabled = false,
                 state = AlarmStates.DISABLED,
-                syncState = current.nextLocalSyncState(),
                 updatedAtMillis = now,
             )
         }
 
         if (enabled) alarmScheduler.schedule(updated)
-        // updateAlarm 과 동일: sync 왕복 중 토글이 겹칠 때 remoteAlarmId 를 stale null 로 덮지 않도록
-        // 서버 발급 필드 보존 커밋을 쓴다(전체행 upsert 금지).
-        alarmDao.upsertPreservingServerSyncFields(updated)
+        // updateAlarm 과 동일한 보존 커밋(전체행 upsert 금지).
+        alarmDao.upsertKeepingFreshWeatherVariant(updated)
         // 활성화된 반복 랜덤 문구 알람이면 동적 음성 갱신 워커를 예약한다.
         if (enabled) ensureDynamicVoiceRefreshScheduled(updated)
         Log.i(TAG, "Alarm enabled changed id=$alarmId enabled=$enabled fireAt=${updated.fireAtMillis}")
@@ -924,7 +743,7 @@ class AlarmRepository(
         }
         val decision = decide(current)
         if (decision is FormerReceivedPromotion.Promote && current != null) {
-            alarmDao.upsertPreservingServerSyncFields(
+            alarmDao.upsertKeepingFreshWeatherVariant(
                 current.promotedToCloneGreeting(decision.greeting, System.currentTimeMillis()),
             )
             Log.i(TAG, "Promoted a former received alarm to the own voice id=$alarmId voice=${decision.greeting.voiceProfileId}")
@@ -1066,8 +885,7 @@ class AlarmRepository(
         // 캐시 키 없이 파일 경로만 든 옛 행(마이그레이션 5→6 이전)의 보관본은 키로 셀 수 없다 — 경로로 놓는다.
         val releasedKeylessUris = LinkedHashSet<String>()
         lockedAtStart.filter { alarm ->
-            alarm.origin == AlarmOrigins.LOCAL_OWNED &&
-                ownedByCurrentSession(alarm, currentUser, ownershipSettled) &&
+            ownedByCurrentSession(alarm, currentUser, ownershipSettled) &&
                 alarm.restoredFromLock(lockCheckedAt).let { original ->
                     original.voiceSource == VoiceSources.TTS_PROFILE && match(original)
                 }
@@ -1078,14 +896,13 @@ class AlarmRepository(
                     snapshot.localAudioUri?.takeIf { it.isNotBlank() }?.let(releasedKeylessUris::add)
                 }
             }
-            alarmDao.upsertPreservingServerSyncFields(locked.finalizedLock(lockCheckedAt))
+            alarmDao.upsertKeepingFreshWeatherVariant(locked.finalizedLock(lockCheckedAt))
             Log.i(TAG, "Finalized a default-voice lock id=${locked.id}: the original voice is no longer accessible")
         }
         deleteAudioNoAlarmUses(releasedKeys, releasedKeylessUris)
         val lockedIds = lockedAtStart.mapTo(HashSet()) { it.id }
         val candidates = alarmDao.getAllAlarms().filter { alarm ->
-            alarm.origin == AlarmOrigins.LOCAL_OWNED &&
-                alarm.id !in lockedIds &&
+            alarm.id !in lockedIds &&
                 alarm.voiceSource == VoiceSources.TTS_PROFILE &&
                 ownedByCurrentSession(alarm, currentUser, ownershipSettled) &&
                 match(alarm)
@@ -1109,13 +926,9 @@ class AlarmRepository(
                 language = binding?.language,
                 clips = binding?.clips,
                 nowMillis = System.currentTimeMillis(),
-            ).copy(
-                // 서버에는 알람이 없다(2026-10-29, #147) — 이 로컬 정리로 끝난다. 동기화 상태 칸은 더 읽는 곳이 없어
-                // 예전 값(SYNCED)을 그대로 적는다(`AlarmSyncStates`).
-                syncState = AlarmSyncStates.SYNCED,
             )
             if (updated.enabled) alarmScheduler.schedule(updated)
-            alarmDao.upsertPreservingServerSyncFields(updated)
+            alarmDao.upsertKeepingFreshWeatherVariant(updated)
             current.audioCacheKey?.takeIf { it.isNotBlank() }?.let(lostKeys::add)
             lostKeys.addAll(current.bucketClipKeys())
             if (current.audioCacheKey.isNullOrBlank()) {
@@ -1190,7 +1003,7 @@ class AlarmRepository(
      * 쓰이지 않던 알람음 스위치(꺼짐)를 봐 **아무 소리 없이** 울렸다. 이제 재생 방식은 그대로
      * 두고 목소리만 기본 목소리로 바꾼다(`lockedToDefaultVoice`). 원래 재생 방식은
      * preLockPlayMode 에, 원래 목소리 필드는 preLockVoiceJson 에 보관해 재유료 시 복원한다.
-     * 로컬만 갱신(upsertPreservingServerSyncFields)해 서버의 원본 목소리 알람은 백스톱으로 남긴다.
+     * 로컬만 갱신(upsertKeepingFreshWeatherVariant)해 서버의 원본 목소리 알람은 백스톱으로 남긴다.
      * 규칙: `docs/spec/billing-lifecycle.md` 「목소리를 못 쓰게 되면」.
      */
     /**
@@ -1234,7 +1047,7 @@ class AlarmRepository(
                         alarm.audioCacheKey != restored.audioCacheKey
                     val released = if (editedSinceLock) alarm.finalizedLock(now) else restored
                     if (released.enabled) alarmScheduler.schedule(released)
-                    alarmDao.upsertPreservingServerSyncFields(released)
+                    alarmDao.upsertKeepingFreshWeatherVariant(released)
                 }
                 return@forEach
             }
@@ -1260,7 +1073,7 @@ class AlarmRepository(
                         updatedAtMillis = now,
                     )
                     if (unlocked.enabled) alarmScheduler.schedule(unlocked)
-                    alarmDao.upsertPreservingServerSyncFields(unlocked)
+                    alarmDao.upsertKeepingFreshWeatherVariant(unlocked)
                 }
                 return@forEach
             }
@@ -1285,7 +1098,7 @@ class AlarmRepository(
                 nowMillis = now,
             ).copy(ownerUserId = currentUser)
             if (updated.enabled) alarmScheduler.schedule(updated)
-            alarmDao.upsertPreservingServerSyncFields(updated)
+            alarmDao.upsertKeepingFreshWeatherVariant(updated)
             Log.i(
                 TAG,
                 "Locked paid voice alarm to a default voice id=${alarm.id} voice=$voiceId " +
@@ -1324,7 +1137,7 @@ class AlarmRepository(
             // (`restoredFromLock`). 없는 옛 모양·강등 표시는 예전처럼 재생 방식만 되돌린다.
             val restored = alarm.restoredFromLock(System.currentTimeMillis())
             if (restored.enabled) alarmScheduler.schedule(restored)
-            alarmDao.upsertPreservingServerSyncFields(restored)
+            alarmDao.upsertKeepingFreshWeatherVariant(restored)
         }
         if (targets.isNotEmpty()) {
             Log.i(TAG, "Restored paid voice alarms after re-subscription count=${targets.size}")
@@ -1356,44 +1169,18 @@ class AlarmRepository(
 
         val now = System.currentTimeMillis()
         if (current.repeatDaysMask != 0) {
-            val holidayPredicate = holidayCalendarStore.holidayPredicate(
-                countryCode = currentHolidayCountry(),
-                startDate = currentLocalDate(now),
-            )
-            val nextFireAt = AlarmTimeCalculator.nextFireAtMillis(
-                hour = current.hour,
-                minute = current.minute,
-                repeatDaysMask = current.repeatDaysMask,
-                holidayOff = current.holidayOff,
-                nowMillis = now,
-                isHoliday = holidayPredicate,
-            )
+            val holidayPredicate = holidayPredicateFrom(now)
+            val nextFireAt = current.nextFireAt(now, holidayPredicate)
             // 반복 날씨 알람은 dismiss 로 다음 발생(=다른 날짜)으로 넘어가면 이전 날짜로 resolve 된
             // contextVariantIndex 가 fresh 타임스탬프째 남아, 준비창 워커가 12h 게이트로 재resolve 를 건너뛴다.
             // 그 사이 오프라인이면 어제 날씨 클립을 재생 → 편집/재활성화와 동일 기준(shouldResetWeatherVariant,
-            // 날짜 변경 감지)으로 롤오버 시 무효화해 새 날짜로 재resolve 하게 한다.
-            val resetWeatherVariant = shouldResetWeatherVariant(
-                currentBucketId = current.bucketId,
-                nextBucketId = current.bucketId,
-                currentVoiceProfileId = current.voiceProfileId,
-                nextVoiceProfileId = current.voiceProfileId,
-                currentCountry = current.voiceWeatherCountry,
-                nextCountry = current.voiceWeatherCountry,
-                currentCity = current.voiceWeatherCity,
-                nextCity = current.voiceWeatherCity,
-                currentFireAtMillis = current.fireAtMillis,
-                nextFireAtMillis = nextFireAt,
-            )
-            val next = current.copy(
-                fireAtMillis = nextFireAt,
+            // 날짜 변경 감지)으로 롤오버 시 무효화해 새 날짜로 재resolve 하게 한다([withNextFireAt]).
+            val next = current.withNextFireAt(nextFireAt).copy(
                 enabled = true,
                 snoozeCount = 0,
                 // 에피소드 종료(dismiss) 시 다음 회전 클립으로 +1. 스누즈는 회전하지 않으므로
                 // 같은 에피소드 내 모든 울림은 동일 클립을 재생한다.
                 bucketRotationIndex = advancedBucketRotationIndex(current),
-                contextVariantIndex = if (resetWeatherVariant) null else current.contextVariantIndex,
-                contextResolvedAtMillis =
-                    if (resetWeatherVariant) null else current.contextResolvedAtMillis,
                 state = AlarmStates.SCHEDULED,
                 updatedAtMillis = now,
             ).let { rolled ->
@@ -1441,16 +1228,11 @@ class AlarmRepository(
         runCatching {
             val current = alarmDao.getById(alarmId) ?: return
             if (current.snoozeMinutes == minutes) return
-            // ⚠ **`syncState` 를 함께 올린다**(코덱스 #729). 컬럼만 고치고 `SYNCED` 를 두면
-            //   `AlarmSyncService` 의 업로드 대상(LOCAL_ONLY·DIRTY·FAILED)에 안 들어가
-            //   울림 화면에서 고른 간격이 **서버에 영영 안 올라간다.**
             // ⚠ **전체 행 upsert 로 쓰지 말 것**(코덱스 #729 2차). 읽어 둔 스냅샷을 통째로
-            //   되쓰면, 그 사이 동기화가 새로 받은 `remoteAlarmId` 를 **옛 값으로 덮는다** —
-            //   다음 동기화가 서버에 알람을 하나 더 만든다. 건드릴 컬럼만 UPDATE 한다.
+            //   되쓰면 그 사이 다른 경로가 고친 칸을 **옛 값으로 덮는다**. 건드릴 컬럼만 UPDATE 한다.
             alarmDao.updateSnoozeMinutes(
                 id = alarmId,
                 minutes = minutes,
-                syncState = current.nextLocalSyncState(),
                 updatedAtMillis = System.currentTimeMillis(),
             )
         }.onFailure { error ->
@@ -1491,15 +1273,6 @@ class AlarmRepository(
         val next = current.copy(
             fireAtMillis = now + snoozeMinutes * 60_000L,
             snoozeMinutes = snoozeMinutes,
-            // ⚠ **간격이 바뀌었으면 동기화 대상으로 올린다**(코덱스 #729 2차). 화면의
-            //   비동기 저장이 액티비티가 끝나며 취소되면 이 쓰기가 유일한 커밋이 되는데,
-            //   `SYNCED` 를 그대로 두면 서버에 영영 안 올라간다. 안 바뀌었으면 건드리지
-            //   않는다 — 다시 울림 자체는 로컬 상태다.
-            syncState = if (snoozeMinutes != current.snoozeMinutes) {
-                current.nextLocalSyncState()
-            } else {
-                current.syncState
-            },
             enabled = true,
             snoozeCount = current.snoozeCount + 1,
             state = AlarmStates.SNOOZED,
@@ -1622,6 +1395,127 @@ class AlarmRepository(
         )
     }
 
+    /** 새 알람 행의 바탕 — 지금 세션의 계정이 주인이고, 켜져 예약된 알람음 알람이다. 값은 만드는 쪽이 얹는다. */
+    private fun newAlarmRow(nowMillis: Long): AlarmEntity = AlarmEntity(
+        id = UUID.randomUUID().toString(),
+        label = "",
+        hour = 0,
+        minute = 0,
+        fireAtMillis = 0L,
+        repeatDaysMask = 0,
+        holidayOff = false,
+        snoozeEnabled = true,
+        snoozeMinutes = 5,
+        snoozeRepeatLimit = SnoozeRepeatLimits.THREE,
+        snoozeCount = 0,
+        vibrationPattern = VibrationPatterns.DEFAULT,
+        playMode = AlarmPlayModes.ALARM_ONLY,
+        defaultAlarmSoundId = DefaultAlarmSounds.BUNDLED_DEFAULT,
+        localAudioUri = null,
+        audioCacheKey = null,
+        rawAudioUri = null,
+        voiceSource = VoiceSources.LOCAL_AUDIO,
+        voiceProfileId = null,
+        voiceListenerTitle = null,
+        voiceText = null,
+        voiceCategory = null,
+        voiceLanguage = null,
+        voiceRandomPrompt = false,
+        voiceRandomContext = null,
+        voiceWeatherCountry = null,
+        voiceWeatherCity = null,
+        voiceFortuneGender = null,
+        voiceFortuneBirthDate = null,
+        voiceFortuneBirthTime = null,
+        dynamicVoicePreparedForFireAtMillis = null,
+        voiceRepeat = true,
+        voiceVolumePercent = 100,
+        ttsMessageId = null,
+        ownerUserId = currentUserIdProvider(),
+        alarmVolumePercent = 100,
+        alarmSoundUri = null,
+        alarmSoundLabel = null,
+        alarmSoundEnabled = true,
+        enabled = true,
+        state = AlarmStates.SCHEDULED,
+        createdAtMillis = nowMillis,
+        updatedAtMillis = nowMillis,
+    )
+
+    /**
+     * 편집기 초안의 값을 행에 얹는다 — 만들기([createAlarm])와 고치기([updateAlarm])가 같은 칸을 같은 규칙으로 옮긴다.
+     * 회전 위치·날씨 조건 자리·잠금 보관본처럼 두 경로가 다르게 정하는 칸은 호출부가 정한다.
+     */
+    private fun AlarmEntity.applyDraft(draft: AlarmDraft, fireAtMillis: Long, nowMillis: Long): AlarmEntity = copy(
+        label = draft.label.trim().ifBlank { context.getString(R.string.rd_default_alarm_label) },
+        hour = draft.hour,
+        minute = draft.minute,
+        fireAtMillis = fireAtMillis,
+        repeatDaysMask = draft.repeatDaysMask,
+        holidayOff = draft.holidayOff,
+        snoozeEnabled = draft.snoozeEnabled,
+        snoozeMinutes = draft.snoozeMinutes,
+        snoozeRepeatLimit = draft.snoozeRepeatLimit,
+        snoozeCount = 0,
+        vibrationPattern = draft.vibrationPattern,
+        playMode = draft.playMode,
+        defaultAlarmSoundId = draft.defaultAlarmSoundId,
+        localAudioUri = draft.localAudioUri,
+        audioCacheKey = draft.audioCacheKey,
+        rawAudioUri = draft.rawAudioUri,
+        voiceSource = draft.voiceSource,
+        voiceProfileId = draft.voiceProfileId,
+        voiceListenerTitle = draft.voiceListenerTitle,
+        voiceText = draft.voiceText,
+        voiceCategory = draft.voiceCategory,
+        voiceLanguage = draft.voiceLanguage,
+        voiceRandomPrompt = draft.voiceRandomPrompt,
+        voiceRandomContext = draft.voiceRandomContext,
+        voiceWeatherCountry = draft.voiceWeatherCountry,
+        voiceWeatherCity = draft.voiceWeatherCity,
+        voiceFortuneGender = draft.voiceFortuneGender,
+        voiceFortuneBirthDate = draft.voiceFortuneBirthDate,
+        voiceFortuneBirthTime = draft.voiceFortuneBirthTime,
+        dynamicVoicePreparedForFireAtMillis = draft.dynamicVoicePreparedForFireAtMillis
+            ?: fireAtMillis.takeIf { draft.voiceRandomPrompt && !draft.localAudioUri.isNullOrBlank() },
+        voiceRepeat = draft.voiceRepeat,
+        voiceVolumePercent = draft.voiceVolumePercent,
+        ttsMessageId = draft.ttsMessageId,
+        bucketId = draft.bucketId,
+        bucketClipKeysJson = draft.bucketClipKeysJson,
+        bucketClipTextsJson = draft.bucketClipTextsJson,
+        alarmVolumePercent = draft.alarmVolumePercent,
+        alarmSoundUri = draft.alarmSoundUri,
+        alarmSoundLabel = draft.alarmSoundLabel,
+        alarmSoundEnabled = draft.alarmSoundEnabled,
+        enabled = true,
+        state = AlarmStates.SCHEDULED,
+        updatedAtMillis = nowMillis,
+        cheerMode = draft.cheerMode.takeIf { draft.bucketId == CHEER_BUCKET_ID },
+        cheerPinnedContentId = draft.cheerPinnedContentId.takeIf { draft.bucketId == CHEER_BUCKET_ID },
+    )
+
+    /** 지금 기준의 공휴일 판정 — 앱 전역 공휴일 달력 국가(알람별 아님)로 오늘부터 본다. */
+    private suspend fun holidayPredicateFrom(now: Long): (java.time.LocalDate) -> Boolean =
+        holidayCalendarStore.holidayPredicate(
+            countryCode = currentHolidayCountry(),
+            startDate = currentLocalDate(now),
+        )
+
+    /** 이 행의 다음 정규 발생. [holidayOff] 는 달력이 바뀐 다시 잡기([refreshHolidayOffAlarms])만 따로 넘긴다. */
+    private fun AlarmEntity.nextFireAt(
+        now: Long,
+        holidayPredicate: (java.time.LocalDate) -> Boolean,
+        holidayOff: Boolean = this.holidayOff,
+    ): Long = AlarmTimeCalculator.nextFireAtMillis(
+        hour = hour,
+        minute = minute,
+        repeatDaysMask = repeatDaysMask,
+        holidayOff = holidayOff,
+        nowMillis = now,
+        isHoliday = holidayPredicate,
+    )
+
     private suspend fun reschedulePendingAlarmsLocked(
         recomputeFireTime: Boolean,
         recomputeHolidayOff: Boolean = false,
@@ -1631,10 +1525,7 @@ class AlarmRepository(
         val ownershipSettled = settlePendingAlarmOwnership()
         val now = System.currentTimeMillis()
         val enabledAlarms = alarmDao.getEnabledAlarms()
-        val holidayPredicate = holidayCalendarStore.holidayPredicate(
-            countryCode = currentHolidayCountry(),
-            startDate = currentLocalDate(now),
-        )
+        val holidayPredicate = holidayPredicateFrom(now)
         var scheduled = 0
         // 이번 회차에 **꺼 둔** 알람 — 다 돈 뒤 알림 하나로 알린다(`AlarmStatusNotifications`, 스펙 alarm-lifecycle §1-6).
         val turnedOff = mutableListOf<AlarmEntity>()
@@ -1803,35 +1694,18 @@ class AlarmRepository(
                 val alarmToSchedule = when {
                     !needsRecompute -> alarm
                     holidayCalendarOnly -> {
-                        val nextFireAt = AlarmTimeCalculator.nextFireAtMillis(
-                            hour = alarm.hour,
-                            minute = alarm.minute,
-                            repeatDaysMask = alarm.repeatDaysMask,
-                            holidayOff = true,
-                            nowMillis = now,
-                            isHoliday = holidayPredicate,
-                        )
+                        val nextFireAt = alarm.nextFireAt(now, holidayPredicate, holidayOff = true)
                         // 바뀐 게 없으면 쓰지 않는다(멱등). 바뀌었어도 `updatedAtMillis` 는 그대로
-                        // 둔다 — 사용자의 편집이 아니다. 올리면 동기화의 낙관적 동시성
-                        // (`expectedUpdatedAtMillis`)이 사용자 편집으로 오인한다.
-                        // 쓰기는 서버 발급 필드를 지키는 쪽으로 한다 — 동기화(`syncWithBackend`)는
-                        // 이 락을 잡지 않아 그 사이 `remoteAlarmId` 를 새겼을 수 있다.
+                        // 둔다 — 사용자의 편집이 아니다.
                         if (nextFireAt == alarm.fireAtMillis && alarm.state == AlarmStates.SCHEDULED) {
                             alarm
                         } else {
                             alarm.withNextFireAt(nextFireAt).copy(state = AlarmStates.SCHEDULED)
-                                .also { alarmDao.upsertPreservingServerSyncFields(it) }
+                                .also { alarmDao.upsertKeepingFreshWeatherVariant(it) }
                         }
                     }
                     alarm.repeatDaysMask != 0 || recomputeFireTime -> alarm.withNextFireAt(
-                        AlarmTimeCalculator.nextFireAtMillis(
-                            hour = alarm.hour,
-                            minute = alarm.minute,
-                            repeatDaysMask = alarm.repeatDaysMask,
-                            holidayOff = alarm.holidayOff,
-                            nowMillis = now,
-                            isHoliday = holidayPredicate,
-                        ),
+                        alarm.nextFireAt(now, holidayPredicate),
                     ).copy(
                         state = AlarmStates.SCHEDULED,
                         updatedAtMillis = now,
@@ -1932,10 +1806,7 @@ class AlarmRepository(
     ): Int? {
         if (draft.bucketId != "weather") return null
         val now = System.currentTimeMillis()
-        val holidayPredicate = holidayCalendarStore.holidayPredicate(
-            countryCode = currentHolidayCountry(),
-            startDate = currentLocalDate(now),
-        )
+        val holidayPredicate = holidayPredicateFrom(now)
         // 저장 경로(createAlarm)와 같은 계산으로 발사 시각을 구해야, 해결한 날짜와 실제
         // 울리는 날짜가 어긋나지 않는다.
         val fireAtMillis = fireAtFor(draft, now, holidayPredicate)

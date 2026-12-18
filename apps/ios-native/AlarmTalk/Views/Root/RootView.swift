@@ -167,11 +167,8 @@ struct RootView: View {
         }
         .alert(
             downgradeNoticeTitle(downgradeNotice?.cause),
-            isPresented: Binding(
-                get: { downgradeNotice != nil },
-                // ⚠ 바깥 탭·취소로 닫아도 **지우지 않는다** — 실수로 닫았을 수 있다.
-                set: { if !$0 { downgradeNotice = nil } }
-            ),
+            // ⚠ 바깥 탭·취소로 닫아도 **대기표는 지우지 않는다** — 실수로 닫았을 수 있다(지우는 건 '확인' 뿐).
+            isPresented: Binding(presenting: $downgradeNotice),
             presenting: downgradeNotice
         ) { notice in
             // 주행동 = 기본 액션(파란 채움) — 안드로이드 `AlarmTalkApp` 의 `emphasized = true` 짝(스펙 alarm-editor §4).

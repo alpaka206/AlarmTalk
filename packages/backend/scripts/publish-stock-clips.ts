@@ -21,7 +21,6 @@
  * 다르면(= 원장 `request_hash` 가 새 캐시 키와 다르면 — 키가 결정론적이라 둘은 같은 질문이다) **같은 message_id 에
  * 소리만 갈아 끼운다**(`replaceStockClipInPlace`). 합성 모델을 바꾼 회차(eleven_v3 → eleven_v4_turbo)가 이 길로
  * 간다 — 행을 은퇴시키지 않으므로 앱에 차단 화면이 뜨지 않고, 앱은 바뀐 `audio_url` 을 보고 다시 받는다.
- * ⚠ `POST /api/admin/seed-stock-clips?reset=` 은 쓰지 말 것 — 행을 지우고 알람을 sound-only 로 뗀다.
  *
  * **음량**(2026-10-08): 서버는 모든 합성을 `TTS_LOUDNESS_BOOST_DB` 만큼 올려 묶는다. 게시본도 같아야 해서, 들어 본
  * 바이트를 **같은 셈·같은 인코더로 올린 사본**(`mp3-loudness-boost.ts` — 다시 합성하지 않는다)을 만들어 그걸 올린다.
@@ -73,7 +72,12 @@ import {
   systemStockTexts,
   clipTailSilenceMs,
 } from '../src/lib/stock-clips.ts';
-import { computeTtsCacheKey, generatedTtsObjectKey, STOCK_TTS_CACHE_SCOPE } from '../src/lib/audio-cache.ts';
+import {
+  computeTtsCacheKey,
+  generatedAudioAssetInsert,
+  generatedTtsObjectKey,
+  STOCK_TTS_CACHE_SCOPE,
+} from '../src/lib/audio-cache.ts';
 import { renderStamp, stockPublishRenderSettings, type RenderStamp } from '../src/lib/render-fingerprint.ts';
 import { ledgerAudioUrlFor, replaceStockClipInPlace } from '../src/lib/stock-clip-replace.ts';
 import { ELEVENLABS_TTS_OUTPUT_FORMAT } from '../src/lib/elevenlabs.ts';
@@ -240,19 +244,24 @@ async function repairLedgerIfMissing(
   });
   if (existing.rows.length > 0) return 'present';
   if ((await ledgerAudioUrlFor(db, cacheKey)) !== null) return 'hash-taken';
-  await db.execute({
-    sql: `INSERT INTO generated_audio_assets
-            (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-             model_id, language, request_hash, text,
-             audio_url, audio_object_key, audio_format, render_fingerprint, render_revision)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [
-      crypto.randomUUID(), SYSTEM_VOICE_LIBRARY_USER_ID, target.profileId, messageId,
-      PROVIDER, target.providerVoiceId, TTS_MODEL_ID, target.language,
-      cacheKey, synthesisText, `r2://${objectKey}`, objectKey, OUTPUT_FORMAT,
-      stamp.fingerprint, stamp.revision,
-    ],
-  });
+  await db.execute(
+    generatedAudioAssetInsert({
+      userId: SYSTEM_VOICE_LIBRARY_USER_ID,
+      voiceProfileId: target.profileId,
+      messageId,
+      provider: PROVIDER,
+      providerVoiceId: target.providerVoiceId,
+      modelId: TTS_MODEL_ID,
+      language: target.language,
+      requestHash: cacheKey,
+      text: synthesisText,
+      audioUrl: `r2://${objectKey}`,
+      audioObjectKey: objectKey,
+      audioFormat: OUTPUT_FORMAT,
+      renderFingerprint: stamp.fingerprint,
+      renderRevision: stamp.revision,
+    }),
+  );
   return 'repaired';
 }
 
@@ -627,19 +636,26 @@ async function main(): Promise<void> {
           if (heldBy !== null && heldBy !== audioUrl) {
             throw new Error(`같은 request_hash 의 원장 행이 다른 오브젝트(${heldBy})를 가리킨다`);
           }
-          if (heldBy === null) await tx.execute({
-            sql: `INSERT INTO generated_audio_assets
-                    (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-                     model_id, language, request_hash, text,
-                     audio_url, audio_object_key, audio_format, render_fingerprint, render_revision)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            args: [
-              crypto.randomUUID(), SYSTEM_VOICE_LIBRARY_USER_ID, target.profileId, messageId,
-              PROVIDER, target.providerVoiceId, TTS_MODEL_ID, target.language,
-              cacheKey, synthesisText, audioUrl, objectKey, OUTPUT_FORMAT,
-              stamp.fingerprint, stamp.revision,
-            ],
-          });
+          if (heldBy === null) {
+            await tx.execute(
+              generatedAudioAssetInsert({
+                userId: SYSTEM_VOICE_LIBRARY_USER_ID,
+                voiceProfileId: target.profileId,
+                messageId,
+                provider: PROVIDER,
+                providerVoiceId: target.providerVoiceId,
+                modelId: TTS_MODEL_ID,
+                language: target.language,
+                requestHash: cacheKey,
+                text: synthesisText,
+                audioUrl,
+                audioObjectKey: objectKey,
+                audioFormat: OUTPUT_FORMAT,
+                renderFingerprint: stamp.fingerprint,
+                renderRevision: stamp.revision,
+              }),
+            );
+          }
         }
         await tx.commit();
       } catch (txError) {

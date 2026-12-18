@@ -12,7 +12,7 @@ import {
 import { UUID_RE } from './validate';
 
 /** 애플이 문서화한 V2 `responseBodyV2DecodedPayload` 중 우리가 읽는 필드. */
-export interface AppleNotificationPayload {
+interface AppleNotificationPayload {
   notificationType: string;
   subtype?: string;
   notificationUUID: string;
@@ -38,9 +38,9 @@ export interface VerifiedAppleNotification {
   transaction: AppleTransactionInfo | null;
 }
 
-export type AppleNotificationRejection = 'invalid' | 'bundle_mismatch' | 'environment_mismatch';
+type AppleNotificationRejection = 'invalid' | 'bundle_mismatch' | 'environment_mismatch';
 
-export type AppleNotificationDecodeResult =
+type AppleNotificationDecodeResult =
   | { ok: true; notification: VerifiedAppleNotification }
   | { ok: false; reason: AppleNotificationRejection; detail: string };
 

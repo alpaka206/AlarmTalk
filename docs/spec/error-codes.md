@@ -47,8 +47,10 @@
 옛 앱 호환 응답이 내던 `CODE_NOT_FOUND` 는 2026-10-26 그 라우트와 함께 지웠고(강제 업데이트 뒤), `NOT_CONNECTED` 는 남겼다.
 2026-10-29 서버 알람 사본을 지우며 알람 행이 있어야 나던 `ALARM_NOT_FOUND`·`ALARM_DELETE_FAILED`·`NO_UPDATE_FIELDS` 를
 지웠다 — 옛 앱의 올리기(`POST/PATCH/DELETE /alarm`)는 형식만 보고 저장 없이 되돌려 주므로 그 코드를 받을 일이 없다
-([alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」). 그 경로가 지금도 내는 형식 코드(`INVALID_ALARM_ID`·
-`REQUIRED_FIELDS_MISSING`·칸 검사의 `INVALID_*`)와 `NOT_CONNECTED` 는 남는다. 두 앱의 문구 표에서도 `ALARM_NOT_FOUND` 를
+([alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」). 그 경로가 내던 형식 코드(`INVALID_ALARM_ID`·
+`REQUIRED_FIELDS_MISSING`·칸 검사의 `INVALID_*`)와 `NOT_CONNECTED` 는 1.3 강제 업데이트 뒤 그 라우트를 지운 뒤에도(2026-12-18)
+목록에 남겼다. dev 스텁 결제(`POST /billing/checkout`, 2026-12-18)만 내던 `CHECKOUT_DISABLED`·`PLAN_KEY_REQUIRED`·
+`PLAN_INACTIVE`·`FREE_NOT_BILLABLE` 도 같다 — 위 원칙의 예외로, 사용 검사는 `test/error-codes.test.ts` 의 `retiredWithRemovedRoutes` 로 비켜 간다. 두 앱의 문구 표에서도 `ALARM_NOT_FOUND` 를
 뺐다(안드로이드 `api_error_alarm_not_found`, iOS `APIErrorMessages`. 목소리 화면의 `knownErrorCodes` 목록은 2026-12-17 에 통째로 지웠다).
 
 ## 3. 기록은 전부, 경보는 골라서
@@ -244,7 +246,7 @@
 
 일반 오류 헬퍼는 글에 한글이 있는지가 아니라 **사용자에게 보여줄 문구로 만든 출처**인지 본다.
 Android는 `UserFacingException`(원인 예외 안의 것도 포함), iOS는 `AppUserFacingError`의
-`userFacingDescription`만 언어와 무관하게 표시한다. iOS의 URL 오류는 `NSURLErrorDomain`에
+`errorDescription`만 언어와 무관하게 표시한다. iOS의 URL 오류는 `NSURLErrorDomain`에
 `NSLocalizedDescriptionKey`가 실제로 채워진 경우만, StoreKit 구매 오류는 시스템의 현지화된
 `Product.PurchaseError.errorDescription`을 쓴다. StoreKit 네트워크 오류는 앱의 네트워크 문구로,
 나머지 시스템·개발자 오류는 화면 폴백으로 바꾼다. 취소 여부는 문구 판정보다 먼저 확인한다.
@@ -324,7 +326,7 @@ iOS 를 맞췄다).
 ## 5. 코드를 새로 만들 때
 
 1. `packages/shared/src/schemas/error-codes.ts` 의 도메인 묶음에 알파벳 순으로 넣는다.
-2. 백엔드에서 내보낸다 — `jsonError(c, status, code, message)` 또는 `errorBody(code, message)`.
+2. 백엔드에서 내보낸다 — `jsonError(c, status, code, message, extra?)`.
    리터럴로 `error_code: 'FOO'` 를 새로 쓰지 말 것.
 3. 사용자에게 보여 줄 말이 따로 있으면 **두 앱의 표에 같이** 넣는다.
 4. 눈에 띄어야 하면 `ALERTING_ERROR_CODES` 에 넣는다(기준: 사용자가 막혔고, **우리가**
@@ -341,7 +343,7 @@ iOS 를 맞췄다).
 | 규칙 | Android | iOS | 백엔드 |
 | --- | --- | --- | --- |
 | 코드 목록 | — | — | `packages/shared/src/schemas/error-codes.ts` |
-| 코드 붙여 응답 | — | — | `lib/api-error.ts` 의 `jsonError`·`errorBody` |
+| 코드 붙여 응답 | — | — | `lib/api-error.ts` 의 `jsonError` |
 | 본문 크기 제한·소비 시점 | — | — | `middleware/bodyLimit.ts` · `test/bodyLimit.test.ts` |
 | 본문 초과의 서버 장애 오인 방지 | — | — | `lib/logger.ts`의 요청별 초과 표시 확인; 최종 413은 `middleware/errorCode.ts`에서 기록 |
 | 기록·경보 | — | — | `middleware/errorCode.ts` |

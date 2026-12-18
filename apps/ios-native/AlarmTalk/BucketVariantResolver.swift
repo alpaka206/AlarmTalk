@@ -193,10 +193,12 @@ enum BucketVariantResolver {
     /// ⚠ **그레고리력으로 읽는다**(Codex #1002 에서 같은 종류를 짚었다). 기기 달력이 일본력·불기력이면 `Calendar.current` 의
     /// 연도가 그 달력의 것이라 서버가 받는 날짜가 `0008-…` 처럼 되고 운세 seed 도 안드로이드와 갈린다. 시간대만 넘겨받은 달력의 것이다.
     static func localDateString(millis: Int64, calendar: Calendar = .current) -> String {
-        let components = gregorian(timeZoneOf: calendar).dateComponents(
-            [.year, .month, .day],
-            from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
-        )
+        localDateString(Date(timeIntervalSince1970: TimeInterval(millis) / 1000), calendar: calendar)
+    }
+
+    /// 위와 같다 — `Date` 를 바로 받는다(공휴일 동기화의 `from`·`to` 도 이것으로 만든다).
+    static func localDateString(_ date: Date, calendar: Calendar = .current) -> String {
+        let components = gregorian(timeZoneOf: calendar).dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
     }
 }

@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
  *  1. 목소리 강등 — B 의 접근 가능 목소리 목록에 A 의 프로필이 없는 건 당연한데, 그걸
  *     '접근권 상실'로 읽으면 A 의 목소리·캐시가 **영구히** 지워진다(되돌릴 수 없다).
  *  2. 아웃바운드 동기화 — A 가 오프라인에서 만든 LOCAL_ONLY 행을 B 의 JWT 로 올리면
- *     B 계정에 A 의 알람이 생기거나 404 재생성이 A 의 remoteAlarmId 를 갈아치운다.
+ *     B 계정에 A 의 알람이 생긴다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -78,9 +78,8 @@ class AlarmOwnerScopedOperationsTest {
         id: String,
         owner: String?,
         voiceProfileId: String = "clone-a",
-        syncState: String = AlarmSyncStates.SYNCED,
     ): AlarmEntity {
-        val alarm = voiceAlarm(id, owner, voiceProfileId, syncState)
+        val alarm = voiceAlarm(id, owner, voiceProfileId)
         dao.upsert(alarm)
         return alarm
     }
@@ -89,7 +88,6 @@ class AlarmOwnerScopedOperationsTest {
         id: String,
         owner: String?,
         voiceProfileId: String? = "clone-a",
-        syncState: String = AlarmSyncStates.SYNCED,
     ) = AlarmEntity(
         id = id,
         label = "voice alarm",
@@ -125,10 +123,6 @@ class AlarmOwnerScopedOperationsTest {
         voiceRepeat = true,
         voiceVolumePercent = 100,
         ttsMessageId = null,
-        remoteAlarmId = null,
-        lastSyncedAtMillis = null,
-        syncState = syncState,
-        origin = AlarmOrigins.LOCAL_OWNED,
         alarmVolumePercent = 100,
         alarmSoundUri = null,
         alarmSoundLabel = null,
@@ -319,7 +313,7 @@ class AlarmOwnerScopedOperationsTest {
     @Test
     fun ownerlessRowsStayPendingInsteadOfBeingClaimedByTheSyncPath() = runBlocking {
         // 임자 미정 행은 지금 세션이 가져가지 않고 앞 계정으로 확정된다(서버로 올리는 길은 2026-10-29 에 지웠다).
-        seedVoiceAlarm(id = "legacy-1", owner = null, syncState = AlarmSyncStates.LOCAL_ONLY)
+        seedVoiceAlarm(id = "legacy-1", owner = null)
         currentUser = "user-b"
         pendingOwner = "user-a"
 

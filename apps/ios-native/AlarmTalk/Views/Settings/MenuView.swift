@@ -15,7 +15,7 @@ import SwiftUI
 struct MenuView: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @EnvironmentObject private var auth: AuthViewModel
-    @AppStorage(AlarmTalkThemeMode.storageKey) private var themeModeRaw = AlarmTalkThemeMode.system.rawValue
+    @AppStorage(AlarmTalkThemeMode.storageKey) private var themeMode: AlarmTalkThemeMode = .system
 
     /// 프로필(내 정보 · 앱 설정) 진입.
     let onOpenSettings: () -> Void
@@ -32,7 +32,7 @@ struct MenuView: View {
             VStack(alignment: .leading, spacing: 0) {
                 SettingsValueButton(
                     label: "화면 테마",
-                    value: currentThemeMode.label,
+                    value: themeMode.label,
                     verticalPadding: 8,
                     action: { themeDialogOpen = true }
                 )
@@ -67,9 +67,9 @@ struct MenuView: View {
         }
         .bottomSheet(isPresented: $themeDialogOpen, onDismiss: { themeDialogOpen = false }) {
             ThemeModePickerSheet(
-                current: currentThemeMode,
+                current: themeMode,
                 onSelect: { mode in
-                    themeModeRaw = mode.rawValue
+                    themeMode = mode
                     themeDialogOpen = false
                 }
             )
@@ -109,10 +109,6 @@ struct MenuView: View {
         auth.session?.user.email.nilIfBlank ?? String(localized: "내 계정")
     }
 
-    private var currentThemeMode: AlarmTalkThemeMode {
-        AlarmTalkThemeMode.normalized(themeModeRaw)
-    }
-
     /// 지금 앱이 실제로 쓰는 언어. iOS 는 앱별 언어를 시스템 설정에서 바꾸므로
     /// 여기서는 **현재 값을 보여주기만** 한다.
     private var appLanguageLabel: String {
@@ -124,7 +120,7 @@ struct MenuView: View {
     }
 
     static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        AppBuild.version ?? "1.0"
     }
 }
 

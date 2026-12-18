@@ -77,10 +77,10 @@ export function playReportsBucket(env: Partial<Env>): string | null {
 
 // ── Google Play ───────────────────────────────────────────────────────────────
 
-export const DEVSTORAGE_READ_SCOPE = 'https://www.googleapis.com/auth/devstorage.read_only';
+const DEVSTORAGE_READ_SCOPE = 'https://www.googleapis.com/auth/devstorage.read_only';
 
 /** Play 통계 보고서의 객체 경로. 달은 보고서의 달(YYYYMM)이다. */
-export function playInstallsObjectPath(packageName: string, yyyymm: string): string {
+function playInstallsObjectPath(packageName: string, yyyymm: string): string {
   return `stats/installs/installs_${packageName}_${yyyymm}_overview.csv`;
 }
 
@@ -203,13 +203,13 @@ const list = (body: { data?: AscResource[] | AscResource }): AscResource[] =>
   Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
 
 /** 받을 후보 — 아직 적지 않은 하루치 보고서 인스턴스. */
-export interface AscInstance {
+interface AscInstance {
   id: string;
   kind: AscReportKind;
   processingDate: string;
 }
 
-export interface AscFetchResult {
+interface AscFetchResult {
   /** 이번에 처음 보고서 요청을 만들었다 — 보고서가 생기기까지 하루 이틀 걸린다. */
   requestCreated: boolean;
   /** 이번에 다 받은 인스턴스(적고 나면 다시 받지 않는다). */
@@ -226,7 +226,7 @@ export interface AscFetchResult {
 }
 
 /** 오늘(UTC)부터 거슬러 n 일의 날짜 — 인스턴스 목록을 그 처리일로 거른다. */
-export function recentDates(now: Date, days: number): string[] {
+function recentDates(now: Date, days: number): string[] {
   const out: string[] = [];
   for (let i = 0; i < days; i++) {
     out.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i)).toISOString().slice(0, 10));

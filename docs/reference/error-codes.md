@@ -51,7 +51,7 @@
 | 코드 | 의미 | HTTP | 위치 |
 |---|---|---|---|
 | `USER_NOT_FOUND` | 인증 주체/대상 사용자를 DB 에서 찾을 수 없음 | 404 | `routes/user.ts`, `billing-*.ts` |
-| `INVALID_REQUEST` | 요청 바디 파싱/검증 실패(결제 계열). dev 스텁 `POST /billing/checkout` 의 `gift: true` 도 여기다(선물 폐지 — 2026-10-14) | 400 | `routes/billing-google.ts`, `routes/billing-mutation.ts` |
+| `INVALID_REQUEST` | 요청 바디 파싱/검증 실패(결제 계열) | 400 | `routes/billing-google.ts` |
 | `INVALID_JSON` | JSON 본문 파싱 실패 | 400 | `routes/user.ts`, `push.ts`, `events.ts` |
 | `JSON_BODY_REQUIRED` | JSON 본문 필요 | 400 | `routes/voice-profile.ts` |
 | `ADMIN_UNCONFIGURED` | 관리자 콘솔 미구성(`ADMIN_SECRET` 없음) | 503 | `routes/admin.ts` |
@@ -134,11 +134,11 @@
 | `TRANSACTION_ACCOUNT_MISMATCH` | 구매의 `obfuscatedAccountId` 가 다른 계정 | 403 | `routes/billing-google.ts` |
 | `TRANSACTION_ACCOUNT_UNVERIFIED` | 구매에 계정 식별자가 없어 귀속 확인 불가 | 403 | `routes/billing-google.ts` |
 | `TRANSACTION_OWNED_BY_OTHER_USER` | 다른 계정에 이미 귀속된 트랜잭션 | 409 | `lib/store-billing.ts`(→ `billing-google.ts`) |
-| `CHECKOUT_DISABLED` | dev 스텁 체크아웃이 꺼져 있음(prod 는 늘 이것). 두 앱 모두 이 라우트를 부르지 않아 문구가 없다 — 안드로이드의 '초대 코드를 등록해 주세요' 안내는 2026-10-14 에 지웠다(코드로 결제를 대신하라는 말이라 3.1.1) | 409 | `routes/billing-mutation.ts` |
-| `PLAN_KEY_REQUIRED` | plan_key 필요 | 400 | `routes/billing-mutation.ts` |
+| `CHECKOUT_DISABLED` | dev 스텁 체크아웃이 꺼져 있음(prod 는 늘 이것). 두 앱 모두 이 라우트를 부르지 않아 문구가 없다 — 안드로이드의 '초대 코드를 등록해 주세요' 안내는 2026-10-14 에 지웠다(코드로 결제를 대신하라는 말이라 3.1.1) | 409 | 지운 라우트(`/billing/checkout`, 2026-12-18) |
+| `PLAN_KEY_REQUIRED` | plan_key 필요 | 400 | 지운 라우트(`/billing/checkout`) |
 | `PLAN_NOT_FOUND` | 플랜 미존재 | 400 | `routes/billing-*.ts` |
-| `PLAN_INACTIVE` | 비활성 플랜 | 400 | `routes/billing-mutation.ts` |
-| `FREE_NOT_BILLABLE` | 무료 플랜은 결제 대상 아님 | 400 | `routes/billing-mutation.ts` |
+| `PLAN_INACTIVE` | 비활성 플랜 | 400 | 지운 라우트(`/billing/checkout`) |
+| `FREE_NOT_BILLABLE` | 무료 플랜은 결제 대상 아님 | 400 | 지운 라우트(`/billing/checkout`) |
 | `INVALID_CANCEL_MODE` | 해지 mode 가 `at_period_end`/`immediate` 아님 | 400 | `routes/billing-mutation.ts` |
 | `NO_ACTIVE_SUBSCRIPTION` | 활성 구독 없음(취소 대상 없음) | 404 | `routes/billing-mutation.ts` |
 | `PLAY_CANCEL_FAILED` | Play 구독 해지 실패(+`manage_url`) | 502 | `routes/billing-mutation.ts` |
@@ -168,27 +168,28 @@
 
 ## 5. 알람
 
-`routes/alarm-mutation.ts`(옛 앱의 알람 올리기를 **저장 없이** 받는 호환 경로 — 2026-10-29 서버 알람 사본 삭제), `alarm-helpers.ts`(입력 검증).
+옛 앱(1.2.x)의 알람 올리기(`POST/PATCH/DELETE /alarm`)는 1.3 강제 업데이트 뒤 라우트째 지웠다. 그 경로만 내던 코드(아래 '지운 라우트')는
+계약이라 목록에 남겨 두었지만 지금은 나가지 않는다.
 
 | 코드 | 의미 | HTTP | 위치 |
 |---|---|---|---|
-| `INVALID_ALARM_ID` | 알람 ID 형식 오류 | 400 | `routes/alarm-mutation.ts` |
-| `REQUIRED_FIELDS_MISSING` | 필수 필드(time 등) 누락 | 400 | `routes/alarm-mutation.ts` |
-| `NOT_CONNECTED` | `POST /alarm` 의 `target_user_id` 가 호출자가 아닌 사용자(남에게 보내는 알람은 없앴다 — 옛 앱의 가족 알람 보내기가 받는 거절. 그 밖의 값은 무시한다) | 403 | `routes/alarm-mutation.ts` |
+| `INVALID_ALARM_ID` | 알람 ID 형식 오류 | 400 | 지운 라우트(`/alarm`) |
+| `REQUIRED_FIELDS_MISSING` | 필수 필드(time 등) 누락 | 400 | 지운 라우트(`/alarm`) |
+| `NOT_CONNECTED` | `POST /alarm` 의 `target_user_id` 가 호출자가 아닌 사용자(남에게 보내는 알람은 없앴다 — 옛 앱의 가족 알람 보내기가 받는 거절. 그 밖의 값은 무시한다) | 403 | 지운 라우트(`/alarm`) |
 | `VOICE_FEATURE_REQUIRES_PAID_PLAN` | 음성 기능은 유료 플랜 필요 | 403 | `tts.ts`, `voice-profile.ts` |
 | `VOICE_PROFILE_NOT_FOUND` | 음성 프로필 미존재 | 404 | `tts.ts`, `voice-profile.ts` |
 | `MESSAGE_NOT_FOUND` | 메시지 미존재 | 404 | `tts.ts` |
-| `INVALID_MESSAGE_ID` | message_id 형식 오류 | 400 | `routes/alarm-helpers.ts`, `tts.ts` |
-| `INVALID_BUCKET_ID` | bucket_id 형식 오류 | 400 | `routes/alarm-mutation.ts`, `alarm-helpers.ts` |
-| `INVALID_ALARM_MODE` | mode 값 허용 밖 | 400 | `routes/alarm-helpers.ts` |
-| `INVALID_VIBRATION_PATTERN` | vibration_pattern 값 허용 밖 | 400 | `routes/alarm-helpers.ts` |
-| `INVALID_WAKE_MODE` | wake_mode 값 허용 밖 | 400 | `routes/alarm-helpers.ts` |
-| `INVALID_VOICE_PROFILE_ID` | voice_profile_id 형식 오류 | 400 | `routes/alarm-helpers.ts`, `tts.ts`, `voice-profile.ts` |
-| `INVALID_TIME_FORMAT` | time 이 HH:mm 아님 | 400 | `routes/alarm-helpers.ts` |
-| `INVALID_TIME_VALUE` | time 값 범위 오류 | 400 | `routes/alarm-helpers.ts` |
-| `INVALID_REPEAT_DAYS` | repeat_days 형식 오류(0~6 배열) | 400 | `routes/alarm-helpers.ts` |
-| `INVALID_SNOOZE_MINUTES` | snooze_minutes 범위 오류(1~30) | 400 | `routes/alarm-helpers.ts` |
-| `INVALID_IS_ACTIVE` | is_active 가 boolean 아님 | 400 | `routes/alarm-helpers.ts` |
+| `INVALID_MESSAGE_ID` | message_id 형식 오류 | 400 | `tts.ts` |
+| `INVALID_BUCKET_ID` | bucket_id 형식 오류 | 400 | `voice-profile.ts`, `tts.ts` |
+| `INVALID_ALARM_MODE` | mode 값 허용 밖 | 400 | 지운 라우트(`/alarm`) |
+| `INVALID_VIBRATION_PATTERN` | vibration_pattern 값 허용 밖 | 400 | 지운 라우트(`/alarm`) |
+| `INVALID_WAKE_MODE` | wake_mode 값 허용 밖 | 400 | 지운 라우트(`/alarm`) |
+| `INVALID_VOICE_PROFILE_ID` | voice_profile_id 형식 오류 | 400 | `tts.ts`, `voice-profile.ts` |
+| `INVALID_TIME_FORMAT` | time 이 HH:mm 아님 | 400 | 지운 라우트(`/alarm`) |
+| `INVALID_TIME_VALUE` | time 값 범위 오류 | 400 | 지운 라우트(`/alarm`) |
+| `INVALID_REPEAT_DAYS` | repeat_days 형식 오류(0~6 배열) | 400 | 지운 라우트(`/alarm`) |
+| `INVALID_SNOOZE_MINUTES` | snooze_minutes 범위 오류(1~30) | 400 | 지운 라우트(`/alarm`) |
+| `INVALID_IS_ACTIVE` | is_active 가 boolean 아님 | 400 | 지운 라우트(`/alarm`) |
 
 ## 6. 음성 / TTS
 

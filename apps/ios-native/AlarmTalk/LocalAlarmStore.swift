@@ -221,30 +221,15 @@ final class LocalAlarmStore: ObservableObject {
 
     // MARK: Mutations
 
-    /// **사용자 편집 커밋 전용** 저장. 커밋 직전에 최신 행의 sync 전용 필드를 병합한다.
+    /// 사용자 편집·클립 다시 묶기·롤백이 쓰는 저장. 이 행을 옛 받은 알람 승격 대상에서 뺀다 —
+    /// 고친 알람이 고른 목소리를 승격이 덮지 않게 한다(`ReceivedAlarmPromotion`).
     ///
-    /// 왜 필요한가: 편집기는 `existing` 을 화면 진입 시점에 잡아 두고, TTS 생성(수 초~수십 초)
-    /// 을 거쳐 `store.upsert(merged)` 로 **전체 행을 덮는다.** 그 사이에 push 회차가 이 알람을
-    /// create 해 `markRemote` 로 `remoteAlarmId` 를 새겨 놓았다면, 편집 커밋이 그 값을
-    /// **stale 스냅샷의 nil 로 되돌린다.** 그러면 다음 push 가 같은 알람을 또 create 한다 —
-    /// 서버에 두 행이 생기는 **두 번째 경로**다(첫 번째는 겹친 sync, `eb70f2f2` 에서 막았다).
-    ///
-    /// 병합 대상은 `remoteAlarmId` / `lastSyncedAtMillis` / `syncState` **뿐이다.**
-    /// ⚠ `alarmKitID`·`fireAtMillis`·`enabled` 는 절대 병합하지 말 것 — `alarmKitID` 를
-    /// 되살리면 방금 재예약한 핸들과 어긋나 취소·재예약이 깨진다(알람이 안 울리는 방향).
-    ///
-    /// `@MainActor` 라 재조회와 쓰기 사이에 `await` 가 없어 원자적이다.
+    /// 예전에는 여기서 서버 발급 필드(`remoteAlarmId` 등)를 최신 행에서 병합했다. 2026-10-29 서버 알람 사본을
+    /// 지운 뒤로 그 칸을 읽는 곳이 없어 병합도 지웠다 — 칸은 디스크 형식을 위해 받은 그대로 둔다.
     @discardableResult
-    func upsertPreservingServerSyncFields(_ updated: LocalAlarmRecord) -> LocalAlarmRecord {
-        var next = updated
-        if let fresh = alarms.first(where: { $0.id == updated.id }) {
-            next.remoteAlarmId = fresh.remoteAlarmId
-            next.lastSyncedAtMillis = fresh.lastSyncedAtMillis
-            next.syncState = nextLocalSyncState(for: next).rawValue
-        }
-        // 사용자가 고친 옛 받은 알람은 승격하지 않는다 — 고른 목소리를 덮지 않는다(`ReceivedAlarmPromotion`).
+    func upsertExcludingFromPromotion(_ updated: LocalAlarmRecord) -> LocalAlarmRecord {
         ReceivedAlarmPromotionStore().remove([updated.id], ownerUserID: updated.ownerUserId)
-        return upsert(next)
+        return upsert(updated)
     }
 
     /// 동일 ID 가 있으면 갱신, 없으면 추가. updatedAtMillis 자동 갱신.
@@ -603,21 +588,8 @@ final class LocalAlarmStore: ObservableObject {
                 alarms[index].alarmKitID = nil
             }
         }
-        alarms[index].syncState = nextLocalSyncState(for: alarms[index]).rawValue
         alarms[index].updatedAtMillis = nowMillis
         persist()
-    }
-
-    // MARK: Sync transitions
-
-    /// Android `AlarmRepository.nextLocalSyncState` 동일.
-    /// - remoteAlarmId 없으면 local_only
-    /// - 그 외엔 dirty
-    /// ⚠ **2026-10-29 부터 이 값을 읽는 곳이 없다** — 서버 알람 사본을 지웠고 올리는 코드도 지웠다. 칸은 디스크 형식을
-    ///   그대로 두려고 남긴다(안드로이드 `AlarmSyncStates` 짝).
-    func nextLocalSyncState(for record: LocalAlarmRecord) -> AlarmSyncState {
-        if record.remoteAlarmId == nil { return .localOnly }
-        return .dirty
     }
 
     // MARK: Persistence

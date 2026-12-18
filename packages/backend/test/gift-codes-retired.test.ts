@@ -11,8 +11,7 @@
 //      닿지 않고, 체인 조회도 원장·구독 행도 없다.
 //   2. 구글 확정: `personal_gift_1m`·커플·가족 상품은 구글 호출(OAuth 토큰·구매 조회·확인·소비)을 하나도 하기
 //      전에 400 `UNKNOWN_PRODUCT` 다 — 확인하지 않으니 Play 가 3일 뒤 자동 환불한다.
-// (dev 스텁 `/billing/checkout` 의 `gift: true` 거절과 `/billing/test-codes` 가 없다는 것은
-//  `billing-checkout-stub.test.ts`.)
+// (dev 스텁 `/billing/checkout` 과 `/billing/test-codes` 가 없다는 것은 `billing-mutation.test.ts`.)
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@libsql/client';
 import { mkdtempSync, rmSync } from 'node:fs';

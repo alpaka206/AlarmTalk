@@ -475,9 +475,8 @@ struct AlarmEditDraft: Equatable {
             ttsMessageId: alarmOnly ? nil : existing?.ttsMessageId,
             remoteAlarmId: existing?.remoteAlarmId,
             lastSyncedAtMillis: existing?.lastSyncedAtMillis,
-            syncState: existing?.remoteAlarmId == nil
-                ? AlarmSyncState.localOnly.rawValue
-                : AlarmSyncState.dirty.rawValue,
+            // 동기 칸은 디스크 형식만 남았다(2026-10-29 서버 사본 삭제 — 읽는 곳 없음). 기존 행의 값을 그대로 잇는다.
+            syncState: existing?.syncState ?? AlarmSyncState.localOnly.rawValue,
             origin: existing?.origin ?? AlarmOrigin.localOwned,
             // iOS 는 OS 알람 톤 음량을 바꿀 수 없어 이 값이 아무것도 제어하지 않는다.
             // 그래도 **0 이 갇히는 것은 막는다** — 예전 빌드의 '알람음' 토글이 0 을 저장했고,

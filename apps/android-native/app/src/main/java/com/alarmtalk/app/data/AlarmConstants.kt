@@ -13,21 +13,6 @@ object AlarmStates {
     const val FAILED = "failed"
 }
 
-/**
- * 알람 행의 '서버에 올렸는가' 표시. ⚠ **2026-10-29 부터 아무도 읽지 않는다** — 서버 알람 사본을 없앴다(서버 마이그레이션
- * #147, `docs/spec/alarm-lifecycle.md`). 알람은 기기에만 있고 올리는 코드도 지웠다. 칸(`AlarmEntity.syncState`)은 Room
- * 마이그레이션 없이 그대로 두려고 남긴다 — 저장 경로가 적는 값은 의미가 없다.
- */
-object AlarmSyncStates {
-    const val LOCAL_ONLY = "local_only"
-    const val SYNCED = "synced"
-    const val DIRTY = "dirty"
-}
-
-object AlarmOrigins {
-    const val LOCAL_OWNED = "local_owned"
-}
-
 object VibrationPatterns {
     const val DEFAULT = "default"
     const val STRONG = "strong"
@@ -259,9 +244,8 @@ object AlarmPlayModes {
     }
 }
 
-/// 다시 알림 간격의 허용 범위. **서버 계약이 원본**이다 —
-/// `packages/backend/src/routes/alarm-helpers.ts` 가 1~30 을 벗어나면
-/// `INVALID_SNOOZE_MINUTES` 로 400 을 낸다.
+/// 다시 알림 간격의 허용 범위(1~30). 옛 서버 알람 쓰기가 이 범위를 계약으로 막았다 — 그 라우트는
+/// 1.3 강제 업데이트 뒤 지웠고, 지금은 이 값이 유일한 출처다.
 ///
 /// ⚠ 리터럴을 다시 박지 말 것. 예전에는 편집기 다이얼로그가 `1..60` 을 통과시키고
 /// `AlarmRepository.validateDraft` 가 `1..30` 으로 던져서, 31~60 을 넣으면 다이얼로그는

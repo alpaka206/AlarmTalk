@@ -419,15 +419,7 @@ internal fun AuthScreen(
     // `EMAIL_PATTERN` 과 같은 값이다. 예전의 `Patterns.EMAIL_ADDRESS` 는 서버보다
     // 좁아서(아포스트로피 거부) 정당한 주소를 가진 사람의 로그인을 막았다.
     val normalizedEmail = normalizeAuthEmail(email)
-    val passwordAtLeastMin = password.length >= 8
-    val passwordUnderMax = password.length <= 128
-    val passwordHasLetter = password.any { it.isLetter() }
-    val passwordHasDigit = password.any { it.isDigit() }
-    val passwordHasLetterAndDigit = passwordHasLetter && passwordHasDigit
-    // 서버 정책(@alarmtalk/shared PasswordSchema)과 일치: 8~128자 + 영문·숫자 각 1자 이상.
-    val passwordPolicyValid =
-        passwordAtLeastMin && passwordUnderMax && passwordHasLetterAndDigit
-    val passwordMatches = password.isNotBlank() && password == confirmPassword
+    val newPassword = NewPasswordCheck(password, confirmPassword)
     val isEmailVerified = mode == AuthMode.Login || emailVerified == normalizedEmail
     val codeSentForEmail = emailVerificationSentTo == normalizedEmail
     // 서버가 이메일 형식을 지적한 것(`AUTH_EMAIL_INVALID`)인지 가른다.
@@ -485,8 +477,8 @@ internal fun AuthScreen(
     } else {
         canRequestEmailCode(email) &&
             isEmailVerified &&
-            passwordPolicyValid &&
-            passwordMatches
+            newPassword.policyValid &&
+            newPassword.matches
     }
 
     AuthBackdrop {
@@ -630,29 +622,13 @@ internal fun AuthScreen(
 
             if (mode == AuthMode.Register) {
                 // 비밀번호·비밀번호 확인 입력창을 붙여 두고, 조건 안내는 확인 필드 아래에 모은다.
-                AuthTextField(
-                    label = stringResource(R.string.auth_label_confirm_password),
-                    value = confirmPassword,
-                    onValueChange = { confirmPassword = it },
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                    enabled = !busy,
-                    isError = confirmPassword.isNotBlank() && !passwordMatches,
-                    supportingText = if (confirmPassword.isNotBlank() && !passwordMatches) {
-                        { Text(stringResource(R.string.auth_password_mismatch)) }
-                    } else {
-                        null
-                    },
+                ConfirmPasswordWithRules(
+                    confirmPassword = confirmPassword,
+                    onConfirmPasswordChange = { confirmPassword = it },
                     passwordVisible = confirmPasswordVisible,
                     onTogglePasswordVisible = { confirmPasswordVisible = !confirmPasswordVisible },
-                    showPasswordLabel = stringResource(R.string.auth_confirm_password_show),
-                    hidePasswordLabel = stringResource(R.string.auth_confirm_password_hide),
-                )
-
-                PasswordRules(
-                    passwordAtLeastMin = passwordAtLeastMin,
-                    passwordHasLetterAndDigit = passwordHasLetterAndDigit,
-                    passwordMatches = passwordMatches,
+                    enabled = !busy,
+                    check = newPassword,
                 )
             }
 
@@ -783,6 +759,61 @@ internal fun EmailVerifyButton(
 }
 
 /** 비밀번호 규칙 세 줄 — 가입·비밀번호 재설정 두 화면이 같은 모양으로 쓴다(iOS `PasswordRules`). */
+/** 새 비밀번호의 글자 수 — 서버 `PasswordSchema`(@alarmtalk/shared `schemas/auth.ts`)의 `min(8)`·`max(128)` 과 같은 값이다. */
+internal const val PasswordMinLength = 8
+internal const val PasswordMaxLength = 128
+
+/**
+ * 새 비밀번호(가입·비밀번호 재설정)의 앱 1차 검사 — 서버 정책(`PasswordSchema`)과 일치: 8~128자 + 영문·숫자 각 1자 이상,
+ * 그리고 확인 칸과 같은가. 두 화면이 같은 판정을 쓴다.
+ */
+internal class NewPasswordCheck(password: String, confirmPassword: String) {
+    val atLeastMin = password.length >= PasswordMinLength
+    val underMax = password.length <= PasswordMaxLength
+    val hasLetterAndDigit = password.any { it.isLetter() } && password.any { it.isDigit() }
+    val policyValid = atLeastMin && underMax && hasLetterAndDigit
+    val matches = password.isNotBlank() && password == confirmPassword
+}
+
+/**
+ * 비밀번호 확인 칸 + 그 아래 규칙 목록(가입·비밀번호 재설정). 레이아웃을 따로 만들지 않고 부모 `Column` 에 두 줄로 놓인다 —
+ * 간격은 부모가 정한다. 보이기 상태는 부모가 갖는다(칸이 잠시 사라졌다 돌아와도 그대로다).
+ */
+@Composable
+internal fun ConfirmPasswordWithRules(
+    confirmPassword: String,
+    onConfirmPasswordChange: (String) -> Unit,
+    passwordVisible: Boolean,
+    onTogglePasswordVisible: () -> Unit,
+    enabled: Boolean,
+    check: NewPasswordCheck,
+) {
+    val mismatch = confirmPassword.isNotBlank() && !check.matches
+    AuthTextField(
+        label = stringResource(R.string.auth_label_confirm_password),
+        value = confirmPassword,
+        onValueChange = onConfirmPasswordChange,
+        keyboardType = KeyboardType.Password,
+        imeAction = ImeAction.Done,
+        enabled = enabled,
+        isError = mismatch,
+        supportingText = if (mismatch) {
+            { Text(stringResource(R.string.auth_password_mismatch)) }
+        } else {
+            null
+        },
+        passwordVisible = passwordVisible,
+        onTogglePasswordVisible = onTogglePasswordVisible,
+        showPasswordLabel = stringResource(R.string.auth_confirm_password_show),
+        hidePasswordLabel = stringResource(R.string.auth_confirm_password_hide),
+    )
+    PasswordRules(
+        passwordAtLeastMin = check.atLeastMin,
+        passwordHasLetterAndDigit = check.hasLetterAndDigit,
+        passwordMatches = check.matches,
+    )
+}
+
 @Composable
 internal fun PasswordRules(
     passwordAtLeastMin: Boolean,

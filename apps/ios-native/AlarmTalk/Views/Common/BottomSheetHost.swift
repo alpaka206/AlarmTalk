@@ -77,7 +77,12 @@ struct BottomSheetHost<Content: View>: View {
             // 상한은 이제 `SheetScrollingContent` 안에서, **스크롤 갈래에만** 걸린다.
             .background(theme.palette.surface)
             // ⚠ **위 모서리만** 둥글다 — 아래까지 둥글리면 iOS 기본 시트처럼 떠 보인다.
-            .clipShape(TopRoundedRectangle(radius: theme.shapes.extraLarge))
+            // 연속 곡선(.continuous)이 예전 `UIBezierPath(roundedRect:byRoundingCorners:)` 와 같은 모양이다(2026-12-18 래스터 비교).
+            .clipShape(UnevenRoundedRectangle(
+                topLeadingRadius: theme.shapes.extraLarge,
+                topTrailingRadius: theme.shapes.extraLarge,
+                style: .continuous
+            ))
             .offset(y: max(dragOffset, 0) + (appeared ? 0 : 600))
             .gesture(
                 DragGesture()
@@ -146,21 +151,6 @@ struct BottomSheetHost<Content: View>: View {
         }
         // 애니메이션이 끝난 뒤 실제로 없앤다.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { onDismiss() }
-    }
-}
-
-/// 위 두 모서리만 둥근 사각형.
-struct TopRoundedRectangle: Shape {
-    let radius: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        Path(
-            UIBezierPath(
-                roundedRect: rect,
-                byRoundingCorners: [.topLeft, .topRight],
-                cornerRadii: CGSize(width: radius, height: radius)
-            ).cgPath
-        )
     }
 }
 

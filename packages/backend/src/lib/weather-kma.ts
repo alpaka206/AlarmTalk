@@ -37,7 +37,7 @@ import {
 
 type KmaSource = Extract<WeatherSource, { kind: 'kma' }>;
 
-export const KMA_VILAGE_FCST_URL =
+const KMA_VILAGE_FCST_URL =
   'https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst';
 /** 한 페이지 행 수. 격자 하나가 1,052건(1700 회차)이라 1000 이면 잘린다 — 넉넉히 1500. */
 export const KMA_NUM_OF_ROWS = 1500;
@@ -49,7 +49,7 @@ const KMA_AVAILABLE_AFTER_MS = 10 * 60 * 1000;
 /** 결과 코드 — 다시 해도 소용없는 것(설정 실패). 10~12 는 요청 모양이 틀린 것(우리 코드의 잘못)이다. */
 const KMA_CONFIG_RESULT_CODES = new Set(['10', '11', '12', '20', '21', '22', '30', '31', '32', '33']);
 /** 결과 코드 — `NODATA_ERROR`. 그 회차가 아직 안 올라온 것이라 한 회차씩 물러선다(`KMA_NODATA_MAX_STEPS`). */
-export const KMA_NODATA_REASON = 'kma_03';
+const KMA_NODATA_REASON = 'kma_03';
 /**
  * NODATA 에 물러서는 최대 회차 수 — 3이면 최신에서 9시간 전 회차까지 본다.
  *
@@ -125,7 +125,7 @@ export type KmaItem = {
   ny?: unknown;
 };
 
-export type KmaPage = {
+type KmaPage = {
   resultCode: string;
   items: KmaItem[];
   totalCount: number;

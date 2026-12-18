@@ -1,5 +1,6 @@
 package com.alarmtalk.app
 
+import com.alarmtalk.app.data.rawResUri
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -771,7 +772,7 @@ internal fun VoiceProfileManagementPanel(
             greetingPreviewRequestId += 1
             stopMediaPreview(invalidateGreetingPreview = false)
             val player = runCatching {
-                createPreviewPlayer("android.resource://${context.packageName}/$bundledRes", tunedWav = null)
+                createPreviewPlayer(context.rawResUri(bundledRes), tunedWav = null)
             }.getOrElse { error ->
                 AlarmTalkLog.reportError("Failed to play bundled greeting preview", error)
                 localMessage = resources.getString(R.string.voices_preview_play_failed)

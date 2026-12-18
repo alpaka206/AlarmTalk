@@ -49,7 +49,7 @@ internal const val VoiceNameMaxLength = 50
  *
  * 코틀린 `String.take` 는 UTF-16 코드 유닛 단위라, 29자 뒤에 이모지가 오면 30에서 자를 때
  * 앞쪽 절반만 남아 깨진 문자가 된다. 그대로 서버로 올라가 DB·JWT 에 실린다
- * (서버도 `@alarmtalk/shared` 의 `clampDisplayName` 이 같은 규칙으로 막는다 — Codex #671 P2).
+ * (서버는 상한을 넘으면 자르지 않고 거부한다 — Codex #671 P2).
  */
 internal fun String.takeWithoutSplittingPairs(maxLength: Int): String {
     if (length <= maxLength) return this
