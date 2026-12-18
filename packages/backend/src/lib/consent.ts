@@ -27,7 +27,7 @@ const CONSENT_TYPES = [
   'overseas_transfer',
 ] as const;
 
-export type ConsentType = (typeof CONSENT_TYPES)[number];
+type ConsentType = (typeof CONSENT_TYPES)[number];
 
 /** POST /user/consents 로 기록 가능한 유형 집합. */
 export const ALLOWED_CONSENT_TYPES = new Set<string>(CONSENT_TYPES);
@@ -231,7 +231,7 @@ type LatestConsent = {
   /** [USAGE_EVENT_DETAIL_MIN_PRIVACY_VERSION] 이상 동의를 연속으로 충족하기 시작한 시각(그 유형 기준). */
   detailSinceMs: number | null;
 };
-export type LatestConsentMap = ReadonlyMap<string, LatestConsent>;
+type LatestConsentMap = ReadonlyMap<string, LatestConsent>;
 
 /** 정책 버전 문자열('1'…'4') → 정수. 파싱 불가/빈 값은 0 으로 떨어뜨려 재동의를 요구한다. */
 function parsePolicyVersion(raw: string): number {

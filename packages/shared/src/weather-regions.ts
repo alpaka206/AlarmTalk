@@ -22,9 +22,9 @@ import catalogJson from './weather-regions.json';
  * `--check` 가 어긋남을 잡는다). ⚠ **이미 나간 키는 바꾸거나 지우지 않는다** — 계정 설정·알람
  * 행·`weather_region_daily` 에 그대로 저장돼 있다. 이름·좌표·별칭은 고쳐도 된다.
  */
-export const WEATHER_REGION_LOCALES = ['ko', 'en', 'ja'] as const;
+const WEATHER_REGION_LOCALES = ['ko', 'en', 'ja'] as const;
 
-export const WEATHER_COUNTRY_CODES = ['KR', 'JP', 'US'] as const;
+const WEATHER_COUNTRY_CODES = ['KR', 'JP', 'US'] as const;
 export type WeatherCountryCode = (typeof WEATHER_COUNTRY_CODES)[number];
 
 const KEY_RE = /^(kr|jp|us)-[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -35,7 +35,7 @@ const LocalizedNamesSchema = z.object({
   ja: z.string().trim().min(1),
 });
 
-export const WeatherCountrySchema = z.object({
+const WeatherCountrySchema = z.object({
   code: z.enum(WEATHER_COUNTRY_CODES),
   names: LocalizedNamesSchema,
   /** 옛 앱이 읽는 `country` 칸에 쓰는 글자(한국어). */
@@ -60,7 +60,7 @@ export const WeatherCountrySchema = z.object({
  * ⚠ 이 칸은 **필수**다 — zod 는 스키마에 없는 키를 지우므로, 선택으로 두면 오타 난 키가 조용히
  *   사라지고 그 지역의 날씨가 영영 미해결이 된다.
  */
-export const WeatherSourceSchema = z.discriminatedUnion('kind', [
+const WeatherSourceSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('kma'),
     nx: z.number().int().min(1).max(149),
@@ -84,9 +84,9 @@ export const WeatherSourceSchema = z.discriminatedUnion('kind', [
 ]);
 
 /** 나라 → 그 나라의 원천. 한 나라는 한 원천만 쓴다 — 다른 나라 원천으로 대신하지 않는다. */
-export const WEATHER_SOURCE_KIND_BY_COUNTRY = { KR: 'kma', JP: 'jma', US: 'nws' } as const;
+const WEATHER_SOURCE_KIND_BY_COUNTRY = { KR: 'kma', JP: 'jma', US: 'nws' } as const;
 
-export const WeatherRegionSchema = z.object({
+const WeatherRegionSchema = z.object({
   key: z.string().regex(KEY_RE),
   country: z.enum(WEATHER_COUNTRY_CODES),
   /** 나라 안에서의 목록 순서(1부터). */
@@ -134,7 +134,7 @@ export const WeatherRegionCatalogSchema = z
 export type WeatherCountry = z.infer<typeof WeatherCountrySchema>;
 export type WeatherSource = z.infer<typeof WeatherSourceSchema>;
 export type WeatherRegion = z.infer<typeof WeatherRegionSchema>;
-export type WeatherRegionCatalog = z.infer<typeof WeatherRegionCatalogSchema>;
+type WeatherRegionCatalog = z.infer<typeof WeatherRegionCatalogSchema>;
 export type WeatherRegionLabels = { country: string; city: string };
 
 /** JSON 을 한 번 검증해 둔 목록. 모양이 틀리면 모듈을 불러오는 순간 던진다 — 배포 전에 걸린다. */
@@ -282,8 +282,8 @@ function localDate(region: WeatherRegion, at: Date = new Date()): string {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-export type WeatherSettingInput = { region?: unknown; country?: unknown; city?: unknown };
-export type WeatherSetting = { region: string | null; country: string | null; city: string | null };
+type WeatherSettingInput = { region?: unknown; country?: unknown; city?: unknown };
+type WeatherSetting = { region: string | null; country: string | null; city: string | null };
 
 /**
  * 계정 설정의 `weather` 한 벌을 정리한다 — 쓸 때(PATCH)와 읽을 때(GET) 같은 함수다.

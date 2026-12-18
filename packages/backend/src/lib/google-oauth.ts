@@ -10,7 +10,7 @@
 import { base64UrlEncode } from './jose';
 import { pemToPkcs8 } from './pem';
 
-export interface GoogleServiceAccount {
+interface GoogleServiceAccount {
   client_email: string;
   private_key: string;
 }

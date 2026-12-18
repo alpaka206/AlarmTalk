@@ -27,9 +27,9 @@ export const TTS_USAGE_KINDS = [
   'clone_reregister',
 ] as const;
 export type TtsUsageKind = (typeof TTS_USAGE_KINDS)[number];
-export type TtsUsageOutcome = 'success' | 'failure';
+type TtsUsageOutcome = 'success' | 'failure';
 
-export interface TtsUsageEntry {
+interface TtsUsageEntry {
   kind: TtsUsageKind;
   outcome: TtsUsageOutcome;
   /** 제공자에게 보낸 글자 수(`speechCharacters`). 실패는 보냈다고 본 글자다 — 과금 여부는 제공자 기준이다. */
@@ -87,7 +87,7 @@ export async function measureSynthesis<T>(
   }
 }
 
-export interface TtsUsageRow {
+interface TtsUsageRow {
   day: string;
   kind: string;
   outcome: string;

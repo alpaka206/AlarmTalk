@@ -1479,7 +1479,7 @@ tts.get('/stock-clips', async (c) => {
  * ⚠ **공개된 묶음만 센다**(스펙 §5-4). 공개 전 카테고리를 세면 매니페스트에 없는 몫 때문에 앱이 그 테마를 '불완전'
  *   으로 본다. **클론은 기본 세트만**이다 — 보충(`cheer_v2`)은 클론마다 다르므로 완전성에 넣지 않는다.
  */
-export function expectedVariantCounts(
+function expectedVariantCounts(
   released: ReadonlySet<string>,
 ): { system: Record<string, number>; clone: Record<string, number> } {
   const system: Record<string, number> = {};

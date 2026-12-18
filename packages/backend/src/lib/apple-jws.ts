@@ -30,9 +30,9 @@ export const APPLE_ROOT_CA_G3_SHA256 =
   '63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179';
 
 /** 잎 인증서 표식(App Store 서명용). */
-export const APPLE_LEAF_MARKER_OID = '1.2.840.113635.100.6.11.1';
+const APPLE_LEAF_MARKER_OID = '1.2.840.113635.100.6.11.1';
 /** 중간 인증서 표식(Apple Worldwide Developer Relations CA). */
-export const APPLE_INTERMEDIATE_MARKER_OID = '1.2.840.113635.100.6.2.1';
+const APPLE_INTERMEDIATE_MARKER_OID = '1.2.840.113635.100.6.2.1';
 
 const OID_EC_PUBLIC_KEY = '1.2.840.10045.2.1';
 const OID_BASIC_CONSTRAINTS = '2.5.29.19';

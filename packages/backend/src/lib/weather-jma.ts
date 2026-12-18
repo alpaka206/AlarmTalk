@@ -39,7 +39,7 @@ type JmaSource = Extract<WeatherSource, { kind: 'jma' }>;
 /** 단기 발표(`[0].reportDatetime`)를 믿는 나이. 정시 발표 간격이 최대 12시간(17시 → 05시)이라 1시간 여유. */
 export const JMA_SHORT_MAX_AGE_MS = 13 * HOUR_MS;
 /** 주간 발표(`[1].reportDatetime`)를 믿는 나이. 11·17시 발표라 간격이 최대 18시간(17시 → 11시). */
-export const JMA_WEEK_MAX_AGE_MS = 20 * HOUR_MS;
+const JMA_WEEK_MAX_AGE_MS = 20 * HOUR_MS;
 
 export function jmaForecastUrl(office: string): URL {
   return new URL(`https://www.jma.go.jp/bosai/forecast/data/forecast/${office}.json`);

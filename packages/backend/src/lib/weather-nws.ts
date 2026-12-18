@@ -41,7 +41,7 @@ import {
 type NwsSource = Extract<WeatherSource, { kind: 'nws' }>;
 
 /** `properties.updateTime` 을 믿는 나이. */
-export const NWS_MAX_AGE_MS = 18 * HOUR_MS;
+const NWS_MAX_AGE_MS = 18 * HOUR_MS;
 /**
  * NWS 는 User-Agent 로 호출자를 식별한다(api.weather.gov 문서 — "A User Agent is required to identify your
  * application… include contact information"). 없거나 막힌 UA 는 403 HTML 이다.

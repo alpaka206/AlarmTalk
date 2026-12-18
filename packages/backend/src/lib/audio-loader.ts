@@ -12,7 +12,7 @@ const MAX_AUDIO_URL_LENGTH = 2048;
  */
 const R2_USER_PREFIXES = ['voices/', 'generated-tts/', 'raw-alarms/'] as const;
 
-export type AudioAccess =
+type AudioAccess =
   /**
    * 신뢰된 호출자(예: tts.ts). audio_url 이 서버 측 DB(generated_audio_assets,
    * messages.audio_url)에서 온 것이라 이미 소유권 검증을 거쳤다. r2:// 키

@@ -42,7 +42,7 @@ export interface VoiceProviderAttempt {
   synthesize(): Promise<VoiceProviderSynthesizeResult>;
 }
 
-export interface VoiceProviderProfile {
+interface VoiceProviderProfile {
   elevenlabs_voice_id?: string | null;
 }
 

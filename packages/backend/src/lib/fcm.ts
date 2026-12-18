@@ -25,7 +25,7 @@ export interface FcmMessage {
   data?: Record<string, string>;
 }
 
-export interface FcmSendResult {
+interface FcmSendResult {
   token: string;
   success: boolean;
   /** FCM 에러 코드. UNREGISTERED / INVALID_ARGUMENT 면 토큰을 정리해야 한다. */
@@ -228,7 +228,7 @@ async function deletePushTokens(
  *
  * ⚠ 갈래를 호출부마다 베끼지 말 것 — 네 곳에 흩어지면 하나를 빠뜨린다.
  */
-export type SilentSignal = { userId: string; data: Record<string, string> };
+type SilentSignal = { userId: string; data: Record<string, string> };
 
 /** 여러 사용자·신호를 플랫폼별 한 묶음으로 보내 OAuth/APNs 준비 왕복을 중복하지 않는다. */
 async function sendSilentSignals(

@@ -122,7 +122,7 @@ async function fetchKeys(fetchImpl: FetchLike): Promise<Map<string, CryptoKey>> 
   return keys;
 }
 
-export interface AdMobRewardCallback {
+interface AdMobRewardCallback {
   /** 사용자가 보상을 받은 시각(서명된 `timestamp`, epoch ms). 없거나 숫자가 아니면 null. */
   rewardedAtMs: number | null;
   adUnit: string;

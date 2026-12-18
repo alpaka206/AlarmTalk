@@ -15,7 +15,7 @@ import { kstDay } from './kst';
  * ⚠ 운영(prod)에서는 dev 월 예산을 읽지 않는다 — 운영 요청을 우리 숫자로 막지 않는다(사용자 한도는 따로 있다).
  * 대량 굽기(로컬 스크립트)의 회차 상한·동시 수는 워커 변수가 아니다 — `scripts/bulk-render.ts`.
  */
-export interface TtsBudgetConfig {
+interface TtsBudgetConfig {
   devMonthlyCharBudget: number | null;
   providerRemainingAlertChars: number | null;
 }
@@ -53,7 +53,7 @@ export function ttsBudgetConfigFromEnv(env: Env): TtsBudgetConfig {
   return readTtsBudgetConfig(env, env.ENVIRONMENT);
 }
 
-export type DevBudgetCheck =
+type DevBudgetCheck =
   | { ok: true; enforced: false }
   | { ok: true; enforced: true; used: number; budget: number }
   | { ok: false; enforced: true; used: number; budget: number };
@@ -76,9 +76,9 @@ export async function checkDevBudget(
 }
 
 /** 잡아 둔 몫이 이만큼 지나면 셈에서 빠진다 — 놓기 전에 워커가 죽어도 dev 예산이 영영 줄어든 채로 남지 않게. */
-export const DEV_BUDGET_HOLD_TTL_MS = 5 * 60_000;
+const DEV_BUDGET_HOLD_TTL_MS = 5 * 60_000;
 
-export type DevBudgetHold =
+type DevBudgetHold =
   | { ok: true; holdId: string | null }
   | { ok: false; used: number; budget: number };
 

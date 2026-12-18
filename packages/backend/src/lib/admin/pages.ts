@@ -542,7 +542,7 @@ export function renderUserDetail(nonce: string, detail: UserDetail, now: Date): 
 
 // ── 알림 보내기 ────────────────────────────────────────────────────────────────
 
-export function jobStatusBadge(status: string): string {
+function jobStatusBadge(status: string): string {
   if (status === 'done') return badge('완료', 'good');
   if (status === 'canceled') return badge('중단', 'neutral');
   return badge('보내는 중', 'warn');

@@ -46,7 +46,7 @@ type StockClipLanguage = (typeof STOCK_CONTENT_LANGUAGES)[number];
 export const STOCK_GREETING_CATEGORY = 'greeting';
 
 /** 스톡 프리셋 한 카테고리 — 언어별 확정 리터럴(자리 = variant). */
-export interface StockClipPreset {
+interface StockClipPreset {
   readonly category: string;
   readonly texts: Readonly<Record<StockClipLanguage, readonly string[]>>;
 }
@@ -243,7 +243,7 @@ const UPDATED_REFERENCE_CATEGORIES: Readonly<Record<string, string>> = {
  *
  * ⚠ 인사(greeting)는 짝이 아니다 — 기본 목소리의 인사는 '목소리 소개' 이고 클론 인사는 '아침 인사' 다.
  */
-export function stockReferenceLine(category: string, index: number, language: string): string | null {
+function stockReferenceLine(category: string, index: number, language: string): string | null {
   const key = normalizeStockCategory(category);
   if (key === STOCK_GREETING_CATEGORY) return null;
   // 날씨·약은 새로 쓴 기본 목소리 대사(새 묶음 — 같은 자리 축)를 본보기로 삼는다(2026-11-30 오너 검수). 운세·응원은 클론 기본
@@ -329,7 +329,7 @@ export function normalizeStockCategory(category: string): string {
  *   버킷이 될 수 없다(앱은 `bucket_id = 'cheer'` 로 저장하고 매니페스트의 `theme` 으로 모은다). 테마가 따로인
  *   카테고리를 버킷으로 받으면 같은 테마가 두 이름을 갖는다.
  */
-export const FREE_BUCKET_CATEGORIES: readonly string[] = STOCK_CLIP_PRESETS.map(
+const FREE_BUCKET_CATEGORIES: readonly string[] = STOCK_CLIP_PRESETS.map(
   (preset) => preset.category,
 ).filter(
   (category) =>
@@ -463,7 +463,7 @@ export const CLONE_CLIP_SEEDS: {
  *
  * 원본은 `stock-content.json` — 클론 시드가 있고 `baseline` 이 아닌 묶음이 전부 여기 온다.
  */
-export interface CloneContentSupplement {
+interface CloneContentSupplement {
   readonly setId: string;
   readonly theme: string;
   readonly category: string;
@@ -483,7 +483,7 @@ export const CLONE_CONTENT_SUPPLEMENTS: readonly CloneContentSupplement[] = STOC
 export const CLONE_SUPPLEMENT_THEMES: ReadonlySet<string> = new Set(CLONE_CONTENT_SUPPLEMENTS.map((s) => s.theme));
 
 /** 보충 묶음의 저장 카테고리 — 기본 세트 개수(`prerender-status`·`advance`)에서 뺀다. */
-export const CLONE_SUPPLEMENT_CATEGORIES: readonly string[] = CLONE_CONTENT_SUPPLEMENTS.map((s) => s.category);
+const CLONE_SUPPLEMENT_CATEGORIES: readonly string[] = CLONE_CONTENT_SUPPLEMENTS.map((s) => s.category);
 
 /**
  * 기본 세트 개수에서 보충 카테고리를 빼는 SQL 조각. 개발자 고정 조각이다(카테고리는 코드 상수 — 사용자 값이 아니다).
@@ -527,7 +527,7 @@ interface SystemVoiceRow {
   elevenlabsVoiceId: string;
 }
 
-export interface StockClipTarget {
+interface StockClipTarget {
   voiceProfileId: string;
   voiceName: string;
   elevenlabsVoiceId: string;
@@ -589,7 +589,7 @@ export interface PrerenderVoice {
 }
 
 /** 큐의 `content_sets`(JSON 배열) → 아는 보충 묶음 ID 만. 깨졌거나 비었으면 빈 배열. */
-export function parseContentSets(raw: unknown): string[] {
+function parseContentSets(raw: unknown): string[] {
   if (typeof raw !== 'string' || raw.trim() === '') return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -601,7 +601,7 @@ export function parseContentSets(raw: unknown): string[] {
   }
 }
 
-export interface GeneratedStockClip {
+interface GeneratedStockClip {
   message_id: string;
   voice_profile_id: string;
   voice_name: string;
@@ -903,7 +903,7 @@ export async function enqueuePrerender(
   });
 }
 
-export type CloneSupplementRequestResult =
+type CloneSupplementRequestResult =
   | 'queued'
   | 'requested'
   | 'already_complete'
@@ -1040,7 +1040,7 @@ export async function claimPendingPrerenderVoices(
     }));
 }
 
-export type PrerenderClaim = {
+type PrerenderClaim = {
   readonly voiceProfileId: string;
   readonly ownerUserId: string;
   readonly language: string;
@@ -1339,7 +1339,7 @@ export async function runPrerenderBatch(
 }
 
 /** 스톡 클립 삭제 필터. 비우면 전체(reset), 채우면 특정 보이스(+카테고리)만. */
-export interface DeleteStockClipsFilter {
+interface DeleteStockClipsFilter {
   /** elevenlabs_voice_id 로 특정 시스템 보이스만 한정. */
   elevenlabsVoiceId?: string;
   /** category 로 한정 (예: 'greeting'). elevenlabsVoiceId 와 함께 쓰면 보이스의 해당 클립만. */
@@ -1454,7 +1454,7 @@ export class PrerenderSupersededError extends Error {
   }
 }
 
-export interface LegacyBucketHint {
+interface LegacyBucketHint {
   messageId: string;
   category: string;
   language: string;

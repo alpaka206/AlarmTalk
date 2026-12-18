@@ -10,7 +10,7 @@ import { sha256Hex } from './jose';
 /** 탈퇴 유예 기간(일). 신청하고 이만큼 지나면 크론이 파기한다(`index.ts` 의 유예 파기). */
 export const DELETION_GRACE_DAYS = 30;
 
-export interface AccountDeletionRequest {
+interface AccountDeletionRequest {
   /** 계정을 찾아 유예로 바꿨는가. */
   requested: boolean;
   purgeAt: Date;
@@ -78,7 +78,7 @@ export async function requestAccountDeletion(
 }
 
 /** 로그인이 끝날 때 계정의 탈퇴 상태가 어떻게 됐는지. */
-export type SignInDeletionOutcome =
+type SignInDeletionOutcome =
   /** 로그인이 처음 본 탈퇴 신청을 철회했다. */
   | 'cancelled'
   /** 바꾼 것이 없다 — 처음부터 active 였고 그대로다. */

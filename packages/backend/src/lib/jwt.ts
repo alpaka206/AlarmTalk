@@ -1,6 +1,6 @@
 import { base64UrlDecode, base64UrlEncode } from './jose';
 
-export interface AppJwtPayload {
+interface AppJwtPayload {
   sub: string;
   email: string;
   // 토큰 세대(epoch). 발급 시 users.token_epoch 를 박아 넣고, authMiddleware 가

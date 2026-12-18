@@ -23,7 +23,7 @@ const APPLE_REVOKE_URL = 'https://appleid.apple.com/auth/revoke';
 
 import { signEs256Jwt } from './jose';
 
-export interface AppleSignInSecretConfig {
+interface AppleSignInSecretConfig {
   teamId: string;
   keyId: string;
   /** `.p8` 파일 **내용**(PEM). ⚠ 파일 경로가 아니다 — Workers 에는 파일시스템이 없다. */

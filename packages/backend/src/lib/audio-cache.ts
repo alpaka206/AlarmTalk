@@ -2,7 +2,7 @@ import type { InStatement } from '@libsql/client/web';
 import { sha256Hex } from './jose';
 import { currentRenderExtras, renderExtrasCacheKeyPart, type RenderExtras } from './render-fingerprint';
 
-export interface TtsCacheInput {
+interface TtsCacheInput {
   provider: string;
   providerVoiceId: string;
   voiceProfileId: string;
@@ -100,7 +100,7 @@ export function generatedTtsObjectKey(userId: string, cacheKey: string, format =
 
 
 /** `generated_audio_assets`(합성 오디오 원장) 한 행. */
-export interface GeneratedAudioAssetRow {
+interface GeneratedAudioAssetRow {
   userId: string;
   voiceProfileId: string;
   messageId: string | null;

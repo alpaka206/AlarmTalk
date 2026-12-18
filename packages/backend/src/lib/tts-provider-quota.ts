@@ -16,7 +16,7 @@ import { ttsBudgetConfigFromEnv } from './tts-budget';
 
 const SUBSCRIPTION_URL = 'https://api.elevenlabs.io/v1/user/subscription';
 
-export interface ProviderCharacterQuota {
+interface ProviderCharacterQuota {
   used: number;
   limit: number;
   remaining: number;
@@ -67,7 +67,7 @@ export async function fetchProviderCharacterQuota(
   };
 }
 
-export type ProviderRemainingCheck =
+type ProviderRemainingCheck =
   | { status: 'not_configured' }
   | { status: 'no_api_key' }
   | { status: 'ok' | 'low'; threshold: number; quota: ProviderCharacterQuota };

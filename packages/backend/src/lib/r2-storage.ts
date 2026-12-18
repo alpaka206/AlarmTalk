@@ -24,7 +24,7 @@ type StoredObject = {
 export const MAX_VOICE_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 /** 목소리 업로드 원본의 키 앞머리(`voices/<userId>/`) — `store` 가 만드는 키의 **단일 출처**. */
-export function voiceUploadKeyPrefix(userId: string): string {
+function voiceUploadKeyPrefix(userId: string): string {
   return `voices/${userId}/`;
 }
 

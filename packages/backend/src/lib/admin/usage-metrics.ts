@@ -69,7 +69,7 @@ export function percentiles(sorted: number[]): Percentiles {
   return { count: sorted.length, p50: at(0.5), p90: at(0.9) };
 }
 
-export interface FunnelStep {
+interface FunnelStep {
   key: string;
   label: string;
   users: number;
@@ -78,7 +78,7 @@ export interface FunnelStep {
   previousUsers: number | null;
 }
 
-export interface PreparationRow {
+interface PreparationRow {
   scope: string;
   started: number;
   ready: number;

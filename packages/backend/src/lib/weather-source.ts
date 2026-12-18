@@ -42,7 +42,7 @@ export const HOUR_MS = 60 * 60 * 1000;
  * 오늘 행의 극값을 이어받을 수 있는 저장 행의 나이 상한. 읽기 경로가 행을 믿는 나이
  * (`WEATHER_REGION_READ_STALE_MS`)와 같다 — 슬롯 두 번이 연달아 실패해도 버틴다.
  */
-export const WEATHER_INHERIT_MAX_AGE_MS = 36 * HOUR_MS;
+const WEATHER_INHERIT_MAX_AGE_MS = 36 * HOUR_MS;
 
 /**
  * **결정 D1 — 섞인 강수는 눈으로 본다**(세 나라 일관): KR PTY 2(비/눈), JP '雨か雪'(106·107·118·206·207·218·
@@ -151,7 +151,7 @@ export type SourceFetchOptions = {
 };
 
 /** `weather-kma.ts` 의 `KmaRun` 과 같은 모양 — 이 모듈이 어댑터를 정적으로 가져오지 않으려고 따로 둔다. */
-export type KmaRunRef = { baseDate: string; baseTime: string };
+type KmaRunRef = { baseDate: string; baseTime: string };
 
 /** 지역의 원천을 골라 날짜별 표본을 받는다. 던지지 않는다 — 실패는 `{ ok: false }` 로 돌아온다. */
 export async function fetchRegionSourceDays(
@@ -182,7 +182,7 @@ export async function fetchRegionSourceDays(
 }
 
 /** 어댑터 밖으로 나온 예외를 세 갈래로. 모르는 예외는 일시 실패다(다음 틱이 다시 한다). */
-export function classifySourceError(err: unknown): Extract<SourceOutcome, { ok: false }> {
+function classifySourceError(err: unknown): Extract<SourceOutcome, { ok: false }> {
   if (err instanceof WeatherSourceError) {
     return { ok: false, failure: err.failure, reason: err.reason, scope: err.scope };
   }
@@ -252,7 +252,7 @@ export async function fetchJsonSourceDays(
 export type StoredExtremes = { tempMin: number | null; tempMax: number | null; computedAt: string | null };
 
 /** `finalizeSourceDay` 의 결과. `approximated` 는 로그·집계용 표시다 — 분류·저장에는 쓰지 않는다. */
-export type FinalizedSourceDay = WeatherSignalInput & {
+type FinalizedSourceDay = WeatherSignalInput & {
   /** 오늘의 최저·최고 가운데 하나라도 근사값(`SourceDay.approxMinTemp`·`approxMaxTemp`)으로 메웠다. */
   approximated?: true;
 };
