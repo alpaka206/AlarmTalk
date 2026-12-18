@@ -1047,7 +1047,7 @@ struct AlarmEditorSheet: View {
         //
         // ⚠ **무료여도 기본(스톡) 프리셋 목소리 알람은 만들 수 있다** — 이건 유료 자산이
         // 아니다. 안드로이드 `MainViewModelAlarmActions.voiceAlarmAllowed` 와 같은 규칙이고,
-        // 서버 `alarm-mutation.ts` 의 `usesOnlySystemStockVoice` 도 같은 선을 긋는다.
+        // 서버도 시스템 목소리 문구는 누구에게나 내준다(`GET /tts/messages/:id/audio`).
         // 무료 플랜에서 목소리를 고른 경우는 위 `selectedVoiceUnusable` 가 먼저 잡는다 —
         // 여기 남는 것은 로그아웃과 목소리를 아직 안 고른 경우다.
         if planAccess != .paid, !usesFreeSystemVoiceSelection { return .voiceMissing }
