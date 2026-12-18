@@ -222,27 +222,7 @@ internal class VoicePreviewController(
             val player = runCatching {
                 createPlayer(Uri.parse("android.resource://${context.packageName}/$bundledRes"), alarmVolumePercent)
             }.getOrNull() ?: return
-            playingVoiceId = voiceProfileId
-            if (alarmVolumePercent != null) raiseAlarmStreamForPreview()
-            var sample: com.alarmtalk.app.data.SamplePlayback? = null
-            mediaPlayer = player.apply {
-                setOnCompletionListener {
-                    // 끝까지 들었다 — 멈추거나 오류가 나면 이 콜백이 오지 않는다(오류 리스너가 true 를 돌려준다).
-                    sample?.completed()
-                    it.release()
-                    if (mediaPlayer === it) mediaPlayer = null
-                    if (playingVoiceId == voiceProfileId) playingVoiceId = null
-                    restoreAlarmStreamIfRaised()
-                }
-                setOnErrorListener { p, _, _ ->
-                    p.release()
-                    if (mediaPlayer === p) mediaPlayer = null
-                    restoreAlarmStreamIfRaised()
-                    true
-                }
-                start()
-            }
-            sample = sampleStarted(voiceProfileId, alarmVolumePercent)
+            startPreviewPlayer(player, voiceProfileId, alarmVolumePercent)
             return
         }
         val clip = com.alarmtalk.app.data.greetingStockClipFor(stockClips, voiceProfileId, appLanguage)
@@ -266,26 +246,7 @@ internal class VoicePreviewController(
                     return@runCatching
                 }
                 preparingVoiceId = null
-                playingVoiceId = voiceProfileId
-                if (alarmVolumePercent != null) raiseAlarmStreamForPreview()
-                var sample: com.alarmtalk.app.data.SamplePlayback? = null
-                mediaPlayer = player.apply {
-                    setOnCompletionListener {
-                        sample?.completed()
-                        it.release()
-                        if (mediaPlayer === it) mediaPlayer = null
-                        if (playingVoiceId == voiceProfileId) playingVoiceId = null
-                        restoreAlarmStreamIfRaised()
-                    }
-                    setOnErrorListener { p, _, _ ->
-                        p.release()
-                        if (mediaPlayer === p) mediaPlayer = null
-                        restoreAlarmStreamIfRaised()
-                        true
-                    }
-                    start()
-                }
-                sample = sampleStarted(voiceProfileId, alarmVolumePercent)
+                startPreviewPlayer(player, voiceProfileId, alarmVolumePercent)
             }.onFailure {
                 if (previewRequestId == requestId) {
                     preparingVoiceId = null
@@ -293,6 +254,31 @@ internal class VoicePreviewController(
                 }
             }
         }
+    }
+
+    /** 만든 플레이어를 튼다 — 내장 인사말과 받은 인사말이 같은 길이다. 알람 크기 미리듣기면 기기 알람 볼륨을 올린다. */
+    private fun startPreviewPlayer(player: MediaPlayer, voiceProfileId: String, alarmVolumePercent: Int?) {
+        playingVoiceId = voiceProfileId
+        if (alarmVolumePercent != null) raiseAlarmStreamForPreview()
+        var sample: com.alarmtalk.app.data.SamplePlayback? = null
+        mediaPlayer = player.apply {
+            setOnCompletionListener {
+                // 끝까지 들었다 — 멈추거나 오류가 나면 이 콜백이 오지 않는다(오류 리스너가 true 를 돌려준다).
+                sample?.completed()
+                it.release()
+                if (mediaPlayer === it) mediaPlayer = null
+                if (playingVoiceId == voiceProfileId) playingVoiceId = null
+                restoreAlarmStreamIfRaised()
+            }
+            setOnErrorListener { p, _, _ ->
+                p.release()
+                if (mediaPlayer === p) mediaPlayer = null
+                restoreAlarmStreamIfRaised()
+                true
+            }
+            start()
+        }
+        sample = sampleStarted(voiceProfileId, alarmVolumePercent)
     }
 
     /**
