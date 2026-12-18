@@ -610,11 +610,11 @@ final class LocalAlarmStore: ObservableObject {
 
     // MARK: Sync transitions
 
-    /// Android `AlarmRepository.nextLocalSyncState` 동일.
+    /// 옛 안드로이드 nextLocalSyncState 와 같은 셈이었다(안드로이드는 칸과 함께 지웠다).
     /// - remoteAlarmId 없으면 local_only
     /// - 그 외엔 dirty
     /// ⚠ **2026-10-29 부터 이 값을 읽는 곳이 없다** — 서버 알람 사본을 지웠고 올리는 코드도 지웠다. 칸은 디스크 형식을
-    ///   그대로 두려고 남긴다(안드로이드 `AlarmSyncStates` 짝).
+    ///   그대로 두려고 남긴다(안드로이드는 Room 31→32 에서 칸째 지웠다 — `AlarmDatabase.MIGRATION_31_32`).
     func nextLocalSyncState(for record: LocalAlarmRecord) -> AlarmSyncState {
         if record.remoteAlarmId == nil { return .localOnly }
         return .dirty

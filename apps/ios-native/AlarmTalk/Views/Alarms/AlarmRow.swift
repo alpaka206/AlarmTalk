@@ -438,7 +438,7 @@ private extension LocalAlarmRecord {
 
 /// 선택 모드 상단 바 — 오른쪽에 [취소][삭제] 둘만.
 ///
-/// 안드로이드 `AlarmListScreen.kt:377-402`. 선택 개수는 행마다 체크 표시로 이미 보이므로
+/// 안드로이드 `ui/alarms/AlarmListScreen.kt` 의 `AlarmSelectionBar`. 선택 개수는 행마다 체크 표시로 이미 보이므로
 /// 숫자를 따로 쓰지 않고, 취소·삭제를 오른쪽에 나란히 둬 엄지 이동을 줄인다
 /// (되돌릴 수 없는 삭제가 바깥쪽).
 struct AlarmSelectionBar: View {
