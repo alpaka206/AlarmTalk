@@ -11,7 +11,7 @@
  * ⚠ **값은 불투명 토큰이다.** 원천 조합이 바뀌면 새 토큰을 만들고 두 앱에 그 문장을 더한다 — 옛 앱은 모르는
  * 토큰을 숨기므로 틀린 문장을 말하지 않는다. 이미 나간 토큰의 뜻을 바꾸지 말 것.
  */
-export type WeatherAttribution = 'kma_jma_nws';
+type WeatherAttribution = 'kma_jma_nws';
 
 /**
  * **`'kma_jma_nws'`** 다 — 이 서버의 날씨 원천이 나라별 공식 예보다: 기상청 단기예보(KR, `lib/weather-kma.ts`)·

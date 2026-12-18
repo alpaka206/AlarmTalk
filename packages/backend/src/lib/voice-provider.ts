@@ -10,17 +10,6 @@ import {
   type VoicePitch,
 } from './voice-pitch';
 
-interface VoiceProviderEnrollResult {
-  provider: string;
-  providerVoiceId: string;
-  status: 'processing' | 'ready' | 'failed';
-}
-
-export interface VoiceProviderEnrollAttempt {
-  provider: string;
-  enroll(): Promise<VoiceProviderEnrollResult>;
-}
-
 interface VoiceProviderSynthesizeResult {
   provider: string;
   providerVoiceId: string;
@@ -53,37 +42,28 @@ export interface VoiceProviderAttempt {
   synthesize(): Promise<VoiceProviderSynthesizeResult>;
 }
 
-export interface VoiceProviderProfile {
+interface VoiceProviderProfile {
   elevenlabs_voice_id?: string | null;
 }
 
 const SUPPORTED_SYNTHESIS_LANGUAGES = new Set(['ko', 'en', 'ja', 'fr', 'it']);
 
-/** 목소리 등록 한 번 — 공급자는 ElevenLabs 하나라, 키가 없으면 null 이다. */
-export function createEnrollmentAttempt(params: {
+/** 목소리 등록 한 번 — 공급자(ElevenLabs) 목소리 id 를 돌려준다. 키가 없으면 던진다. */
+export async function enrollVoice(params: {
   env: Env;
   audioData: ArrayBuffer;
   name: string;
   audioMimeType?: string | null;
   audioFileName?: string | null;
-}): VoiceProviderEnrollAttempt | null {
-  if (!params.env.ELEVENLABS_API_KEY) return null;
-  return {
-    provider: 'elevenlabs',
-    enroll: async () => {
-      const client = new ElevenLabsClient(params.env.ELEVENLABS_API_KEY);
-      const result = await client.createInstantClone(params.audioData, params.name, {
-        removeBackgroundNoise: true,
-        mimeType: params.audioMimeType,
-        fileName: params.audioFileName,
-      });
-      return {
-        provider: 'elevenlabs',
-        providerVoiceId: result.voice_id,
-        status: 'ready',
-      };
-    },
-  };
+}): Promise<string> {
+  if (!params.env.ELEVENLABS_API_KEY) throw new Error('No voice provider is configured.');
+  const client = new ElevenLabsClient(params.env.ELEVENLABS_API_KEY);
+  const result = await client.createInstantClone(params.audioData, params.name, {
+    removeBackgroundNoise: true,
+    mimeType: params.audioMimeType,
+    fileName: params.audioFileName,
+  });
+  return result.voice_id;
 }
 
 /** 합성 한 번 — 공급자는 ElevenLabs 하나라, provider voice id 나 키가 없으면 null 이다. */

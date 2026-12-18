@@ -3,7 +3,12 @@ import type { Client } from '@libsql/client/web';
 import type { Env } from '../types';
 import { R2VoiceStorage } from './r2-storage';
 import { sendVoiceShareChangedPush } from './fcm';
-import { computeTtsCacheKey, generatedTtsObjectKey, STOCK_TTS_CACHE_SCOPE } from './audio-cache';
+import {
+  computeTtsCacheKey,
+  generatedAudioAssetInsert,
+  generatedTtsObjectKey,
+  STOCK_TTS_CACHE_SCOPE,
+} from './audio-cache';
 import { createSynthesisAttempt, normalizeSynthesisLanguage } from './voice-provider';
 import { appliedPitchSemitones, voicePitchFromRow, type VoicePitch } from './voice-pitch';
 import { CLIP_TAIL_SILENCE_MS, TTS_MODEL_ID } from './tts-model';
@@ -41,7 +46,7 @@ type StockClipLanguage = (typeof STOCK_CONTENT_LANGUAGES)[number];
 export const STOCK_GREETING_CATEGORY = 'greeting';
 
 /** 스톡 프리셋 한 카테고리 — 언어별 확정 리터럴(자리 = variant). */
-export interface StockClipPreset {
+interface StockClipPreset {
   readonly category: string;
   readonly texts: Readonly<Record<StockClipLanguage, readonly string[]>>;
 }
@@ -238,7 +243,7 @@ const UPDATED_REFERENCE_CATEGORIES: Readonly<Record<string, string>> = {
  *
  * ⚠ 인사(greeting)는 짝이 아니다 — 기본 목소리의 인사는 '목소리 소개' 이고 클론 인사는 '아침 인사' 다.
  */
-export function stockReferenceLine(category: string, index: number, language: string): string | null {
+function stockReferenceLine(category: string, index: number, language: string): string | null {
   const key = normalizeStockCategory(category);
   if (key === STOCK_GREETING_CATEGORY) return null;
   // 날씨·약은 새로 쓴 기본 목소리 대사(새 묶음 — 같은 자리 축)를 본보기로 삼는다(2026-11-30 오너 검수). 운세·응원은 클론 기본
@@ -324,7 +329,7 @@ export function normalizeStockCategory(category: string): string {
  *   버킷이 될 수 없다(앱은 `bucket_id = 'cheer'` 로 저장하고 매니페스트의 `theme` 으로 모은다). 테마가 따로인
  *   카테고리를 버킷으로 받으면 같은 테마가 두 이름을 갖는다.
  */
-export const FREE_BUCKET_CATEGORIES: readonly string[] = STOCK_CLIP_PRESETS.map(
+const FREE_BUCKET_CATEGORIES: readonly string[] = STOCK_CLIP_PRESETS.map(
   (preset) => preset.category,
 ).filter(
   (category) =>
@@ -458,7 +463,7 @@ export const CLONE_CLIP_SEEDS: {
  *
  * 원본은 `stock-content.json` — 클론 시드가 있고 `baseline` 이 아닌 묶음이 전부 여기 온다.
  */
-export interface CloneContentSupplement {
+interface CloneContentSupplement {
   readonly setId: string;
   readonly theme: string;
   readonly category: string;
@@ -478,7 +483,7 @@ export const CLONE_CONTENT_SUPPLEMENTS: readonly CloneContentSupplement[] = STOC
 export const CLONE_SUPPLEMENT_THEMES: ReadonlySet<string> = new Set(CLONE_CONTENT_SUPPLEMENTS.map((s) => s.theme));
 
 /** 보충 묶음의 저장 카테고리 — 기본 세트 개수(`prerender-status`·`advance`)에서 뺀다. */
-export const CLONE_SUPPLEMENT_CATEGORIES: readonly string[] = CLONE_CONTENT_SUPPLEMENTS.map((s) => s.category);
+const CLONE_SUPPLEMENT_CATEGORIES: readonly string[] = CLONE_CONTENT_SUPPLEMENTS.map((s) => s.category);
 
 /**
  * 기본 세트 개수에서 보충 카테고리를 빼는 SQL 조각. 개발자 고정 조각이다(카테고리는 코드 상수 — 사용자 값이 아니다).
@@ -522,7 +527,7 @@ interface SystemVoiceRow {
   elevenlabsVoiceId: string;
 }
 
-export interface StockClipTarget {
+interface StockClipTarget {
   voiceProfileId: string;
   voiceName: string;
   elevenlabsVoiceId: string;
@@ -584,7 +589,7 @@ export interface PrerenderVoice {
 }
 
 /** 큐의 `content_sets`(JSON 배열) → 아는 보충 묶음 ID 만. 깨졌거나 비었으면 빈 배열. */
-export function parseContentSets(raw: unknown): string[] {
+function parseContentSets(raw: unknown): string[] {
   if (typeof raw !== 'string' || raw.trim() === '') return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -596,7 +601,7 @@ export function parseContentSets(raw: unknown): string[] {
   }
 }
 
-export interface GeneratedStockClip {
+interface GeneratedStockClip {
   message_id: string;
   voice_profile_id: string;
   voice_name: string;
@@ -898,7 +903,7 @@ export async function enqueuePrerender(
   });
 }
 
-export type CloneSupplementRequestResult =
+type CloneSupplementRequestResult =
   | 'queued'
   | 'requested'
   | 'already_complete'
@@ -1035,7 +1040,7 @@ export async function claimPendingPrerenderVoices(
     }));
 }
 
-export type PrerenderClaim = {
+type PrerenderClaim = {
   readonly voiceProfileId: string;
   readonly ownerUserId: string;
   readonly language: string;
@@ -1334,7 +1339,7 @@ export async function runPrerenderBatch(
 }
 
 /** 스톡 클립 삭제 필터. 비우면 전체(reset), 채우면 특정 보이스(+카테고리)만. */
-export interface DeleteStockClipsFilter {
+interface DeleteStockClipsFilter {
   /** elevenlabs_voice_id 로 특정 시스템 보이스만 한정. */
   elevenlabsVoiceId?: string;
   /** category 로 한정 (예: 'greeting'). elevenlabsVoiceId 와 함께 쓰면 보이스의 해당 클립만. */
@@ -1405,11 +1410,6 @@ export async function deleteStockClips(
   return ids.length;
 }
 
-/** 전체 스톡 클립 삭제 (reset). deleteStockClips 의 무필터 호출. */
-export async function deleteAllStockClips(db: Client, env: Env): Promise<number> {
-  return deleteStockClips(db, env);
-}
-
 /**
  * 시스템 스톡 문구 세 벌 — 합성 글자·화면 문구·태그 목록(`messages.delivery_tags_json`).
  *
@@ -1454,7 +1454,7 @@ export class PrerenderSupersededError extends Error {
   }
 }
 
-export interface LegacyBucketHint {
+interface LegacyBucketHint {
   messageId: string;
   category: string;
   language: string;
@@ -1471,13 +1471,13 @@ export interface LegacyBucketHint {
  * 무엇으로 갈아탈지는 **서버가 이미 안다** — 그 알람이 문 message 의 `category` 다.
  * 앱에 다시 물을 필요가 없어서 매니페스트에 실어 보낸다.
  *
- * **기본 목소리의 무료 테마 프리셋을 준다 — 지금 것(①)과 은퇴한 것(②)**(2026-10-29 — 서버 알람 사본을 지웠다, #147).
- *   예전 ①은 그 사용자의 서버 알람이 문 클립이었다. 사본이 없으니 누가 무엇을 무는지 모른다 — 그래서 ①이 고를 수 있던 전부를
- *   준다. ⚠ **① 을 빼지 말 것 — 옛 앱(1.2.16)은 힌트를 이 칸에서만 읽는다**(코덱스 #977). 1.3 앱은 매니페스트의 클립 목록에서
- *   스스로 만들어 합치므로(안드로이드 `legacyBucketHintsOf`, iOS `VoiceStudioViewModel.legacyBucketHints(from:)`) ①은 1.3 강제
- *   업데이트(`lib/app-version.ts` 의 `minSupported`) 뒤에 지운다. 서버에서만 올 수 있는 것은 목록에서 빠진 ②뿐이다.
- *   시스템 스톡은 전역 카탈로그(소유자가 `SYSTEM_VOICE_LIBRARY_USER_ID`)라 남의 개인정보가 아니다. ①은 목록 크기를 넘지
- *   않고, ②는 상한을 둔다.
+ * **기본 목소리의 무료 테마 프리셋 가운데 은퇴한 것을 준다**(2026-10-29 — 서버 알람 사본을 지웠다, #147). 예전에는 그
+ *   사용자의 서버 알람이 문 클립을 줬다. 사본이 없으니 누가 무엇을 무는지 모른다 — 그래서 고를 수 있던 전부를 준다.
+ *   은퇴하지 않은 클립은 앱이 매니페스트의 클립 목록에서 스스로 만들어 합친다(안드로이드 `legacyBucketHintsOf`, iOS
+ *   `VoiceStudioViewModel.legacyBucketHints(from:)` — 1.3.0 부터). 서버에서만 올 수 있는 것은 목록에서 빠진 은퇴 클립뿐이다.
+ *   ⚠ 지금 것까지 주던 갈래는 그 칸만 읽던 옛 앱(1.2.16, 코덱스 #977)을 위해서였고, 1.3.0 강제 업데이트(`lib/app-version.ts`
+ *   의 `minSupported`) 뒤 2026-12-18 에 지웠다. 시스템 스톡은 전역 카탈로그(소유자가 `SYSTEM_VOICE_LIBRARY_USER_ID`)라
+ *   남의 개인정보가 아니다. 상한을 둔다.
  * ⚠ **`greeting` 은 버킷이 아니다** — 목소리 미리듣기용 자기소개라 알람 테마가 될 수 없다
  *   (`FREE_BUCKET_CATEGORIES` 로 거른다). 힌트로 주면 앱이 그 값을 `bucketId` 에 적고 그 알람이 소개 문구로 운다.
  *   앱이 목록에서 만드는 힌트도 같은 이유로 무료 테마만 담는다(`FreeBucketOrder` / `FreeBucket.order`).
@@ -1485,27 +1485,23 @@ export interface LegacyBucketHint {
 export async function findLegacyBucketHints(db: Client): Promise<LegacyBucketHint[]> {
   const categories = [...FREE_BUCKET_CATEGORIES];
   const placeholders = inPlaceholders(categories);
-  // 은퇴 프리셋 갈래의 상한. 교체 회차 하나가 (버킷 4종 × 목소리 4 × 언어 3) ≈ 228개다.
+  // 상한. 교체 회차 하나가 (버킷 4종 × 목소리 4 × 언어 3) ≈ 228개다.
   // 회차가 쌓여도 응답이 무한정 커지지 않게 최근 것부터 자른다 — 옛 회차의 클립을 아직
   // 물고 있는 기기는 그 사이 강제 업데이트로 이미 갈아탔다.
   const RETIRED_HINT_LIMIT = 400;
-  const systemPresets = `SELECT m.id AS message_id, m.category AS category, m.language AS language
+  const retired = await db.execute({
+    sql: `SELECT m.id AS message_id, m.category AS category, m.language AS language
             FROM messages m
             JOIN voice_profiles vp ON vp.id = m.voice_profile_id
            WHERE COALESCE(m.is_preset, 0) = 1
              AND COALESCE(vp.is_system, 0) = 1
-             AND m.category IN (${placeholders})`;
-  // ① 지금 쓰는 것(옛 앱용 — 위 머리말).
-  const active = await db.execute({
-    sql: `${systemPresets} AND m.retired_at IS NULL ORDER BY m.category, m.language, m.id`,
-    args: categories,
-  });
-  // ② 은퇴한 것 — 최근 것부터 상한까지.
-  const retired = await db.execute({
-    sql: `${systemPresets} AND m.retired_at IS NOT NULL ORDER BY m.retired_at DESC LIMIT ?`,
+             AND m.category IN (${placeholders})
+             AND m.retired_at IS NOT NULL
+           ORDER BY m.retired_at DESC
+           LIMIT ?`,
     args: [...categories, RETIRED_HINT_LIMIT],
   });
-  return [...active.rows, ...retired.rows].map((row) => ({
+  return retired.rows.map((row) => ({
     messageId: String(row.message_id),
     category: String(row.category),
     language: String(row.language ?? 'ko'),
@@ -1800,32 +1796,27 @@ export async function generateStockClip(
         // 문장을 내면 해시가 같다 — 무시하면 대장의 게시 시각이 요청 전 그대로라 이 클립이 영영 '빠진 것'
         // 으로 세어지고 매 회차 다시 합성된다(큐가 끝나지 않는다). 연결(`message_id`)은 건드리지 않는다.
         // 렌더 지문(#139)도 함께 — 같은 해시면 지문도 이번 렌더 것으로 올린다(바이트가 이번 렌더다).
-        await tx.execute({
-          sql: `INSERT INTO generated_audio_assets
-                (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-                 model_id, language, request_hash, text,
-                 audio_url, audio_object_key, audio_format, render_fingerprint, render_revision, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))
-                ON CONFLICT(request_hash) DO UPDATE SET created_at = excluded.created_at,
-                  render_fingerprint = excluded.render_fingerprint, render_revision = excluded.render_revision`,
-          args: [
-            crypto.randomUUID(),
-            target.ownerUserId,
-            target.voiceProfileId,
-            existingMessageId,
-            generated.provider,
-            generated.providerVoiceId,
-            generated.modelId,
-            language,
-            cacheKey,
-            synthesisText,
-            audioUrl,
-            audioObjectKey,
-            generated.outputFormat,
-            stamp.fingerprint,
-            stamp.revision,
-          ],
-        });
+        await tx.execute(
+          generatedAudioAssetInsert(
+            {
+              userId: target.ownerUserId,
+              voiceProfileId: target.voiceProfileId,
+              messageId: existingMessageId,
+              provider: generated.provider,
+              providerVoiceId: generated.providerVoiceId,
+              modelId: generated.modelId,
+              language,
+              requestHash: cacheKey,
+              text: synthesisText,
+              audioUrl,
+              audioObjectKey,
+              audioFormat: generated.outputFormat,
+              renderFingerprint: stamp.fingerprint,
+              renderRevision: stamp.revision,
+            },
+            { conflict: 'refresh', createdAtMs: true },
+          ),
+        );
         await claimKeyFromDeletionQueue(tx);
         // 밀려난 옛 오브젝트는 **삭제 큐에만** 넣는다 — 게시와 같은 트랜잭션이라 롤백되면 예약도 없다.
         // ⚠ 여기서 R2 를 바로 지우지 말 것(Codex #840). 같은 목소리의 두 프리셋이 우연히 같은 문장이면
@@ -1853,30 +1844,27 @@ export async function generateStockClip(
       };
     }
 
-    await tx.execute({
-      sql: `INSERT OR IGNORE INTO generated_audio_assets
-            (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-             model_id, language, request_hash, text,
-             audio_url, audio_object_key, audio_format, render_fingerprint, render_revision, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
-      args: [
-        crypto.randomUUID(),
-        target.ownerUserId,
-        target.voiceProfileId,
-        messageId,
-        generated.provider,
-        generated.providerVoiceId,
-        generated.modelId,
-        language,
-        cacheKey,
-        synthesisText,
-        audioUrl,
-        audioObjectKey,
-        generated.outputFormat,
-        stamp.fingerprint,
-        stamp.revision,
-      ],
-    });
+    await tx.execute(
+      generatedAudioAssetInsert(
+        {
+          userId: target.ownerUserId,
+          voiceProfileId: target.voiceProfileId,
+          messageId,
+          provider: generated.provider,
+          providerVoiceId: generated.providerVoiceId,
+          modelId: generated.modelId,
+          language,
+          requestHash: cacheKey,
+          text: synthesisText,
+          audioUrl,
+          audioObjectKey,
+          audioFormat: generated.outputFormat,
+          renderFingerprint: stamp.fingerprint,
+          renderRevision: stamp.revision,
+        },
+        { conflict: 'ignore', createdAtMs: true },
+      ),
+    );
     await claimKeyFromDeletionQueue(tx);
     return { inserted: true as const, messageId, text: displayText, audioUrl };
     });

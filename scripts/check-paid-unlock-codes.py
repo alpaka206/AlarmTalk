@@ -46,9 +46,9 @@ App Store 가 심사 지침 3.1.1("인앱 결제가 아닌 수단으로 기능�
     - 뺀 것: `packages/backend/src/lib/migrations.ts`(지난 마이그레이션의 SQL 은 고칠 수 없는 이력이다)와 테스트 소스
       (`src/test`·`src/androidTest`·`AlarmTalkTests`·`AlarmTalkUITests`·`packages/*/test` — 회귀 테스트가 `GIFT-` 를 넣어
       거절을 확인한다). 테스트는 처음부터 대상 경로에 없다.
-    - 남겨 둔 것은 「선물 식별자」 에 **걸리고**, 허용 목록에 줄마다 이유와 함께 있다: dev 스텁 `POST /billing/checkout`
-      이 옛 요청의 `gift: true` 를 읽어서 거절하는 자리(`body.gift` 와 그 거절 문구). 이력 표 `apple_gift_deliveries` 는
-      마이그레이션 #131 이 지웠다.
+    - 남겨 둔 것은 「선물 식별자」 에 **걸리고**, 허용 목록에 줄마다 이유와 함께 둔다 — 지금은 비어 있다(dev 스텁
+      `POST /billing/checkout` 이 `gift: true` 를 읽어서 거절하던 줄은 그 라우트와 함께 2026-12-18 에 지웠다). 이력 표
+      `apple_gift_deliveries` 는 마이그레이션 #131 이 지웠다.
 (c) **스토어 문구 원본** — 「어휘」 를 찾는다. `docs/product/app-store-listing.md`·`play-store-listing.md` 는 올리는 값을
     펜스 블록(```text·```diff)과, 이름·제목·부제·짧은 설명 절의 표에 둔다. 그 둘만 본다 — 같은 파일의 「지금 상태」
     같은 설명문은 지운 문장을 인용하는 이력이라 보지 않는다. 새 칸을 설명문에 적으면 이 검사가 못 본다 — 올리는 값은
@@ -129,6 +129,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, List, Sequence, Tuple
+
+from localization_lexers import blank_comments, string_end
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -254,22 +256,9 @@ class Allow:
         return hit.path == self.path and hit.term == self.term and self.where in hit.where
 
 
-_CHECKOUT_GIFT_REJECTION = (
-    "dev 스텁 `POST /billing/checkout` 이 옛 요청의 `gift: true` 를 **읽어서 거절하는** 자리다(400 `INVALID_REQUEST` — "
-    "선물 결제는 2026-10-14 에 없앴다). 필드를 읽지 않으면 옛 앱의 선물 요청이 일반 결제로 흘러간다. 이 거절을 없애면 "
-    "이 줄들도 지운다."
-)
-
-ALLOWLIST: Tuple[Allow, ...] = tuple(
-    Allow(path="packages/backend/src/routes/billing-mutation.ts", where=fragment, term="선물 식별자", reason=_CHECKOUT_GIFT_REJECTION)
-    for fragment in (
-        "gift?: unknown }>()",
-        "gift?: unknown } => ({",
-        "gift: undefined,",
-        "if (body.gift === true) {",
-        "'Gift checkout is no longer available'",
-    )
-)
+# 지금은 비어 있다 — dev 스텁 결제(`POST /billing/checkout`)가 옛 요청의 `gift: true` 를 읽어서 거절하던 줄들이 있었는데,
+# 그 라우트를 2026-12-18 에 지웠다. 남길 이유가 생기면 줄마다 이유와 함께 더한다.
+ALLOWLIST: Tuple[Allow, ...] = ()
 
 
 def excerpt(text: str, start: int, end: int, width: int = 40) -> str:
@@ -389,100 +378,19 @@ def app_string_files(root: Path) -> Iterator[Tuple[str, Path]]:
 
 
 # ── (b) 코드 ───────────────────────────────────────────────────────────────────────────────
-def string_end(text: str, i: int) -> int:
-    """`text[i]` 에서 시작한 문자열 리터럴이 끝난 다음 위치. 세 겹 따옴표(여러 줄 문자열)도 다룬다."""
-    n = len(text)
-    if text.startswith('"""', i):
-        end = text.find('"""', i + 3)
-        return n if end == -1 else end + 3
-    quote = text[i]
-    j = i + 1
-    while j < n:
-        if text[j] == "\\":
-            j += 2
-            continue
-        if text[j] == quote:
-            return j + 1
-        if text[j] == "\n" and quote != "`":
-            return j  # 닫히지 않은 한 줄 문자열 — 줄 끝에서 멈춘다
-        j += 1
-    return n
-
-
+# 이 글자(또는 글의 처음) 뒤의 `/` 는 TS 정규식 리터럴이다 — 그 안의 `//` 를 주석으로 읽지 않는다.
 REGEX_PRECEDERS = set("(,=:[!&|?{};+-*%<>~^")
-
-
-def regex_end(text: str, i: int) -> int:
-    """TS 정규식 리터럴 `/…/` 이 끝난 다음 위치(문자 클래스 안의 `/` 는 끝이 아니다)."""
-    n = len(text)
-    j = i + 1
-    in_class = False
-    while j < n:
-        ch = text[j]
-        if ch == "\\":
-            j += 2
-            continue
-        if ch == "\n":
-            return j
-        if ch == "[":
-            in_class = True
-        elif ch == "]":
-            in_class = False
-        elif ch == "/" and not in_class:
-            return j + 1
-        j += 1
-    return n
-
-
-def blank_comments(text: str, nested: bool, regex_literals: bool) -> str:
-    """주석을 공백으로 지운다(줄바꿈·길이는 그대로 — 줄 번호가 맞는다). 문자열·정규식 안의 `//`·`/*` 는 주석이 아니다."""
-    out = list(text)
-    n = len(text)
-
-    def blank(start: int, end: int) -> None:
-        for k in range(start, end):
-            if out[k] != "\n":
-                out[k] = " "
-
-    def previous_significant(i: int) -> str:
-        k = i - 1
-        while k >= 0 and text[k] in " \t\r\n":
-            k -= 1
-        return text[k] if k >= 0 else ""
-
-    i = 0
-    while i < n:
-        if text.startswith("//", i):
-            end = text.find("\n", i)
-            end = n if end == -1 else end
-            blank(i, end)
-            i = end
-        elif text.startswith("/*", i):
-            depth, j = 1, i + 2
-            while j < n and depth > 0:
-                if nested and text.startswith("/*", j):
-                    depth += 1
-                    j += 2
-                elif text.startswith("*/", j):
-                    depth -= 1
-                    j += 2
-                else:
-                    j += 1
-            blank(i, j)
-            i = j
-        elif text[i] in "\"'`":
-            i = string_end(text, i)
-        elif regex_literals and text[i] == "/" and (previous_significant(i) in REGEX_PRECEDERS or previous_significant(i) == ""):
-            i = regex_end(text, i)
-        else:
-            i += 1
-    return "".join(out)
 
 
 def strip_comments(text: str, language: str) -> str:
     if language == "json":
         return text
-    return blank_comments(text, nested=language in ("swift", "kotlin"), regex_literals=language == "ts")
+    return blank_comments(
+        text,
+        nested=language in ("swift", "kotlin"),
+        quotes="\"'`",
+        regex_preceders=REGEX_PRECEDERS if language == "ts" else None,
+    )
 
 
 def code_files(root: Path) -> Iterator[Tuple[Path, str]]:

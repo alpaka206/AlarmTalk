@@ -24,10 +24,10 @@
  */
 import type { WeatherRegion, WeatherSource } from '@alarmtalk/shared';
 import { logStructured } from './logger';
-import { fetchWeatherSource, logWeatherFetch } from './weather-fetch';
 import { WEATHER_PROXY_CODE } from './weather-signal';
 import {
   addDaysToDate,
+  fetchJsonSourceDays,
   HOUR_MS,
   httpFailure,
   MIXED_PRECIPITATION_IS_SNOW,
@@ -41,7 +41,7 @@ import {
 type NwsSource = Extract<WeatherSource, { kind: 'nws' }>;
 
 /** `properties.updateTime` 을 믿는 나이. */
-export const NWS_MAX_AGE_MS = 18 * HOUR_MS;
+const NWS_MAX_AGE_MS = 18 * HOUR_MS;
 /**
  * NWS 는 User-Agent 로 호출자를 식별한다(api.weather.gov 문서 — "A User Agent is required to identify your
  * application… include contact information"). 없거나 막힌 UA 는 403 HTML 이다.
@@ -274,48 +274,16 @@ function nwsFailure(status: number, body: string, contentType: string): WeatherS
   return failure;
 }
 
-/**
- * 지역 하나의 원시 격자를 받는다. 실패는 `WeatherSourceError` 로 던진다. 즉석 계산(읽기 경로)만 엣지 캐시를 건다.
- */
+/** 지역 하나의 원시 격자를 받는다(`fetchJsonSourceDays`). */
 export async function fetchNwsDays(
   region: WeatherRegion,
   source: NwsSource,
   options: SourceFetchOptions,
 ): Promise<Map<string, SourceDay>> {
-  if (!options.budget.take('nws')) throw new WeatherSourceError('budget', 'fetch_budget');
-  const result = await fetchWeatherSource('nws', 'gridpoint', nwsGridUrl(source), {
+  return fetchJsonSourceDays('nws', 'gridpoint', nwsGridUrl(source), options, {
     headers: { 'user-agent': NWS_USER_AGENT, accept: 'application/geo+json' },
-    cacheTtlSeconds: options.cacheTtlSeconds ?? null,
-    deadlineAt: options.deadlineAt ?? null,
+    failure: (result) => nwsFailure(result.status, result.body, result.contentType),
+    days: (doc) => nwsDaysFromGrid(doc, region.tz, options.now),
+    onUnexpectedError: (err) => logStructured('warn', { at: 'weather.nws_parse', error: String(err) }),
   });
-  const log = (level: 'info' | 'warn', resultCode: string | null, items: number | null) =>
-    logWeatherFetch(level, {
-      source: 'nws',
-      kind: 'gridpoint',
-      status: result.status,
-      resultCode,
-      ms: result.ms,
-      timedOut: false,
-      items,
-    });
-  const failure = nwsFailure(result.status, result.body, result.contentType);
-  if (failure) {
-    log('warn', failure.reason, null);
-    throw failure;
-  }
-  try {
-    let doc: unknown;
-    try {
-      doc = JSON.parse(result.body);
-    } catch {
-      throw new WeatherSourceError('transient', 'nws_unparsable');
-    }
-    const days = nwsDaysFromGrid(doc, region.tz, options.now);
-    log('info', null, days.size);
-    return days;
-  } catch (err) {
-    log('warn', err instanceof WeatherSourceError ? err.reason : null, null);
-    if (!(err instanceof WeatherSourceError)) logStructured('warn', { at: 'weather.nws_parse', error: String(err) });
-    throw err;
-  }
 }

@@ -9,7 +9,7 @@ export const DATE_RE = FORTUNE_BIRTH_DATE_RE;
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** 목록 한 쪽의 상한(CLAUDE.md 「페이지네이션 상한」 — 신규 리스트 엔드포인트 필수). */
-export const PAGE_LIMIT_MAX = 100;
+const PAGE_LIMIT_MAX = 100;
 
 /**
  * 페이지 값 자르기 — `limit` 은 1~100(0·숫자 아님이면 `defaultLimit`), `offset` 은 0 이상. 소수는 버린다.

@@ -18,7 +18,7 @@ import type { Client } from '@libsql/client';
 import { requestAccountDeletion } from './account-deletion';
 import type { DeletedPushTarget } from './fcm';
 
-export type KakaoUnlinkOutcome =
+type KakaoUnlinkOutcome =
   /** 그 회원번호의 계정이 없다(가입을 마치지 않았거나 이미 파기됐다). */
   | 'not_found'
   /** 비밀번호·구글·애플 중 하나가 있다 — 그 수단으로 계속 쓰므로 바꾸지 않는다. */
@@ -30,7 +30,7 @@ export type KakaoUnlinkOutcome =
   /** 읽은 뒤 쓰기 전에 상태가 바뀌었다(다른 로그인 수단이 붙었거나 유예가 됐다) — 바꾸지 않았다. */
   | 'changed';
 
-export interface KakaoUnlinkResult {
+interface KakaoUnlinkResult {
   outcome: KakaoUnlinkOutcome;
   /** 유예로 둘 때 지운 푸시 등록 — 호출부가 커밋 뒤 '탈퇴 신청됨' 신호를 보낸다. */
   pushTargets: DeletedPushTarget[];

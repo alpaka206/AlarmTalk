@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 
-export const AD_REWARD_PLATFORMS = ['android', 'ios'] as const;
+const AD_REWARD_PLATFORMS = ['android', 'ios'] as const;
 export type AdRewardPlatform = (typeof AD_REWARD_PLATFORMS)[number];
 
 /** AdMob 광고 단위 id(`ca-app-pub-…/…`) — 형식만 묶고, 허용 여부는 서버 설정(`ADMOB_REWARDED_AD_UNITS`)이 본다. */
@@ -26,7 +26,7 @@ export const AdRewardSessionCreateSchema = z.object({
  * - `show_failed`: 불러왔지만 띄우지 못했다.
  * - `cancelled`: 사용자가 띄우기 전에 그만뒀다(동의 양식을 닫는 등).
  */
-export const AD_REWARD_CLOSE_OUTCOMES = [
+const AD_REWARD_CLOSE_OUTCOMES = [
   'earned',
   'dismissed',
   'no_fill',

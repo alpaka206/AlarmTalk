@@ -33,7 +33,7 @@ type StoreProvider = 'google' | 'apple';
  */
 export const APPLE_MANAGE_SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
 
-export interface StorePlan {
+interface StorePlan {
   id: string;
   key: string;
   name: string;
@@ -42,7 +42,7 @@ export interface StorePlan {
   price_krw: number;
 }
 
-export interface StoreEntitlementInput {
+interface StoreEntitlementInput {
   userPk: string;
   provider: StoreProvider;
   /** provider 별 고유 트랜잭션 식별자 (Google purchaseToken). */
@@ -81,7 +81,7 @@ export interface StoreEntitlementInput {
   purchaserVerified?: boolean;
 }
 
-export type StoreEntitlementResult =
+type StoreEntitlementResult =
   | {
       ok: true;
       subscription: {

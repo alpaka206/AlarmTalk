@@ -1,31 +1,14 @@
-import type { Metadata } from "next";
-import { getTranslations, setRequestLocale } from "next-intl/server";
-import { hasLocale, useTranslations } from "next-intl";
-import { routing } from "@/i18n/routing";
+import { setRequestLocale } from "next-intl/server";
+import { useTranslations } from "next-intl";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/sections/site-footer";
 import { PricingTable } from "@/components/pricing-table";
 import { FinalCta } from "@/components/sections/final-cta";
 import { Reveal } from "@/components/motion/reveal";
 import { RevealGroup, RevealItem } from "@/components/motion/reveal-group";
-import { pageMetadata } from "@/lib/site";
+import { translatedPageMetadata } from "@/lib/page-metadata";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}): Promise<Metadata> {
-  const { locale } = await params;
-  if (!hasLocale(routing.locales, locale)) return {};
-
-  const t = await getTranslations({ locale, namespace: "pricing.meta" });
-  return pageMetadata({
-    locale,
-    page: "pricing",
-    title: t("title"),
-    description: t("description"),
-  });
-}
+export const generateMetadata = translatedPageMetadata("pricing");
 
 /**
  * 요금 페이지 — 홈에서 떼어 낸 자리(2026-09-15 지시). 홈은 "무엇인가" 만 말하고, 얼마인지는

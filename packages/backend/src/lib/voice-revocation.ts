@@ -13,7 +13,7 @@ export type VoiceRevocationNotifications = {
   voiceAccessRevokedUserIds: string[];
 };
 
-export type RevokeDeletedVoicesOptions = {
+type RevokeDeletedVoicesOptions = {
   /** 사라진 목소리들. **클론만** 넘긴다 — 스톡(is_system)은 없어지지 않는다. */
   voiceProfileIds: string[];
   /** 그 목소리들의 주인. 언제나 깨운다(아래 제외 목록만 뺀다). */

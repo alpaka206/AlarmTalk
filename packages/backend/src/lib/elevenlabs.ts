@@ -163,12 +163,6 @@ export class ElevenLabsClient {
   async deleteVoice(voiceId: string): Promise<void> {
     await this.request(`/v1/voices/${voiceId}`, { method: 'DELETE' });
   }
-
-  /** 사용 가능한 음성 목록 */
-  async listVoices(): Promise<{ voices: Array<{ voice_id: string; name: string }> }> {
-    const res = await this.request('/v1/voices');
-    return res.json();
-  }
 }
 
 function normalizeAudioMimeType(mimeType: string | null | undefined): string {

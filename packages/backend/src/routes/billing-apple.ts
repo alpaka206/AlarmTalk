@@ -391,7 +391,7 @@ billingApple.post('/apple/confirm', async (c) => {
   });
 });
 
-export type AppleRefundOutcome = 'revoked' | 'chain_live' | 'unknown' | 'changed';
+type AppleRefundOutcome = 'revoked' | 'chain_live' | 'unknown' | 'changed';
 
 /**
  * **환불·회수 통보 하나를 처리한다** — 확정 라우트(앱이 `Transaction.updates` 로 물어다 준 환불)와 서버 알림

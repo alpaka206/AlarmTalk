@@ -179,7 +179,7 @@ export const APPLE_SUBSCRIPTION_STATUS = {
   REVOKED: 5,
 } as const;
 
-export interface AppleSubscriptionStatus {
+interface AppleSubscriptionStatus {
   /** `APPLE_SUBSCRIPTION_STATUS` 중 하나. */
   status: number;
   /** 가장 최근 갱신 트랜잭션의 만료 시각(ms). 없으면 조회 실패로 본다. */

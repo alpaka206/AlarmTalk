@@ -14,7 +14,7 @@
 //  - latest: 권장 업데이트 기준(앱이 비차단 배너 표시).
 //  Android 는 versionCode, iOS 는 빌드 번호(CFBundleVersion) 정수 기준 — 플랫폼별 정책은 아래에 따로 둔다.
 
-export interface AppVersionPolicy {
+interface AppVersionPolicy {
   minSupported: number;
   latest: number;
   storeUrl: string;

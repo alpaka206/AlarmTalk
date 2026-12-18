@@ -60,8 +60,8 @@
 
 ## 5. 개발 남은 일 (급하지 않다)
 
-- 1.3 강제 업데이트가 끝났다(하한 39·15) — 옛 앱 호환을 걷을 수 있다: 응답의 빈 `name` 칸(`LEGACY_EMPTY_NAME`), 저장 없이
-  되돌려 주는 옛 `POST/PATCH /alarm`, `cheer_v1` 은퇴. 걷기 전에 그 버전 아래 접속이 없는지 관리자 콘솔로 본다.
+- 1.3 강제 업데이트가 끝났다(하한 39·15) — 응답의 빈 `name` 칸(`LEGACY_EMPTY_NAME`)·옛 `POST/PATCH/DELETE /alarm`·
+  매니페스트 테마 힌트의 지금 것(`findLegacyBucketHints` ①)은 `refactor/dedupe3-backend` 에서 걷었다. **운영에 올리기 전에** 그 버전 아래 접속이 없는지 관리자 콘솔로 본다. 남은 것: `cheer_v1` 은퇴.
 - 생성 음성(`generated-tts/`)이 DB 행 없이 R2 에 남는 경로 찾기.
 - 직접 입력 오디오 교체 판정을 기기 시계 없이(서버가 세대를 싣고 앱이 비교).
 - iOS `AlarmSoundStaging` 의 메인 스레드 동기 대기를 비동기로(실기기 확인과 함께).

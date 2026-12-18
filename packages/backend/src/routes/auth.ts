@@ -4,7 +4,7 @@ import type { Env, AppEnv } from '../types';
 import { authMiddleware } from '../middleware/auth';
 import { getDB } from '../lib/db';
 import { logRouteError, logStructured } from '../lib/logger';
-import { errorBody } from '../lib/api-error';
+import { jsonError } from '../lib/api-error';
 import type { ErrorCode } from '@alarmtalk/shared';
 import { typedRow } from '../lib/db-types';
 import { DUMMY_BCRYPT_HASH, hashPassword, verifyPassword } from '../lib/password';
@@ -43,13 +43,6 @@ import {
   shouldExposeDebugEmailCode,
 } from '../lib/email-verification';
 
-
-/**
- * 응답의 `user.name` — **언제나 빈 문자열이다**(2026-10-29 닉네임 삭제 — `users.name` 칸째 지웠다, 마이그레이션 #146).
- * 칸을 빼지 않는 이유: 옛 안드로이드(1.2.16)가 이 칸을 null 이 아닌 문자열로 읽는다(`authSession.user.name.ifBlank`) — 빠지면
- * 로그인 직후 멈춘다. 1.3 강제 업데이트 뒤 응답에서도 뺀다.
- */
-const LEGACY_EMPTY_NAME = '';
 
 const auth = new Hono<{ Bindings: Env }>();
 const EMAIL_VERIFICATION_PURPOSE_REGISTER = 'register';
@@ -285,17 +278,11 @@ async function classifyExistingAccount(db: Client, email: string): Promise<Exist
   return { kind: 'social', provider };
 }
 
-function existingAccountConflict(account: ExistingAccount) {
+function existingAccountConflict(c: AuthContext, account: ExistingAccount): Response {
   if (account.kind === 'password') {
-    return { body: errorBody('AUTH_EMAIL_TAKEN', 'Email already registered'), status: 409 as const };
+    return jsonError(c, 409, 'AUTH_EMAIL_TAKEN', 'Email already registered');
   }
-  return {
-    body: {
-      ...errorBody('AUTH_EMAIL_SOCIAL', 'Email registered via social login'),
-      provider: account.provider,
-    },
-    status: 409 as const,
-  };
+  return jsonError(c, 409, 'AUTH_EMAIL_SOCIAL', 'Email registered via social login', { provider: account.provider });
 }
 
 type AuthContext = Context<{ Bindings: Env }>;
@@ -324,7 +311,7 @@ async function parseAuthBody<T>(
   try {
     body = await c.req.json();
   } catch {
-    return { ok: false, response: c.json(errorBody('AUTH_INVALID_JSON', 'Invalid JSON body'), 400) };
+    return { ok: false, response: jsonError(c, 400, 'AUTH_INVALID_JSON', 'Invalid JSON body') };
   }
   const parsed = schema.safeParse(body);
   if (parsed.success) return { ok: true, data: parsed.data };
@@ -332,8 +319,8 @@ async function parseAuthBody<T>(
   const custom = options.onInvalid?.(issues);
   if (custom) return { ok: false, response: custom };
   const response = options.withIssues
-    ? c.json({ ...errorBody('AUTH_VALIDATION_FAILED', 'Validation failed'), issues }, 400)
-    : c.json(errorBody('AUTH_VALIDATION_FAILED', 'Validation failed'), 400);
+    ? jsonError(c, 400, 'AUTH_VALIDATION_FAILED', 'Validation failed', { issues })
+    : jsonError(c, 400, 'AUTH_VALIDATION_FAILED', 'Validation failed');
   return { ok: false, response };
 }
 
@@ -385,7 +372,7 @@ async function issueEmailCode(
     logRouteError(c, err);
     const detail = err instanceof Error ? err.message : String(err);
     const status = detail.includes('Email delivery') ? 503 : 500;
-    return c.json(errorBody('AUTH_EMAIL_CODE_SEND_FAILED', 'Failed to send email code'), status);
+    return jsonError(c, status, 'AUTH_EMAIL_CODE_SEND_FAILED', 'Failed to send email code');
   }
 }
 
@@ -401,19 +388,125 @@ async function verifyEmailCodeOnly(
   try {
     const check = await checkEmailVerificationCode(db, c.env, email, code, purpose);
     if (!check.ok) {
-      return c.json(errorBody(check.code, check.message), check.status);
+      return jsonError(c, check.status, check.code, check.message);
     }
     if (requirePasswordAccount) {
       const account = await classifyExistingAccount(db, email);
       if (!account || account.kind !== 'password') {
-        return c.json(errorBody('AUTH_EMAIL_CODE_INVALID', 'Invalid email verification code'), 400);
+        return jsonError(c, 400, 'AUTH_EMAIL_CODE_INVALID', 'Invalid email verification code');
       }
     }
     return c.json({ success: true });
   } catch (err) {
     logRouteError(c, err);
-    return c.json(errorBody('AUTH_EMAIL_CODE_VERIFY_FAILED', 'Failed to verify email code'), 500);
+    return jsonError(c, 500, 'AUTH_EMAIL_CODE_VERIFY_FAILED', 'Failed to verify email code');
   }
+}
+
+/** 응답의 `user` — 로그인·가입·`/auth/me` 가 같은 모양으로 싣는다(`/auth/me` 는 `deletion_status` 를 하나 더). */
+function userJson(user: {
+  id: unknown;
+  email: unknown;
+  plan: unknown;
+  dynamicPromptSettings: unknown;
+}) {
+  return {
+    id: user.id,
+    email: user.email,
+    plan: user.plan ?? 'free',
+    dynamic_prompt_settings: user.dynamicPromptSettings,
+  };
+}
+
+/**
+ * 소셜 로그인(구글·애플·카카오)의 계정 행 — 외부 식별자 칸(`idColumn`)이나 이메일로 찾아 그 칸을 붙이고, 없으면 만든다.
+ *
+ * - `matchEmail`: 이메일이 같은 기존 계정(이메일 가입·다른 소셜)에도 붙는다. 카카오는 카카오가 인증한 이메일일 때만이다 —
+ *   인증되지 않은 주소로 붙이면 남의 이메일을 적어 둔 계정이 그 계정을 차지한다. 카카오는 회원번호로 붙은 행이 이긴다
+ *   (`preferIdMatch`, 두 행이 걸리면 회원번호 쪽).
+ * - `overwriteEmail`: 구글만 — 구글이 준 주소로 저장된 주소를 덮는다. 애플·카카오는 덮지 않고 **저장된 진짜 이메일이
+ *   이긴다**(코덱스 #730 3차 — 애플은 재로그인 때 이메일을 안 줘 합성 주소 `<sub>@apple.local` 을 쓰는데, 그 값이
+ *   JWT·응답에 실리면 앱이 세션의 이메일을 가짜 주소로 덮는다).
+ * - 신규 가입도 서버 생성 UUID 를 PK 로 쓴다(외부 식별자를 PK 로 삼으면 내부 관계 키가 provider 에 종속된다).
+ *   `users.plan` 의 `null` 은 응답에서 예전처럼 'free' 로 읽는다.
+ */
+async function findOrCreateSocialUser(
+  db: Client,
+  idColumn: 'google_id' | 'apple_id' | 'kakao_id',
+  externalId: string,
+  email: string,
+  options: { matchEmail: boolean; preferIdMatch?: boolean; overwriteEmail?: boolean },
+): Promise<{
+  userId: string;
+  rawPlan: 'free' | 'plus' | null;
+  tokenEpoch: number;
+  /** 로그인 첫 조회가 본 탈퇴 신청(유예가 아니면 null) — 그 신청만 철회한다(`cancelPendingDeletionOnSignIn`). */
+  observedDeletionRequestedAt: string | null;
+  effectiveEmail: string;
+}> {
+  // `idColumn` 은 위 세 값 중 하나뿐인 개발자 고정 조각이다 — 값은 전부 `?`-바인딩.
+  const existing = options.matchEmail
+    ? await db.execute({
+        sql: `SELECT id, ${idColumn}, email, plan, token_epoch,
+                     deletion_status, deletion_requested_at, dynamic_prompt_settings_json
+              FROM users
+              WHERE ${idColumn} = ? OR email = ?${
+                options.preferIdMatch ? `\n              ORDER BY CASE WHEN ${idColumn} = ? THEN 0 ELSE 1 END` : ''
+              }
+              LIMIT 1`,
+        args: options.preferIdMatch ? [externalId, email, externalId] : [externalId, email],
+      })
+    : await db.execute({
+        sql: `SELECT id, ${idColumn}, email, plan, token_epoch,
+                     deletion_status, deletion_requested_at, dynamic_prompt_settings_json
+              FROM users
+              WHERE ${idColumn} = ?
+              LIMIT 1`,
+        args: [externalId],
+      });
+
+  if (existing.rows.length === 0) {
+    const userId = crypto.randomUUID();
+    await db.execute({
+      sql: `INSERT INTO users (id, ${idColumn}, email)
+            VALUES (?, ?, ?)`,
+      args: [userId, externalId, email],
+    });
+    return { userId, rawPlan: 'free', tokenEpoch: 0, observedDeletionRequestedAt: null, effectiveEmail: email };
+  }
+
+  const row = typedRow<
+    {
+      id: string;
+      email: string;
+      plan: 'free' | 'plus' | null;
+      token_epoch: number | string | null;
+    } & Record<string, unknown>
+  >(existing.rows[0]!);
+  if (options.overwriteEmail) {
+    await db.execute({
+      sql: `UPDATE users
+            SET ${idColumn} = ?, email = ?
+            WHERE id = ?`,
+      args: [externalId, email, row.id],
+    });
+  } else {
+    await db.execute({
+      sql: `UPDATE users
+            SET ${idColumn} = ?
+            WHERE id = ?`,
+      args: [externalId, row.id],
+    });
+  }
+  const storedEmail = (row.email ?? '').trim();
+  return {
+    userId: row.id,
+    rawPlan: row.plan,
+    tokenEpoch: Number(row.token_epoch ?? 0),
+    observedDeletionRequestedAt:
+      row.deletion_status === 'pending_deletion' ? ((row.deletion_requested_at as string | null) ?? null) : null,
+    effectiveEmail: options.overwriteEmail || !storedEmail ? email : storedEmail,
+  };
 }
 
 /**
@@ -484,13 +577,7 @@ async function completeSocialSignIn(
   }
   return c.json({
     token,
-    user: {
-      id: userId,
-      email,
-      name: LEGACY_EMPTY_NAME,
-      plan: account.rawPlan ?? 'free',
-      dynamic_prompt_settings: dynamicPromptSettings,
-    },
+    user: userJson({ id: userId, email, plan: account.rawPlan, dynamicPromptSettings }),
   });
 }
 
@@ -517,7 +604,7 @@ function socialSignInFailure(
   } else {
     logStructured('warn', { at: `auth.${provider}.rejected`, reason: detail });
   }
-  return c.json(errorBody(code, message), status);
+  return jsonError(c, status, code, message);
 }
 
 auth.post('/email-code', async (c) => {
@@ -532,8 +619,7 @@ auth.post('/email-code', async (c) => {
     EMAIL_VERIFICATION_PURPOSE_REGISTER,
     (account) => {
       if (!account) return null;
-      const conflict = existingAccountConflict(account);
-      return c.json(conflict.body, conflict.status);
+      return existingAccountConflict(c, account);
     },
     sendEmailVerificationCode,
   );
@@ -602,13 +688,13 @@ auth.post('/password-reset/confirm', async (c) => {
       EMAIL_VERIFICATION_PURPOSE_RESET,
     );
     if (!check.ok) {
-      return c.json(errorBody(check.code, check.message), check.status);
+      return jsonError(c, check.status, check.code, check.message);
     }
 
     // 코드가 유효해도 비밀번호 계정이 아니면(소셜/미가입) 재설정하지 않는다.
     const account = await classifyExistingAccount(db, email);
     if (!account || account.kind !== 'password') {
-      return c.json(errorBody('AUTH_EMAIL_CODE_INVALID', 'Invalid email verification code'), 400);
+      return jsonError(c, 400, 'AUTH_EMAIL_CODE_INVALID', 'Invalid email verification code');
     }
 
     const passwordHash = await hashPassword(parsed.data.password, c.env.PASSWORD_PEPPER);
@@ -624,7 +710,7 @@ auth.post('/password-reset/confirm', async (c) => {
     return c.json({ success: true });
   } catch (err) {
     logRouteError(c, err);
-    return c.json(errorBody('AUTH_PASSWORD_RESET_FAILED', 'Failed to reset password'), 500);
+    return jsonError(c, 500, 'AUTH_PASSWORD_RESET_FAILED', 'Failed to reset password');
   }
 });
 
@@ -647,15 +733,14 @@ auth.post('/register', async (c) => {
       email_verification_code,
     );
     if (!verification.ok) {
-      return c.json(errorBody(verification.code, verification.message), verification.status);
+      return jsonError(c, verification.status, verification.code, verification.message);
     }
 
     // 인증 코드를 통과했더라도(이론상 경쟁 상태) 이미 존재하는 이메일이면 가입 방식에 맞는
     // 409 로 막고 로그인으로 안내한다(email-code 와 동일한 정책).
     const existingAccount = await classifyExistingAccount(db, normalizedEmail);
     if (existingAccount) {
-      const conflict = existingAccountConflict(existingAccount);
-      return c.json(conflict.body, conflict.status);
+      return existingAccountConflict(c, existingAccount);
     }
 
     const id = crypto.randomUUID();
@@ -683,20 +768,18 @@ auth.post('/register', async (c) => {
     return c.json(
       {
         token,
-        user: {
+        user: userJson({
           id,
           email: normalizedEmail,
-          // 옛 앱은 이 칸을 문자열로 읽는다(`LEGACY_EMPTY_NAME`).
-          name: LEGACY_EMPTY_NAME,
           plan: 'free',
-          dynamic_prompt_settings: EMPTY_DYNAMIC_PROMPT_SETTINGS,
-        },
+          dynamicPromptSettings: EMPTY_DYNAMIC_PROMPT_SETTINGS,
+        }),
       },
       201,
     );
   } catch (err) {
     logRouteError(c, err);
-    return c.json(errorBody('AUTH_REGISTER_FAILED', 'Registration failed'), 500);
+    return jsonError(c, 500, 'AUTH_REGISTER_FAILED', 'Registration failed');
   }
 });
 
@@ -711,7 +794,7 @@ auth.post('/login', async (c) => {
     // 놓여, 계정 열거를 막으려고 일부러 하나로 합쳐 둔 아래 갈래와 뒤섞인다.
     onInvalid: (issues) =>
       isEmailOnlyValidationFailure(issues)
-        ? c.json(errorBody('AUTH_EMAIL_INVALID', 'Invalid email address'), 400)
+        ? jsonError(c, 400, 'AUTH_EMAIL_INVALID', 'Invalid email address')
         : undefined,
   });
   if (!parsed.ok) return parsed.response;
@@ -736,7 +819,7 @@ auth.post('/login', async (c) => {
     // 응답 시간(타이밍 오라클)으로 새지 않게 한다.
     if (result.rows.length === 0) {
       await verifyPassword(password, DUMMY_BCRYPT_HASH, c.env.PASSWORD_PEPPER);
-      return c.json(errorBody('AUTH_INVALID_CREDENTIALS', 'Invalid email or password'), 401);
+      return jsonError(c, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid email or password');
     }
 
     const row = typedRow<{
@@ -755,7 +838,7 @@ auth.post('/login', async (c) => {
     const passwordHash = row.password_hash ?? DUMMY_BCRYPT_HASH;
     const ok = await verifyPassword(password, passwordHash, c.env.PASSWORD_PEPPER);
     if (!row.password_hash || !ok) {
-      return c.json(errorBody('AUTH_INVALID_CREDENTIALS', 'Invalid email or password'), 401);
+      return jsonError(c, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid email or password');
     }
 
     if (!row.google_id) {
@@ -787,28 +870,22 @@ auth.post('/login', async (c) => {
     });
     if (deletionOutcome === 'missing') {
       // 그 사이 파기됐다 — 없는 계정의 토큰을 내주지 않는다(존재하지 않는 이메일과 같은 응답).
-      return c.json(errorBody('AUTH_INVALID_CREDENTIALS', 'Invalid email or password'), 401);
+      return jsonError(c, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid email or password');
     }
     if (deletionOutcome === 'superseded') {
       // 그 사이 다른 기기가 탈퇴를 신청했거나 세대가 올랐다 — 이 토큰은 쓸 수 없다. 다시 로그인하면 새 상태로 처리한다.
-      return c.json(errorBody('AUTH_LOGIN_FAILED', 'Login failed'), 500);
+      return jsonError(c, 500, 'AUTH_LOGIN_FAILED', 'Login failed');
     }
     if (deletionOutcome === 'cancelled') {
       logStructured('info', { at: 'auth.sign_in', op: 'deletion_cancelled', provider: 'email' });
     }
     return c.json({
       token,
-      user: {
-        id: row.id,
-        email: row.email,
-        name: LEGACY_EMPTY_NAME,
-        plan: row.plan ?? 'free',
-        dynamic_prompt_settings: dynamicPromptSettings,
-      },
+      user: userJson({ id: row.id, email: row.email, plan: row.plan, dynamicPromptSettings }),
     });
   } catch (err) {
     logRouteError(c, err);
-    return c.json(errorBody('AUTH_LOGIN_FAILED', 'Login failed'), 500);
+    return jsonError(c, 500, 'AUTH_LOGIN_FAILED', 'Login failed');
   }
 });
 
@@ -822,69 +899,25 @@ auth.post('/google', async (c) => {
     // 구성 가드. GOOGLE_CLIENT_ID 미설정 시 aud 검증이 무력화되면
     // 안 되므로(oauth.ts 는 fail-closed) 명시적으로 500 을 반환한다.
     if (!c.env.GOOGLE_CLIENT_ID) {
-      return c.json(errorBody('AUTH_GOOGLE_CONFIG_MISSING', 'Google client ID is not configured'), 500);
+      return jsonError(c, 500, 'AUTH_GOOGLE_CONFIG_MISSING', 'Google client ID is not configured');
     }
     const google = await verifyGoogleIdToken(parsed.data.id_token, c.env.GOOGLE_CLIENT_ID);
     const googleId = google.sub;
     const email = normalizeEmail(google.email || `${googleId}@google.local`);
     // ⚠ **구글이 준 이름은 받지 않는다**(2026-10-29 닉네임 삭제 — 처리방침 수집 항목에서도 뺐고, `users.name` 칸째 없다).
 
-    const existing = await db.execute({
-      sql: `SELECT id, google_id, email, plan, token_epoch,
-                   deletion_status, deletion_requested_at, dynamic_prompt_settings_json
-            FROM users
-            WHERE google_id = ? OR email = ?
-            LIMIT 1`,
-      args: [googleId, email],
+    const account = await findOrCreateSocialUser(db, 'google_id', googleId, email, {
+      matchEmail: true,
+      overwriteEmail: true,
     });
-
-    let userId: string;
-    // `users.plan` — `null` 은 응답에서 예전처럼 'free' 로 읽는다.
-    let rawPlan: 'free' | 'plus' | null;
-    let tokenEpoch = 0;
-    // 로그인 첫 조회가 본 탈퇴 신청(유예가 아니면 null) — 그 신청만 철회한다(`cancelPendingDeletionOnSignIn`).
-    let observedDeletionRequestedAt: string | null = null;
-
-    if (existing.rows.length > 0) {
-      const row = typedRow<
-        {
-          id: string;
-          google_id: string | null;
-          email: string;
-          plan: 'free' | 'plus' | null;
-          token_epoch: number | string | null;
-        } & Record<string, unknown>
-      >(existing.rows[0]!);
-      userId = row.id;
-      rawPlan = row.plan;
-      tokenEpoch = Number(row.token_epoch ?? 0);
-      observedDeletionRequestedAt =
-        row.deletion_status === 'pending_deletion' ? ((row.deletion_requested_at as string | null) ?? null) : null;
-      await db.execute({
-        sql: `UPDATE users
-              SET google_id = ?, email = ?
-              WHERE id = ?`,
-        args: [googleId, email, userId],
-      });
-    } else {
-      // 신규 구글 가입도 서버 생성 UUID 를 PK 로 쓴다. 과거에는 googleId 를 그대로 PK 로
-      // 삼아 users.id 가 외부 식별자였는데, 그러면 내부 관계 키가 provider 에 종속된다.
-      userId = crypto.randomUUID();
-      rawPlan = 'free';
-      await db.execute({
-        sql: `INSERT INTO users (id, google_id, email)
-              VALUES (?, ?, ?)`,
-        args: [userId, googleId, email],
-      });
-    }
 
     return await completeSocialSignIn(c, db, {
       provider: 'google',
-      userId,
-      email,
-      rawPlan,
-      tokenEpoch,
-      observedDeletionRequestedAt,
+      userId: account.userId,
+      email: account.effectiveEmail,
+      rawPlan: account.rawPlan,
+      tokenEpoch: account.tokenEpoch,
+      observedDeletionRequestedAt: account.observedDeletionRequestedAt,
       googleId,
     });
   } catch (err) {
@@ -906,11 +939,8 @@ auth.post('/google', async (c) => {
 
 // Sign in with Apple. 구조는 POST /google 과 같고 식별자 컬럼만 apple_id 다.
 //
-// 애플 고유의 두 가지:
-//  1) **이름은 최초 1회만 온다.** 애플은 첫 로그인 응답에만 fullName 을 주고 그 뒤로는
-//     영영 안 준다. 그래서 앱이 그때 받은 값을 `full_name` 으로 보내 주고, 여기서
-//     빈 칸을 채우는 데만 쓴다.
-//  2) **이메일 가리기(Private Relay).** 사용자가 이메일 가리기를 고르면 `@privaterelay
+// 애플 고유의 것:
+//  - **이메일 가리기(Private Relay).** 사용자가 이메일 가리기를 고르면 `@privaterelay
 //     .appleid.com` 주소가 온다. 정상 값이라 그대로 저장한다. 아예 이메일이 없는 경우도
 //     있어(재로그인 시 미포함) 구글과 같은 방식으로 합성 주소를 쓴다.
 auth.post('/apple', async (c) => {
@@ -923,10 +953,7 @@ auth.post('/apple', async (c) => {
     // 구성 가드 — 구글과 같은 이유로 fail-closed. aud(번들 ID)를 모르면 **다른 앱용으로
     // 발급된 유효한 애플 토큰**도 통과해 그 앱 사용자가 우리 계정을 차지할 수 있다.
     if (!c.env.APPLE_BUNDLE_ID) {
-      return c.json(
-        errorBody('AUTH_APPLE_CONFIG_MISSING', 'Apple bundle ID is not configured'),
-        500,
-      );
+      return jsonError(c, 500, 'AUTH_APPLE_CONFIG_MISSING', 'Apple bundle ID is not configured');
     }
 
     const apple = await verifyAppleIdToken(
@@ -938,63 +965,10 @@ auth.post('/apple', async (c) => {
     const email = normalizeEmail(apple.email || `${appleId}@apple.local`);
     // ⚠ **애플이 준 이름은 받지 않는다**(2026-10-29 닉네임 삭제 — 1.3 앱은 보내지도 않고, `users.name` 칸째 없다).
 
-    const existing = await db.execute({
-      sql: `SELECT id, apple_id, email, plan, token_epoch,
-                   deletion_status, deletion_requested_at, dynamic_prompt_settings_json
-            FROM users
-            WHERE apple_id = ? OR email = ?
-            LIMIT 1`,
-      args: [appleId, email],
-    });
-
-    let userId: string;
-    // `users.plan` — `null` 은 응답에서 예전처럼 'free' 로 읽는다.
-    let rawPlan: 'free' | 'plus' | null;
-    let tokenEpoch = 0;
-    // 로그인 첫 조회가 본 탈퇴 신청(유예가 아니면 null) — 그 신청만 철회한다(`cancelPendingDeletionOnSignIn`).
-    let observedDeletionRequestedAt: string | null = null;
-    // ⚠ **저장된 진짜 이메일이 이긴다**(코덱스 #730 3차). 애플은 재로그인 때 이메일을 안
-    // 주는 경우가 있어 위에서 `<sub>@apple.local` 을 합성하는데, 그 값을 JWT·응답에 실으면
-    // **앱이 세션의 이메일을 가짜 주소로 덮어쓰고** 그 뒤로는 계속 그걸 보여 준다.
-    // DB 를 덮어쓰지 않는 것과 같은 이유이고, 같은 값을 써야 둘이 어긋나지 않는다.
-    let effectiveEmail = email;
-
-    if (existing.rows.length > 0) {
-      const row = typedRow<
-        {
-          id: string;
-          apple_id: string | null;
-          email: string;
-          plan: 'free' | 'plus' | null;
-          token_epoch: number | string | null;
-        } & Record<string, unknown>
-      >(existing.rows[0]!);
-      userId = row.id;
-      rawPlan = row.plan;
-      tokenEpoch = Number(row.token_epoch ?? 0);
-      observedDeletionRequestedAt =
-        row.deletion_status === 'pending_deletion' ? ((row.deletion_requested_at as string | null) ?? null) : null;
-      const storedEmail = (row.email ?? '').trim();
-      if (storedEmail) effectiveEmail = storedEmail;
-
-      await db.execute({
-        sql: `UPDATE users
-              SET apple_id = ?
-              WHERE id = ?`,
-        // ⚠ 구글 경로와 달리 **email 을 덮어쓰지 않는다.** 애플은 재로그인 때 이메일을
-        // 안 주는 경우가 있어, 그때 합성한 `<sub>@apple.local` 로 갱신하면 이미 저장된
-        // 진짜 주소가 지워진다.
-        args: [appleId, userId],
-      });
-    } else {
-      userId = crypto.randomUUID();
-      rawPlan = 'free';
-      await db.execute({
-        sql: `INSERT INTO users (id, apple_id, email)
-              VALUES (?, ?, ?)`,
-        args: [userId, appleId, email],
-      });
-    }
+    // ⚠ email 은 덮어쓰지 않는다 — 애플은 재로그인 때 이메일을 안 주는 경우가 있어, 그때 합성한 `<sub>@apple.local` 로
+    //   갱신하면 이미 저장된 진짜 주소가 지워진다. 응답·JWT 에도 저장된 주소를 싣는다(`effectiveEmail`).
+    const account = await findOrCreateSocialUser(db, 'apple_id', appleId, email, { matchEmail: true });
+    const userId = account.userId;
 
     // 탈퇴 때 애플 연결을 끊으려면 refresh token 이 있어야 한다(애플 심사 5.1.1(v)).
     //
@@ -1033,10 +1007,10 @@ auth.post('/apple', async (c) => {
     return await completeSocialSignIn(c, db, {
       provider: 'apple',
       userId,
-      email: effectiveEmail,
-      rawPlan,
-      tokenEpoch,
-      observedDeletionRequestedAt,
+      email: account.effectiveEmail,
+      rawPlan: account.rawPlan,
+      tokenEpoch: account.tokenEpoch,
+      observedDeletionRequestedAt: account.observedDeletionRequestedAt,
     });
   } catch (err) {
     return socialSignInFailure(
@@ -1077,7 +1051,7 @@ auth.post('/kakao', async (c) => {
     // 토큰**도 통과해 그 앱 사용자가 우리 계정을 차지할 수 있다.
     const kakaoAppId = c.env.KAKAO_APP_ID?.trim();
     if (!kakaoAppId) {
-      return c.json(errorBody('AUTH_KAKAO_CONFIG_MISSING', 'Kakao app ID is not configured'), 500);
+      return jsonError(c, 500, 'AUTH_KAKAO_CONFIG_MISSING', 'Kakao app ID is not configured');
     }
 
     const kakao = await verifyKakaoAccessToken(parsed.data.access_token, kakaoAppId);
@@ -1085,77 +1059,19 @@ auth.post('/kakao', async (c) => {
     const email = kakao.verifiedEmail ?? `${kakaoId}@kakao.local`;
 
     // 인증된 이메일이면 그 주소의 기존 계정(이메일 가입·구글·애플)에도 붙는다 — 구글·애플과 같다. 회원번호로 이미 붙은
-    // 행이 있으면 그 행이 이긴다(두 행이 걸리면 회원번호 쪽).
-    const existing = kakao.verifiedEmail
-      ? await db.execute({
-          sql: `SELECT id, kakao_id, email, plan, token_epoch,
-                       deletion_status, deletion_requested_at, dynamic_prompt_settings_json
-                FROM users
-                WHERE kakao_id = ? OR email = ?
-                ORDER BY CASE WHEN kakao_id = ? THEN 0 ELSE 1 END
-                LIMIT 1`,
-          args: [kakaoId, email, kakaoId],
-        })
-      : await db.execute({
-          sql: `SELECT id, kakao_id, email, plan, token_epoch,
-                       deletion_status, deletion_requested_at, dynamic_prompt_settings_json
-                FROM users
-                WHERE kakao_id = ?
-                LIMIT 1`,
-          args: [kakaoId],
-        });
-
-    let userId: string;
-    // `users.plan` — `null` 은 응답에서 예전처럼 'free' 로 읽는다.
-    let rawPlan: 'free' | 'plus' | null;
-    let tokenEpoch = 0;
-    // 로그인 첫 조회가 본 탈퇴 신청(유예가 아니면 null) — 그 신청만 철회한다(`cancelPendingDeletionOnSignIn`).
-    let observedDeletionRequestedAt: string | null = null;
-    // 저장된 진짜 이메일이 이긴다 — 애플 경로와 같은 이유(합성 주소가 세션·응답에 새지 않게).
-    let effectiveEmail = email;
-
-    if (existing.rows.length > 0) {
-      const row = typedRow<
-        {
-          id: string;
-          kakao_id: string | null;
-          email: string;
-          plan: 'free' | 'plus' | null;
-          token_epoch: number | string | null;
-        } & Record<string, unknown>
-      >(existing.rows[0]!);
-      userId = row.id;
-      rawPlan = row.plan;
-      tokenEpoch = Number(row.token_epoch ?? 0);
-      observedDeletionRequestedAt =
-        row.deletion_status === 'pending_deletion' ? ((row.deletion_requested_at as string | null) ?? null) : null;
-      const storedEmail = (row.email ?? '').trim();
-      if (storedEmail) effectiveEmail = storedEmail;
-
-      await db.execute({
-        // 애플 경로와 같이 **email 은 덮어쓰지 않는다** — 이미 저장된 주소(이메일 가입·구글)가 계정의 주소다.
-        sql: `UPDATE users
-              SET kakao_id = ?
-              WHERE id = ?`,
-        args: [kakaoId, userId],
-      });
-    } else {
-      userId = crypto.randomUUID();
-      rawPlan = 'free';
-      await db.execute({
-        sql: `INSERT INTO users (id, kakao_id, email)
-              VALUES (?, ?, ?)`,
-        args: [userId, kakaoId, email],
-      });
-    }
+    // 행이 있으면 그 행이 이긴다(두 행이 걸리면 회원번호 쪽). email 은 애플 경로와 같이 덮어쓰지 않는다.
+    const account = await findOrCreateSocialUser(db, 'kakao_id', kakaoId, email, {
+      matchEmail: Boolean(kakao.verifiedEmail),
+      preferIdMatch: true,
+    });
 
     return await completeSocialSignIn(c, db, {
       provider: 'kakao',
-      userId,
-      email: effectiveEmail,
-      rawPlan,
-      tokenEpoch,
-      observedDeletionRequestedAt,
+      userId: account.userId,
+      email: account.effectiveEmail,
+      rawPlan: account.rawPlan,
+      tokenEpoch: account.tokenEpoch,
+      observedDeletionRequestedAt: account.observedDeletionRequestedAt,
     });
   } catch (err) {
     // 토큰이 틀린 것(카카오가 400·401 로 거절했거나 다른 앱의 토큰)은 `Kakao token` 으로 시작하는 메시지라 401, 그 밖(카카오
@@ -1174,7 +1090,7 @@ auth.post('/kakao', async (c) => {
 auth.get('/me', async (c) => {
   const authHeader = c.req.header('Authorization');
   if (!authHeader?.startsWith('Bearer ')) {
-    return c.json(errorBody('AUTH_MISSING', 'Authorization header required'), 401);
+    return jsonError(c, 401, 'AUTH_MISSING', 'Authorization header required');
   }
   const token = authHeader.slice(7);
   // **검증 실패와 그 뒤의 장애를 구조로 가른다.** 하나의 try 로 묶으면 DB 오류까지 401 로
@@ -1187,17 +1103,17 @@ auth.get('/me', async (c) => {
     payload = await verifyAppJwt(token, c.env.JWT_SECRET);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    return c.json(errorBody('AUTH_INVALID_TOKEN', detail), 401);
+    return jsonError(c, 401, 'AUTH_INVALID_TOKEN', detail);
   }
   try {
     const db = getDB(c.env);
     const result = await db.execute({
       sql: `SELECT id, email, plan, token_epoch, deletion_status, dynamic_prompt_settings_json
-            FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
-      args: [payload.sub, payload.sub],
+            FROM users WHERE id = ? LIMIT 1`,
+      args: [payload.sub],
     });
     if (result.rows.length === 0) {
-      return c.json(errorBody('AUTH_USER_NOT_FOUND', 'User not found'), 404);
+      return jsonError(c, 404, 'AUTH_USER_NOT_FOUND', 'User not found');
     }
     const row = typedRow<
       {
@@ -1218,9 +1134,9 @@ auth.get('/me', async (c) => {
       //   (옛 앱(Android ≤33·iOS 빌드 ≤10)용으로 예전 유예 화면 모양을 주던 갈래는 2026-10-16 에 지웠다 — Android 는
       //   `minSupported` 34 로 막았고 iOS 는 실사용자가 없다.)
       if (row.deletion_status === 'pending_deletion') {
-        return c.json(errorBody('ACCOUNT_PENDING_DELETION', 'Account is scheduled for deletion'), 403);
+        return jsonError(c, 403, 'ACCOUNT_PENDING_DELETION', 'Account is scheduled for deletion');
       }
-      return c.json(errorBody('TOKEN_REVOKED', 'Token has been revoked'), 401);
+      return jsonError(c, 401, 'TOKEN_REVOKED', 'Token has been revoked');
     }
     const dynamicPromptSettings = dynamicPromptSettingsFromRow(row);
     // 세션을 굴린다(rolling refresh). 여기까지 온 토큰은 서명·만료·폐기 검사를 모두
@@ -1245,13 +1161,9 @@ auth.get('/me', async (c) => {
     return c.json({
       ...(rolledToken ? { token: rolledToken } : {}),
       user: {
-        id: row.id,
-        email: row.email,
-        name: LEGACY_EMPTY_NAME,
-        plan: row.plan ?? 'free',
+        ...userJson({ id: row.id, email: row.email, plan: row.plan, dynamicPromptSettings }),
         // 탈퇴 유예 상태 — 클라가 복구 전용 화면 게이팅에 쓴다(누락 시 active 로 오인해 진입).
         deletion_status: (row.deletion_status as string | null) ?? 'active',
-        dynamic_prompt_settings: dynamicPromptSettings,
       },
     });
   } catch (err) {
@@ -1259,12 +1171,8 @@ auth.get('/me', async (c) => {
     // 클라가 세션을 지우지 않고 다음 기회에 다시 시도하게 한다. 내부 예외 메시지는 반사하지
     // 않고 서버 로그에만 남긴다.
     const detail = err instanceof Error ? err.message : String(err);
-    const { logStructured } = await import('../lib/logger');
     logStructured('error', { at: 'auth.me', error: detail });
-    return c.json(
-      errorBody('ACCOUNT_STATUS_UNVERIFIED', 'Unable to verify account status'),
-      503,
-    );
+    return jsonError(c, 503, 'ACCOUNT_STATUS_UNVERIFIED', 'Unable to verify account status');
   }
 });
 
@@ -1278,19 +1186,18 @@ const logout = new Hono<AppEnv>();
 logout.use('*', authMiddleware);
 logout.post('/', async (c) => {
   const userPk = c.get('userIdPK');
-  const userId = c.get('userId');
   const db = getDB(c.env);
   try {
     await db.execute({
       sql: `UPDATE users
             SET token_epoch = token_epoch + 1
-            WHERE id = ? OR google_id = ?`,
-      args: [userPk ?? userId, userId],
+            WHERE id = ?`,
+      args: [userPk],
     });
     return c.json({ success: true });
   } catch (err) {
     logRouteError(c, err);
-    return c.json(errorBody('AUTH_LOGOUT_FAILED', 'Logout failed'), 500);
+    return jsonError(c, 500, 'AUTH_LOGOUT_FAILED', 'Logout failed');
   }
 });
 auth.route('/logout', logout);

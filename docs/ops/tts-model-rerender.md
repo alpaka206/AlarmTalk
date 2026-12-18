@@ -18,8 +18,8 @@
 화면을 띄운다. 제자리 교체는 앱이 바뀐 `audio_url` 을 보고 다시 받고, **받기 전까지는 옛 파일로 울린다** —
 어느 단계에서 멈춰도 무음은 없다.
 
-⚠ **`POST /api/admin/seed-stock-clips?reset` 을 쓰지 말 것** — 시스템 프리셋 행을 지우고 그 클립을 물고 있던 알람을
-sound-only 로 떼어 낸다.
+(시스템 프리셋 행을 통째로 지우던 `POST /api/admin/seed-stock-clips?reset` 은 2026-12-18 에 걷었다 — 그 클립을 물고 있던
+알람이 목소리를 잃었다.)
 
 ⚠ **목소리 높이 보정이 꺼진다**(2026-10-08 — 스펙 §4-3). 등록 때 고른 높이(`voice_profiles.pitch_semitones`)는 **그때의
 모델**(`pitch_model_id`)이 낸 높이를 바로잡는 값이라, `TTS_MODEL_ID` 가 바뀌면 서버가 굽지 않는다(`appliedPitchSemitones`).

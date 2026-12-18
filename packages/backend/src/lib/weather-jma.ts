@@ -22,10 +22,10 @@
  */
 import type { WeatherRegion, WeatherSource } from '@alarmtalk/shared';
 import { logStructured } from './logger';
-import { fetchWeatherSource, logWeatherFetch } from './weather-fetch';
 import { WEATHER_PROXY_CODE } from './weather-signal';
 import {
   addDaysToDate,
+  fetchJsonSourceDays,
   HOUR_MS,
   httpFailure,
   MIXED_PRECIPITATION_IS_SNOW,
@@ -39,7 +39,7 @@ type JmaSource = Extract<WeatherSource, { kind: 'jma' }>;
 /** 단기 발표(`[0].reportDatetime`)를 믿는 나이. 정시 발표 간격이 최대 12시간(17시 → 05시)이라 1시간 여유. */
 export const JMA_SHORT_MAX_AGE_MS = 13 * HOUR_MS;
 /** 주간 발표(`[1].reportDatetime`)를 믿는 나이. 11·17시 발표라 간격이 최대 18시간(17시 → 11시). */
-export const JMA_WEEK_MAX_AGE_MS = 20 * HOUR_MS;
+const JMA_WEEK_MAX_AGE_MS = 20 * HOUR_MS;
 
 export function jmaForecastUrl(office: string): URL {
   return new URL(`https://www.jma.go.jp/bosai/forecast/data/forecast/${office}.json`);
@@ -288,46 +288,14 @@ function jmaFailure(status: number): WeatherSourceError | null {
   return httpFailure(status);
 }
 
-/**
- * 지역 하나의 예보를 받는다. 실패는 `WeatherSourceError` 로 던진다. 즉석 계산(읽기 경로)만 엣지 캐시를 건다.
- */
+/** 지역 하나의 예보를 받는다(`fetchJsonSourceDays`). */
 export async function fetchJmaDays(
   _region: WeatherRegion,
   source: JmaSource,
   options: SourceFetchOptions,
 ): Promise<Map<string, SourceDay>> {
-  if (!options.budget.take('jma')) throw new WeatherSourceError('budget', 'fetch_budget');
-  const result = await fetchWeatherSource('jma', 'forecast', jmaForecastUrl(source.office), {
-    cacheTtlSeconds: options.cacheTtlSeconds ?? null,
-    deadlineAt: options.deadlineAt ?? null,
+  return fetchJsonSourceDays('jma', 'forecast', jmaForecastUrl(source.office), options, {
+    failure: (result) => jmaFailure(result.status),
+    days: (doc) => jmaDaysFromDocument(doc, source, options.now),
   });
-  const log = (level: 'info' | 'warn', resultCode: string | null, items: number | null) =>
-    logWeatherFetch(level, {
-      source: 'jma',
-      kind: 'forecast',
-      status: result.status,
-      resultCode,
-      ms: result.ms,
-      timedOut: false,
-      items,
-    });
-  const failure = jmaFailure(result.status);
-  if (failure) {
-    log('warn', failure.reason, null);
-    throw failure;
-  }
-  try {
-    let doc: unknown;
-    try {
-      doc = JSON.parse(result.body);
-    } catch {
-      throw new WeatherSourceError('transient', 'jma_unparsable');
-    }
-    const days = jmaDaysFromDocument(doc, source, options.now);
-    log('info', null, days.size);
-    return days;
-  } catch (err) {
-    log('warn', err instanceof WeatherSourceError ? err.reason : null, null);
-    throw err;
-  }
 }

@@ -15,7 +15,12 @@ import {
   releaseManualRequest,
   type ManualRequestClaim,
 } from '../lib/manual-tts-requests';
-import { computeTtsCacheKey, generatedTtsObjectKey, manualTtsCacheScope } from '../lib/audio-cache';
+import {
+  computeTtsCacheKey,
+  generatedAudioAssetInsert,
+  generatedTtsObjectKey,
+  manualTtsCacheScope,
+} from '../lib/audio-cache';
 import { logicalResultRenders, manualResultLogicalKey, renderStamp, serverRenderSettings } from '../lib/render-fingerprint';
 import { measureSynthesis, speechCharacters, type TtsUsageKind } from '../lib/tts-usage';
 import { holdDevBudget, releaseDevBudget } from '../lib/tts-budget';
@@ -1032,32 +1037,29 @@ tts.post('/generate', async (c) => {
         });
 
         if (audioUrl) {
-          await tx.execute({
-            // 렌더 지문·세대·논리 결과 키(#139)도 함께 — 칸이 없으면 트랜잭션째 롤백된다(배포 창 fail-closed).
-            sql: `INSERT OR IGNORE INTO generated_audio_assets
-              (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-               model_id, language, request_hash, text, audio_url,
-               audio_object_key, audio_format, render_fingerprint, render_revision, logical_key)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            args: [
-              crypto.randomUUID(),
-              userPk,
-              body.voice_profile_id,
-              messageId,
-              generated.provider,
-              generated.providerVoiceId,
-              generated.modelId,
-              synthesisLanguage,
-              cacheKey,
-              synthesisText,
-              audioUrl,
-              audioObjectKey,
-              generated.outputFormat,
-              stamp.fingerprint,
-              stamp.revision,
-              logicalKey,
-            ],
-          });
+          // 렌더 지문·세대·논리 결과 키(#139)도 함께 — 칸이 없으면 트랜잭션째 롤백된다(배포 창 fail-closed).
+          await tx.execute(
+            generatedAudioAssetInsert(
+              {
+                userId: userPk,
+                voiceProfileId: body.voice_profile_id,
+                messageId,
+                provider: generated.provider,
+                providerVoiceId: generated.providerVoiceId,
+                modelId: generated.modelId,
+                language: synthesisLanguage,
+                requestHash: cacheKey,
+                text: synthesisText,
+                audioUrl,
+                audioObjectKey,
+                audioFormat: generated.outputFormat,
+                renderFingerprint: stamp.fingerprint,
+                renderRevision: stamp.revision,
+                logicalKey,
+              },
+              { conflict: 'ignore' },
+            ),
+          );
         }
 
         if (!draftPreviewRequested) {
@@ -1477,7 +1479,7 @@ tts.get('/stock-clips', async (c) => {
  * ⚠ **공개된 묶음만 센다**(스펙 §5-4). 공개 전 카테고리를 세면 매니페스트에 없는 몫 때문에 앱이 그 테마를 '불완전'
  *   으로 본다. **클론은 기본 세트만**이다 — 보충(`cheer_v2`)은 클론마다 다르므로 완전성에 넣지 않는다.
  */
-export function expectedVariantCounts(
+function expectedVariantCounts(
   released: ReadonlySet<string>,
 ): { system: Record<string, number>; clone: Record<string, number> } {
   const system: Record<string, number> = {};

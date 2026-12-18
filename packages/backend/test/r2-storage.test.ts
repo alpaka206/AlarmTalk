@@ -48,10 +48,6 @@ describe('R2VoiceStorage', () => {
     storage = new R2VoiceStorage(mockBucket.bucket);
   });
 
-  it('name = "r2"', () => {
-    expect(storage.name).toBe('r2');
-  });
-
   describe('store', () => {
     it('파일 저장 후 메타 반환', async () => {
       const bytes = new Uint8Array([1, 2, 3, 4]);

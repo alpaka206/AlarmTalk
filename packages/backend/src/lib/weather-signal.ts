@@ -18,8 +18,8 @@ import { CLONE_WEATHER_CONDITIONS } from './stock-clips';
  */
 export const WEATHER_PROXY_CODE = { clear: 0, cloud: 3, fog: 45, rain: 61, snow: 71 } as const;
 
-export const RAIN_WMO_CODES = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99];
-export const SNOW_WMO_CODES = [71, 73, 75, 77, 85, 86];
+const RAIN_WMO_CODES = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99];
+const SNOW_WMO_CODES = [71, 73, 75, 77, 85, 86];
 const FOG_WMO_CODES = [45, 48];
 const CLOUD_WMO_CODES = [2, 3]; // partly cloudy / overcast = 흐림
 
@@ -42,7 +42,7 @@ export interface WeatherSignalInput {
 }
 
 /** 강수확률만으로 비라고 보는 기본 하한 — NWS 의 'Chance'(30% 이상) 표현과 같다. */
-export const DEFAULT_RAIN_PROBABILITY_THRESHOLD = 30;
+const DEFAULT_RAIN_PROBABILITY_THRESHOLD = 30;
 /**
  * 강수 **형태**를 직접 주는 원천(기상청 PTY·PCP, 気象庁 날씨 코드)의 하한(결정 D7, 2026-10-01).
  * 그 원천에서는 형태가 1차다 — 형태가 비·눈이면 이미 `code` 가 비·눈이다. 30 을 그대로 쓰면 원천이 '강수 없음'

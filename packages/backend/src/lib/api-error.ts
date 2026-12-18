@@ -37,17 +37,3 @@ export function jsonError(
 ): Response {
   return c.json({ error: message, error_code: code, ...(extra ?? {}) }, status);
 }
-
-/**
- * 에러 **본문만** 만든다(상태 코드는 부르는 쪽이 정한다).
- *
- * 상태를 갈래마다 다르게 주면서 본문 모양은 같아야 하는 자리 — `auth.ts` 처럼 400·401·
- * 404·500 이 뒤섞인 라우트 — 에서 쓴다. 값어치는 `code` 가 `ErrorCode` 라는 것 하나다:
- * 예전에는 `code: string` 이라 오타가 그대로 나갔다.
- */
-export function errorBody(
-  code: ErrorCode,
-  message: string,
-): { error: string; error_code: ErrorCode } {
-  return { error: message, error_code: code };
-}

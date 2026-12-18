@@ -159,7 +159,7 @@ describe('withTransientReadRetry', () => {
   });
 
   it('읽기 PRAGMA 와 CTE 도 읽기다 — 값을 정하는 PRAGMA 와 DML CTE 는 아니다(코덱스 #795)', () => {
-    // 스키마 조회(`alarm-helpers.ts`·`voice-profile.ts`·`stock-clips.ts`).
+    // 스키마 조회(`voice-profile.ts`·`stock-clips.ts`).
     expect(isReadStatement({ sql: "PRAGMA table_info('alarms')", args: [] })).toBe(true);
     expect(isReadStatement('PRAGMA main.table_info(users)')).toBe(true);
     expect(isReadStatement('PRAGMA index_list(alarms);')).toBe(true);

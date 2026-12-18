@@ -72,7 +72,7 @@ async function sendAuthEmail(
 }
 
 /** 메일 한 통 — 제목과 본문 두 벌(text·html). */
-export type AuthMail = { subject: string; text: string; html: string };
+type AuthMail = { subject: string; text: string; html: string };
 
 type AuthMailLanguage = 'ko' | 'en' | 'ja';
 type AuthMailSection = { language: AuthMailLanguage; heading: string; lines: string[] };

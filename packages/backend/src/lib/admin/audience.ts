@@ -16,7 +16,7 @@ import {
   missingConsentTypesFrom,
 } from '../consent';
 
-export type AudiencePlatform = 'all' | 'android' | 'ios';
+type AudiencePlatform = 'all' | 'android' | 'ios';
 
 export interface Audience {
   platform: AudiencePlatform;
@@ -82,7 +82,7 @@ export interface AudienceCandidate {
 }
 
 /** 조건에 맞는 토큰 후보(동의 조건은 아직 안 본 것) — `pid` 순서, 커서 다음부터. */
-export function candidateQuery(
+function candidateQuery(
   audience: Audience,
   options: { afterPid: string; limit: number; upToPid?: string },
 ): { sql: string; args: (string | number)[] } {

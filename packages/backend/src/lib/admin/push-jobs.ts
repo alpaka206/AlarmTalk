@@ -33,7 +33,7 @@ import {
   type AudienceCandidate,
 } from './audience';
 
-export type PushKind = 'notice' | 'ad';
+type PushKind = 'notice' | 'ad';
 
 export const PUSH_TITLE_MAX = 50;
 export const PUSH_BODY_MAX = 240;
@@ -59,7 +59,7 @@ type PushEnv = Pick<
   | 'ADMIN_AD_PUSH_ENABLED'
 >;
 
-export interface PushCopy {
+interface PushCopy {
   kind: PushKind;
   title: string;
   body: string;
@@ -137,7 +137,7 @@ export function adPushEnabled(env: Pick<Env, 'ADMIN_AD_PUSH_ENABLED'>): boolean 
 }
 
 /** 광고인데 스위치가 꺼져 있으면 막는다 — 시험 발송과 전체 발송이 같은 문장을 쓴다. */
-export function assertAdPushAllowed(env: Pick<Env, 'ADMIN_AD_PUSH_ENABLED'>, kind: PushKind): void {
+function assertAdPushAllowed(env: Pick<Env, 'ADMIN_AD_PUSH_ENABLED'>, kind: PushKind): void {
   if (kind === 'ad' && !adPushEnabled(env)) {
     throw new AdminPushError('ADMIN_PUSH_AD_DISABLED', '광고 알림은 지금 꺼져 있어요. 서비스 안내만 보낼 수 있어요.');
   }
@@ -252,7 +252,7 @@ export async function sendTestPush(
 }
 
 /** 같은 문구의 시험 발송이 최근에 한 대 이상 닿았는가. */
-export async function hasRecentPassingTest(db: Client, copy: PushCopy, nowMs: number): Promise<boolean> {
+async function hasRecentPassingTest(db: Client, copy: PushCopy, nowMs: number): Promise<boolean> {
   const since = new Date(nowMs - TEST_VALID_MS).toISOString().replace('T', ' ').slice(0, 19);
   const res = await db.execute({
     sql: `SELECT 1 FROM admin_push_jobs
@@ -291,7 +291,7 @@ export async function createPushJob(
   return id;
 }
 
-export interface JobState {
+interface JobState {
   id: string;
   status: 'sending' | 'done' | 'canceled';
   sent: number;

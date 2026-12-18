@@ -36,14 +36,6 @@ describe('PATCH /user/me', () => {
   });
   // 가족 알람 설정(`allow_family_alarms`·`family_alarm_quiet_*`)은 2026-10-20 에 칸째 없앴다. 옛 앱은 이름·문구 설정을
   // 저장할 때 그 키를 싣지 않지만(iOS 는 nil 을 빼고 안드로이드 Gson 은 null 을 버린다), 실어 와도 받고 무시한다.
-  const FAMILY_KEYS = [
-    'allow_family_alarms',
-    'family_alarm_quiet_days',
-    'family_alarm_quiet_start',
-    'family_alarm_quiet_end',
-    'family_alarm_quiet_windows',
-  ];
-
   it('가족 알람 키만 오면 바꿀 것이 없다 — 400 NO_FIELDS_TO_UPDATE, DB 를 보지 않는다', async () => {
     const res = await buildApp().request(
       jsonReq('PATCH', '/user/me', {
@@ -59,16 +51,14 @@ describe('PATCH /user/me', () => {
     expect(mockDB.calls).toHaveLength(0);
   });
 
-  // 닉네임은 2026-10-29 에 칸째 없앴다(#146). 옛 앱(1.2.16)의 닉네임 수정이 이름을 보내면 성공으로 답하고 아무것도 쓰지 않는다 —
-  // 거절하면 그 앱이 "바꾸지 못했어요" 를 띄운다.
-  it('이름만 오면 아무것도 쓰지 않고 성공으로 답한다 — 이름은 빈 문자열', async () => {
+  // 닉네임은 2026-10-29 에 칸째 없앴다(#146). 옛 앱(1.2.x)의 닉네임 수정을 성공으로 받던 호환 갈래는 1.3 강제 업데이트 뒤
+  // 지웠다 — 1.3 두 앱은 이름을 보내지 않는다.
+  it('이름만 오면 빈 본문과 같다 — 400 NO_FIELDS_TO_UPDATE, 아무것도 쓰지 않는다(닉네임은 없앴다)', async () => {
     const res = await buildApp().request(
       jsonReq('PATCH', '/user/me', { name: '새 이름', allow_family_alarms: 'garbage' }),
     );
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({ success: true, name: '', dynamic_prompt_settings: null });
-    for (const key of FAMILY_KEYS) expect(body, key).not.toHaveProperty(key);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error_code).toBe('NO_FIELDS_TO_UPDATE');
     expect(mockDB.calls).toHaveLength(0);
   });
 

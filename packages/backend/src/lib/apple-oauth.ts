@@ -10,7 +10,7 @@
 // 그래서 이 파일은 유료 개발자 계정 없이도 단위 테스트가 가능하다.
 import { base64UrlDecode, sha256Hex } from './jose';
 
-export interface AppleTokenPayload {
+interface AppleTokenPayload {
   sub: string;
   email?: string;
   email_verified?: boolean | string;

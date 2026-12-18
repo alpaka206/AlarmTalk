@@ -23,8 +23,8 @@ function collectLiterals(): { file: string; line: number; code: string }[] {
     readFileSync(file, 'utf8')
       .split('\n')
       .forEach((text, index) => {
-        // `error_code: 'X'` 와 `errorBody('X', ...)` — 코드가 리터럴로 적히는 두 형태.
-        for (const m of text.matchAll(/(?:error_code:\s*|errorBody\(\s*)'([^']+)'/g)) {
+        // `error_code: 'X'` — 코드가 리터럴로 적히는 형태(`jsonError` 의 code 는 `ErrorCode` 타입이라 컴파일이 본다).
+        for (const m of text.matchAll(/error_code:\s*'([^']+)'/g)) {
           out.push({ file: file.slice(SRC.length + 1), line: index + 1, code: m[1] });
         }
         // 코드를 담아 돌려주는 판정 헬퍼(`{ ok: false, code: 'X' }` / `{ errorCode: 'X' }`).
@@ -109,7 +109,31 @@ describe('에러 코드 목록', () => {
     }
     // 미들웨어·전역 핸들러가 내는 코드는 리터럴이 아닌 자리에도 있어 예외로 둔다.
     const emittedElsewhere = new Set(['INTERNAL_ERROR']);
-    const unused = ERROR_CODES.filter((c) => !used.has(c) && !emittedElsewhere.has(c));
+    // 지운 라우트만 내던 코드 — 옛 앱(1.2.x)의 알람 올리기(`POST/PATCH/DELETE /alarm`, 1.3 강제 업데이트 뒤)와 dev 스텁
+    // 결제(`POST /billing/checkout`). 라우트는 지웠지만 목록에서는 일부러 지우지 않았다(코드는 계약이다).
+    // 다른 라우트가 다시 쓰면 여기서 뺀다.
+    const retiredWithRemovedRoutes = new Set([
+      'CHECKOUT_DISABLED',
+      'FREE_NOT_BILLABLE',
+      'PLAN_INACTIVE',
+      'PLAN_KEY_REQUIRED',
+      'INVALID_ALARM_ID',
+      'INVALID_ALARM_MODE',
+      'INVALID_CHEER_SETTING',
+      'INVALID_IS_ACTIVE',
+      'INVALID_REPEAT_DAYS',
+      'INVALID_SNOOZE_MINUTES',
+      'INVALID_TIME_FORMAT',
+      'INVALID_TIME_VALUE',
+      'INVALID_VIBRATION_PATTERN',
+      'INVALID_WAKE_MODE',
+      'NOT_CONNECTED',
+      'REQUIRED_FIELDS_MISSING',
+    ]);
+    for (const code of retiredWithRemovedRoutes) {
+      expect(used.has(code), `${code} 를 다시 내보내면 retiredWithRemovedRoutes 에서 뺀다`).toBe(false);
+    }
+    const unused = ERROR_CODES.filter((c) => !used.has(c) && !emittedElsewhere.has(c) && !retiredWithRemovedRoutes.has(c));
     expect(unused).toEqual([]);
   });
 });
@@ -119,8 +143,6 @@ describe('에러 코드 목록', () => {
  * 새 헬퍼를 만들면 여기에 적어야 검사를 통과한다 — 그때 "이 헬퍼가 코드를 담는가" 를 본다.
  */
 const KNOWN_INDIRECTIONS = [
-  /^errorBody\(/, //                        auth.ts — 상태만 갈래별로 다른 자리
-  /^fieldError\s*,/, //                     alarm-mutation.ts — validateAlarmFields 의 결과
   /^\{\s*\.\.\./, //                       voice-profile.ts — 공용 거절 상수를 편 것
 ];
 

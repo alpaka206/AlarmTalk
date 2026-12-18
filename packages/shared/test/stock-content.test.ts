@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CHEER_CONTENT_IDS,
   STOCK_CONTENT_BASELINE_SET_IDS,
   STOCK_CONTENT_LANGUAGES,
   STOCK_CONTENT_SETS,
@@ -191,12 +190,5 @@ describe('stock-content', () => {
     expect(stockContentInfo('weather', 0)).toBeNull();
     expect(stockThemeForCategory('cheer_v2')).toBe('cheer');
     expect(stockThemeForCategory('weather')).toBe('weather');
-  });
-
-  it('응원 ID 목록에는 옛 응원도 든다(옛 알람의 고정 문구 검증)', () => {
-    expect(CHEER_CONTENT_IDS.has('cheer_v1_02')).toBe(true);
-    expect(CHEER_CONTENT_IDS.has('cheer_v2_14')).toBe(true);
-    expect(CHEER_CONTENT_IDS.has('wake_v1_01')).toBe(false);
-    expect(CHEER_CONTENT_IDS.size).toBe(17);
   });
 });

@@ -44,11 +44,11 @@ export function isStoreSyncTick(now: Date): boolean {
  * 한 회차의 하위 요청(fetch + DB) 상한. 실행 하나의 ~50 을 다른 크론 작업과 나눠 쓴다. Play 는 4~5 개, App Store 는 기본 6~7 개 +
  * 하루치 하나당 2 개다 — 처음 연결한 날 App Store 의 지난 하루치는 몇 회차에 나눠 채워진다.
  */
-export const STORE_SYNC_SUBREQUEST_BUDGET = 24;
+const STORE_SYNC_SUBREQUEST_BUDGET = 24;
 
 // ── 받아 적기 ──────────────────────────────────────────────────────────────────
 
-export interface StoreSyncOutcome {
+interface StoreSyncOutcome {
   platform: StorePlatform;
   status: 'unconfigured' | 'ok' | 'deferred' | 'failed';
   stored: number;
@@ -214,7 +214,7 @@ export interface StorePlatformView {
 export type StoreDownloads = Record<StorePlatform, StorePlatformView>;
 
 /** 플랫폼마다 막대로 그릴 지표 — 앞에 있는 것부터, 창 안에 값이 있는 첫 지표. */
-export const PRIMARY_METRICS: Record<StorePlatform, readonly string[]> = {
+const PRIMARY_METRICS: Record<StorePlatform, readonly string[]> = {
   android: ['daily_user_installs', 'daily_device_installs'],
   ios: ['first_time_downloads'],
 };

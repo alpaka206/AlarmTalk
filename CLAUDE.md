@@ -113,11 +113,11 @@
 - **SQL은 항상 `?`-바인딩.** `db.execute({ sql, args })` 의 `sql` 문자열에 사용자 값을 `${}`/문자열 결합으로 넣지 **말 것**. 값은 예외 없이 `args` 배열로.
   - 동적 `${}`가 허용되는 경우는 **개발자 고정 조각뿐**: IN 절 플레이스홀더 생성기(`lib/caller-ids.ts`의 `inPlaceholders` 등, 값 개수만큼 `?` 생성), 화이트리스트 컬럼 조각(`voice-profile.ts`의 `updates.push('name = ?')`), 고정 리터럴 절/테이블명. 컬럼/테이블명을 사용자 입력에서 파생하지 말 것.
   - LIKE 검색: 절은 `LIKE ?`, 패턴 `%${q}%`는 **값으로만** 만들어 `args`에 push하고, 와일드카드(`%`,`_`)는 `ESCAPE`로 이스케이프.
-- **필터/식별자 검증 후 바인딩**: 식별자·날짜는 `lib/validate.ts`의 `UUID_RE`(`alarm-helpers.ts`·`tts.ts`·`voice-profile.ts`), `holiday.ts`의 `DATE_RE`처럼 형식 검증 후 `?`-바인딩.
+- **필터/식별자 검증 후 바인딩**: 식별자·날짜는 `lib/validate.ts`의 `UUID_RE`(`tts.ts`·`voice-profile.ts`), `holiday.ts`의 `DATE_RE`처럼 형식 검증 후 `?`-바인딩.
 - **페이지네이션 상한**: `limit`/`offset`은 `Math.min(...,100)`/`Math.max(...,0)`로 클램프 후 바인딩(신규 리스트 엔드포인트 필수).
 - **요청 입력 검증**: 바디는 `@alarmtalk/shared` zod 스키마로 `safeParse`, 경로/쿼리 파라미터도 검증·바운드.
 - **IDOR 방어**: 클라 제공 id/code는 조회·수정·삭제 전 소유권 확인(`WHERE ... AND user_id = ?` 게이트, cross-tenant 참조는 조회 조건 안에서 판정). 예: `voice-profile.ts`의 목소리 조회·수정·삭제(`WHERE id = ? AND user_id = ?`).
-- ⚠ **문구 오디오를 누가 받는가는 `GET /tts/messages/:id/audio` 한 곳이 정한다**(2026-10-29). 예전에는 알람 쓰기의 `messageBelongsToCaller`·`voiceProfileBelongsToCaller` 와 한 쌍이라 항상 같이 고쳤다(어긋나면 **들리는데 저장이 안 되거나**(2026-08-05 실기기) **저장은 되는데 받을 수 없는** 알람이 생겼다, Codex #685). 서버 알람 사본(마이그레이션 #147)과 함께 쓰기 쪽을 지워 이제 이 라우트가 유일한 판정이다. 허용 갈래는 **둘**이다: **내 문구**(그 목소리가 내 목소리이거나 시스템 목소리) / **시스템 스톡 프리셋**(초안 목소리의 문구는 어느 갈래로도 못 지난다). 거기에 플랜을 더 본다 — 시스템 목소리는 누구나, 내 목소리는 `hasPersonalVoiceAccess`(원시 `users.plan` 이 유료 — 스토어 구독뿐이다)일 때. 판정은 SQL 에 목록을 베끼지 말고 헬퍼로. 같은 플랜 그룹이 공유한 목소리의 갈래와 그 주인의 원시 플랜 규칙은 2026-10-20 커플·가족 이용권과 함께 지웠다 — 되살리지 말 것. 옛 앱이 부르는 `POST/PATCH /alarm` 은 **저장 없이 받은 그대로 되돌려 준다**(`routes/alarm-mutation.ts`) — 지킬 행이 없으니 거기서 소유권 검사를 되살리지 말 것. 막을 것은 재생이고 재생은 오디오 라우트가 막는다. 상세: `docs/spec/billing-lifecycle.md` 「목소리 기능의 유료 판정」.
+- ⚠ **문구 오디오를 누가 받는가는 `GET /tts/messages/:id/audio` 한 곳이 정한다**(2026-10-29). 예전에는 알람 쓰기의 `messageBelongsToCaller`·`voiceProfileBelongsToCaller` 와 한 쌍이라 항상 같이 고쳤다(어긋나면 **들리는데 저장이 안 되거나**(2026-08-05 실기기) **저장은 되는데 받을 수 없는** 알람이 생겼다, Codex #685). 서버 알람 사본(마이그레이션 #147)과 함께 쓰기 쪽을 지워 이제 이 라우트가 유일한 판정이다. 허용 갈래는 **둘**이다: **내 문구**(그 목소리가 내 목소리이거나 시스템 목소리) / **시스템 스톡 프리셋**(초안 목소리의 문구는 어느 갈래로도 못 지난다). 거기에 플랜을 더 본다 — 시스템 목소리는 누구나, 내 목소리는 `hasPersonalVoiceAccess`(원시 `users.plan` 이 유료 — 스토어 구독뿐이다)일 때. 판정은 SQL 에 목록을 베끼지 말고 헬퍼로. 같은 플랜 그룹이 공유한 목소리의 갈래와 그 주인의 원시 플랜 규칙은 2026-10-20 커플·가족 이용권과 함께 지웠다 — 되살리지 말 것. 옛 앱(1.2.x)이 부르던 `POST/PATCH/DELETE /alarm` 은 1.3 강제 업데이트(안드로이드 39·iOS 15) 뒤 라우트째 지웠다(404) — 알람 쓰기 라우트를 되살리지 말 것. 막을 것은 재생이고 재생은 오디오 라우트가 막는다. 상세: `docs/spec/billing-lifecycle.md` 「목소리 기능의 유료 판정」.
 - **R2 object key**: 사용자 파생 세그먼트는 `encodeURIComponent`+새니타이즈 또는 JWT `sub`+`crypto.randomUUID()`로 생성(경로 조작 차단).
 - **길이 상한은 서버에도 둔다.** 클라의 `take(n)` 은 앱을 거칠 때만 유효하다 — 직접 호출하면
   거대한 문자열이 조회·쓰기 트랜잭션까지 그대로 흘러간다(`POST /code/register` 가 실제로 그랬다).
@@ -125,19 +125,19 @@
 ### 입력 규칙은 한 곳에서만 (앱 1차 · 서버 2차)
 
 ⚠ **계정 닉네임은 2026-10-29 에 없앴다**(오너 — 혼자 쓰는 앱이라 부를 이름이 필요 없다). 가입·구글·애플에서 이름을 받지 않고
-두 앱에 닉네임 화면이 없다. `users.name` 칸도 지웠다(마이그레이션 #146). 서버는 옛 앱(1.2.16)이 읽는 응답의 `name` 을 빈
-문자열로 싣고(`LEGACY_EMPTY_NAME` — 빠지면 그 안드로이드가 멈춘다), 옛 앱이 보낸 이름은 받고 버린다. 응답의 그 칸은 1.3 강제
-업데이트 뒤 뺀다. 아래 규칙은 **목소리 프로필 이름·호칭**에 그대로 쓰인다(`DisplayNameSchema` 계열 함수가 그 둘에도 쓰인다).
+두 앱에 닉네임 화면이 없다. `users.name` 칸도 지웠다(마이그레이션 #146). 옛 앱(1.2.x)을 위해 응답에 싣던 빈 `name` 과 옛 앱이
+보낸 이름을 받던 갈래(가입 `name`·애플 `full_name`·`PATCH /user/me` 의 이름만 온 요청)도 1.3 강제 업데이트 뒤 지웠다 —
+1.3.0 안드로이드는 없는 `name` 을 `AuthSessionStore.normalizeUser` 에서 빈 문자열로 채우고, iOS 는 그 칸을 읽지 않는다.
+아래 규칙은 **목소리 프로필 이름·호칭**에 그대로 쓰인다(`normalizeDisplayName` 이 그 둘에 쓰인다).
 같은 값에 규칙이 여러 개면 **가장 느슨한 경로가 실질 규칙**이 된다. 실제로 표시 이름이
 가입 64자·trim 없음 / `PATCH /user/me` 30자 / 구글 로그인 무검증 으로 갈라져 있었다.
 
-- **표시 이름**: `@alarmtalk/shared` 의 `DisplayNameSchema`·`normalizeDisplayName` 이 **글자
+- **표시 이름**: `@alarmtalk/shared` 의 `normalizeDisplayName` 이 **글자
   규칙의** 유일 출처. 새 경로가 이름을 받으면 자체 `trim()`/`max()` 를 쓰지 말고 이걸 가져다
   쓴다. **외부 신원공급자(구글)가 준 이름도 외부 입력**이다.
-- **길이는 필드마다 다르고, 그 값도 shared 에만 둔다**: 계정 닉네임 `DISPLAY_NAME_MAX_LENGTH`
-  (30) / 목소리 프로필 이름 `VOICE_NAME_MAX_LENGTH`(50). 목소리 쪽이 긴 건 의도다 — 사람
-  이름이 아니라 라벨("엄마 목소리(2024년 녹음)")이라 여유를 둔다. **글자 규칙은 둘이 같다.**
-  앱에도 같은 값의 `VoiceNameMaxLength` 를 두고 리터럴을 쓰지 않는다(닉네임 쪽 앱 상수는 닉네임과 함께 지웠다) —
+- **길이 상한도 shared 에만 둔다**: 목소리 프로필 이름 `VOICE_NAME_MAX_LENGTH`(50) — 사람
+  이름이 아니라 라벨("엄마 목소리(2024년 녹음)")이라 여유를 둔다(계정 닉네임의 30자 상한은 닉네임과 함께 지웠다).
+  앱에도 같은 값의 `VoiceNameMaxLength` 를 두고 리터럴을 쓰지 않는다 —
   앱이 더 느슨하면 서버에서 거절당하고, 더 빡빡하면 서버가 허용하는 이름을 못 쓴다.
 - **앱 1차 방어선**: `ui/components/CodeRedeemField.kt` 의 `sanitizeUserText` /
   `sanitizeDisplayName`. 새 입력창은 `onValueChange` 에서 이걸 통과시킨다.
@@ -149,10 +149,9 @@
   주입 방어가 아니라 이름을 못 쓰게 하는 것이다 — 주입은 `?`-바인딩이 막는다.
 - **자를 때 서러게이트 쌍을 가르지 말 것.** JS `slice`·코틀린 `take` 는 UTF-16 코드 유닛
   단위라, 29자 뒤에 이모지가 오면 상한 30에서 앞쪽 절반만 남아 깨진 문자가 그대로 DB·JWT 에
-  실린다. 서버는 `clampDisplayName`(shared), 앱은 `takeWithoutSplittingPairs` 를 쓴다.
-- **거부와 다듬기를 구분한다.** 사용자가 직접 친 값은 스키마로 거부해 알려 주고
-  (`DisplayNameSchema`), 외부에서 받은 값(구글 이름·옛 스키마로 저장된 행)은 거부해 봐야
-  알려 줄 사람이 없으니 다듬어 쓴다(`clampDisplayName`).
+  실린다. 앱은 `takeWithoutSplittingPairs` 를 쓴다(서버는 상한을 넘으면 자르지 않고 거부한다).
+- **거부와 다듬기를 구분한다.** 사용자가 직접 친 값은 거부해 알려 주고, 외부에서 받은 값은 거부해 봐야
+  알려 줄 사람이 없으니 다듬어 쓴다(예전의 구글 이름 — 닉네임과 함께 지웠다).
 - **말없이 자르지 말 것.** 상한에서 입력은 막되(`takeWithoutSplittingPairs`), 넘겨 치는
   순간 입력창 아래에 이유를 띄운다(`auth_error_name_too_long`). 항상 켜진 카운터(7/30)는
   넘기 전까진 알려 줄 게 없어 두지 않는다. 주의: 잘라서 돌려준 값을 IME 가 그대로 되돌려
@@ -394,7 +393,7 @@ App Store 가 지침 3.1.1 로 **두 번** 반려했다 — 1.2.11 은 프로모
 ### 에러 코드는 **계약**이다 → [`docs/spec/error-codes.md`](docs/spec/error-codes.md)
 
 서버는 모든 4xx/5xx 에 `error_code` 를 싣고, 앱은 **그 코드로** 문구를 고른다. 목록의 단일
-출처는 `packages/shared/src/schemas/error-codes.ts` 이고, 백엔드는 `jsonError`·`errorBody`
+출처는 `packages/shared/src/schemas/error-codes.ts` 이고, 백엔드는 `jsonError`
 (`lib/api-error.ts`)로만 코드를 내보낸다 — `code` 가 `ErrorCode` 타입이라 목록에 없는 값은
 컴파일이 막는다.
 

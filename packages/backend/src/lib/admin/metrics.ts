@@ -18,7 +18,7 @@ export function parseRange(raw: unknown): RangeDays {
   return raw === '7' || raw === 7 ? 7 : raw === '90' || raw === 90 ? 90 : 30;
 }
 
-export interface DayPoint {
+interface DayPoint {
   /** 한국 날짜 YYYY-MM-DD */
   day: string;
   value: number;
@@ -62,7 +62,7 @@ export function num(value: unknown): number {
 }
 
 /** 한국 날짜 기준 최근 n 일(오늘 포함)의 빈 칸을 0 으로 채운다 — 막대가 빠진 날이 없게. */
-export function fillDays(points: Map<string, number>, days: number, nowMs: number): DayPoint[] {
+function fillDays(points: Map<string, number>, days: number, nowMs: number): DayPoint[] {
   const out: DayPoint[] = [];
   const todayKst = kstWallClock(nowMs);
   for (let i = days - 1; i >= 0; i--) {
