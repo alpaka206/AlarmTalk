@@ -1762,7 +1762,6 @@ final class VoiceStudioViewModel: ObservableObject {
                 binding: binding,
                 nowMillis: now
             )
-            updated.syncState = AlarmSyncState.dirty.rawValue
             _ = alarmStore.upsert(updated)
         }
 

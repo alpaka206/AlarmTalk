@@ -81,8 +81,8 @@ final class AlarmEditDraftTests: XCTestCase {
         XCTAssertTrue(rebuilt.voiceRepeat)
         XCTAssertEqual(rebuilt.voiceVolumePercent, 72)
 
-        // remote 가 있던 record 는 dirty 로 마킹.
-        XCTAssertEqual(rebuilt.syncState, AlarmSyncState.dirty.rawValue)
+        // 동기 칸은 기존 행의 값을 그대로 잇는다(2026-10-29 뒤 읽는 곳 없음).
+        XCTAssertEqual(rebuilt.syncState, AlarmSyncState.synced.rawValue)
     }
 
     func testRandomPromptFieldsRoundTrip() throws {

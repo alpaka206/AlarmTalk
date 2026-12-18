@@ -117,11 +117,11 @@ final class LocalAlarmStoreRecoveryTests: XCTestCase {
         let updated = store.record(id: alarm.id)
         XCTAssertEqual(updated?.fireAtMillis, millis(2026, 5, 20, 8, 0))
         XCTAssertEqual(updated?.runtimeStateEnum, .armed)
-        XCTAssertEqual(updated?.syncState, AlarmSyncState.dirty.rawValue)
+        XCTAssertEqual(updated?.syncState, AlarmSyncState.synced.rawValue, "동기 칸은 고치지 않는다(읽는 곳 없음)")
         XCTAssertNil(updated?.alarmKitID)
     }
 
-    func test_setEnabled_disableClearsAlarmKitIDAndMarksDirty() {
+    func test_setEnabled_disableClearsAlarmKitID() {
         let store = makeStore()
         let alarm = LocalAlarmRecord(
             id: "enabled",
@@ -146,7 +146,7 @@ final class LocalAlarmStoreRecoveryTests: XCTestCase {
         let updated = store.record(id: alarm.id)
         XCTAssertFalse(updated?.enabled == true)
         XCTAssertEqual(updated?.runtimeStateEnum, .disabled)
-        XCTAssertEqual(updated?.syncState, AlarmSyncState.dirty.rawValue)
+        XCTAssertEqual(updated?.syncState, AlarmSyncState.synced.rawValue, "동기 칸은 고치지 않는다(읽는 곳 없음)")
         XCTAssertNil(updated?.alarmKitID)
     }
 

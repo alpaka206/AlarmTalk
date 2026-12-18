@@ -478,7 +478,7 @@ v1.3 W06(#950)이 홈 알람 목록 위에 다음 알람의 상태 카드(권한
 
 | 규칙 | 백엔드 | 안드로이드 | iOS |
 | --- | --- | --- | --- |
-| 서버에는 알람이 없다 — 표 삭제 · 지운 표를 부르는 SQL 없음(2026-10-29) | `lib/migrations.ts` #147 `drop-alarms` · 회귀 `test/insert-columns-exist.test.ts` 「소스의 SQL 이 마이그레이션이 지운 표를 부르지 않는다」 | 올리기 경로 없음 — 회귀 `ServerCopyRemovalTest`(「알람을 서버로 올리는 길이 없다」) · 동기 칸 `data/AlarmConstants.kt` 의 `AlarmSyncStates`(읽는 곳 없음) | 올리기 경로 없음 · 동기 칸 `LocalAlarmStore.nextLocalSyncState`(읽는 곳 없음) |
+| 서버에는 알람이 없다 — 표 삭제 · 지운 표를 부르는 SQL 없음(2026-10-29) | `lib/migrations.ts` #147 `drop-alarms` · 회귀 `test/insert-columns-exist.test.ts` 「소스의 SQL 이 마이그레이션이 지운 표를 부르지 않는다」 | 올리기 경로 없음 — 회귀 `ServerCopyRemovalTest`(「알람을 서버로 올리는 길이 없다」) · 동기 칸 `data/AlarmConstants.kt` 의 `AlarmSyncStates`(읽는 곳 없음) | 올리기 경로 없음 · 동기 칸 `LocalAlarmRecord.syncState`(디스크 형식만 — 받은 그대로 둔다, 읽는 곳 없음) |
 | 옛 앱의 올리기 — 저장 없이 되돌려 준다(형식 400 · 같은 기기 id 면 같은 서버 id · DB 를 부르지 않는다) | `routes/alarm-mutation.ts`(`POST /`·`PATCH /:id`·`DELETE /:id`) · 같은 파일의 `ownAlarmIdentity` · 칸 검사 `routes/alarm-helpers.ts` 의 `validateAlarmFields` — 회귀 `test/alarm-compat.test.ts` | 보내지 않는다(1.3) | 보내지 않는다(1.3) |
 | 남을 가리키는 `target_user_id` 는 403 `NOT_CONNECTED`, 그 밖은 무시 | `routes/alarm-mutation.ts` 의 `POST /` | 보내지 않는다 | 보내지 않는다 |
 | 알람 탭 진입 = 이용권만 다시 받기(알람 올리기 없음) | — | `ui/app/AlarmTalkApp.kt` 의 탭 효과 `NativeTab.Alarms` → `refreshBilling` | `MainTabsView.refreshForSelectedTab` 의 `.alarms` → `billing.refreshOnEntry` |

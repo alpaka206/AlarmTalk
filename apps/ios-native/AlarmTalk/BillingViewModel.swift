@@ -620,11 +620,7 @@ final class BillingViewModel: ObservableObject {
             // **뒤에** 남은 알람을 되살려 **무료 계정에 클론 오디오가 예약된 채로 남는다.**
             if Task.isCancelled { return restored }
             // 보관본이 있으면 원래 유료 목소리 필드까지 되돌린다(`DefaultVoiceSubstitute.restored`).
-            var updated = DefaultVoiceSubstitute.restored(record, nowMillis: Date().epochMillis)
-            if record.preLockVoice != nil {
-                // 잠긴 동안 켜기·끄기가 기본 목소리를 서버에 올렸을 수 있다 — 되돌린 것을 다시 올린다.
-                updated.syncState = alarmStore.nextLocalSyncState(for: updated).rawValue
-            }
+            let updated = DefaultVoiceSubstitute.restored(record, nowMillis: Date().epochMillis)
             // 위 잠금 루프와 같은 이유 — 쓰기 직전에 한 번 더 본다.
             if Task.isCancelled { return restored }
             _ = alarmStore.upsert(updated)
