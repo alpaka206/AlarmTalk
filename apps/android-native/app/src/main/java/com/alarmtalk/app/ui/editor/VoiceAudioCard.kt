@@ -648,11 +648,12 @@ private fun VoiceVolumeSummaryRow(volumePercent: Int, onClick: () -> Unit) {
 }
 
 /**
- * 목소리 카드의 '제목 / 값 + 셰브론' 요약 행 — 누르면 시트·상세 화면을 연다(목소리·문구·목소리 크기).
- * 상위 목소리 카드 안에 놓이므로 자체 박스를 그리지 않는다(투명).
+ * 편집기의 '제목 / 값 + 셰브론' 행 — 누르면 시트·상세 화면을 연다(목소리·문구·목소리 크기, 알람음 화면의 '알람음').
+ * 상위 카드 안에 놓이므로 자체 박스를 그리지 않는다(투명). 기본값은 목소리 카드의 행이고, 알람음 화면의 행은
+ * 여백·제목 크기·모양을 그 자리 값으로 넘긴다(`AlarmSettingsCard.kt` 의 `AlarmSoundSettingsPane`).
  */
 @Composable
-private fun EditorChevronRow(
+internal fun EditorChevronRow(
     title: String,
     value: String,
     onClick: () -> Unit,
@@ -660,15 +661,19 @@ private fun EditorChevronRow(
     singleLineValue: Boolean = false,
     /** 값을 흐리게 — 아직 고를 수 없는 상태(정리 중인 목소리의 '준비 중'). */
     valueMuted: Boolean = false,
+    titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
+    shape: androidx.compose.ui.graphics.Shape = WakerChipShape,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues =
+        androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
 ) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = WakerChipShape,
+        shape = shape,
         color = Color.Transparent,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(contentPadding),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -678,7 +683,7 @@ private fun EditorChevronRow(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = titleStyle,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(

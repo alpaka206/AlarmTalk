@@ -1,5 +1,7 @@
 package com.alarmtalk.app
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -178,49 +180,6 @@ private fun alarmSoundSummary(
     }
 
 @Composable
-private fun AlarmSoundActionRow(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        color = Color.Transparent,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 11.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
 internal fun AlarmSoundSettingsPane(
     alarmVolumePercent: Int,
     alarmSoundLabel: String?,
@@ -251,10 +210,14 @@ internal fun AlarmSoundSettingsPane(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 SnoozeOptionSection(title = stringResource(R.string.editor_alarm_sound_title)) {
-                    AlarmSoundActionRow(
+                    // 목소리 카드 행과 같은 짜임에 이 자리 값(여백 16·11, 제목 bodyMedium, 모서리 없음)을 넘긴다.
+                    EditorChevronRow(
                         title = stringResource(R.string.editor_alarm_sound_title),
-                        subtitle = alarmSoundLabel ?: rememberDefaultAlarmSoundTitle(),
+                        value = alarmSoundLabel ?: rememberDefaultAlarmSoundTitle(),
                         onClick = onPickAlarmSound,
+                        titleStyle = MaterialTheme.typography.bodyMedium,
+                        shape = RectangleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
                     )
                 }
 
