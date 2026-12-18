@@ -92,7 +92,7 @@ internal fun MainViewModel.saveAlarm(
     onDone: () -> Unit,
 ) {
     if (!voiceAlarmAllowed(draft)) {
-        message = getApplication<Application>().getString(R.string.plan_gate_paid_message)
+        message = str(R.string.plan_gate_paid_message)
         return
     }
     if (!requireAlarmPermissionsForMutation()) return
@@ -128,10 +128,10 @@ internal fun MainViewModel.saveAlarm(
                 promptReplaceDuplicateAlarm(error) { saveAlarm(alarmId, draft, replaceExisting = true, onDone) }
             } else if (alarmId == null) {
                 AlarmTalkLog.reportError("Failed to create alarm", error)
-                message = userFacingError(error, getApplication<Application>().getString(R.string.msg_alarm_save_failed))
+                message = userFacingError(error, str(R.string.msg_alarm_save_failed))
             } else {
                 AlarmTalkLog.reportError("Failed to update alarm id=$alarmId", error)
-                message = userFacingError(error, getApplication<Application>().getString(R.string.msg_alarm_update_failed))
+                message = userFacingError(error, str(R.string.msg_alarm_update_failed))
             }
         }
       } finally {
@@ -173,7 +173,7 @@ internal fun MainViewModel.setAlarmEnabled(alarmId: String, enabled: Boolean) {
             noteRingInApplied(updated)
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to change alarm enabled id=$alarmId", error)
-            message = userFacingError(error, getApplication<Application>().getString(R.string.msg_alarm_toggle_failed))
+            message = userFacingError(error, str(R.string.msg_alarm_toggle_failed))
         }
     }
 }
@@ -187,7 +187,7 @@ internal fun MainViewModel.deleteAlarm(alarmId: String) {
             applyRingInEvent(RingInEvent.Deleted(alarmId))
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to delete alarm id=$alarmId", error)
-            message = userFacingError(error, getApplication<Application>().getString(R.string.msg_alarm_delete_failed))
+            message = userFacingError(error, str(R.string.msg_alarm_delete_failed))
         }
     }
 }
