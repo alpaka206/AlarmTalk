@@ -3,7 +3,12 @@ import type { Client } from '@libsql/client/web';
 import type { Env } from '../types';
 import { R2VoiceStorage } from './r2-storage';
 import { sendVoiceShareChangedPush } from './fcm';
-import { computeTtsCacheKey, generatedTtsObjectKey, STOCK_TTS_CACHE_SCOPE } from './audio-cache';
+import {
+  computeTtsCacheKey,
+  generatedAudioAssetInsert,
+  generatedTtsObjectKey,
+  STOCK_TTS_CACHE_SCOPE,
+} from './audio-cache';
 import { createSynthesisAttempt, normalizeSynthesisLanguage } from './voice-provider';
 import { appliedPitchSemitones, voicePitchFromRow, type VoicePitch } from './voice-pitch';
 import { CLIP_TAIL_SILENCE_MS, TTS_MODEL_ID } from './tts-model';
@@ -1800,32 +1805,27 @@ export async function generateStockClip(
         // 문장을 내면 해시가 같다 — 무시하면 대장의 게시 시각이 요청 전 그대로라 이 클립이 영영 '빠진 것'
         // 으로 세어지고 매 회차 다시 합성된다(큐가 끝나지 않는다). 연결(`message_id`)은 건드리지 않는다.
         // 렌더 지문(#139)도 함께 — 같은 해시면 지문도 이번 렌더 것으로 올린다(바이트가 이번 렌더다).
-        await tx.execute({
-          sql: `INSERT INTO generated_audio_assets
-                (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-                 model_id, language, request_hash, text,
-                 audio_url, audio_object_key, audio_format, render_fingerprint, render_revision, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))
-                ON CONFLICT(request_hash) DO UPDATE SET created_at = excluded.created_at,
-                  render_fingerprint = excluded.render_fingerprint, render_revision = excluded.render_revision`,
-          args: [
-            crypto.randomUUID(),
-            target.ownerUserId,
-            target.voiceProfileId,
-            existingMessageId,
-            generated.provider,
-            generated.providerVoiceId,
-            generated.modelId,
-            language,
-            cacheKey,
-            synthesisText,
-            audioUrl,
-            audioObjectKey,
-            generated.outputFormat,
-            stamp.fingerprint,
-            stamp.revision,
-          ],
-        });
+        await tx.execute(
+          generatedAudioAssetInsert(
+            {
+              userId: target.ownerUserId,
+              voiceProfileId: target.voiceProfileId,
+              messageId: existingMessageId,
+              provider: generated.provider,
+              providerVoiceId: generated.providerVoiceId,
+              modelId: generated.modelId,
+              language,
+              requestHash: cacheKey,
+              text: synthesisText,
+              audioUrl,
+              audioObjectKey,
+              audioFormat: generated.outputFormat,
+              renderFingerprint: stamp.fingerprint,
+              renderRevision: stamp.revision,
+            },
+            { conflict: 'refresh', createdAtMs: true },
+          ),
+        );
         await claimKeyFromDeletionQueue(tx);
         // 밀려난 옛 오브젝트는 **삭제 큐에만** 넣는다 — 게시와 같은 트랜잭션이라 롤백되면 예약도 없다.
         // ⚠ 여기서 R2 를 바로 지우지 말 것(Codex #840). 같은 목소리의 두 프리셋이 우연히 같은 문장이면
@@ -1853,30 +1853,27 @@ export async function generateStockClip(
       };
     }
 
-    await tx.execute({
-      sql: `INSERT OR IGNORE INTO generated_audio_assets
-            (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-             model_id, language, request_hash, text,
-             audio_url, audio_object_key, audio_format, render_fingerprint, render_revision, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
-      args: [
-        crypto.randomUUID(),
-        target.ownerUserId,
-        target.voiceProfileId,
-        messageId,
-        generated.provider,
-        generated.providerVoiceId,
-        generated.modelId,
-        language,
-        cacheKey,
-        synthesisText,
-        audioUrl,
-        audioObjectKey,
-        generated.outputFormat,
-        stamp.fingerprint,
-        stamp.revision,
-      ],
-    });
+    await tx.execute(
+      generatedAudioAssetInsert(
+        {
+          userId: target.ownerUserId,
+          voiceProfileId: target.voiceProfileId,
+          messageId,
+          provider: generated.provider,
+          providerVoiceId: generated.providerVoiceId,
+          modelId: generated.modelId,
+          language,
+          requestHash: cacheKey,
+          text: synthesisText,
+          audioUrl,
+          audioObjectKey,
+          audioFormat: generated.outputFormat,
+          renderFingerprint: stamp.fingerprint,
+          renderRevision: stamp.revision,
+        },
+        { conflict: 'ignore', createdAtMs: true },
+      ),
+    );
     await claimKeyFromDeletionQueue(tx);
     return { inserted: true as const, messageId, text: displayText, audioUrl };
     });
