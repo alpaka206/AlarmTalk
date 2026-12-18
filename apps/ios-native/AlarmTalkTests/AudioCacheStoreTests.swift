@@ -74,8 +74,7 @@ final class AudioCacheStoreTests: XCTestCase {
             text: "wake up",
             voiceProfileId: "voice-1",
             cacheKey: "server-cache-key",
-            cacheHit: false,
-            provider: "test"
+            cacheHit: false
         )
 
         let cached = try AudioCacheStore.cache(tts: response, cacheKey: nil)
@@ -94,8 +93,7 @@ final class AudioCacheStoreTests: XCTestCase {
             text: "wake up",
             voiceProfileId: "voice-1",
             cacheKey: nil,
-            cacheHit: false,
-            provider: "test"
+            cacheHit: false
         )
 
         XCTAssertEqual(response.remoteAudioURI, "r2://tts/msg-r2-key.mp3")
