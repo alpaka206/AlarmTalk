@@ -11,6 +11,6 @@ plugins {
     //   `NoSuchMethodError` 로 빌드가 죽는다(2026-10-11 6.9.0 으로 확인 — 토큰이 없으면 그 작업을 만들지 않아
     //   평소 빌드는 통과하므로 놓치기 쉽다). 5.12.2 는 8.10.2 에 있는 시그니처를 부른다. Gradle 을 올릴 때 함께 본다.
     //   SDK 판은 이 플러그인과 무관하다 — 자동 설치를 꺼 두었고, 심는 `io.sentry.ProguardUuids` 는 앱의
-    //   `sentry-android-core:8.43.0` 이 그대로 읽는다.
+    //   `sentry-android-core` 가 그대로 읽는다.
     id("io.sentry.android.gradle") version "5.12.2" apply false
 }

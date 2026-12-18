@@ -23,8 +23,8 @@ The SwiftUI iOS client (`apps/ios-native`) was revived on 2026-08-06 and shipped
 
 | Layer | Stack |
 |---|---|
-| Android | Kotlin 2.0 · Jetpack Compose · Material 3 · Room · DataStore · Retrofit · WorkManager · `AlarmManager.setAlarmClock` |
-| Backend | TypeScript 7 · Hono 4 · Cloudflare Workers · Zod · Vitest |
+| Android | Kotlin 2.3 · Jetpack Compose · Material 3 · Room · DataStore · Retrofit · WorkManager · `AlarmManager.setAlarmClock` |
+| Backend | TypeScript 7 · Hono 5 · Cloudflare Workers · Zod · Vitest |
 | Database | Turso (libSQL / SQLite) |
 | Storage | Cloudflare R2 (deterministic TTS cache) |
 | Voice AI | ElevenLabs — Instant Voice Clone + TTS |

@@ -477,11 +477,9 @@ dependencies {
     // `SystemForegroundService` 는 그 콜백이 없어 서비스가 그대로 떠 있고, 시스템이 10초 뒤
     // **앱을 죽인다**(1.2.10 이 2.9.1 이었다). 2.10 부터 WorkManager 가 그 작업과 서비스를 스스로
     // 멈추고 작업은 다시 예약된다. 회귀 `sync/WorkManagerForegroundTimeoutContractTest`.
-    // 2.11·2.12 는 Kotlin 2.1.20 · 코루틴 1.9.0 · Room 2.7.0 을 요구한다(각 POM) — 이 앱은 Kotlin
-    // 2.0.21 · 코루틴 1.7.3 · Room 2.6.1 이라 함께 올라가는 일이 된다. 따로 올리고 여기서는 2.10.x 에
-    // 둔다(2.10.5 는 지금 풀리는 버전 그대로다 — `:app:dependencies` 전후 비교로 확인).
-    // 매니페스트의 `SystemForegroundService` 타입 합치기(`dataSync`)는 그대로 필요하다 — 2.10.5 의
-    // 라이브러리 매니페스트에도 타입이 없다.
+    // 2.11·2.12 가 요구하던 Kotlin 2.1.20 · 코루틴 1.9.0 · Room 2.7.0 은 2026-12-18 에 함께 올렸다.
+    // 매니페스트의 `SystemForegroundService` 타입 합치기(`dataSync`)는 그대로 필요하다 — 라이브러리 매니페스트에
+    // 타입이 없다.
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("com.android.billingclient:billing-ktx:8.3.0")
     // Google Play In-App Updates(신 Play SDK). Play 설치본에서만 실제 트리거되고
@@ -490,13 +488,12 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:21.6.0")
     // 카카오 로그인(카카오톡 앱 → 없으면 카카오계정). 저장소는 settings.gradle.kts 의 카카오 저장소.
     implementation("com.kakao.sdk:v2-user:2.26.0")
-    // ⚠ 앱 코드는 위치 API 를 쓰지 않지만 지우지 말 것 — billing 8.0.0 이 이걸 19.0.0 으로
-    // 끌어온다. 이 줄이 그 전이 의존을 21.3.0 으로 올려 두고 있어, 지우면 APK 에서 빠지는 게
+    // ⚠ 앱 코드는 위치 API 를 쓰지 않지만 지우지 말 것 — billing 8 이 이걸 19.0.0 으로
+    // 끌어온다. 이 줄이 그 전이 의존을 최신(21.x)으로 올려 두고 있어, 지우면 APK 에서 빠지는 게
     // 아니라 19.0.0 으로 내려간다(2026-09-29 `:app:dependencies` 전후 비교로 확인).
     implementation("com.google.android.gms:play-services-location:21.4.0")
     // 보상형 광고 — 무료 사용자의 직접 입력 한 번(`docs/spec/ad-rewards.md`).
-    // ⚠ 24.9.0 부터는 Kotlin 2.3 메타데이터로 빌드돼 이 프로젝트의 Kotlin 2.0.21 컴파일러가 못 읽는다(2026-10-19 확인).
-    //   올리려면 Kotlin 플러그인부터 올린다.
+    // ⚠ 24.9.0 부터 Kotlin 2.3 메타데이터로 빌드됐다 — Kotlin 플러그인을 2.3 아래로 내리면 못 읽는다(2026-10-19 확인).
     implementation("com.google.android.gms:play-services-ads:24.9.0")
     // 광고 동의(UMP) — 광고 SDK 가 이미 끌어오는 판(3.2.0)을 직접 쓰므로 명시한다(`ads/RewardedAds.kt`).
     implementation("com.google.android.ump:user-messaging-platform:3.2.0")
