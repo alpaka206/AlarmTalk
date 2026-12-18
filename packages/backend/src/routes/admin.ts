@@ -1,6 +1,7 @@
 import { base64UrlEncode } from '../lib/jose';
 import { timingSafeEqualStr } from '../lib/timing-safe-equal';
 import { Hono, type Context } from 'hono';
+import { getCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../types';
 import { getDB } from '../lib/db';
 import {
@@ -59,16 +60,6 @@ function refererOrigin(referer: string | undefined): string | null {
   }
 }
 
-function readCookie(header: string | undefined, name: string): string | null {
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx === -1) continue;
-    if (part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
-  }
-  return null;
-}
-
 // ADMIN_SECRET 를 키로 한 HMAC-SHA256 서명 — 세션 쿠키 위조를 막는다(키 없이는 서명 불가).
 async function hmacSign(message: string, secret: string): Promise<string> {
   const enc = new TextEncoder();
@@ -105,13 +96,15 @@ function adminPasswordKey(c: Context<AppEnv>, secret: string): Promise<string> {
   return hmacSign(`admin-password:${c.req.header('cf-connecting-ip') || 'unknown'}`, secret);
 }
 
-function sessionCookieHeader(token: string): string {
-  const maxAge = Math.floor(SESSION_TTL_MS / 1000);
-  return `${SESSION_COOKIE}=${token}; Max-Age=${maxAge}; Path=/admin; HttpOnly; Secure; SameSite=Strict`;
-}
-
-function clearedCookieHeader(): string {
-  return `${SESSION_COOKIE}=; Max-Age=0; Path=/admin; HttpOnly; Secure; SameSite=Strict`;
+/** 세션 쿠키를 싣는다(`token` 이 비면 지운다 — Max-Age=0). 속성은 `<이름>=<값>; Max-Age; Path=/admin; HttpOnly; Secure; SameSite=Strict`. */
+function setSessionCookie(c: Context<AppEnv>, token: string): void {
+  setCookie(c, SESSION_COOKIE, token, {
+    maxAge: token ? Math.floor(SESSION_TTL_MS / 1000) : 0,
+    path: '/admin',
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Strict',
+  });
 }
 
 // 1) 설정 게이트 — ADMIN_SECRET 미설정이면 로그인 포함 모든 /admin/* 이 503.
@@ -139,7 +132,7 @@ admin.use('*', async (c, next) => {
 
 admin.get('/login', async (c) => {
   const secret = c.env.ADMIN_SECRET!;
-  const cookie = readCookie(c.req.header('Cookie'), SESSION_COOKIE);
+  const cookie = getCookie(c, SESSION_COOKIE);
   if (cookie && (await isValidSessionToken(cookie, secret, Date.now()))) {
     return c.redirect('/admin', 302);
   }
@@ -167,18 +160,13 @@ admin.post('/login', async (c) => {
     return c.redirect('/admin/login?err=1', 303);
   }
   await clearAdminPasswordAttempts(db, attemptKey);
-  const token = await makeSessionToken(secret, Date.now());
-  return new Response(null, {
-    status: 303,
-    headers: { Location: '/admin', 'Set-Cookie': sessionCookieHeader(token) },
-  });
+  setSessionCookie(c, await makeSessionToken(secret, Date.now()));
+  return c.redirect('/admin', 303);
 });
 
-admin.post('/logout', async () => {
-  return new Response(null, {
-    status: 303,
-    headers: { Location: '/admin/login', 'Set-Cookie': clearedCookieHeader() },
-  });
+admin.post('/logout', async (c) => {
+  setSessionCookie(c, '');
+  return c.redirect('/admin/login', 303);
 });
 
 // 3) 인증 게이트 — 세션 쿠키 또는 Basic(스크립트용) 중 하나면 통과. 둘 다 아니면 로그인
@@ -186,7 +174,7 @@ admin.post('/logout', async () => {
 //    창(=이메일 입력칸)이 뜨지 않는다.
 admin.use('*', async (c, next) => {
   const secret = c.env.ADMIN_SECRET!;
-  const cookie = readCookie(c.req.header('Cookie'), SESSION_COOKIE);
+  const cookie = getCookie(c, SESSION_COOKIE);
   if (cookie && (await isValidSessionToken(cookie, secret, Date.now()))) {
     return next();
   }
