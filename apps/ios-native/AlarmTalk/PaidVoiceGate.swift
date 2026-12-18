@@ -167,6 +167,21 @@ enum PaidVoiceGate {
         )
     }
 
+    /// 화면이 들고 있는 세 모델로 지금의 스냅샷을 만든다 — 목소리 탭·등록 확정·광고 배너·미리듣기 카드가 같은 세 값을
+    /// 손으로 넘기고 있었다.
+    @MainActor
+    static func liveSnapshot(
+        billing: BillingViewModel,
+        subscriptions: SubscriptionManager,
+        auth: AuthViewModel
+    ) -> AccessSnapshot {
+        liveSnapshot(
+            subscriptionResponse: billing.subscription,
+            storeTier: subscriptions.currentTier,
+            user: auth.session?.user
+        )
+    }
+
     /// 예약 시점에 이 알람의 유료 목소리를 **기본 목소리로** 바꿔야 하는가
     /// (`DefaultVoiceSubstitute` — 2026-09-29 전에는 기본 톤이었다. billing-lifecycle.md 「목소리를 못 쓰게 되면」).
     ///

@@ -97,11 +97,7 @@ struct VoiceProfileManagementPanel: View {
         // '세션이 free 면 모름을 낙관하지 않는다' 는 **판정기 안으로 옮겼다**(2026-09-01 리뷰,
         // 안드로이드 `ui/util/PlatformAndLabelUtils.kt` 와 같은 규칙) — 같은 규칙을 화면마다
         // 손으로 쓰면 또 갈라진다.
-        PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(
-            subscriptionResponse: billing.subscription,
-            storeTier: subscriptions.currentTier,
-            user: auth.session?.user
-        ))
+        PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(billing: billing, subscriptions: subscriptions, auth: auth))
     }
 
     var body: some View {

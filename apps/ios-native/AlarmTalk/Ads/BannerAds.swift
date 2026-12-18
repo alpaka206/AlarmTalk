@@ -45,11 +45,7 @@ struct ListEndBannerAd: View {
             //   StoreKit 에도 물어본 뒤다 — 결제하고 서버 검증 전에 앱을 닫았다 열면 서버는 아직 free 로 답한다(5차 리뷰).
             subscriptionLoaded: billing.entitlementSnapshotComplete && subscriptions.hasLoadedEntitlements
                 && !subscriptions.purchaseStartedThisRun,
-            access: PaidVoiceGate.resolve(snapshot: PaidVoiceGate.liveSnapshot(
-                subscriptionResponse: billing.subscription,
-                storeTier: subscriptions.currentTier,
-                user: auth.session?.user
-            ))
+            access: PaidVoiceGate.resolve(snapshot: PaidVoiceGate.liveSnapshot(billing: billing, subscriptions: subscriptions, auth: auth))
         )
     }
 

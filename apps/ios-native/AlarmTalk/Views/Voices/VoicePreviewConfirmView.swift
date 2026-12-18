@@ -49,11 +49,7 @@ struct VoicePreviewConfirmView: View {
     /// 목소리 탭(`VoiceProfileManagementPanel.paidVoiceEntitledNow`)과 **같은 판정기**다 — 모르면 잠그지 않는다(서버가
     /// 확정을 다시 판정한다).
     private var paidVoiceEntitledNow: Bool {
-        PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(
-            subscriptionResponse: billing.subscription,
-            storeTier: subscriptions.currentTier,
-            user: auth.session?.user
-        ))
+        PaidVoiceGate.isEntitled(snapshot: PaidVoiceGate.liveSnapshot(billing: billing, subscriptions: subscriptions, auth: auth))
     }
 
     @State private var previewText: String = ""
