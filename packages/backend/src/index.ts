@@ -33,7 +33,6 @@ import { timingSafeEqualStr } from './lib/timing-safe-equal';
 import { logRouteError, logStructured } from './lib/logger';
 import voiceRoutes from './routes/voice-profile';
 import ttsRoutes from './routes/tts';
-import alarmRoutes from './routes/alarm-mutation';
 import userRoutes from './routes/user';
 import authRoutes from './routes/auth';
 import billingRoutes from './routes/billing';
@@ -299,7 +298,6 @@ api.use('*', async (c, next) => {
 });
 api.route('/voice', voiceRoutes);
 api.route('/tts', ttsRoutes);
-api.route('/alarm', alarmRoutes);
 api.route('/user', userRoutes);
 api.route('/billing', billingApple);
 api.route('/billing', billingRoutes);

@@ -525,7 +525,7 @@ iOS 1.2.11(빌드 8)이 App Store 심사 지침 **3.1.1**("인앱 결제가 아�
 | 규칙 | 백엔드 | 안드로이드 | iOS |
 | --- | --- | --- | --- |
 | 상품 매핑 = `personal_monthly` 하나 | `APPLE_PRODUCT_TO_PLAN_KEY`(`lib/apple-storekit.ts`) · `googlePlanKeyFromProductId`(`lib/play-subscriptions.ts`) — 목록 밖은 400 `UNKNOWN_PRODUCT` | `PlayBillingProducts.all`(`billing/PlayBillingManager.kt`) | `SubscriptionProduct`(`Services/IAP/SubscriptionProduct.swift`) · `Configuration/StoreKitConfiguration.storekit` |
-| 옛 앱 호환 응답(상태 없음 · DB 를 보지 않음) — 그룹·공유·받은 알람 조회와 `POST /code/register` 는 2026-10-26 에 지웠다(404 `NOT_FOUND`, 위 「옛 앱에 남겼던 응답」) | 남은 것: `routes/alarm-mutation.ts`(`POST /`·`PATCH /:id`·`DELETE /:id` — 2026-10-29 부터 저장 없이 되돌려 준다 · `target_user_id` 의 403, [alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」) — 회귀 `test/alarm-compat.test.ts`·`test/old-app-compat.test.ts` | 부르지 않는다 | 부르지 않는다 |
+| 옛 앱 호환 응답(상태 없음 · DB 를 보지 않음) — 그룹·공유·받은 알람 조회와 `POST /code/register` 는 2026-10-26 에 지웠다(404 `NOT_FOUND`, 위 「옛 앱에 남겼던 응답」) | 남은 것 없음 — 옛 앱의 알람 올리기(`POST/PATCH/DELETE /alarm`)도 1.3 강제 업데이트 뒤 지웠다(404, [alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」) — 회귀 `test/old-app-compat.test.ts` | 부르지 않는다 | 부르지 않는다 |
 | 서버 표·컬럼 삭제(원자적 하나) | `lib/migrations.ts` #131 `drop-couple-family-plans` — 회귀 `test/migrations.test.ts` | — | — |
 | 개인 경로의 그룹 문장 제거(같은 배포) | `lib/store-billing.ts`(같은 플랜 갱신) · `lib/billing-cancel.ts`(해지 행 문장 · 무료 강등) · `routes/voice-profile.ts`(목소리 삭제) · `lib/voice-slots.ts` | — | — |
 | 목소리·문구 접근 = 내 문구(내 목소리·시스템 목소리) 또는 시스템 스톡 프리셋 | `routes/tts.ts` 의 `GET /messages/:id/audio`·`findUsableVoiceProfile` — 2026-10-29 부터 유일한 판정(알람 쓰기 쪽 짝 `messageBelongsToCaller`·`voiceProfileBelongsToCaller` 는 서버 알람 사본과 함께 지웠다) | — | — |

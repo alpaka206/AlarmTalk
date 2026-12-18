@@ -142,28 +142,19 @@ Room/로컬 JSON의 첫 방출을 실제 데이터와 구분하는 규칙이다.
   **감추기만 할 뿐** 예약은 그대로다 — A 의 알람이 울리는데 B 는 볼 수도 끌 수도 없다.
   행(`enabled`)은 건드리지 않는다: A 의 의도는 A 것이고, A 가 돌아오면 되살아나야 한다.
 
-### 서버에는 알람이 없다 — 옛 앱의 올리기는 저장 없이 되돌려 준다 (2026-10-29)
+### 서버에는 알람이 없다 — 옛 앱의 올리기 경로도 지웠다 (2026-10-29 · 2026-12-18)
 
 마이그레이션 #147(`drop-alarms`)이 서버 알람 표를 지웠다(`DROP TABLE IF EXISTS alarms` — 그 표를 가리키는 외래 키·트리거는
 없다). 1.3 두 앱은 알람을 올리지 않는다 — 안드로이드 `syncNow`·`AlarmSyncService`·`RemoteAlarmApi`·`RemoteAlarmMapper`, iOS
 `RemoteAlarmSyncViewModel`·`RemoteAlarmPushSync`·`RemoteAlarmMapper`·알람 API 메서드를 지웠다. 알람 탭에 들어오면 두 앱 모두
 **이용권만** 다시 받는다(안드로이드 `refreshBilling`, iOS `billing.refreshOnEntry` — [plan-gates.md](plan-gates.md) §4).
 
-**옛 앱(1.2.16)은 그대로 올린다** — 알람을 저장·켜고 끄고·지울 때마다 `POST/PATCH/DELETE /alarm`. 서버
-(`routes/alarm-mutation.ts`)는 **형식만 예전처럼 보고 아무것도 저장하지 않는다** — DB 를 부르지 않는다.
+**옛 앱(1.2.x)의 올리기 경로(`POST/PATCH/DELETE /alarm`)도 지웠다**(2026-12-18). 2026-10-29 부터 그 경로는 형식만 보고
+저장 없이 되돌려 주는 호환 응답이었고(`routes/alarm-mutation.ts`), 1.3 강제 업데이트(`lib/app-version.ts` 의 `minSupported` —
+안드로이드 39·iOS 15) 뒤 부를 앱이 남지 않아 파일째 지웠다. 지금은 다른 없는 경로와 같은 404 `NOT_FOUND` 다(회귀
+`test/old-app-compat.test.ts` 「강제 업데이트 뒤 지운 호환 응답」). 그 경로만 내던 형식 코드(`INVALID_ALARM_ID`·
+`REQUIRED_FIELDS_MISSING`·칸 검사의 `INVALID_*`·`NOT_CONNECTED`)는 목록에 남겼다([error-codes.md](error-codes.md) §2).
 
-| 요청 | 답 |
-| --- | --- |
-| `POST /alarm` | `time` 이 없으면 400 `REQUIRED_FIELDS_MISSING`, `client_alarm_id` 가 UUID 가 아니면 400 `INVALID_ALARM_ID`, 칸 검사(`validateAlarmFields` — `INVALID_CHEER_SETTING`·`INVALID_BUCKET_ID` 등)에 걸리면 그 400, `target_user_id` 가 호출자가 아닌 계정이면 403 `NOT_CONNECTED`. 통과하면 201 `{ alarm }` — 받은 값 그대로에 서버 id 를 얹는다(`target_user_id` 는 싣지 않는다) |
-| `PATCH /alarm/:id` | id 형식이 틀리면 400 `INVALID_ALARM_ID`, 칸 검사의 400. 통과하면 200 `{ success, alarm: { …받은 값, id } }` |
-| `DELETE /alarm/:id` | id 형식이 틀리면 400 `INVALID_ALARM_ID`. 통과하면 200 `{ success: true }` |
-
-- 서버 id 는 예전 사본의 규칙 그대로다 — `client_alarm_id` 가 있으면 계정 PK 와 함께 정한 같은 id(`ownAlarmIdentity` — 옛 앱이
-  다시 보내도 갈라지지 않고, 계정이 다르면 다른 id 다)와 `creation_replayed: false`, 없으면 무작위 id.
-- ⚠ **라우트를 지우지 말 것.** 404 를 주면 옛 앱은 올리기를 실패로 보고 계속 다시 보낸다. 그 앱이 응답에서 반드시 읽는 것은
-  `alarm.id` 하나다(나머지는 선택값으로 읽는다). **1.3 강제 업데이트(`lib/app-version.ts` 의 `minSupported`) 뒤에 파일째 지운다.**
-- DB 를 보지 않으므로 배포 → 마이그레이션 창에도 그대로다 — 새 코드에 지운 표를 부르는 문장이 없다(`CLAUDE.md` 「배포가
-  마이그레이션보다 먼저 돈다」).
 - 저장하지 않으니 **볼 것도 없다.** 알람 쓰기의 소유권 게이트(`messageBelongsToCaller`·`voiceProfileBelongsToCaller` — 이제
   오디오 라우트 `GET /tts/messages/:id/audio` 가 유일한 판정이다), 유료 목소리 403, 시스템 목소리 + `greeting` 400, 응원 보충
   신호, `ALARM_NOT_FOUND`·`ALARM_DELETE_FAILED`·`NO_UPDATE_FIELDS`([error-codes.md](error-codes.md) §2)가 함께 없어졌다.
@@ -479,8 +470,7 @@ v1.3 W06(#950)이 홈 알람 목록 위에 다음 알람의 상태 카드(권한
 | 규칙 | 백엔드 | 안드로이드 | iOS |
 | --- | --- | --- | --- |
 | 서버에는 알람이 없다 — 표 삭제 · 지운 표를 부르는 SQL 없음(2026-10-29) | `lib/migrations.ts` #147 `drop-alarms` · 회귀 `test/insert-columns-exist.test.ts` 「소스의 SQL 이 마이그레이션이 지운 표를 부르지 않는다」 | 올리기 경로 없음 — 회귀 `ServerCopyRemovalTest`(「알람을 서버로 올리는 길이 없다」) · 동기 칸 `data/AlarmConstants.kt` 의 `AlarmSyncStates`(읽는 곳 없음) | 올리기 경로 없음 · 동기 칸 `LocalAlarmStore.nextLocalSyncState`(읽는 곳 없음) |
-| 옛 앱의 올리기 — 저장 없이 되돌려 준다(형식 400 · 같은 기기 id 면 같은 서버 id · DB 를 부르지 않는다) | `routes/alarm-mutation.ts`(`POST /`·`PATCH /:id`·`DELETE /:id`) · 같은 파일의 `ownAlarmIdentity` · 칸 검사 `routes/alarm-helpers.ts` 의 `validateAlarmFields` — 회귀 `test/alarm-compat.test.ts` | 보내지 않는다(1.3) | 보내지 않는다(1.3) |
-| 남을 가리키는 `target_user_id` 는 403 `NOT_CONNECTED`, 그 밖은 무시 | `routes/alarm-mutation.ts` 의 `POST /` | 보내지 않는다 | 보내지 않는다 |
+| 옛 앱의 올리기 경로 없음 — 404(1.3 강제 업데이트 뒤 지웠다) | `src/index.ts` 에 `/alarm` 마운트 없음 — 회귀 `test/old-app-compat.test.ts` | 보내지 않는다(1.3) | 보내지 않는다(1.3) |
 | 알람 탭 진입 = 이용권만 다시 받기(알람 올리기 없음) | — | `ui/app/AlarmTalkApp.kt` 의 탭 효과 `NativeTab.Alarms` → `refreshBilling` | `MainTabsView.refreshForSelectedTab` 의 `.alarms` → `billing.refreshOnEntry` |
 | 한국 음력 공휴일 폴백 | 서버 공휴일 동기화는 기존 경로 유지 | `IcuLunarConverter`의 ICU dangi | `KoreanLunarHolidayEngine.seoulLunar`의 ICU dangi |
 | 공휴일 국가 = 지역의 나라(설정의 '공휴일 달력' 행 없음) | — | 고를 때 `WeatherRegionHolidaySync.onRegionSaved`(설정 `SettingsScreen`·편집기 `AlarmEditorScreen`), 받을 때 `adoptAccountPromptSettings` → `WeatherRegionHolidaySync.onAccountRegionReceived`(`data/WeatherRegionSettings.kt`) ← `MainViewModel.onAccountPromptSettingsReceived` ← `AlarmTalkApp` 의 `LaunchedEffect` — 회귀 `WeatherRegionPickerTest`·`AccountPromptSettingsAdoptionTest` | 고를 때 `HolidayStore.adoptCountry(ofWeatherRegion:)` ← `SettingsView`·`AlarmEditorSheet.syncOwnPromptPreferences`, 받을 때 `DynamicPromptPreferences.adoptAccount` 가 `.accepted` 면 `HolidayStore.adoptCountry(ofAccountWeatherRegion:userID:)`(판정 `countryForAccountRegion`) ← `AlarmTalkApp` 의 계정 설정 관찰 — 회귀 `WeatherRegionCatalogTests`·`AccountPromptSettingsAdoptionTests`·`EditorPromptPreferenceUpdateTests` |

@@ -208,7 +208,7 @@ variant 인덱스가 그 순서와 일치해야 클라가 사주+날짜로 고�
 ⚠ **정본 id 는 `cheer` 다. `love` 는 옛 이름이고 읽을 때만 접어 받는다**(2026-09-03).
 처음에는 "표시 이름만 바꾸고 id 는 `love` 로 둔다" 로 계획했다가 작업 중에 뒤집었는데
 이 문단만 옛 계획으로 남아 있었다(리뷰 14차). 지금 코드는 전부 `cheer` 다 —
-`STOCK_CLIP_PRESETS`·`CLONE_CLIP_SEEDS`·양 앱·`validateAlarmFields`, 그리고 마이그레이션
+`STOCK_CLIP_PRESETS`·`CLONE_CLIP_SEEDS`·양 앱, 그리고 마이그레이션
 `#110` 이 `messages.category` 와 `alarms.bucket_id` 를 `cheer` 로 옮긴다.
 
 `love` 는 **지우지 않는다** — 스토어에 올라간 구버전 앱과 기기 로컬 DB 는 우리가 고칠 수

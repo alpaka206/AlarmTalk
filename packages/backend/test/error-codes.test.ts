@@ -109,7 +109,26 @@ describe('에러 코드 목록', () => {
     }
     // 미들웨어·전역 핸들러가 내는 코드는 리터럴이 아닌 자리에도 있어 예외로 둔다.
     const emittedElsewhere = new Set(['INTERNAL_ERROR']);
-    const unused = ERROR_CODES.filter((c) => !used.has(c) && !emittedElsewhere.has(c));
+    // 옛 앱(1.2.x)의 알람 올리기(`POST/PATCH/DELETE /alarm`)만 내던 코드 — 1.3 강제 업데이트 뒤 라우트를 지웠지만
+    // 목록에서는 일부러 지우지 않았다(코드는 계약이다). 다른 라우트가 다시 쓰면 여기서 뺀다.
+    const retiredWithAlarmRoutes = new Set([
+      'INVALID_ALARM_ID',
+      'INVALID_ALARM_MODE',
+      'INVALID_CHEER_SETTING',
+      'INVALID_IS_ACTIVE',
+      'INVALID_REPEAT_DAYS',
+      'INVALID_SNOOZE_MINUTES',
+      'INVALID_TIME_FORMAT',
+      'INVALID_TIME_VALUE',
+      'INVALID_VIBRATION_PATTERN',
+      'INVALID_WAKE_MODE',
+      'NOT_CONNECTED',
+      'REQUIRED_FIELDS_MISSING',
+    ]);
+    for (const code of retiredWithAlarmRoutes) {
+      expect(used.has(code), `${code} 를 다시 내보내면 retiredWithAlarmRoutes 에서 뺀다`).toBe(false);
+    }
+    const unused = ERROR_CODES.filter((c) => !used.has(c) && !emittedElsewhere.has(c) && !retiredWithAlarmRoutes.has(c));
     expect(unused).toEqual([]);
   });
 });
@@ -120,7 +139,6 @@ describe('에러 코드 목록', () => {
  */
 const KNOWN_INDIRECTIONS = [
   /^errorBody\(/, //                        auth.ts — 상태만 갈래별로 다른 자리
-  /^fieldError\s*,/, //                     alarm-mutation.ts — validateAlarmFields 의 결과
   /^\{\s*\.\.\./, //                       voice-profile.ts — 공용 거절 상수를 편 것
 ];
 
