@@ -5,9 +5,9 @@
 // **이름은 새 이름인데 소리는 옛 목소리**로 영원히 운다. 무엇으로 갈아탈지는 서버가
 // 아는 값이라(그 알람이 문 message 의 `category`) 매니페스트에 실어 보낸다.
 //
-// ⚠ **기본 목소리의 무료 테마 프리셋 — 지금 것과 은퇴한 것**(2026-10-29 — 서버 알람 사본을 지웠다, #147). 예전에는 그
-//   사용자의 서버 알람이 문 클립을 줬다. 사본이 없으니 그 갈래가 고를 수 있던 전부를 준다 — 옛 앱(1.2.16)은 힌트를 이 칸에서만
-//   읽는다(코덱스 #977). 사용자를 받지 않으므로 남의 것이 섞일 길도 없다.
+// ⚠ **기본 목소리의 무료 테마 프리셋 가운데 은퇴한 것**(2026-10-29 — 서버 알람 사본을 지웠다, #147). 은퇴하지 않은 클립은
+//   1.3.0 앱이 매니페스트의 클립 목록에서 스스로 만든다 — 그것까지 주던 갈래(옛 앱 1.2.16 용, 코덱스 #977)는 강제 업데이트 뒤
+//   2026-12-18 에 지웠다. 사용자를 받지 않으므로 남의 것이 섞일 길도 없다.
 //
 // 실제 libsql 에 마이그레이션을 올리고 돌린다 — 이 쿼리는 **SQL 의 의미**가 전부라
 // 목 DB 로는 아무것도 검증되지 않는다.
@@ -71,18 +71,17 @@ beforeAll(async () => {
   await addMessage('msg-retired-clone', CLONE_VOICE, 'weather', { retiredAt: '2026-10-01 00:00:00' });
 });
 
-describe('findLegacyBucketHints — 기본 목소리의 무료 테마 프리셋(지금 것 + 은퇴한 것)', () => {
-  it('지금 쓰는 것을 먼저, 은퇴한 것은 최근에 은퇴한 것부터 테마·언어와 함께 준다', async () => {
+describe('findLegacyBucketHints — 기본 목소리의 은퇴한 무료 테마 프리셋', () => {
+  it('은퇴한 것만, 최근에 은퇴한 것부터 테마·언어와 함께 준다', async () => {
     expect(await findLegacyBucketHints(db)).toEqual([
-      { messageId: 'msg-weather', category: 'weather', language: 'ko' },
       { messageId: 'msg-retired-med-ja', category: 'medication', language: 'ja' },
       { messageId: 'msg-retired-cheer', category: 'cheer', language: 'ko' },
     ]);
   });
 
-  it('지금 쓰는 기본 목소리 클립도 준다 — 옛 앱(1.2.16)은 힌트를 이 칸에서만 읽는다(코덱스 #977)', async () => {
+  it('지금 쓰는 클립은 주지 않는다 — 1.3.0 앱이 매니페스트의 클립 목록에서 스스로 만든다', async () => {
     const ids = (await findLegacyBucketHints(db)).map((h) => h.messageId);
-    expect(ids).toContain('msg-weather');
+    expect(ids).not.toContain('msg-weather');
     expect(ids).not.toContain('msg-clone');
   });
 

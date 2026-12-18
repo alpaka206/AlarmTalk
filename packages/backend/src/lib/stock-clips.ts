@@ -1476,13 +1476,13 @@ export interface LegacyBucketHint {
  * 무엇으로 갈아탈지는 **서버가 이미 안다** — 그 알람이 문 message 의 `category` 다.
  * 앱에 다시 물을 필요가 없어서 매니페스트에 실어 보낸다.
  *
- * **기본 목소리의 무료 테마 프리셋을 준다 — 지금 것(①)과 은퇴한 것(②)**(2026-10-29 — 서버 알람 사본을 지웠다, #147).
- *   예전 ①은 그 사용자의 서버 알람이 문 클립이었다. 사본이 없으니 누가 무엇을 무는지 모른다 — 그래서 ①이 고를 수 있던 전부를
- *   준다. ⚠ **① 을 빼지 말 것 — 옛 앱(1.2.16)은 힌트를 이 칸에서만 읽는다**(코덱스 #977). 1.3 앱은 매니페스트의 클립 목록에서
- *   스스로 만들어 합치므로(안드로이드 `legacyBucketHintsOf`, iOS `VoiceStudioViewModel.legacyBucketHints(from:)`) ①은 1.3 강제
- *   업데이트(`lib/app-version.ts` 의 `minSupported`) 뒤에 지운다. 서버에서만 올 수 있는 것은 목록에서 빠진 ②뿐이다.
- *   시스템 스톡은 전역 카탈로그(소유자가 `SYSTEM_VOICE_LIBRARY_USER_ID`)라 남의 개인정보가 아니다. ①은 목록 크기를 넘지
- *   않고, ②는 상한을 둔다.
+ * **기본 목소리의 무료 테마 프리셋 가운데 은퇴한 것을 준다**(2026-10-29 — 서버 알람 사본을 지웠다, #147). 예전에는 그
+ *   사용자의 서버 알람이 문 클립을 줬다. 사본이 없으니 누가 무엇을 무는지 모른다 — 그래서 고를 수 있던 전부를 준다.
+ *   은퇴하지 않은 클립은 앱이 매니페스트의 클립 목록에서 스스로 만들어 합친다(안드로이드 `legacyBucketHintsOf`, iOS
+ *   `VoiceStudioViewModel.legacyBucketHints(from:)` — 1.3.0 부터). 서버에서만 올 수 있는 것은 목록에서 빠진 은퇴 클립뿐이다.
+ *   ⚠ 지금 것까지 주던 갈래는 그 칸만 읽던 옛 앱(1.2.16, 코덱스 #977)을 위해서였고, 1.3.0 강제 업데이트(`lib/app-version.ts`
+ *   의 `minSupported`) 뒤 2026-12-18 에 지웠다. 시스템 스톡은 전역 카탈로그(소유자가 `SYSTEM_VOICE_LIBRARY_USER_ID`)라
+ *   남의 개인정보가 아니다. 상한을 둔다.
  * ⚠ **`greeting` 은 버킷이 아니다** — 목소리 미리듣기용 자기소개라 알람 테마가 될 수 없다
  *   (`FREE_BUCKET_CATEGORIES` 로 거른다). 힌트로 주면 앱이 그 값을 `bucketId` 에 적고 그 알람이 소개 문구로 운다.
  *   앱이 목록에서 만드는 힌트도 같은 이유로 무료 테마만 담는다(`FreeBucketOrder` / `FreeBucket.order`).
@@ -1490,27 +1490,23 @@ export interface LegacyBucketHint {
 export async function findLegacyBucketHints(db: Client): Promise<LegacyBucketHint[]> {
   const categories = [...FREE_BUCKET_CATEGORIES];
   const placeholders = inPlaceholders(categories);
-  // 은퇴 프리셋 갈래의 상한. 교체 회차 하나가 (버킷 4종 × 목소리 4 × 언어 3) ≈ 228개다.
+  // 상한. 교체 회차 하나가 (버킷 4종 × 목소리 4 × 언어 3) ≈ 228개다.
   // 회차가 쌓여도 응답이 무한정 커지지 않게 최근 것부터 자른다 — 옛 회차의 클립을 아직
   // 물고 있는 기기는 그 사이 강제 업데이트로 이미 갈아탔다.
   const RETIRED_HINT_LIMIT = 400;
-  const systemPresets = `SELECT m.id AS message_id, m.category AS category, m.language AS language
+  const retired = await db.execute({
+    sql: `SELECT m.id AS message_id, m.category AS category, m.language AS language
             FROM messages m
             JOIN voice_profiles vp ON vp.id = m.voice_profile_id
            WHERE COALESCE(m.is_preset, 0) = 1
              AND COALESCE(vp.is_system, 0) = 1
-             AND m.category IN (${placeholders})`;
-  // ① 지금 쓰는 것(옛 앱용 — 위 머리말).
-  const active = await db.execute({
-    sql: `${systemPresets} AND m.retired_at IS NULL ORDER BY m.category, m.language, m.id`,
-    args: categories,
-  });
-  // ② 은퇴한 것 — 최근 것부터 상한까지.
-  const retired = await db.execute({
-    sql: `${systemPresets} AND m.retired_at IS NOT NULL ORDER BY m.retired_at DESC LIMIT ?`,
+             AND m.category IN (${placeholders})
+             AND m.retired_at IS NOT NULL
+           ORDER BY m.retired_at DESC
+           LIMIT ?`,
     args: [...categories, RETIRED_HINT_LIMIT],
   });
-  return [...active.rows, ...retired.rows].map((row) => ({
+  return retired.rows.map((row) => ({
     messageId: String(row.message_id),
     category: String(row.category),
     language: String(row.language ?? 'ko'),
