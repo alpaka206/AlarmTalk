@@ -244,7 +244,7 @@
 
 일반 오류 헬퍼는 글에 한글이 있는지가 아니라 **사용자에게 보여줄 문구로 만든 출처**인지 본다.
 Android는 `UserFacingException`(원인 예외 안의 것도 포함), iOS는 `AppUserFacingError`의
-`userFacingDescription`만 언어와 무관하게 표시한다. iOS의 URL 오류는 `NSURLErrorDomain`에
+`errorDescription`만 언어와 무관하게 표시한다. iOS의 URL 오류는 `NSURLErrorDomain`에
 `NSLocalizedDescriptionKey`가 실제로 채워진 경우만, StoreKit 구매 오류는 시스템의 현지화된
 `Product.PurchaseError.errorDescription`을 쓴다. StoreKit 네트워크 오류는 앱의 네트워크 문구로,
 나머지 시스템·개발자 오류는 화면 폴백으로 바꾼다. 취소 여부는 문구 판정보다 먼저 확인한다.
