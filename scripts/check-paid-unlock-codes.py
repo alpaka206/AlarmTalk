@@ -130,6 +130,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, List, Sequence, Tuple
 
+from localization_lexers import blank_comments, string_end
+
 ROOT = Path(__file__).resolve().parents[1]
 
 # ── 어휘 (a)·(c) ─────────────────────────────────────────────────────────────────────────────
@@ -376,100 +378,19 @@ def app_string_files(root: Path) -> Iterator[Tuple[str, Path]]:
 
 
 # ── (b) 코드 ───────────────────────────────────────────────────────────────────────────────
-def string_end(text: str, i: int) -> int:
-    """`text[i]` 에서 시작한 문자열 리터럴이 끝난 다음 위치. 세 겹 따옴표(여러 줄 문자열)도 다룬다."""
-    n = len(text)
-    if text.startswith('"""', i):
-        end = text.find('"""', i + 3)
-        return n if end == -1 else end + 3
-    quote = text[i]
-    j = i + 1
-    while j < n:
-        if text[j] == "\\":
-            j += 2
-            continue
-        if text[j] == quote:
-            return j + 1
-        if text[j] == "\n" and quote != "`":
-            return j  # 닫히지 않은 한 줄 문자열 — 줄 끝에서 멈춘다
-        j += 1
-    return n
-
-
+# 이 글자(또는 글의 처음) 뒤의 `/` 는 TS 정규식 리터럴이다 — 그 안의 `//` 를 주석으로 읽지 않는다.
 REGEX_PRECEDERS = set("(,=:[!&|?{};+-*%<>~^")
-
-
-def regex_end(text: str, i: int) -> int:
-    """TS 정규식 리터럴 `/…/` 이 끝난 다음 위치(문자 클래스 안의 `/` 는 끝이 아니다)."""
-    n = len(text)
-    j = i + 1
-    in_class = False
-    while j < n:
-        ch = text[j]
-        if ch == "\\":
-            j += 2
-            continue
-        if ch == "\n":
-            return j
-        if ch == "[":
-            in_class = True
-        elif ch == "]":
-            in_class = False
-        elif ch == "/" and not in_class:
-            return j + 1
-        j += 1
-    return n
-
-
-def blank_comments(text: str, nested: bool, regex_literals: bool) -> str:
-    """주석을 공백으로 지운다(줄바꿈·길이는 그대로 — 줄 번호가 맞는다). 문자열·정규식 안의 `//`·`/*` 는 주석이 아니다."""
-    out = list(text)
-    n = len(text)
-
-    def blank(start: int, end: int) -> None:
-        for k in range(start, end):
-            if out[k] != "\n":
-                out[k] = " "
-
-    def previous_significant(i: int) -> str:
-        k = i - 1
-        while k >= 0 and text[k] in " \t\r\n":
-            k -= 1
-        return text[k] if k >= 0 else ""
-
-    i = 0
-    while i < n:
-        if text.startswith("//", i):
-            end = text.find("\n", i)
-            end = n if end == -1 else end
-            blank(i, end)
-            i = end
-        elif text.startswith("/*", i):
-            depth, j = 1, i + 2
-            while j < n and depth > 0:
-                if nested and text.startswith("/*", j):
-                    depth += 1
-                    j += 2
-                elif text.startswith("*/", j):
-                    depth -= 1
-                    j += 2
-                else:
-                    j += 1
-            blank(i, j)
-            i = j
-        elif text[i] in "\"'`":
-            i = string_end(text, i)
-        elif regex_literals and text[i] == "/" and (previous_significant(i) in REGEX_PRECEDERS or previous_significant(i) == ""):
-            i = regex_end(text, i)
-        else:
-            i += 1
-    return "".join(out)
 
 
 def strip_comments(text: str, language: str) -> str:
     if language == "json":
         return text
-    return blank_comments(text, nested=language in ("swift", "kotlin"), regex_literals=language == "ts")
+    return blank_comments(
+        text,
+        nested=language in ("swift", "kotlin"),
+        quotes="\"'`",
+        regex_preceders=REGEX_PRECEDERS if language == "ts" else None,
+    )
 
 
 def code_files(root: Path) -> Iterator[Tuple[Path, str]]:
