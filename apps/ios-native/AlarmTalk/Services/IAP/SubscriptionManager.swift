@@ -518,7 +518,7 @@ final class SubscriptionManager: ObservableObject {
     /// 알람은 옛 스냅샷을 읽어 기본 톤으로 강등**된다. 예약 시점 게이트는 StoreKit 을
     /// 직접 못 보므로 이 캐시가 그 경로의 유일한 근거다.
     private func persistStoreEntitlement(until: Date?) {
-        let entitled = currentTier.meetsOrExceeds(.personal)
+        let entitled = currentTier.isPaid
         // 문이 계정·토큰 에폭을 본다 — 여기서 계정을 다시 읽지 않는다.
         // 결과를 **일부러 버린다**: 이 함수의 마지막 문장이고 뒤따르는 상태 발행이 없다.
         // 거절은 '그 사이 세션이 바뀌었다' 는 뜻이라 그대로 두는 것이 맞다.
@@ -608,7 +608,7 @@ final class SubscriptionManager: ObservableObject {
             if let expires = transaction.expirationDate, expires > (scan.latestExpiry ?? .distantPast) {
                 scan.latestExpiry = expires
             }
-            if plan.planTier.tierOrder > scan.tier.tierOrder { scan.tier = plan.planTier }
+            if plan.planTier.isPaid { scan.tier = .personal }
         }
         return scan
     }
@@ -631,7 +631,7 @@ final class SubscriptionManager: ObservableObject {
         guard order == persistGeneration else { return }
         // 임자 미상만 있으면 아무것도 확정하지 않는다(인스턴스 경로와 같은 규칙).
         if scan.productIDs.isEmpty && scan.hasUnattributed { return }
-        let entitled = scan.tier.meetsOrExceeds(.personal)
+        let entitled = scan.tier.isPaid
         // 위와 같은 이유로 결과를 **일부러 버린다** — 함수의 마지막 문장이다.
         _ = writer.write(accessTicket, "storekit revalidate") {
             $0.storePlanKey = entitled ? scan.tier.rawValue : nil

@@ -2135,7 +2135,7 @@ struct AlarmEditorSheet: View {
     /// `authSession == null` 로 판별하듯, 세션 유무를 discriminator 로 쓴다.
     var planAccess: PlanAccess {
         guard auth.session != nil else { return .loggedOut }
-        return currentPlan.meetsOrExceeds(.personal) ? .paid : .free
+        return currentPlan.isPaid ? .paid : .free
     }
 
     /// 로그아웃 상태에서만 음성 모드를 통째로 막는다 (재생 방식 picker + 저장/로드 시

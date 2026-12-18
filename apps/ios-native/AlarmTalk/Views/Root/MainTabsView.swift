@@ -94,7 +94,7 @@ struct MainTabsView: View {
             selected: nil,
             readyOwn: readyOwn,
             lastUsedID: voiceStudio.lastUsedVoiceId,
-            freeTier: auth.session != nil && !plan.meetsOrExceeds(.personal)
+            freeTier: auth.session != nil && !plan.isPaid
         )
     }
 

@@ -158,7 +158,7 @@ enum PaidVoiceGate {
         storeTier: PlanTier,
         user: AuthUser?
     ) -> AccessSnapshot {
-        let storeEntitled = storeTier.meetsOrExceeds(.personal)
+        let storeEntitled = storeTier.isPaid
         return AccessSnapshot(
             subscriptionResponse: subscriptionResponse,
             storePlanKey: storeEntitled ? storeTier.rawValue : nil,

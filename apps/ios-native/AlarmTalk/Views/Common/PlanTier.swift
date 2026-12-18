@@ -31,15 +31,8 @@ enum PlanTier: String, CaseIterable, Codable, Equatable {
         return PlanTier.personal.localizedDisplayLabel(bundle: bundle)
     }
 
-    /// 현재 플랜이 `required` 이상의 권한을 가지는지. 개인 > 무료.
-    func meetsOrExceeds(_ required: PlanTier) -> Bool {
-        Self.tierOrder[self] ?? 0 >= Self.tierOrder[required] ?? 0
-    }
-
-    private static let tierOrder: [PlanTier: Int] = [
-        .free: 0,
-        .personal: 1,
-    ]
+    /// 유료(플러스) 등급인가. 등급이 둘뿐이라 순서표 없이 이것 하나로 비교한다(2026-12-18 — `meetsOrExceeds`·`tierOrder` 정리).
+    var isPaid: Bool { self == .personal }
 
     /// `AuthUser.plan` 또는 `BillingPlan.key` 등에서 받은 문자열을 안전하게 매핑.
     /// 알 수 없는 값은 `.free` 로 폴백. 유료 목록은 `PaidPlans`(shared `PAID_USER_PLANS`·`PAID_PLAN_TYPES` 와 같다 —
@@ -94,9 +87,8 @@ enum PlanTier: String, CaseIterable, Codable, Equatable {
                 candidates.append(PlanTier.from(userPlan))
             }
         }
-        return candidates.max { lhs, rhs in
-            (tierOrder[lhs] ?? 0) < (tierOrder[rhs] ?? 0)
-        } ?? .free
+        // 후보 중 가장 높은 등급 — 둘뿐이라 하나라도 유료면 유료다.
+        return candidates.contains(where: \.isPaid) ? .personal : .free
     }
 
     /// 세션 사용자로 등급을 본다. 편집기·목소리 등록처럼 **쓸 수 있는가** 를 묻는 자리가 쓴다.

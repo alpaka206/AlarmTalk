@@ -1068,7 +1068,7 @@ struct AlarmTalkApp: App {
         // 남긴 채 plan 만 회수)에서 이 자리가 유료로 읽혀 **잠그지 않을 뿐 아니라 아래 복원
         // 갈래로 빠져 이미 잠긴 알람까지 되돌렸다.** 되돌릴 수 없는 판단은 판정기가 한다.
         // 스토어는 지금 StoreKit 이 들고 있는 값이 곧 1단이라 따로 본다(기한 불필요).
-        let storeSaysPaid = subscriptions.currentTier.meetsOrExceeds(.personal)
+        let storeSaysPaid = subscriptions.currentTier.isPaid
         let snapshot = AccessSnapshot(
             subscriptionResponse: billing.subscription,
             storePlanKey: nil,
