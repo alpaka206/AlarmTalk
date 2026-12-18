@@ -2,9 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { getDB } from '../lib/db';
 import {
-  cancelActiveSubscriptionsForUser,
   cancelSubscriptionImmediate,
-  clearPaidVoiceRetention,
   findActiveSubscriptionsByUserPk,
   findStoreTransactionsForSubscriptions,
   scheduleCancelAtPeriodEnd,
@@ -19,170 +17,13 @@ import {
   playManageUrl,
   playRevokeSubscription,
 } from '../lib/play-subscriptions';
-import type { DbExecutor } from '../lib/transactions';
 import { withWriteTransaction } from '../lib/transactions';
-import { PAID_PLAN_TYPES, planTypeToUserPlan } from '../lib/billing-helpers';
 import { jsonError } from '../lib/api-error';
 
 const billingMutation = new Hono<AppEnv>();
 
-interface BillablePlan {
-  id: string;
-  key: string;
-  name: string;
-  plan_type: string;
-  period_days: number;
-  price_krw: number;
-}
-
-interface CreatedSubscription {
-  id: string;
-  user_id: string;
-  plan_id: string;
-  status: 'active';
-  starts_at: string;
-  expires_at: string;
-}
-
-function isBillingStubEnabled(env: Partial<AppEnv['Bindings']> | undefined): boolean {
-  // production 에서는 BILLING_STUB_ENABLED 값과 무관하게 항상 비활성한다.
-  // (env 오설정 하나로 /checkout·/change-plan 이 무결제 유료지급 디스펜서가 되는 것 차단.)
-  if (env?.ENVIRONMENT === 'production') return false;
-  if (env?.BILLING_STUB_ENABLED === 'true' || env?.BILLING_STUB_ENABLED === '1') return true;
-  if (env?.BILLING_STUB_ENABLED === 'false' || env?.BILLING_STUB_ENABLED === '0') return false;
-  return env?.ENVIRONMENT !== 'production';
-}
-
-function normalizeBillablePlan(row: Record<string, unknown>): BillablePlan {
-  return {
-    id: String(row.id),
-    key: String(row.key),
-    name: String(row.name),
-    plan_type: String(row.plan_type),
-    period_days: Number(row.period_days) || 30,
-    price_krw: Number(row.price_krw) || 0,
-  };
-}
-
-function planResponse(plan: BillablePlan) {
-  return {
-    id: plan.id,
-    key: plan.key,
-    name: plan.name,
-    plan_type: plan.plan_type,
-    period_days: plan.period_days,
-    price_krw: plan.price_krw,
-  };
-}
-
-async function createPaidSubscription(
-  db: DbExecutor,
-  params: {
-    userPk: string;
-    plan: BillablePlan;
-    startsAt: Date;
-  },
-): Promise<CreatedSubscription> {
-  const startsAtIso = params.startsAt.toISOString();
-  const expiresAt = new Date(
-    params.startsAt.getTime() + params.plan.period_days * 24 * 60 * 60 * 1000,
-  );
-  const expiresAtIso = expiresAt.toISOString();
-  const subscriptionId = crypto.randomUUID();
-
-  await db.execute({
-    sql: `INSERT INTO subscriptions (id, user_id, plan_id, status, starts_at, expires_at)
-          VALUES (?, ?, ?, 'active', ?, ?)`,
-    args: [subscriptionId, params.userPk, params.plan.id, startsAtIso, expiresAtIso],
-  });
-
-  await db.execute({
-    sql: `UPDATE users SET plan = ? WHERE id = ?`,
-    args: [planTypeToUserPlan(params.plan.plan_type), params.userPk],
-  });
-
-  // 재구독(스텁 결제 성공) — 예약된 유료 음성 보관 삭제를 해제한다.
-  await clearPaidVoiceRetention(db, params.userPk);
-
-  return {
-    id: subscriptionId,
-    user_id: params.userPk,
-    plan_id: params.plan.id,
-    status: 'active',
-    starts_at: startsAtIso,
-    expires_at: expiresAtIso,
-  };
-}
-
-billingMutation.post('/checkout', async (c) => {
-  if (!isBillingStubEnabled(c.env)) {
-    return jsonError(c, 409, 'CHECKOUT_DISABLED', 'Checkout is disabled for this build.');
-  }
-
-  const db = getDB(c.env);
-
-  const body = await c.req
-    .json<{ plan_key?: unknown; gift?: unknown }>()
-    .catch((): { plan_key?: unknown; gift?: unknown } => ({
-      plan_key: undefined,
-      gift: undefined,
-    }));
-
-  // ⚠ **선물 결제(`gift: true`)는 2026-10-14 에 없앴다 — 되살리지 말 것**(App Store 심사 지침 3.1.1,
-  //   두 번째 반려 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 받는 사람이 코드를 쳐서 유료 기능을 여는 선물 코드를
-  //   찍어 내던 갈래다 — dev 스텁이라도 남겨 두면 발급 경로가 하나 살아 있는 셈이라, 아무것도 읽기
-  //   전에 거절한다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
-  if (body.gift === true) {
-    return jsonError(c, 400, 'INVALID_REQUEST', 'Gift checkout is no longer available');
-  }
-
-  const planKey = typeof body.plan_key === 'string' ? body.plan_key.trim() : '';
-  if (!planKey) {
-    return jsonError(c, 400, 'PLAN_KEY_REQUIRED', 'plan_key is required');
-  }
-
-  const planRes = await db.execute({
-    sql: `SELECT id, key, name, plan_type, period_days, price_krw, is_active
-          FROM plans WHERE key = ?`,
-    args: [planKey],
-  });
-  if (planRes.rows.length === 0) {
-    return jsonError(c, 400, 'PLAN_NOT_FOUND', 'Plan not found');
-  }
-  const plan = planRes.rows[0]!;
-  if (Number(plan.is_active) !== 1) {
-    return jsonError(c, 400, 'PLAN_INACTIVE', 'Plan is inactive');
-  }
-
-  const planType = String(plan.plan_type);
-  if (!PAID_PLAN_TYPES.has(planType)) {
-    return jsonError(c, 400, 'FREE_NOT_BILLABLE', 'Free plan is not billable');
-  }
-
-  // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
-  const userPk = c.get('userIdPK');
-
-  const billablePlan = normalizeBillablePlan(plan);
-  const subscription = await withWriteTransaction(db, async (tx) => {
-    const startsAt = new Date();
-    await cancelActiveSubscriptionsForUser(tx, userPk, startsAt, { deleteVoiceData: false });
-
-    return createPaidSubscription(tx, {
-      userPk,
-      plan: billablePlan,
-      startsAt,
-    });
-  });
-
-  return c.json({
-    success: true,
-    checkout_stub: true,
-    subscription,
-    plan: planResponse(billablePlan),
-  });
-});
-
-// ⚠ **운영자가 코드를 찍어 내던 dev 라우트 `POST /billing/test-codes` 는 2026-10-14 에 지웠다 — 되살리지 말 것.**
+// ⚠ **dev 스텁 결제 `POST /billing/checkout` 은 2026-12-18 에, 운영자가 코드를 찍어 내던 dev 라우트
+//   `POST /billing/test-codes` 는 2026-10-14 에 지웠다 — 되살리지 말 것.** 두 앱 모두 부르지 않는다.
 //   App Store 심사 지침 3.1.1 이 '코드로 유료 기능을 연다' 를 두 번 반려했다(1.2.11 프로모 코드, 1.2.12 선물
 //   코드 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 테스트 계정의 이용권은 `scripts/apply-dev-plan.ts` 로, 할인·무료 이용은
 //   스토어 오퍼 코드로 준다.

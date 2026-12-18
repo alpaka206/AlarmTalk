@@ -109,9 +109,14 @@ describe('에러 코드 목록', () => {
     }
     // 미들웨어·전역 핸들러가 내는 코드는 리터럴이 아닌 자리에도 있어 예외로 둔다.
     const emittedElsewhere = new Set(['INTERNAL_ERROR']);
-    // 옛 앱(1.2.x)의 알람 올리기(`POST/PATCH/DELETE /alarm`)만 내던 코드 — 1.3 강제 업데이트 뒤 라우트를 지웠지만
-    // 목록에서는 일부러 지우지 않았다(코드는 계약이다). 다른 라우트가 다시 쓰면 여기서 뺀다.
-    const retiredWithAlarmRoutes = new Set([
+    // 지운 라우트만 내던 코드 — 옛 앱(1.2.x)의 알람 올리기(`POST/PATCH/DELETE /alarm`, 1.3 강제 업데이트 뒤)와 dev 스텁
+    // 결제(`POST /billing/checkout`). 라우트는 지웠지만 목록에서는 일부러 지우지 않았다(코드는 계약이다).
+    // 다른 라우트가 다시 쓰면 여기서 뺀다.
+    const retiredWithRemovedRoutes = new Set([
+      'CHECKOUT_DISABLED',
+      'FREE_NOT_BILLABLE',
+      'PLAN_INACTIVE',
+      'PLAN_KEY_REQUIRED',
       'INVALID_ALARM_ID',
       'INVALID_ALARM_MODE',
       'INVALID_CHEER_SETTING',
@@ -125,10 +130,10 @@ describe('에러 코드 목록', () => {
       'NOT_CONNECTED',
       'REQUIRED_FIELDS_MISSING',
     ]);
-    for (const code of retiredWithAlarmRoutes) {
-      expect(used.has(code), `${code} 를 다시 내보내면 retiredWithAlarmRoutes 에서 뺀다`).toBe(false);
+    for (const code of retiredWithRemovedRoutes) {
+      expect(used.has(code), `${code} 를 다시 내보내면 retiredWithRemovedRoutes 에서 뺀다`).toBe(false);
     }
-    const unused = ERROR_CODES.filter((c) => !used.has(c) && !emittedElsewhere.has(c) && !retiredWithAlarmRoutes.has(c));
+    const unused = ERROR_CODES.filter((c) => !used.has(c) && !emittedElsewhere.has(c) && !retiredWithRemovedRoutes.has(c));
     expect(unused).toEqual([]);
   });
 });

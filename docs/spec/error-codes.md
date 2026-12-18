@@ -49,7 +49,8 @@
 지웠다 — 옛 앱의 올리기(`POST/PATCH/DELETE /alarm`)는 형식만 보고 저장 없이 되돌려 주므로 그 코드를 받을 일이 없다
 ([alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」). 그 경로가 내던 형식 코드(`INVALID_ALARM_ID`·
 `REQUIRED_FIELDS_MISSING`·칸 검사의 `INVALID_*`)와 `NOT_CONNECTED` 는 1.3 강제 업데이트 뒤 그 라우트를 지운 뒤에도(2026-12-18)
-목록에 남겼다 — 위 원칙의 예외로, 사용 검사는 `test/error-codes.test.ts` 의 `retiredWithAlarmRoutes` 로 비켜 간다. 두 앱의 문구 표에서도 `ALARM_NOT_FOUND` 를
+목록에 남겼다. dev 스텁 결제(`POST /billing/checkout`, 2026-12-18)만 내던 `CHECKOUT_DISABLED`·`PLAN_KEY_REQUIRED`·
+`PLAN_INACTIVE`·`FREE_NOT_BILLABLE` 도 같다 — 위 원칙의 예외로, 사용 검사는 `test/error-codes.test.ts` 의 `retiredWithRemovedRoutes` 로 비켜 간다. 두 앱의 문구 표에서도 `ALARM_NOT_FOUND` 를
 뺐다(안드로이드 `api_error_alarm_not_found`, iOS `APIErrorMessages`. 목소리 화면의 `knownErrorCodes` 목록은 2026-12-17 에 통째로 지웠다).
 
 ## 3. 기록은 전부, 경보는 골라서

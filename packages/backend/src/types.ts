@@ -160,7 +160,6 @@ export interface Env {
    */
   ADMIN_AD_PUSH_ENABLED?: string;
   INIT_DB_SECRET?: string;
-  BILLING_STUB_ENABLED?: string;
   SENTRY_DSN?: string;
   VOICE_BUCKET?: R2Bucket;
   // `PERSO_API_KEY` 는 없앴다(2026-12-07) — 랜딩 이벤트 페이지와 그 라우트를 지웠다. 워커에 남은 값은 읽지 않는다.

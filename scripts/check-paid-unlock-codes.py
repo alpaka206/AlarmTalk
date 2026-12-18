@@ -46,9 +46,9 @@ App Store 가 심사 지침 3.1.1("인앱 결제가 아닌 수단으로 기능�
     - 뺀 것: `packages/backend/src/lib/migrations.ts`(지난 마이그레이션의 SQL 은 고칠 수 없는 이력이다)와 테스트 소스
       (`src/test`·`src/androidTest`·`AlarmTalkTests`·`AlarmTalkUITests`·`packages/*/test` — 회귀 테스트가 `GIFT-` 를 넣어
       거절을 확인한다). 테스트는 처음부터 대상 경로에 없다.
-    - 남겨 둔 것은 「선물 식별자」 에 **걸리고**, 허용 목록에 줄마다 이유와 함께 있다: dev 스텁 `POST /billing/checkout`
-      이 옛 요청의 `gift: true` 를 읽어서 거절하는 자리(`body.gift` 와 그 거절 문구). 이력 표 `apple_gift_deliveries` 는
-      마이그레이션 #131 이 지웠다.
+    - 남겨 둔 것은 「선물 식별자」 에 **걸리고**, 허용 목록에 줄마다 이유와 함께 둔다 — 지금은 비어 있다(dev 스텁
+      `POST /billing/checkout` 이 `gift: true` 를 읽어서 거절하던 줄은 그 라우트와 함께 2026-12-18 에 지웠다). 이력 표
+      `apple_gift_deliveries` 는 마이그레이션 #131 이 지웠다.
 (c) **스토어 문구 원본** — 「어휘」 를 찾는다. `docs/product/app-store-listing.md`·`play-store-listing.md` 는 올리는 값을
     펜스 블록(```text·```diff)과, 이름·제목·부제·짧은 설명 절의 표에 둔다. 그 둘만 본다 — 같은 파일의 「지금 상태」
     같은 설명문은 지운 문장을 인용하는 이력이라 보지 않는다. 새 칸을 설명문에 적으면 이 검사가 못 본다 — 올리는 값은
@@ -254,22 +254,9 @@ class Allow:
         return hit.path == self.path and hit.term == self.term and self.where in hit.where
 
 
-_CHECKOUT_GIFT_REJECTION = (
-    "dev 스텁 `POST /billing/checkout` 이 옛 요청의 `gift: true` 를 **읽어서 거절하는** 자리다(400 `INVALID_REQUEST` — "
-    "선물 결제는 2026-10-14 에 없앴다). 필드를 읽지 않으면 옛 앱의 선물 요청이 일반 결제로 흘러간다. 이 거절을 없애면 "
-    "이 줄들도 지운다."
-)
-
-ALLOWLIST: Tuple[Allow, ...] = tuple(
-    Allow(path="packages/backend/src/routes/billing-mutation.ts", where=fragment, term="선물 식별자", reason=_CHECKOUT_GIFT_REJECTION)
-    for fragment in (
-        "gift?: unknown }>()",
-        "gift?: unknown } => ({",
-        "gift: undefined,",
-        "if (body.gift === true) {",
-        "'Gift checkout is no longer available'",
-    )
-)
+# 지금은 비어 있다 — dev 스텁 결제(`POST /billing/checkout`)가 옛 요청의 `gift: true` 를 읽어서 거절하던 줄들이 있었는데,
+# 그 라우트를 2026-12-18 에 지웠다. 남길 이유가 생기면 줄마다 이유와 함께 더한다.
+ALLOWLIST: Tuple[Allow, ...] = ()
 
 
 def excerpt(text: str, start: int, end: int, width: int = 40) -> str:

@@ -362,7 +362,8 @@ iOS 1.2.11(빌드 8)이 App Store 심사 지침 **3.1.1**("인앱 결제가 아�
   - 발급한 코드 목록(`GET /billing/vouchers`)과 공유할 코드(`POST /billing/vouchers/family-share`)는 INV- 만 돌려줬다
     — 옛 GIFT- 행이 남아 있어도 옛 앱의 목록·공유 화면에 나오지 않았다(2026-10-14 2차). 2026-10-20 부터 목록은 언제나
     빈 배열이고 공유 라우트는 없다.
-  - dev 스텁 `POST /billing/checkout` 의 `gift: true` 는 400 `INVALID_REQUEST` 다. 운영자가 코드를 찍어 내던 dev 라우트
+  - dev 스텁 `POST /billing/checkout`(그 `gift: true` 는 400 `INVALID_REQUEST` 였다)은 2026-12-18 에 통째로 지웠다 —
+    테스트 계정의 이용권은 `packages/backend/scripts/apply-dev-plan.ts` 로 준다. 운영자가 코드를 찍어 내던 dev 라우트
     `POST /billing/test-codes` 는 지웠다(그 코드는 주인 구독이 없어 등록조차 안 됐고, 되게 고치면 운영자 코드로 이용권을
     여는 1.2.11 반려의 모양이 된다). 에러 코드 `FORBIDDEN`·`INVALID_COUNT`·`INVALID_DAYS` 는 그 라우트만 냈다.
   - 에러 코드 `GIFT_PERSONAL_ONLY`·`INVALID_GIFT_PLAN` 과, 선물 확정 갈래만 내던 `PURCHASE_NOT_COMPLETED` 는

@@ -51,7 +51,7 @@
 | 코드 | 의미 | HTTP | 위치 |
 |---|---|---|---|
 | `USER_NOT_FOUND` | 인증 주체/대상 사용자를 DB 에서 찾을 수 없음 | 404 | `routes/user.ts`, `billing-*.ts` |
-| `INVALID_REQUEST` | 요청 바디 파싱/검증 실패(결제 계열). dev 스텁 `POST /billing/checkout` 의 `gift: true` 도 여기다(선물 폐지 — 2026-10-14) | 400 | `routes/billing-google.ts`, `routes/billing-mutation.ts` |
+| `INVALID_REQUEST` | 요청 바디 파싱/검증 실패(결제 계열) | 400 | `routes/billing-google.ts` |
 | `INVALID_JSON` | JSON 본문 파싱 실패 | 400 | `routes/user.ts`, `push.ts`, `events.ts` |
 | `JSON_BODY_REQUIRED` | JSON 본문 필요 | 400 | `routes/voice-profile.ts` |
 | `ADMIN_UNCONFIGURED` | 관리자 콘솔 미구성(`ADMIN_SECRET` 없음) | 503 | `routes/admin.ts` |
@@ -134,11 +134,11 @@
 | `TRANSACTION_ACCOUNT_MISMATCH` | 구매의 `obfuscatedAccountId` 가 다른 계정 | 403 | `routes/billing-google.ts` |
 | `TRANSACTION_ACCOUNT_UNVERIFIED` | 구매에 계정 식별자가 없어 귀속 확인 불가 | 403 | `routes/billing-google.ts` |
 | `TRANSACTION_OWNED_BY_OTHER_USER` | 다른 계정에 이미 귀속된 트랜잭션 | 409 | `lib/store-billing.ts`(→ `billing-google.ts`) |
-| `CHECKOUT_DISABLED` | dev 스텁 체크아웃이 꺼져 있음(prod 는 늘 이것). 두 앱 모두 이 라우트를 부르지 않아 문구가 없다 — 안드로이드의 '초대 코드를 등록해 주세요' 안내는 2026-10-14 에 지웠다(코드로 결제를 대신하라는 말이라 3.1.1) | 409 | `routes/billing-mutation.ts` |
-| `PLAN_KEY_REQUIRED` | plan_key 필요 | 400 | `routes/billing-mutation.ts` |
+| `CHECKOUT_DISABLED` | dev 스텁 체크아웃이 꺼져 있음(prod 는 늘 이것). 두 앱 모두 이 라우트를 부르지 않아 문구가 없다 — 안드로이드의 '초대 코드를 등록해 주세요' 안내는 2026-10-14 에 지웠다(코드로 결제를 대신하라는 말이라 3.1.1) | 409 | 지운 라우트(`/billing/checkout`, 2026-12-18) |
+| `PLAN_KEY_REQUIRED` | plan_key 필요 | 400 | 지운 라우트(`/billing/checkout`) |
 | `PLAN_NOT_FOUND` | 플랜 미존재 | 400 | `routes/billing-*.ts` |
-| `PLAN_INACTIVE` | 비활성 플랜 | 400 | `routes/billing-mutation.ts` |
-| `FREE_NOT_BILLABLE` | 무료 플랜은 결제 대상 아님 | 400 | `routes/billing-mutation.ts` |
+| `PLAN_INACTIVE` | 비활성 플랜 | 400 | 지운 라우트(`/billing/checkout`) |
+| `FREE_NOT_BILLABLE` | 무료 플랜은 결제 대상 아님 | 400 | 지운 라우트(`/billing/checkout`) |
 | `INVALID_CANCEL_MODE` | 해지 mode 가 `at_period_end`/`immediate` 아님 | 400 | `routes/billing-mutation.ts` |
 | `NO_ACTIVE_SUBSCRIPTION` | 활성 구독 없음(취소 대상 없음) | 404 | `routes/billing-mutation.ts` |
 | `PLAY_CANCEL_FAILED` | Play 구독 해지 실패(+`manage_url`) | 502 | `routes/billing-mutation.ts` |
