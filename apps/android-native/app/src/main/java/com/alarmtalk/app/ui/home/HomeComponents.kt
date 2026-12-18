@@ -45,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alarmtalk.app.data.AlarmEntity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 
 // 알람 탭 헤더 — '알람' 제목 대신 상태 한 줄(다음 알람/꺼짐/없음)을 헤드라인으로 승격한다.
 @Composable
@@ -352,6 +354,38 @@ internal fun DeleteAccountConfirmDialog(
  * 뒤로가기 줄에 붙어 보였다. 화면마다 본문 위에 여백을 따로 더하지 말 것 — 다시 화면마다 달라진다.
  */
 internal val WakerTopBarBottomGap = 24.dp
+
+/** 편집기 하위 pane(목소리 출력·문구·알람음·진동)의 상단바 위 여백 — iOS `PaneScaffold` 와 맞춘 값. */
+internal val EditorPaneTopPadding = 24.dp
+
+/** 설정 하위 화면(설정·동의 내역·오픈소스·법무 문서)의 상단바 위 여백. */
+internal val SettingsSubScreenTopPadding = 12.dp
+
+/**
+ * 하위 전체화면의 뼈대 — 탭과 같은 홈 그라데이션 바탕(진입 때 배경 톤이 튀지 않게) + [WakerTopBar] + 그 아래 본문.
+ *
+ * ⚠ **상단바는 본문(목록) 밖에 고정한다.** 목록 안에 두면 스크롤과 함께 사라져 뒤로가기에 닿으려면 맨 위로 돌아와야 한다
+ * (iOS 는 네비게이션 바라 늘 남는다). 상단바에는 배경을 깔지 않는다 — 그라데이션이 그대로 비쳐야 한다.
+ * [contentPadding] 은 바탕을 칠한 **뒤에** 건다 — 바탕은 시스템 바 뒤까지 깔리고 상단바·본문만 안쪽으로 들어온다.
+ */
+@Composable
+internal fun GradientSubScreen(
+    title: String,
+    onBack: () -> Unit,
+    topPadding: androidx.compose.ui.unit.Dp,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(homeGradientBrush())
+            .padding(contentPadding),
+    ) {
+        WakerTopBar(title = title, onBack = onBack, modifier = Modifier.padding(top = topPadding))
+        content()
+    }
+}
 
 /**
  * 하위 화면의 **상단바** — 좌측 뒤로가기 + **가운데 제목**.

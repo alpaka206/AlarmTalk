@@ -35,31 +35,18 @@ class DynamicVoiceRefreshWorker(
             Log.i(TAG, "Voice refresh worker complete weatherVariants=$weatherVariants pending=$pending")
             Result.success()
         }.getOrElse { error ->
-            when (syncWorkerOutcome(error)) {
-                SyncWorkerOutcome.RETHROW -> throw error
-                SyncWorkerOutcome.SESSION_EXPIRED -> {
-                    // 폐기된 토큰으로는 날씨 변형을 받아 올 수 없다. 재시도 대신 세션을 끊고,
-                    // 다시 로그인하면 주기 실행이 알람 전까지 마저 메운다.
-                    endWorkerSession(
-                        error = error,
-                        context = applicationContext,
-                        sessionStore = sessionStore,
-                        expectedGeneration = startGeneration,
-                        usedToken = session.token,
-                        userId = session.user.id,
-                        workerName = "Dynamic voice refresh worker",
-                    )
-                    Result.success()
-                }
-                SyncWorkerOutcome.CONSENT_PENDING -> {
-                    Log.i(TAG, "Dynamic voice refresh worker deferred: consent not settled yet")
-                    Result.success()
-                }
-                SyncWorkerOutcome.RETRY -> {
-                    AlarmTalkLog.reportError("Dynamic voice refresh worker failed", error)
-                    Result.retry()
-                }
-            }
+            // 세션이 끝났으면(401 등): 폐기된 토큰으로는 날씨 변형을 받아 올 수 없다. 재시도 대신 세션을 끊고,
+            // 다시 로그인하면 주기 실행이 알람 전까지 마저 메운다.
+            finishSyncWorkerFailure(
+                error = error,
+                context = applicationContext,
+                sessionStore = sessionStore,
+                expectedGeneration = startGeneration,
+                usedToken = session.token,
+                userId = session.user.id,
+                workerName = "Dynamic voice refresh worker",
+                failureReport = "Dynamic voice refresh worker failed",
+            )
         }
     }
 }

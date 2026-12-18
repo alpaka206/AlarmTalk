@@ -108,8 +108,6 @@ class DefaultVoiceLockRepositoryTest {
         assertEquals("$TEST_SECOND_SYSTEM_VOICE_ID-weather-0", locked.ttsMessageId)
         assertTrue(locked.hasLockedPaidVoice())
         assertEquals(AlarmPlayModes.VOICE_ONLY, locked.preLockPlayMode)
-        // 잠금은 로컬만 고친다.
-        assertEquals(AlarmSyncStates.SYNCED, locked.syncState)
         // 보관본의 원래 오디오는 참조로 센다 — 다른 경로의 정리가 지우지 않게.
         assertTrue(dao.countByAudioCacheKey("stock_clone-weather-0") >= 1)
     }
@@ -205,8 +203,6 @@ class DefaultVoiceLockRepositoryTest {
         assertEquals(original.bucketId, restored.bucketId)
         assertNull(restored.preLockPlayMode)
         assertFalse(restored.hasLockedPaidVoice())
-        assertEquals(AlarmSyncStates.DIRTY, restored.syncState)
-        assertEquals("원격 id 는 그대로", "remote-1", restored.remoteAlarmId)
     }
 
     @Test

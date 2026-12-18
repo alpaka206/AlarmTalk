@@ -21,7 +21,7 @@ class RingInNoticeWiringTest {
 
     @Test
     fun `편집기 저장은 성공 갈래에서 저장된 행으로 알리고 실패는 그대로 둔다`() {
-        for (signature in listOf("internal fun MainViewModel.createAlarm(", "internal fun MainViewModel.updateAlarm(")) {
+        for (signature in listOf("internal fun MainViewModel.saveAlarm(")) {
             val body = functionBody(actions, signature)
             assertTrue("$signature 성공 갈래가 안내를 알리지 않는다", "noteRingInApplied(saved)" in blockAfter(body, ".onSuccess { saved ->"))
             assertFalse("$signature 실패 갈래가 안내를 건드린다", mentionsRingIn(blockAfter(body, ".onFailure { error ->")))

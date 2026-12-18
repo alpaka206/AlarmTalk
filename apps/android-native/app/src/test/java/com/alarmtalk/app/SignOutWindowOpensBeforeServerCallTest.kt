@@ -70,8 +70,8 @@ class SignOutWindowOpensBeforeServerCallTest {
         mapOf(
             "internal fun MainViewModel.login(" to "api.login(",
             "internal fun MainViewModel.register(" to "api.register(",
-            "internal fun MainViewModel.finishGoogleLogin(" to "api.loginGoogle(",
-            "internal fun MainViewModel.finishKakaoLogin(" to "api.loginKakao(",
+            // 구글·카카오는 같은 교환 길을 탄다 — 대기는 그 길에 있고, 두 입구가 그 길로 보내는지는 아래에서 본다.
+            "private fun MainViewModel.exchangeSocialToken(" to "request()",
         ).forEach { (header, request) ->
             assertOrderInBody(
                 source = authActions,
@@ -80,6 +80,13 @@ class SignOutWindowOpensBeforeServerCallTest {
                 second = request,
                 why = "앞선 로그아웃의 폐기가 이 요청 뒤에 처리되면 방금 받은 세션이 401 로 죽는다.",
             )
+        }
+        mapOf(
+            "internal fun MainViewModel.finishGoogleLogin(" to "api.loginGoogle(",
+            "internal fun MainViewModel.finishKakaoLogin(" to "api.loginKakao(",
+        ).forEach { (header, request) ->
+            val body = bodyOf(authActions, header)
+            assertTrue("$header 가 공통 교환 길로 보내지 않는다.", body.contains("exchangeSocialToken(") && body.contains(request))
         }
         val wait = bodyOf(authActions, "internal suspend fun MainViewModel.awaitServerSignOutCleanup(")
         assertTrue("뒷정리 대기가 그 작업을 기다리지 않는다.", wait.contains("serverSignOutCleanup?.join()"))

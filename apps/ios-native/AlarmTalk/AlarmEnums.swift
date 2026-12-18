@@ -42,7 +42,7 @@ enum AlarmPlayMode: String, Codable, CaseIterable, Identifiable {
 }
 
 // MARK: - Sync State
-// Android: `AlarmEntity.kt:56-61` `AlarmSyncStates`
+// Android 짝은 없다 — 안드로이드는 이 칸을 Room 31→32 에서 지웠다(`AlarmDatabase.MIGRATION_31_32`).
 enum AlarmSyncState: String, Codable, CaseIterable {
     case localOnly = "local_only"
     case synced
@@ -51,7 +51,7 @@ enum AlarmSyncState: String, Codable, CaseIterable {
 }
 
 // MARK: - Origin
-// Android: `data/AlarmConstants.kt` 의 `AlarmOrigins`. 받은 알람 갈래(`received_remote`)는 없앴다 —
+// Android 짝은 없다 — 안드로이드는 origin 칸을 Room 31→32 에서 지웠다(`AlarmDatabase.MIGRATION_31_32`). 받은 알람 갈래(`received_remote`)는 없앴다 —
 // 남은 행은 로드할 때 내 알람으로 바뀐다(`ReceivedAlarmConversion`).
 enum AlarmOrigin {
     /// 이 기기에서 만든 내 알람 — 지금 남은 유일한 값이다(`LocalAlarmRecord.origin` 의 저장 글자).

@@ -57,10 +57,6 @@ data class AlarmEntity(
     // 재사용 시: 인덱스 불변이면 갱신 누락→매시간 재호출, 무관 편집이 시계 리셋 두 버그 발생). 날씨 resolve
     // 마다 무조건 갱신하고, 이 값만으로 staleness 판정한다.
     val contextResolvedAtMillis: Long? = null,
-    val remoteAlarmId: String?,
-    val lastSyncedAtMillis: Long?,
-    val syncState: String,
-    val origin: String,
     val alarmVolumePercent: Int,
     val alarmSoundUri: String?,
     val alarmSoundLabel: String?,
@@ -99,14 +95,6 @@ data class AlarmEntity(
     val cheerHistoryJson: String? = null,
     /** 지금 회차의 응원 선택(JSON, `CheerSelection`). **기기 로컬.** 울릴 때 이 클립을 튼다. */
     val cheerSelectionJson: String? = null,
-    /**
-     * 쓰지 않는 칸이다 — 날짜 지정 알람(2026-11-09 제거, `docs/spec/alarm-lifecycle.md` §4)이 쓰던 Room 열
-     * (`MIGRATION_30_31`)이라 엔티티에만 남는다. 어떤 코드도 읽거나 쓰지 않는다 — 새 행은 기본값(null)이고, 옛 행에
-     * 남은 값은 아무 데도 쓰이지 않는다.
-     */
-    val targetDate: String? = null,
-    /** [targetDate] 와 같다 — 쓰지 않는 칸. */
-    val targetTimezone: String? = null,
 )
 
 data class AlarmDraft(
@@ -215,21 +203,6 @@ fun appVoiceLanguageOf(language: String?): String = when (language) {
  * 백엔드 CLONE_CLIP_SEEDS weather 개수와 일치해야 한다(개수 계약 테스트가 동기화 강제).
  */
 const val WEATHER_CLONE_CLIP_COUNT = 9
-
-/**
- * **이 행을 로컬에서 고쳤을 때 가져야 할 동기 상태.**
- *
- * ⚠ **규칙의 유일 출처다 — 호출부에서 손으로 조립하지 말 것**(2026-09-03 리뷰 6차).
- *   예전에는 `AlarmRepository` 에만 private 로 있어서, 같은 판단이 필요한
- *   `StockClipLanguageRebinder` 는 **아예 하지 않았다.** 그래서 재바인딩이 Room 만
- *   고치고 `SYNCED` 를 그대로 둬, 업로드 대상(`AlarmSyncService` 의 LOCAL_ONLY·DIRTY·
- *   FAILED)에 안 들어가 **서버에 영영 안 올라갔다** — 다른 기기·재설치는 #110 이
- *   깎아 둔 sound-only 알람을 계속 받는다.
- *
- * iOS 짝은 `LocalAlarmStore.nextLocalSyncState(for:)` 다 — **한쪽만 고치지 말 것.**
- */
-fun AlarmEntity.nextLocalSyncState(): String =
-    if (remoteAlarmId == null) AlarmSyncStates.LOCAL_ONLY else AlarmSyncStates.DIRTY
 
 /**
  * 이 버킷 알람이 발사 시 재생/표시할 variant 인덱스(0..N-1). 오디오(resolveBucketClipLocalUri)와

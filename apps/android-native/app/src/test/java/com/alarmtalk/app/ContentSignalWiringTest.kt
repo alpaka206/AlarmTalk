@@ -13,7 +13,7 @@ class ContentSignalWiringTest {
     @Test
     fun `응원 선택은 저장 성공 갈래에서만 적고 시작한 계정으로 적는다`() {
         val source = withoutLineComments(readSource("ui/main/MainViewModelAlarmActions.kt"))
-        listOf("internal fun MainViewModel.createAlarm(", "internal fun MainViewModel.updateAlarm(").forEach { signature ->
+        listOf("internal fun MainViewModel.saveAlarm(").forEach { signature ->
             val body = functionBody(source, signature)
             assertEquals("$signature 에서 한 번만 적는다", 1, Regex("recordContentSelected\\(").findAll(body).count())
             val success = braceBlock(body, ".onSuccess { saved ->")

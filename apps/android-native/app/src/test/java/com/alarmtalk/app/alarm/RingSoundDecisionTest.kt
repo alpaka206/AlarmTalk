@@ -1,6 +1,5 @@
 package com.alarmtalk.app.alarm
 
-import com.alarmtalk.app.data.AlarmOrigins
 import com.alarmtalk.app.data.AlarmPlayModes
 import com.alarmtalk.app.data.TEST_SYSTEM_VOICE_ID
 import com.alarmtalk.app.data.rehearsalCloneAlarm

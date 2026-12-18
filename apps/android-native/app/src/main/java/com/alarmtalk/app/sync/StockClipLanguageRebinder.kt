@@ -12,7 +12,6 @@ import com.alarmtalk.app.data.bucketTheme
 import com.alarmtalk.app.data.decodeBucketClipKeys
 import com.alarmtalk.app.data.lockedPaidVoice
 import com.alarmtalk.app.data.encodeBucketClipKeys
-import com.alarmtalk.app.data.nextLocalSyncState
 import com.alarmtalk.app.network.AlarmTalkApi
 import com.alarmtalk.app.network.ExpectedVariantCounts
 import com.alarmtalk.app.network.StockClip
@@ -118,7 +117,7 @@ object StockClipLanguageRebinder {
             // ⚠ **재조회(판정)와 쓰기를 같은 락 안에서 한다**(2026-09-07 리뷰 30차).
             //   `applyClipFields` 가 행을 다시 읽지만, 그것만으로는 창을 **좁힐 뿐 닫지
             //   못한다** — 읽은 뒤 쓰기 전에 사용자가 저장하면 그 편집이 통째로 되돌아간다
-            //   (`upsertPreservingServerSyncFields` 는 서버 필드만 지킨다). 최악은 방금
+            //   (`upsertKeepingFreshWeatherVariant` 는 날씨 조건 자리만 지킨다). 최악은 방금
             //   끈 알람이 다시 켜져 우는 것이다. 네트워크(`bindBucket`)는 **락 밖**에 둔다 —
             //   다운로드를 쥔 채로 잠그면 사용자의 저장이 그동안 막힌다.
             val wrote = alarmMutationLock.withLock {
@@ -127,21 +126,7 @@ object StockClipLanguageRebinder {
             //   그 워커가 읽는 것이 이 필드들이고, 조건 없이 저장된 행은 비어 있다.
             val next = withRecipientConditions(applied, bucket, conditionInputs)
                 .copy(bucketId = bucket)
-            // ⚠ **서버에도 올려야 끝난다**(2026-09-03 리뷰 6차).
-            //   ⚠ 여기 적혀 있던 "#110 이 서버 알람을 `mode='sound-only'`,
-            //   `message_id=NULL` 로 깎는다" 는 **틀렸다**(2026-09-08 정정). 그건 되돌린
-            //   초안의 이야기이고, 그 UPDATE 를 가진 것은 **#109** 다. `#110` 은
-            //   `retired_at` 만 찍고 알람은 건드리지 않는다 — 서버 행은 깎이는 대신
-            //   **은퇴한 프리셋을 계속 가리킨 채로** 남는다.
-            //   고쳐야 하는 이유는 그대로다: 로컬만 갈아 끼우고 `SYNCED` 를 두면 업로드
-            //   대상(`AlarmSyncService` 의 LOCAL_ONLY·DIRTY·FAILED)에 안 들어가 **영영 안
-            //   올라간다.** 방금 물린 새 버킷·클립 키도, 바로 위에서 채운 조건도
-            //   서버에 없으니 다른 기기와 재설치는 옛 바인딩을 그대로 받아 **기기마다 이
-            //   갈아 끼우기를 다시** 해야 하고, 그때까지 그 알람은 옛 목소리로 운다.
-            //   iOS 는 upsert 헬퍼가 이미 이걸 한다.
-            alarmDao.upsertPreservingServerSyncFields(
-                next.copy(syncState = next.nextLocalSyncState()),
-            )
+            alarmDao.upsertKeepingFreshWeatherVariant(next)
             true
             }
             if (!wrote) return@forEach
@@ -238,10 +223,7 @@ object StockClipLanguageRebinder {
                 // 무엇을 골랐었는지 되짚는 값이다(CLAUDE.md 「일곱 자리」).
                 voiceRandomPrompt = false,
             )
-            // ⚠ 위 갈래와 같은 이유로 **서버에도 올린다**(2026-09-03 리뷰 6차).
-            alarmDao.upsertPreservingServerSyncFields(
-                converted.copy(syncState = converted.nextLocalSyncState()),
-            )
+            alarmDao.upsertKeepingFreshWeatherVariant(converted)
             true
             }
             if (!wrote) return@forEach
@@ -710,7 +692,7 @@ object StockClipLanguageRebinder {
      *
      * 이 워커는 알람을 스냅샷으로 읽고 나서 **여러 번 중단되며**(클립 N개 다운로드) 돌아온다.
      * 그 사이 사용자가 시각을 바꾸거나 알람을 끄면, 스냅샷을 통째로 쓰는 순간 그 편집이
-     * 사라진다 — `upsertPreservingServerSyncFields` 는 **서버 발급 필드와 날씨 인덱스만**
+     * 사라진다 — `upsertKeepingFreshWeatherVariant` 는 **날씨 인덱스만**
      * 보존하므로 시각·요일·on/off 는 지켜 주지 않는다.
      *
      * 그래서 쓰기 직전에 **행을 다시 읽고, 클립에 관한 값만** 얹는다. 사용자 편집(시각·

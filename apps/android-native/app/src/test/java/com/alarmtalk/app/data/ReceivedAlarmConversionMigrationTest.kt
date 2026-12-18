@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
  * 실제 등록(`AlarmDatabase.build`)으로 열어 Room 의 스키마 검증까지 통과하는지 본다.
  *
  * 고정하는 것:
- *  - 내 알람은 **모든 칸이 그대로**다(전달 세대 두 칸만 사라진다).
+ *  - 내 알람은 **모든 칸이 그대로**다(전달 세대 두 칸과, 지금 버전까지 올라오며 31→32 가 지운 동기 칸만 사라진다).
  *  - 받은 알람은 시각·요일·스누즈·진동·알람음·음량·소유자를 지키고, 보낸 사람 흔적(원격 연결·라벨·오디오·문구·
  *    테마·클립·잠금 표시)을 비운 **미나의 내 알람**이 된다. 재생 방식은 잠금 표시가 있으면 그 원래 값이다.
  *  - 바꾼 알람은 계정별로 2단계 기록(`FormerReceivedAlarmStore`)에 남는다. 소유자가 없는 행은 바꾸되 기록하지 않는다.
@@ -75,7 +75,7 @@ class ReceivedAlarmConversionMigrationTest {
         )
         val receivedOwnerless = receivedAlarm("recv-ownerless", playMode = AlarmPlayModes.VOICE_ONLY, ownerUserId = null)
         val received = listOf(receivedVoice, receivedLocked, receivedAlarmOnly, receivedLegacyMode, receivedOwnerless)
-        createV27Database(V27_ALARMS_CREATE, listOf(own) + received)
+        createV27Database(V27_ALARMS_CREATE, listOf(own) + received, received.map { it.id }.toSet())
 
         val before = System.currentTimeMillis()
         val rows = openWithRealRegistration()
@@ -183,7 +183,8 @@ class ReceivedAlarmConversionMigrationTest {
     }
 
     /** v27 파일 DB — 세 표와 Room 의 신원 표, `user_version = 27`. */
-    private fun createV27Database(alarmsCreate: String, rows: List<AlarmEntity>) {
+    /** [receivedIds] 의 행은 받은 알람(`origin = 'received_remote'`)으로, 나머지는 내 알람으로 적는다. */
+    private fun createV27Database(alarmsCreate: String, rows: List<AlarmEntity>, receivedIds: Set<String> = emptySet()) {
         val file = context.getDatabasePath(dbName)
         file.parentFile?.mkdirs()
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
@@ -193,18 +194,21 @@ class ReceivedAlarmConversionMigrationTest {
             db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
             db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '$V27_IDENTITY_HASH')")
             for (row in rows) {
-                db.insertOrThrow("alarms", null, row.toV27Values())
+                db.insertOrThrow("alarms", null, row.toV27Values(received = row.id in receivedIds))
             }
             db.version = 27
         }
     }
 
-    /** 엔티티의 모든 칸 + v27 에만 있는 전달 세대 두 칸. 열 이름은 필드 이름이다(Room 기본값). */
-    private fun AlarmEntity.toV27Values(): ContentValues = ContentValues().apply {
+    /**
+     * 엔티티의 모든 칸 + v27 에만 있는 칸(전달 세대 두 칸, 31→32 가 지운 동기 칸 넷). 열 이름은 필드 이름이다(Room 기본값).
+     * 동기 칸은 서버에 올라간 행처럼 채운다 — 마이그레이션이 그 값을 버려야 한다.
+     */
+    private fun AlarmEntity.toV27Values(received: Boolean): ContentValues = ContentValues().apply {
         for (field in AlarmEntity::class.java.declaredFields) {
             if (Modifier.isStatic(field.modifiers) || field.isSynthetic) continue
             // v27 표에 없는 칸 — 28→29 의 응원 칸과 30→31 의 날짜 지정 알람 두 칸.
-            if (field.name in COLUMNS_ADDED_AFTER_V28 || field.name in FieldsAddedAfterV27) continue
+            if (field.name in COLUMNS_ADDED_AFTER_V28) continue
             field.isAccessible = true
             when (val value = field.get(this@toV27Values)) {
                 null -> putNull(field.name)
@@ -217,9 +221,12 @@ class ReceivedAlarmConversionMigrationTest {
         }
         put("remoteDeliveryVersion", "delivery-1")
         put("observedDeliveryVersion", "delivery-1")
+        put("remoteAlarmId", "server-$id")
+        put("lastSyncedAtMillis", 1_699_997_000_000L)
+        put("syncState", "synced")
+        // 마이그레이션 SQL 이 보는 옛 값 — 상수는 지웠다.
+        put("origin", if (received) "received_remote" else "local_owned")
     }
-
-    private val FieldsAddedAfterV27 = setOf("targetDate", "targetTimezone")
 
     /** [D2 설계] 1단계의 모양 — 남기는 값은 [this] 그대로, 지우는 값은 비우고 목소리는 미나다. */
     private fun AlarmEntity.convertedShape(defaultLabel: String, playMode: String): AlarmEntity = copy(
@@ -251,10 +258,6 @@ class ReceivedAlarmConversionMigrationTest {
         bucketClipTextsJson = null,
         contextVariantIndex = null,
         contextResolvedAtMillis = null,
-        remoteAlarmId = null,
-        lastSyncedAtMillis = null,
-        syncState = AlarmSyncStates.LOCAL_ONLY,
-        origin = AlarmOrigins.LOCAL_OWNED,
     )
 
     /** 칸을 **전부** 채운 내 알람 — 하나라도 비우면 '그대로 옮겨졌는가' 를 그 칸에서 못 본다. */
@@ -299,10 +302,6 @@ class ReceivedAlarmConversionMigrationTest {
         bucketClipTextsJson = "[\"비가 와요\",\"맑아요\"]",
         contextVariantIndex = 1,
         contextResolvedAtMillis = 1_699_998_000_000L,
-        remoteAlarmId = "server-own-1",
-        lastSyncedAtMillis = 1_699_997_000_000L,
-        syncState = AlarmSyncStates.SYNCED,
-        origin = AlarmOrigins.LOCAL_OWNED,
         alarmVolumePercent = 60,
         alarmSoundUri = "content://media/internal/audio/media/12",
         alarmSoundLabel = "Morning",
@@ -344,10 +343,6 @@ class ReceivedAlarmConversionMigrationTest {
         voiceRandomPrompt = true,
         ttsMessageId = "msg-$id",
         bucketId = "cheer",
-        remoteAlarmId = "server-$id",
-        syncState = AlarmSyncStates.SYNCED,
-        // 마이그레이션 SQL 이 보는 옛 값 — 상수는 지웠다.
-        origin = "received_remote",
         alarmVolumePercent = 40,
         alarmSoundEnabled = true,
         voiceVolumePercent = 55,

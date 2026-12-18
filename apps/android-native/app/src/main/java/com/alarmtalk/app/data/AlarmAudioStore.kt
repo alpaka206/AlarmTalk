@@ -849,41 +849,13 @@ class AlarmAudioStore(
             val muxer = MediaMuxer(target.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             try {
                 extractor.setDataSource(context, sourceUri, null)
-                val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
-                    extractor.getTrackFormat(index)
-                        .getString(MediaFormat.KEY_MIME)
-                        ?.startsWith("audio/") == true
-                } ?: error("No audio track found.")
-                extractor.selectTrack(trackIndex)
-                val inputFormat = extractor.getTrackFormat(trackIndex)
+                val inputFormat = selectAudioTrack(extractor)
                 val outputTrackIndex = muxer.addTrack(inputFormat)
-                val maxInputSize = if (inputFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                    inputFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
-                } else {
-                    256 * 1024
-                }.coerceAtLeast(64 * 1024)
-                val buffer = ByteBuffer.allocate(maxInputSize)
                 val bufferInfo = MediaCodec.BufferInfo()
                 muxer.start()
-                val requestedStartUs = startMillis * 1_000
-                extractor.seekTo(requestedStartUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-                val trimStartUs = extractor.sampleTime.takeIf { it >= 0L } ?: requestedStartUs
-                val endUs = trimStartUs + maxDurationMillis * 1_000
-
-                while (true) {
-                    val sampleTimeUs = extractor.sampleTime
-                    if (sampleTimeUs < 0 || sampleTimeUs >= endUs) break
-                    buffer.clear()
-                    val sampleSize = extractor.readSampleData(buffer, 0)
-                    if (sampleSize < 0) break
-                    bufferInfo.set(
-                        0,
-                        sampleSize,
-                        (sampleTimeUs - trimStartUs).coerceAtLeast(0L),
-                        codecBufferFlags(extractor.sampleFlags),
-                    )
+                copyTrimmedSamples(extractor, inputFormat, startMillis, maxDurationMillis) { buffer, size, presentationUs ->
+                    bufferInfo.set(0, size, presentationUs, codecBufferFlags(extractor.sampleFlags))
                     muxer.writeSampleData(outputTrackIndex, buffer, bufferInfo)
-                    extractor.advance()
                 }
             } finally {
                 runCatching { muxer.stop() }
@@ -910,33 +882,10 @@ class AlarmAudioStore(
             val extractor = MediaExtractor()
             try {
                 extractor.setDataSource(context, sourceUri, null)
-                val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
-                    extractor.getTrackFormat(index)
-                        .getString(MediaFormat.KEY_MIME)
-                        ?.startsWith("audio/") == true
-                } ?: error("No audio track found.")
-                extractor.selectTrack(trackIndex)
-                val inputFormat = extractor.getTrackFormat(trackIndex)
-                val maxInputSize = if (inputFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                    inputFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
-                } else {
-                    256 * 1024
-                }.coerceAtLeast(64 * 1024)
-                val buffer = ByteBuffer.allocate(maxInputSize)
-                val requestedStartUs = startMillis * 1_000
-                extractor.seekTo(requestedStartUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-                val trimStartUs = extractor.sampleTime.takeIf { it >= 0L } ?: requestedStartUs
-                val endUs = trimStartUs + maxDurationMillis * 1_000
-
+                val inputFormat = selectAudioTrack(extractor)
                 target.outputStream().use { output ->
-                    while (true) {
-                        val sampleTimeUs = extractor.sampleTime
-                        if (sampleTimeUs < 0 || sampleTimeUs >= endUs) break
-                        buffer.clear()
-                        val sampleSize = extractor.readSampleData(buffer, 0)
-                        if (sampleSize < 0) break
-                        output.write(buffer.array(), 0, sampleSize)
-                        extractor.advance()
+                    copyTrimmedSamples(extractor, inputFormat, startMillis, maxDurationMillis) { buffer, size, _ ->
+                        output.write(buffer.array(), 0, size)
                     }
                 }
             } finally {
@@ -949,6 +898,49 @@ class AlarmAudioStore(
             AlarmTalkLog.reportError("Failed to trim selected mp3 voice audio scheme=${sourceUri.scheme}", error)
             throw UserFacingException(context.getString(R.string.rd_audio_mp3_trim_failed), error)
         }.getOrThrow()
+    }
+
+    /** 첫 오디오 트랙을 골라 그 형식을 돌려준다. */
+    private fun selectAudioTrack(extractor: MediaExtractor): MediaFormat {
+        val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
+            extractor.getTrackFormat(index)
+                .getString(MediaFormat.KEY_MIME)
+                ?.startsWith("audio/") == true
+        } ?: error("No audio track found.")
+        extractor.selectTrack(trackIndex)
+        return extractor.getTrackFormat(trackIndex)
+    }
+
+    /**
+     * 고른 트랙을 [startMillis] 앞의 싱크 지점부터 [maxDurationMillis] 만큼 읽어 샘플마다 [write] 에 넘긴다 — 컨테이너로
+     * 다시 싸든(mp4) 프레임 그대로 잇든(mp3) 자르는 셈은 같다. 시각은 자른 시작 기준이다.
+     */
+    private inline fun copyTrimmedSamples(
+        extractor: MediaExtractor,
+        inputFormat: MediaFormat,
+        startMillis: Long,
+        maxDurationMillis: Long,
+        write: (buffer: ByteBuffer, size: Int, presentationUs: Long) -> Unit,
+    ) {
+        val maxInputSize = if (inputFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+            inputFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
+        } else {
+            256 * 1024
+        }.coerceAtLeast(64 * 1024)
+        val buffer = ByteBuffer.allocate(maxInputSize)
+        val requestedStartUs = startMillis * 1_000
+        extractor.seekTo(requestedStartUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+        val trimStartUs = extractor.sampleTime.takeIf { it >= 0L } ?: requestedStartUs
+        val endUs = trimStartUs + maxDurationMillis * 1_000
+        while (true) {
+            val sampleTimeUs = extractor.sampleTime
+            if (sampleTimeUs < 0 || sampleTimeUs >= endUs) break
+            buffer.clear()
+            val sampleSize = extractor.readSampleData(buffer, 0)
+            if (sampleSize < 0) break
+            write(buffer, sampleSize, (sampleTimeUs - trimStartUs).coerceAtLeast(0L))
+            extractor.advance()
+        }
     }
 
     private fun audioTrackMime(uri: Uri): String? {

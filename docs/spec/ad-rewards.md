@@ -91,7 +91,7 @@
   '광고 개인정보 설정' 이 띄운다(§4). iOS 는 ATT 를 묻지 않는다(§5).
 - **빌드 설정**: 안드로이드 `alarmTalkProdAdmobBannerAdUnitId`(dev 는 `alarmTalkDev…`, 기본값은 Google 시험용 배너), iOS
   `ADMOB_BANNER_AD_UNIT_ID`. 비면 배너만 없다(보상형은 그대로). iOS Release 는 시험용 ID 도 없는 것으로 본다(`AdMobConfig.resolve`).
-- 구현: 안드로이드 `ads/BannerAds.kt`(`ListEndBannerAd`) · `AlarmListScreen`, iOS `Ads/BannerAds.swift` · `AlarmsListView` ·
+- 구현: 안드로이드 `ads/BannerAds.kt`(`ListEndBannerAd`) · `AlarmListScreen`(알람 탭)·`VoicesTabScreen`(목소리 탭), iOS `Ads/BannerAds.swift` · `AlarmsListView` ·
   `VoiceProfileManagementPanel`. 회귀: `BannerAdGateTest`, `AdRewardGateTests`, `test/app-version.test.ts`.
 
 ## 3. 광고를 봤다는 사실은 **AdMob 서버가** 알려 준다 — 시청 승인 세션

@@ -87,7 +87,7 @@ private fun MainViewModel.showVoiceRegistrationFailure(errorCode: String?, text:
 internal fun MainViewModel.fetchVoiceProfiles(showMessage: Boolean) {
     val session = authSession
     if (session == null) {
-        if (showMessage) message = getApplication<android.app.Application>().getString(R.string.msg_voice_fetch_login_required)
+        if (showMessage) message = str(R.string.msg_voice_fetch_login_required)
         return
     }
     // **이 조회를 시작한 계정과 세대** — 늦게 도착한 응답을 지금 계정의 목록으로 삼지 않기
@@ -162,7 +162,7 @@ internal fun MainViewModel.fetchVoiceProfiles(showMessage: Boolean) {
         } catch (error: Throwable) {
             if (responseStillBelongsToRequester(requestOwner, startGeneration)) {
                 AlarmTalkLog.reportError("Failed to load voice profiles", error)
-                if (showMessage) message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_voice_fetch_failed))
+                if (showMessage) message = userFacingError(error, str(R.string.msg_voice_fetch_failed))
             }
         } finally {
             voiceProfileBusy = false
@@ -369,7 +369,7 @@ internal fun MainViewModel.createVoiceProfiles(items: List<VoiceProfileCreationD
     if (drafts.isEmpty() || drafts.any { it.name.isBlank() }) {
         showVoiceRegistrationFailure(
             errorCode = null,
-            text = getApplication<android.app.Application>().getString(R.string.msg_voice_name_required),
+            text = str(R.string.msg_voice_name_required),
         )
         return false
     }
@@ -595,8 +595,7 @@ internal fun MainViewModel.promoteVoiceDraft(
                 }
                 settlingVoiceProfileIds = settlingVoiceProfileIds + official.id
                 voiceProfiles = listOf(official) + voiceProfiles.filterNot { it.id == official.id }
-                message = getApplication<android.app.Application>()
-                    .getString(R.string.msg_voice_replace_cleanup_failed)
+                message = str(R.string.msg_voice_replace_cleanup_failed)
             } else {
                 markerStore.setSettling(session.user.id, official.id, false)
                 settlingUnpersistedIds = settlingUnpersistedIds - official.id
@@ -668,7 +667,7 @@ internal fun MainViewModel.deleteVoiceDraft(profileId: String, surfaceFailure: B
             // 코드는 넘기지 않는다 — 삭제의 실패에는 흐름을 끝내는 갈래가 없다.
             showVoiceRegistrationFailure(
                 errorCode = null,
-                text = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_voice_delete_failed)),
+                text = userFacingError(error, str(R.string.msg_voice_delete_failed)),
             )
         }
         voiceProfileBusy = false
@@ -683,7 +682,7 @@ internal fun MainViewModel.renameVoiceProfile(
     val session = sessionOrMessage(R.string.msg_voice_edit_login_required) ?: return
     val trimmedName = name.trim()
     if (trimmedName.isBlank()) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_voice_name_required)
+        message = str(R.string.msg_voice_name_required)
         return
     }
     voiceTabError = null
@@ -691,7 +690,7 @@ internal fun MainViewModel.renameVoiceProfile(
         // ⚠ **말없이 버리지 않는다**(2026-10-29 두 앱 비교). 이름 바꾸기 창은 목록을 받는 동안에도 열려 있을 수 있다 — 그때
         //   눌러 그냥 돌아가면 아무 일도 없는 것처럼 보인다.
         if (voiceProfileBusy) {
-            voiceTabError = getApplication<android.app.Application>().getString(R.string.msg_try_again_shortly)
+            voiceTabError = str(R.string.msg_try_again_shortly)
             return@launch
         }
         voiceProfileBusy = true
@@ -713,7 +712,7 @@ internal fun MainViewModel.renameVoiceProfile(
             }
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to rename voice profile id=$profileId", error)
-            voiceTabError = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_voice_info_update_failed))
+            voiceTabError = userFacingError(error, str(R.string.msg_voice_info_update_failed))
         }
         voiceProfileBusy = false
     }
@@ -726,7 +725,7 @@ internal fun MainViewModel.deleteVoiceProfile(profileId: String) {
     viewModelScope.launch {
         // 이름 바꾸기와 같은 이유로 말없이 버리지 않는다.
         if (voiceProfileBusy) {
-            voiceTabError = getApplication<android.app.Application>().getString(R.string.msg_try_again_shortly)
+            voiceTabError = str(R.string.msg_try_again_shortly)
             return@launch
         }
         voiceProfileBusy = true
@@ -759,7 +758,7 @@ internal fun MainViewModel.deleteVoiceProfile(profileId: String) {
                     }
                 }
                 AlarmTalkLog.reportError("Failed to delete voice profile id=$profileId", error)
-                voiceTabError = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_voice_delete_failed))
+                voiceTabError = userFacingError(error, str(R.string.msg_voice_delete_failed))
             }
         }
         voiceProfileBusy = false
@@ -774,9 +773,9 @@ internal suspend fun MainViewModel.generateTtsAudio(request: TtsGenerateRequest)
     if (!isPaidVoiceEntitledOptimistic() && !request.draftPreview &&
         !request.isFreeSystemManualRequest()
     ) {
-        throw UserFacingException(getApplication<android.app.Application>().getString(R.string.plan_gate_paid_message))
+        throw UserFacingException(str(R.string.plan_gate_paid_message))
     }
-    val session = authSession ?: throw UserFacingException(getApplication<android.app.Application>().getString(R.string.msg_voice_tts_generate_login_required))
+    val session = authSession ?: throw UserFacingException(str(R.string.msg_voice_tts_generate_login_required))
     return api.generateTts(AlarmTalkApiClient.bearer(session.token), request)
 }
 
@@ -785,7 +784,7 @@ internal fun TtsGenerateRequest.isFreeSystemManualRequest(): Boolean =
     isSystemVoiceId(voiceProfileId) && text.isNotBlank()
 
 internal suspend fun MainViewModel.downloadTtsMessageAudio(messageId: String): TtsMessageAudioResponse {
-    val session = authSession ?: throw UserFacingException(getApplication<android.app.Application>().getString(R.string.msg_voice_tts_audio_load_login_required))
+    val session = authSession ?: throw UserFacingException(str(R.string.msg_voice_tts_audio_load_login_required))
     return api.getTtsMessageAudio(AlarmTalkApiClient.bearer(session.token), messageId)
 }
 

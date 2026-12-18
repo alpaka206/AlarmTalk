@@ -64,7 +64,6 @@ class LegacyNicknameKeyStoreTest {
         voiceRandomPrompt = false, voiceRandomContext = null, voiceWeatherCountry = null, voiceWeatherCity = null,
         voiceFortuneGender = null, voiceFortuneBirthDate = null, voiceFortuneBirthTime = null,
         dynamicVoicePreparedForFireAtMillis = null, voiceRepeat = true, voiceVolumePercent = 100, ttsMessageId = null,
-        remoteAlarmId = null, lastSyncedAtMillis = null, syncState = "local_only", origin = "local_owned",
         alarmVolumePercent = 100, alarmSoundUri = null, alarmSoundLabel = null, enabled = true, state = "scheduled",
         createdAtMillis = 0L, updatedAtMillis = updatedAt,
     )

@@ -6,15 +6,10 @@ import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
 // 약관/개인정보 처리방침 인앱 뷰어 — 원본은 랜딩 사이트라 문서 개정 시 앱 업데이트가 필요 없다.
@@ -25,18 +20,12 @@ internal fun LegalDocumentScreen(
     url: String,
     onBack: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            // 탭·설정과 같은 그라데이션 배경 — 하위 전체화면 공통 규격.
-            .background(homeGradientBrush())
-            .padding(contentPadding),
+    GradientSubScreen(
+        title = title,
+        onBack = onBack,
+        topPadding = SettingsSubScreenTopPadding,
+        contentPadding = contentPadding,
     ) {
-        WakerTopBar(
-            title = title,
-            onBack = onBack,
-            modifier = Modifier.padding(top = 12.dp),
-        )
         AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
