@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// 이용권 보조 화면의 진입점.
+/// 이용권 화면의 진입점.
 ///
-/// 예전에는 시트였지만 지금은 `MainTabsView`의 `NavigationStack`에 push된다.
-struct AuxiliarySheetHost: View {
-    let screen: AuxiliaryScreen
-
+/// 예전에는 시트였지만 지금은 `MainTabsView`의 `NavigationStack`에 push된다. 보조 화면이 이것 하나만 남아
+/// 식별자 enum(`AuxiliaryScreen`)과 그 분기를 2026-12-18 에 걷어냈다.
+struct BillingScreen: View {
     var body: some View {
         // ⚠ **`NavigationStack` 을 다시 감싸지 말 것.** 이 화면은 `MainTabsView` 의 루트
         // 스택에 **push** 된다(예전에는 시트라 자기 스택이 필요했다). 여기서 또 감싸면
@@ -20,29 +19,25 @@ struct AuxiliarySheetHost: View {
         // ⚠ **여기서 `ScrollView` 로 감싸지 않는다**(2026-11-15 A안). 이용권 화면은 스스로 스크롤 영역과 **아래 고정 영역**
         // (시작 버튼·자동 결제 안내)을 나눈다 — 바깥에서 통째로 스크롤하면 버튼이 바닥에 붙지 않는다.
         // 제목은 네비게이션 바에 있다 — 여기 `ScreenHeader` 를 되살리지 말 것.
-        Group {
-            switch screen {
-            case .billing:
-                BillingPanel()
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .homeGradientBackground()
-        // 제목은 네비게이션 바가 그린다 — 본문 `ScreenHeader` 를 같이 두면 두 번 나온다.
-        .navigationTitle(screen.title)
-        .navigationBarTitleDisplayMode(.inline)
+        BillingPanel()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .homeGradientBackground()
+            // 제목은 네비게이션 바가 그린다 — 본문 `ScreenHeader` 를 같이 두면 두 번 나온다.
+            // 리터럴이어야 카탈로그 키로 잡힌다(`String` 변수면 번역이 죽는다 — `GradientCta.title` 주석).
+            .navigationTitle("이용권")
+            .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 #if DEBUG
-#Preview("AuxiliarySheet — billing (dark)") {
-    AuxiliarySheetHost(screen: .billing)
+#Preview("BillingScreen (dark)") {
+    BillingScreen()
         .preferredColorScheme(.dark)
         .voiceAlarmPreviewEnvironment()
 }
 
-#Preview("AuxiliarySheet — billing (light)") {
-    AuxiliarySheetHost(screen: .billing)
+#Preview("BillingScreen (light)") {
+    BillingScreen()
         .voiceAlarmPreviewEnvironment()
 }
 #endif

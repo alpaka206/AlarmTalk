@@ -232,7 +232,7 @@ struct VoicePreviewConfirmView: View {
         // 닫으면 이 화면으로 돌아와 이어 저장한다.
         .sheet(isPresented: $billingOpen) {
             NavigationStack {
-                AuxiliarySheetHost(screen: .billing)
+                BillingScreen()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(String(localized: "닫기")) { billingOpen = false }

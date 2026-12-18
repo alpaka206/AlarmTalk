@@ -28,7 +28,7 @@ struct VoiceProfileManagementPanel: View {
     @Binding var monthlyLimitNoticeOpen: Bool
 
     /// Phase 4-D1: PlanGate "결제 화면으로" 를 눌렀을 때 호출되는 라우팅 콜백.
-    /// 부모가 MainTabsView 의 `auxiliaryScreen = .billing` 으로 chain 한다.
+    /// 부모가 MainTabsView 의 `billingPresented = true` 으로 chain 한다.
     /// 시트 충돌을 피하기 위해 본 화면의 시트를 먼저 닫고, 다음 runloop 에서
     /// 부모가 BillingPanel 시트를 띄우는 패턴을 사용한다.
     var onRequestBilling: (() -> Void)? = nil
