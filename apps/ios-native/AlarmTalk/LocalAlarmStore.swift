@@ -235,7 +235,7 @@ final class LocalAlarmStore: ObservableObject {
     ///
     /// `@MainActor` 라 재조회와 쓰기 사이에 `await` 가 없어 원자적이다.
     @discardableResult
-    func upsertPreservingServerSyncFields(_ updated: LocalAlarmRecord) -> LocalAlarmRecord {
+    func upsertKeepingFreshWeatherVariant(_ updated: LocalAlarmRecord) -> LocalAlarmRecord {
         var next = updated
         if let fresh = alarms.first(where: { $0.id == updated.id }) {
             next.remoteAlarmId = fresh.remoteAlarmId

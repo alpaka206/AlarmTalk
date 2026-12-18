@@ -79,7 +79,7 @@ func rollbackAlarmReplacement(
     if var previous {
         // 자동 만료가 소유자 미기록의 옛 행을 새겼을 때도 그 연결을 되돌리지 않는다.
         previous.ownerUserId = staged.ownerUserId
-        store.upsertPreservingServerSyncFields(previous)
+        store.upsertKeepingFreshWeatherVariant(previous)
     } else {
         // 재시도에 쓰는 음원은 남긴다. 반환된 캐시 키를 여기서 삭제하지 않는다.
         store.deleteByID(staged.id)

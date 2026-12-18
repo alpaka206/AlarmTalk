@@ -1,16 +1,13 @@
 package com.alarmtalk.app
 
 import com.alarmtalk.app.data.AlarmEntity
-import com.alarmtalk.app.data.AlarmOrigins
 import com.alarmtalk.app.data.AlarmPlayModes
 import com.alarmtalk.app.data.AlarmStates
-import com.alarmtalk.app.data.AlarmSyncStates
 import com.alarmtalk.app.data.DefaultAlarmSounds
 import com.alarmtalk.app.data.SnoozeRepeatLimits
 import com.alarmtalk.app.data.VibrationPatterns
 import com.alarmtalk.app.data.VoiceSources
 import com.alarmtalk.app.data.encodeBucketClipKeys
-import com.alarmtalk.app.data.nextLocalSyncState
 import com.alarmtalk.app.data.toPromptPreferences
 import com.alarmtalk.app.network.ExpectedVariantCounts
 import com.alarmtalk.app.network.StockClip
@@ -165,35 +162,6 @@ class StockClipRebindDecisionTest {
         val alarm = alarmWith(bucketId = "love")
         val clips = (0..2).map { clip("cheer", it) }
         assertTrue(StockClipLanguageRebinder.shouldRebind(alarm, "ko", live, clips, expected))
-    }
-
-    /**
-     * ⚠ **로컬만 되살리면 절반만 고친 것이다**(2026-09-03 리뷰 6차).
-     *
-     * #110 은 지운 프리셋을 가리키던 **서버** 알람을 `mode='sound-only'`,
-     * `message_id=NULL` 로 깎는다. 재바인딩이 Room 만 고치고 `SYNCED` 를 그대로 두면
-     * 업로드 대상(`AlarmSyncService` 의 LOCAL_ONLY·DIRTY·FAILED)에 안 들어가 **영영 안
-     * 올라간다** — 다른 기기·재설치는 깎인 알람을 계속 받는다.
-     *
-     * 규칙은 `AlarmRepository` 에만 private 로 있었고 재바인더는 **아예 하지 않았다.**
-     * 그래서 규칙을 [nextLocalSyncState] 하나로 옮기고 이 테스트로 고정한다.
-     */
-    @Test
-    fun 재바인딩한_원격_알람은_다시_올라간다() {
-        val synced = alarmWith(
-            remoteAlarmId = "remote-1",
-            syncState = AlarmSyncStates.SYNCED,
-        )
-        assertEquals(AlarmSyncStates.DIRTY, synced.nextLocalSyncState())
-    }
-
-    /** 서버에 없던 알람은 새로 올린다. */
-    @Test
-    fun 서버에_없는_알람은_LOCAL_ONLY() {
-        assertEquals(
-            AlarmSyncStates.LOCAL_ONLY,
-            alarmWith(remoteAlarmId = null, syncState = AlarmSyncStates.SYNCED).nextLocalSyncState(),
-        )
     }
 
     /**
@@ -502,9 +470,6 @@ class StockClipRebindDecisionTest {
         bucketId: String? = "weather",
         randomPrompt: Boolean = false,
         randomContext: String? = "wake_weather",
-        origin: String = AlarmOrigins.LOCAL_OWNED,
-        remoteAlarmId: String? = null,
-        syncState: String = AlarmSyncStates.LOCAL_ONLY,
     ) = AlarmEntity(
         id = "a",
         label = "bucket",
@@ -543,10 +508,6 @@ class StockClipRebindDecisionTest {
         ttsMessageId = ttsMessageId,
         bucketId = bucketId,
         bucketClipKeysJson = encodeBucketClipKeys(clipKeys),
-        remoteAlarmId = remoteAlarmId,
-        lastSyncedAtMillis = null,
-        syncState = syncState,
-        origin = origin,
         alarmVolumePercent = 100,
         alarmSoundUri = null,
         alarmSoundLabel = null,

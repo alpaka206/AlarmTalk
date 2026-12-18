@@ -3064,7 +3064,7 @@ struct AlarmEditorSheet: View {
             )
             return false
         }
-        store.upsertPreservingServerSyncFields(merged)
+        store.upsertKeepingFreshWeatherVariant(merged)
         // 예약 직후의 행 — 교체 정리가 실패하면 롤백이 이 사본과 견줘 그 사이 바뀐 행은 덮지 않는다(`rollbackAlarmReplacement`).
         var staged: LocalAlarmRecord?
         // 충돌을 지우는 사이 계정이 바뀌었으면(자동 401 포함) 그것도 정리 실패다 — 임시 저장을 롤백한다.
@@ -3084,7 +3084,7 @@ struct AlarmEditorSheet: View {
         switch outcome {
         case .scheduleFailed:
             if let existing, auth.session?.user.id == ownerID, store.record(id: merged.id) != nil {
-                store.upsertPreservingServerSyncFields(existing)
+                store.upsertKeepingFreshWeatherVariant(existing)
             } else if existing == nil, auth.session?.user.id == ownerID {
                 // 신규 저장 롤백. 반환되는 releasedAudioCacheKey 는 의도적으로
                 // 무시한다 — 같은 키의 음원을 voiceStudio.preparedAlarm 이 아직

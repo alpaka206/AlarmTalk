@@ -170,10 +170,9 @@ class DefaultVoiceFallbackTest {
         assertTrue(locked.hasLockedPaidVoice())
         // 이제 무료로 쓸 수 있는 기본 목소리 알람이다 — 울릴 때 강등·다음 잠금의 대상이 아니다.
         assertTrue(locked.usesFreeSystemVoiceAlarm())
-        // 진동·알람음 설정·동기 상태는 건드리지 않는다.
+        // 진동·알람음 설정은 건드리지 않는다.
         assertEquals(original.vibrationPattern, locked.vibrationPattern)
         assertEquals(original.alarmSoundEnabled, locked.alarmSoundEnabled)
-        assertEquals(original.syncState, locked.syncState)
     }
 
     @Test
@@ -273,8 +272,6 @@ class DefaultVoiceFallbackTest {
         assertEquals(original.bucketId, restored.bucketId)
         assertEquals(original.bucketClipKeysJson, restored.bucketClipKeysJson)
         assertEquals(original.contextVariantIndex, restored.contextVariantIndex)
-        // 잠긴 동안 토글이 기본 목소리를 서버에 올렸을 수 있다 — 되돌린 것을 다시 올린다.
-        assertEquals(AlarmSyncStates.DIRTY, restored.syncState)
     }
 
     /**
@@ -308,7 +305,6 @@ class DefaultVoiceFallbackTest {
 
         assertEquals(AlarmPlayModes.VOICE_ONLY, restored.playMode)
         assertNull(restored.preLockPlayMode)
-        assertEquals(legacy.syncState, restored.syncState)
     }
 
     /**

@@ -123,8 +123,8 @@ interface AlarmDao {
      * 편집기·스누즈·반복 알람 해제가 '소유자 없음' 스냅샷을 들고 있다가 나중에 커밋하면
      * 방금 새긴 소유자가 다시 null 로 돌아간다. 그러면 다음에 로그인한 다른 계정이 그
      * 알람을 자기 것으로 삼아 예약·발사한다 — 소유자를 새기는 이유 자체가 무력해진다
-     * (Codex #650). 편집 커밋이 remoteAlarmId 를 stale null 로 되돌리던 문제
-     * ([upsertPreservingServerSyncFields])와 같은 모양이라 방어도 같게 둔다.
+     * (Codex #650). 편집 커밋이 날씨 조건 자리를 옛 스냅샷으로 되돌리던 문제
+     * ([upsertKeepingFreshWeatherVariant])와 같은 모양이라 방어도 같게 둔다.
      *
      * 되돌리는 방향(값 있음 → null)만 막는다. 신규 행은 DB 에 값이 없어 그대로 저장되고,
      * 소유자를 정하는 정상 경로(생성·claim)는 null 이 아닌 값을 들고 오므로 영향이 없다.
@@ -140,22 +140,12 @@ interface AlarmDao {
     }
 
     /**
-     * 사용자 편집 커밋용 전체행 upsert. 커밋 직전 같은 트랜잭션 안에서 DB 의 최신
-     * remoteAlarmId/lastSyncedAtMillis 와, 동일 날씨 컨텍스트의 variant/freshness 를
-     * [updated] 에 병합한 뒤 저장한다. sync/worker 만 갱신하는 값을 편집이 읽은 stale
-     * 스냅샷으로 덮어쓰지 않는다.
-     *
-     * 이 병합이 없으면 '신규 알람 create 왕복 중 편집' 경합에서 remoteAlarmId 가 유실된다:
-     * 편집이 읽은 스냅샷은 remoteAlarmId=null 인데, 그 사이 sync 의 CAS
-     * (옛 `setSyncStateIfUnchanged`)가 발급받은 remoteAlarmId 를 커밋하고, 뒤이어 편집의
-     * 전체행 [upsert] 가 그 값을 stale null 로 되돌린다 → 다음 sync 가 remoteAlarmId==null
-     * 을 보고 create 로 재진입해 서버에 '중복 알람' 을 만든다. CAS 는 '편집 커밋이 CAS 보다
-     * 먼저' 인 순서만 방어하므로, 여기서 @Transaction 으로 재-read+upsert 를 원자화해
-     * '편집 upsert 가 CAS 이후' 순서에서도 유실을 막는다.
-     * (서버 알람 사본을 없앤 뒤 그 동기 쿼리들은 지웠다 — 서버 칸 보존은 Room 칸 정리 때 함께 걷는다.)
+     * 사용자 편집 커밋용 전체행 upsert. 커밋 직전 같은 트랜잭션 안에서, 날씨 컨텍스트가 같으면 DB 의 최신
+     * variant/freshness(`contextVariantIndex`·`contextResolvedAtMillis`)를 [updated] 에 병합한 뒤 저장한다.
+     * 준비창 워커만 갱신하는 값을 편집이 읽은 stale 스냅샷으로 덮어쓰지 않는다.
      */
     @Transaction
-    suspend fun upsertPreservingServerSyncFields(updated: AlarmEntity) {
+    suspend fun upsertKeepingFreshWeatherVariant(updated: AlarmEntity) {
         val fresh = getById(updated.id)
         val merged = if (fresh == null) {
             updated
@@ -175,8 +165,6 @@ interface AlarmDao {
                     nextFireAtMillis = updated.fireAtMillis,
                 )
             updated.copy(
-                remoteAlarmId = fresh.remoteAlarmId,
-                lastSyncedAtMillis = fresh.lastSyncedAtMillis,
                 contextVariantIndex = if (preserveFreshWeatherVariant) {
                     fresh.contextVariantIndex
                 } else {
@@ -195,15 +183,11 @@ interface AlarmDao {
     /**
      * 울림 화면의 ＋/− 가 고른 다시 울림 간격.
      *
-     * ⚠ **건드릴 컬럼만 쓴다.** 행을 읽어 통째로 되쓰면 그 사이 동기화가 받은
-     * `remoteAlarmId` 같은 서버 필드를 옛 스냅샷으로 덮어, 다음 동기화가 서버에 알람을
-     * 하나 더 만든다(코덱스 #729). `syncState` 는 호출부가 `nextLocalSyncState()` 로 정한다.
+     * ⚠ **건드릴 컬럼만 쓴다.** 행을 읽어 통째로 되쓰면 그 사이 다른 경로(준비창 워커·재바인딩)가 고친 칸을
+     * 옛 스냅샷으로 덮는다(코덱스 #729).
      */
-    @Query(
-        "UPDATE alarms SET snoozeMinutes = :minutes, syncState = :syncState, " +
-            "updatedAtMillis = :updatedAtMillis WHERE id = :id",
-    )
-    suspend fun updateSnoozeMinutes(id: String, minutes: Int, syncState: String, updatedAtMillis: Long)
+    @Query("UPDATE alarms SET snoozeMinutes = :minutes, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun updateSnoozeMinutes(id: String, minutes: Int, updatedAtMillis: Long)
 
     @Delete
     suspend fun delete(alarm: AlarmEntity)

@@ -243,8 +243,7 @@ fun AlarmEntity.hasVoiceResources(): Boolean =
  * 실행이 이 모양을 새 모양으로 옮기고, 그 전에 울리면 울림 경로가 기본 목소리로 대신한다.
  */
 fun AlarmEntity.isLegacyPlanLock(): Boolean =
-    origin == AlarmOrigins.LOCAL_OWNED &&
-        !hasLockedPaidVoice() &&
+    !hasLockedPaidVoice() &&
         wasVoiceAlarmConvertedBySystem() &&
         hasVoiceResources() &&
         // 옛 규칙(직접 녹음 = 유료)으로 잠긴 녹음·기본 목소리 알람은 유료가 아니다 — 잠금
@@ -343,8 +342,7 @@ fun AlarmEntity.lockedToDefaultVoice(
  * 잠금을 풀어 **원래 유료 목소리로 되돌린다**(순수).
  *
  * 보관본이 없는 옛 모양·강등 표시는 예전처럼 재생 방식만 되돌린다. 보관본이 있으면 목소리
- * 필드까지 되돌리고 **동기화 대상으로 올린다** — 잠긴 동안 켜기·끄기가 기본 목소리를 서버에
- * 올렸을 수 있다(`nextLocalSyncState`).
+ * 필드까지 되돌린다.
  */
 fun AlarmEntity.restoredFromLock(nowMillis: Long): AlarmEntity {
     val mode = preLockPlayMode?.takeIf { it.isNotBlank() } ?: playMode
@@ -379,7 +377,6 @@ fun AlarmEntity.restoredFromLock(nowMillis: Long): AlarmEntity {
         contextVariantIndex = if (keepsCurrentWeather) contextVariantIndex else snapshot.contextVariantIndex,
         contextResolvedAtMillis = if (keepsCurrentWeather) contextResolvedAtMillis else snapshot.contextResolvedAtMillis,
         dynamicVoicePreparedForFireAtMillis = snapshot.dynamicVoicePreparedForFireAtMillis,
-        syncState = nextLocalSyncState(),
         updatedAtMillis = nowMillis,
     )
 }

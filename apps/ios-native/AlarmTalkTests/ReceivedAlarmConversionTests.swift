@@ -447,7 +447,7 @@ final class ReceivedAlarmConversionTests: XCTestCase {
         promotions.add([edited.id, deleted.id], ownerUserID: account)
 
         edited.hour = 9
-        store.upsertPreservingServerSyncFields(edited)
+        store.upsertKeepingFreshWeatherVariant(edited)
         XCTAssertFalse(promotions.pendingIDs(for: account).contains(edited.id), "고친 알람은 승격하지 않는다")
         XCTAssertTrue(promotions.pendingIDs(for: account).contains(deleted.id))
 

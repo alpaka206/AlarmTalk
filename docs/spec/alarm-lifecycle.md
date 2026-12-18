@@ -167,8 +167,9 @@ Room/로컬 JSON의 첫 방출을 실제 데이터와 구분하는 규칙이다.
 - 저장하지 않으니 **볼 것도 없다.** 알람 쓰기의 소유권 게이트(`messageBelongsToCaller`·`voiceProfileBelongsToCaller` — 이제
   오디오 라우트 `GET /tts/messages/:id/audio` 가 유일한 판정이다), 유료 목소리 403, 시스템 목소리 + `greeting` 400, 응원 보충
   신호, `ALARM_NOT_FOUND`·`ALARM_DELETE_FAILED`·`NO_UPDATE_FIELDS`([error-codes.md](error-codes.md) §2)가 함께 없어졌다.
-- 앱의 동기 칸(안드로이드 `AlarmEntity.syncState`·`remoteAlarmId`·`lastSyncedAtMillis` — `AlarmSyncStates`, iOS
-  `LocalAlarmRecord` 의 같은 칸)은 디스크 형식을 그대로 두려고 남겼다. **아무도 읽지 않는다** — 저장 경로가 적는 값은 뜻이 없다.
+- 앱의 동기 칸: 안드로이드는 Room 31→32(`AlarmDatabase.MIGRATION_31_32`, 2026-12-18)가 `syncState`·`remoteAlarmId`·
+  `lastSyncedAtMillis`(와 늘 `local_owned` 인 `origin`)를 표에서 지웠다. iOS `LocalAlarmRecord` 의 같은 칸은 디스크 형식을 그대로
+  두려고 남겼다 — **아무도 읽지 않는다.**
 
 사본을 읽던 자리는 이렇게 옮겼다:
 
@@ -364,9 +365,8 @@ v1.3 W10(#955)이 반복 요일 자리에 '날짜 지정' 스위치를 두어, �
 지웠다("날짜 지정은 또 뭐야, 삭제해"). 어느 스토어에도 나간 적이 없다(1.2.16 에는 없다). 두 앱의 편집기·목록·예약·계산,
 서버·shared, 사용 기록, 문구 세 언어, 법무 8판에서 걷어 냈다. 남은 것은 아래뿐이다.
 
-- **안드로이드 Room 칸** `targetDate`·`targetTimezone`(`MIGRATION_30_31`)은 엔티티에 남되 어떤 코드도 읽거나 쓰지 않는다.
-  칸 정리는 Room 버전을 올리는 정리 작업이 한다. 개발 빌드에서 만든 날짜 알람은 요일 없는 1회성 알람으로 남는다(날짜는 더
-  보지 않는다).
+- **안드로이드 Room 칸** `targetDate`·`targetTimezone`(`MIGRATION_30_31`)은 31→32(`MIGRATION_31_32`)가 지웠다. 개발 빌드에서
+  만든 날짜 알람은 요일 없는 1회성 알람으로 남는다(날짜는 더 보지 않는다).
 - **iOS 저장 JSON** 에 남은 `targetDate`·`targetTimezone` 키는 디코딩이 모르는 칸으로 무시하고, 다시 쓸 때 빠진다 — 한 행이
   던지면 알람 전부를 버리므로 테스트로 고정했다(`LocalAlarmRecordCodableTests` 의 `test_legacyDatedAlarmJSON_decodesAndDropsDateFields`).
 - **서버**: `alarms.target_date`(#140)는 #147 이 표와 함께 지웠다(#140 항목은 append-only 라 그대로 둔다). 옛 앱의 올리기는
@@ -478,7 +478,7 @@ v1.3 W06(#950)이 홈 알람 목록 위에 다음 알람의 상태 카드(권한
 
 | 규칙 | 백엔드 | 안드로이드 | iOS |
 | --- | --- | --- | --- |
-| 서버에는 알람이 없다 — 표 삭제 · 지운 표를 부르는 SQL 없음(2026-10-29) | `lib/migrations.ts` #147 `drop-alarms` · 회귀 `test/insert-columns-exist.test.ts` 「소스의 SQL 이 마이그레이션이 지운 표를 부르지 않는다」 | 올리기 경로 없음 — 회귀 `ServerCopyRemovalTest`(「알람을 서버로 올리는 길이 없다」) · 동기 칸 `data/AlarmConstants.kt` 의 `AlarmSyncStates`(읽는 곳 없음) | 올리기 경로 없음 · 동기 칸 `LocalAlarmStore.nextLocalSyncState`(읽는 곳 없음) |
+| 서버에는 알람이 없다 — 표 삭제 · 지운 표를 부르는 SQL 없음(2026-10-29) | `lib/migrations.ts` #147 `drop-alarms` · 회귀 `test/insert-columns-exist.test.ts` 「소스의 SQL 이 마이그레이션이 지운 표를 부르지 않는다」 | 올리기 경로 없음 — 회귀 `ServerCopyRemovalTest`(「알람을 서버로 올리는 길이 없다」) · 동기 칸은 Room 31→32 가 지웠다(`AlarmDatabase.MIGRATION_31_32` — 회귀 `AlarmColumnCleanupMigrationTest`) | 올리기 경로 없음 · 동기 칸 `LocalAlarmStore.nextLocalSyncState`(읽는 곳 없음) |
 | 옛 앱의 올리기 — 저장 없이 되돌려 준다(형식 400 · 같은 기기 id 면 같은 서버 id · DB 를 부르지 않는다) | `routes/alarm-mutation.ts`(`POST /`·`PATCH /:id`·`DELETE /:id`) · 같은 파일의 `ownAlarmIdentity` · 칸 검사 `routes/alarm-helpers.ts` 의 `validateAlarmFields` — 회귀 `test/alarm-compat.test.ts` | 보내지 않는다(1.3) | 보내지 않는다(1.3) |
 | 남을 가리키는 `target_user_id` 는 403 `NOT_CONNECTED`, 그 밖은 무시 | `routes/alarm-mutation.ts` 의 `POST /` | 보내지 않는다 | 보내지 않는다 |
 | 알람 탭 진입 = 이용권만 다시 받기(알람 올리기 없음) | — | `ui/app/AlarmTalkApp.kt` 의 탭 효과 `NativeTab.Alarms` → `refreshBilling` | `MainTabsView.refreshForSelectedTab` 의 `.alarms` → `billing.refreshOnEntry` |
@@ -507,7 +507,7 @@ v1.3 W06(#950)이 홈 알람 목록 위에 다음 알람의 상태 카드(권한
 | 1-6 행 경고 문구 | — | `ui/components/ControlsAndPermissions.alarmRowNotice` | `Views/Alarms/AlarmRow.rowNotice` |
 | 1-7 업데이트 뒤 재예약 | — | `AlarmRepository.reschedulePendingAlarms` | `AlarmKitViewModel.recoverScheduledAlarms` |
 | 1-8 변경 저장은 새 예약 먼저 · 실패면 옛 예약 | — | `AlarmRepository.updateAlarm` 의 `scheduleKeepingPrevious` | 원래의 교체 흐름(`AlarmEditorSheet.finishScheduling` — 실패면 기존 행 복원, 옛 손잡이는 성공 뒤 취소) |
-| 4 날짜 지정 알람 — 없앴다(남은 칸) | `lib/migrations.ts` #140(append-only — 표는 #147 이 지웠다) | `AlarmEntity.targetDate`·`targetTimezone`(쓰지 않는다, `MIGRATION_30_31`) | 옛 JSON 키는 무시 — 회귀 `LocalAlarmRecordCodableTests` |
+| 4 날짜 지정 알람 — 없앴다(남은 칸) | `lib/migrations.ts` #140(append-only — 표는 #147 이 지웠다) | Room 칸은 31→32 가 지웠다(`MIGRATION_31_32` — 회귀 `AlarmColumnCleanupMigrationTest`) | 옛 JSON 키는 무시 — 회귀 `LocalAlarmRecordCodableTests` |
 | 1-3 못 끊은 예약 회수 | — | (해당 없음 — `AlarmManager.cancel` 은 실패를 알리지 않는다) | `AlarmKitViewModel.retryPendingCancellations` + `PendingAlarmCancellationStore` |
 | 1-4 예약 중 계정 변경 | — | (해당 없음 — 발화 시 Room 을 다시 읽는다) | `AlarmKitViewModel.accountEpoch` |
 | iOS 소리 지문 | — | (해당 없음) | `AlarmScheduleReconciler.scheduledFingerprint` |
