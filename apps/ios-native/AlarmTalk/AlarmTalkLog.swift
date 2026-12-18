@@ -372,8 +372,8 @@ enum AlarmTalkLog {
         let environment = (Bundle.main.object(forInfoDictionaryKey: "VOICE_ALARM_SENTRY_ENVIRONMENT") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? "development"
         let bundleID = Bundle.main.bundleIdentifier ?? "com.alarmtalk.app"
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+        let version = AppBuild.version ?? "0"
+        let build = AppBuild.build ?? "0"
 
         SentrySDK.start { options in
             options.dsn = dsn

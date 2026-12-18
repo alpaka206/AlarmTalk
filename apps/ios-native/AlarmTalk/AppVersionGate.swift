@@ -84,7 +84,15 @@ final class AppVersionGate: ObservableObject {
     /// 설치 빌드 번호(`CFBundleVersion`). 번들만 읽으므로 격리가 필요 없다 — API 의
     /// `X-App-Version` 헤더(`AlarmTalkAPI.applyAppMetadataHeaders`)도 이 값을 쓴다.
     nonisolated static func installedVersionCode() -> Int {
-        let raw = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return Int(raw) ?? 1
+        Int(AppBuild.build ?? "1") ?? 1
     }
+}
+
+/// 설치된 앱의 번들 버전 — 읽는 자리(버전 게이트·Sentry 릴리스·사용 기록·더보기 버전 줄)가 같은 키를 각자 읽고 있었다.
+/// 값이 없으면 nil 이고, 폴백은 부르는 자리가 고른다(자리마다 다르다).
+enum AppBuild {
+    /// 마케팅 버전(`CFBundleShortVersionString`, 예: 1.4.2).
+    static var version: String? { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
+    /// 빌드 번호(`CFBundleVersion`). 안드로이드 `versionCode` 대응.
+    static var build: String? { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String }
 }

@@ -120,7 +120,7 @@ struct MenuView: View {
     }
 
     static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        AppBuild.version ?? "1.0"
     }
 }
 
