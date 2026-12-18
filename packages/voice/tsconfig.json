@@ -14,5 +14,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "text-quality/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"]
 }

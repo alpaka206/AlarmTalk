@@ -122,5 +122,3 @@ qa-shots/
 
 # 평가·검수 스크립트의 결과와 로그 — 모델 응답 원문이 들어 있을 수 있다.
 packages/backend/.eval/
-# 알람 문구 오프라인 평가 결과 — 출력 원문이 들어간다(packages/voice/text-quality)
-packages/voice/.text-quality-reports/
