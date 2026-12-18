@@ -354,28 +354,18 @@ internal fun MainViewModel.finishGoogleLogin(idToken: String) {
         message = str(R.string.msg_google_login_not_confirmed)
         return
     }
-    viewModelScope.launch {
-        authBusy = true
-        // 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보낸다 — 늦은 폐기가 이 세션을 죽이지 않게([awaitServerSignOutCleanup]).
-        awaitServerSignOutCleanup()
-        runCatching {
-            api.loginGoogle(GoogleLoginRequest(idToken = idToken))
-        }.onSuccess { response ->
-            authSession = authSessionStore.saveGoogleSession(response)
-            recordAuthSuccess(method = "google")
-            onSignedIn()
-            message = null
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Google token exchange failed", error)
-            message = userFacingError(error, str(R.string.msg_google_login_failed))
-        }
-        authBusy = false
-    }
+    exchangeSocialToken(
+        method = "google",
+        failureReport = "Google token exchange failed",
+        failureRes = R.string.msg_google_login_failed,
+        request = { api.loginGoogle(GoogleLoginRequest(idToken = idToken)) },
+        saveSession = { response -> authSessionStore.saveGoogleSession(response) },
+    )
 }
 
 /**
  * 카카오 SDK 가 준 액세스 토큰을 우리 세션으로 바꾼다(`POST /auth/kakao`). 계정을 찾고 붙이는 판정은 서버가 한다
- * (`docs/spec/session-and-auth.md` 「카카오 로그인」). 구글 경로([finishGoogleLogin])와 같은 모양이다.
+ * (`docs/spec/session-and-auth.md` 「카카오 로그인」). 구글 경로([finishGoogleLogin])와 같은 길([exchangeSocialToken])이다.
  */
 internal fun MainViewModel.finishKakaoLogin(accessToken: String) {
     if (authBusy) return
@@ -383,20 +373,39 @@ internal fun MainViewModel.finishKakaoLogin(accessToken: String) {
         showKakaoSignInFailed()
         return
     }
+    exchangeSocialToken(
+        method = "kakao",
+        failureReport = "Kakao token exchange failed",
+        failureRes = R.string.msg_kakao_login_failed,
+        request = { api.loginKakao(KakaoLoginRequest(accessToken = accessToken)) },
+        saveSession = { response -> authSessionStore.saveKakaoSession(response) },
+    )
+}
+
+/**
+ * 외부 로그인(구글·카카오)이 준 토큰을 우리 세션으로 바꾸는 공통 길 — 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보내고
+ * (늦은 폐기가 이 세션을 죽이지 않게 — [awaitServerSignOutCleanup]), 받으면 세션을 적고 로그인 뒤처리를 한다.
+ */
+private fun MainViewModel.exchangeSocialToken(
+    method: String,
+    failureReport: String,
+    @androidx.annotation.StringRes failureRes: Int,
+    request: suspend () -> com.alarmtalk.app.network.AuthTokenResponse,
+    saveSession: (com.alarmtalk.app.network.AuthTokenResponse) -> AuthSession,
+) {
     viewModelScope.launch {
         authBusy = true
-        // 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보낸다 — 늦은 폐기가 이 세션을 죽이지 않게([awaitServerSignOutCleanup]).
         awaitServerSignOutCleanup()
         runCatching {
-            api.loginKakao(KakaoLoginRequest(accessToken = accessToken))
+            request()
         }.onSuccess { response ->
-            authSession = authSessionStore.saveKakaoSession(response)
-            recordAuthSuccess(method = "kakao")
+            authSession = saveSession(response)
+            recordAuthSuccess(method = method)
             onSignedIn()
             message = null
         }.onFailure { error ->
-            AlarmTalkLog.reportError("Kakao token exchange failed", error)
-            message = userFacingError(error, str(R.string.msg_kakao_login_failed))
+            AlarmTalkLog.reportError(failureReport, error)
+            message = userFacingError(error, str(failureRes))
         }
         authBusy = false
     }
