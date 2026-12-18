@@ -1,6 +1,5 @@
 package com.alarmtalk.app
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,21 +82,12 @@ internal fun ConsentHistoryScreen(
         adPrivacyOptionsRequired = runCatching { RewardedAds.privacyOptionsRequired(activity) }.getOrDefault(false)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            // 탭과 같은 그라데이션 배경 — 진입 시 배경 톤이 튀지 않게.
-            .background(homeGradientBrush())
-            .padding(contentPadding),
+    GradientSubScreen(
+        title = stringResource(R.string.consent_screen_title),
+        onBack = onBack,
+        topPadding = SettingsSubScreenTopPadding,
+        contentPadding = contentPadding,
     ) {
-        // ⚠ **상단바는 목록 밖에 고정한다.** 목록 안에 두면 스크롤과 함께 사라져,
-        // 내려간 상태에서 뒤로가기에 닿으려면 맨 위로 되돌아와야 한다(iOS 는 네비게이션
-        // 바라 항상 남는다). 배경은 깔지 않는다 — 그라데이션이 그대로 비쳐야 한다.
-        WakerTopBar(
-            title = stringResource(R.string.consent_screen_title),
-            onBack = onBack,
-            modifier = Modifier.padding(top = 12.dp),
-        )
     // 날씨 출처 줄을 그릴까(아래 맨 끝 항목) — 컴포지션 지역값은 목록 빌더 밖에서 읽는다.
     val showsAttribution = showsWeatherAttribution(LocalWeatherAttribution.current)
     LazyColumn(

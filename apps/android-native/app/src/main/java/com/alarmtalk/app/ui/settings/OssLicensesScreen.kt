@@ -1,7 +1,6 @@
 package com.alarmtalk.app
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -80,19 +79,13 @@ internal fun OssLicensesScreen(
     BackHandler(enabled = selected != null) { selected = null }
     val current = selected
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            // 탭·설정과 같은 그라데이션 배경 — 하위 전체화면 공통 규격.
-            .background(homeGradientBrush())
-            .padding(contentPadding),
+    // 본문을 열어 둔 상태면 뒤로가기가 목록으로 돌아간다(화면을 나가지 않는다).
+    GradientSubScreen(
+        title = current?.name ?: stringResource(R.string.menu_open_source_licenses),
+        onBack = { if (current != null) selected = null else onBack() },
+        topPadding = SettingsSubScreenTopPadding,
+        contentPadding = contentPadding,
     ) {
-        WakerTopBar(
-            // 본문을 열어 둔 상태면 뒤로가기가 목록으로 돌아간다(화면을 나가지 않는다).
-            title = current?.name ?: stringResource(R.string.menu_open_source_licenses),
-            onBack = { if (current != null) selected = null else onBack() },
-            modifier = Modifier.padding(top = 12.dp),
-        )
 
         if (current == null) {
             LazyColumn(modifier = Modifier.fillMaxSize()) {

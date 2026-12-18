@@ -1,8 +1,6 @@
 package com.alarmtalk.app
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -68,21 +66,12 @@ internal fun SettingsScreen(
     var showFortuneInfoDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            // 탭과 같은 그라데이션 배경 — 진입 시 배경 톤이 튀지 않게.
-            .background(homeGradientBrush())
-            .padding(contentPadding),
+    GradientSubScreen(
+        title = stringResource(R.string.hs_settings_title),
+        onBack = onBack,
+        topPadding = SettingsSubScreenTopPadding,
+        contentPadding = contentPadding,
     ) {
-        // ⚠ **상단바는 목록 밖에 고정한다.** 목록 안에 두면 스크롤과 함께 사라져,
-        // 내려간 상태에서 뒤로가기에 닿으려면 맨 위로 되돌아와야 한다(iOS 는 네비게이션
-        // 바라 항상 남는다). 배경은 깔지 않는다 — 그라데이션이 그대로 비쳐야 한다.
-        WakerTopBar(
-            title = stringResource(R.string.hs_settings_title),
-            onBack = onBack,
-            modifier = Modifier.padding(top = 12.dp),
-        )
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         // 좌우 20dp·카드 간 16dp — 전 화면 공통 규격.

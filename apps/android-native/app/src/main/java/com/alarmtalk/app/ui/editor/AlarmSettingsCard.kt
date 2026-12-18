@@ -230,22 +230,16 @@ internal fun AlarmSoundSettingsPane(
 ) {
     val context = LocalContext.current
     Surface(
-        // 편집기와 같은 밤하늘 그라데이션이다(CLAUDE.md 디자인 토큰 — 하위 전체화면 포함, iOS 편집기 pane 과 같다).
-        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션도 불투명하다. 2026-11-15 전까지 단색 `background`.
-        modifier = Modifier.fillMaxSize().background(homeGradientBrush()),
+        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션 바탕도 불투명하다(2026-11-15 전까지 단색 `background`).
+        modifier = Modifier.fillMaxSize(),
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
+        GradientSubScreen(
+            title = stringResource(R.string.editor_alarm_sound_title),
+            onBack = onDismiss,
+            topPadding = EditorPaneTopPadding,
         ) {
-            // 상단바는 공용 `WakerTopBar` 하나다 — 화면마다 손으로 그리지 말 것
-            // (알람 목록·설정·문구 pane 이 모두 이걸 쓴다).
-            WakerTopBar(
-                title = stringResource(R.string.editor_alarm_sound_title),
-                onBack = onDismiss,
-                modifier = Modifier.padding(top = 24.dp),
-            )
 
             // 켜고 끄는 사용/무음 토글은 두지 않는다 — 알람음 여부는 '재생 방식'이 정하고,
             // 여기선 어떤 소리를 얼마나 크게 울릴지만 고른다(볼륨 0 = 무음).
@@ -319,22 +313,16 @@ internal fun VibrationSettingsPane(
     val selectedPattern = if (vibrationEnabled) vibrationPattern else VibrationPatterns.DEFAULT
 
     Surface(
-        // 편집기와 같은 밤하늘 그라데이션이다(CLAUDE.md 디자인 토큰 — 하위 전체화면 포함, iOS 편집기 pane 과 같다).
-        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션도 불투명하다. 2026-11-15 전까지 단색 `background`.
-        modifier = Modifier.fillMaxSize().background(homeGradientBrush()),
+        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션 바탕도 불투명하다(2026-11-15 전까지 단색 `background`).
+        modifier = Modifier.fillMaxSize(),
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
+        GradientSubScreen(
+            title = stringResource(R.string.editor_vibration_title),
+            onBack = onDismiss,
+            topPadding = EditorPaneTopPadding,
         ) {
-            // 상단바는 공용 `WakerTopBar` 하나다 — 화면마다 손으로 그리지 말 것
-            // (알람 목록·설정·문구 pane 이 모두 이걸 쓴다).
-            WakerTopBar(
-                title = stringResource(R.string.editor_vibration_title),
-                onBack = onDismiss,
-                modifier = Modifier.padding(top = 24.dp),
-            )
 
             Column(
                 modifier = Modifier
