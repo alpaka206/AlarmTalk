@@ -193,6 +193,7 @@
 		749B993C6D0AA5AE3EB95E1D /* BucketClipRotationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90F41853E4CF850DF4EB6F24 /* BucketClipRotationTests.swift */; };
 		75A5F309003D743578C5B318 /* AlarmTalkShapes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07AE96180817F4A2A28B5ED4 /* AlarmTalkShapes.swift */; };
 		7638CB240847562DCB768E5F /* AlarmTalkMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC283DE15D2853C6F4669754 /* AlarmTalkMetadata.swift */; };
+		76648FBFF058236D2B20E86F /* DisplayDateFormatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C458F288AC60D214E2D3BBF7 /* DisplayDateFormatTests.swift */; };
 		76F44E4C939F730C36253C7E /* GiftRemovalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2890E7E7B5B6D57B19F066FD /* GiftRemovalTests.swift */; };
 		76F875CA136A77C1804563CD /* AlarmTalkBrand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 521C02BC3EAB475219595232 /* AlarmTalkBrand.swift */; };
 		770D3A7591CEAA2CA5D80396 /* ScreenProbeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43D26B874EF55767FFEE03E9 /* ScreenProbeUITests.swift */; };
@@ -759,6 +760,7 @@
 		C223E6B29C6CA17031439FC6 /* UnauthorizedSessionHandlingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnauthorizedSessionHandlingTests.swift; sourceTree = "<group>"; };
 		C25CB92C4983452F222A3678 /* PushRegistrationRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushRegistrationRecoveryTests.swift; sourceTree = "<group>"; };
 		C2812B5566D2A2EED4169FC6 /* StockClipLanguageRebinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClipLanguageRebinder.swift; sourceTree = "<group>"; };
+		C458F288AC60D214E2D3BBF7 /* DisplayDateFormatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayDateFormatTests.swift; sourceTree = "<group>"; };
 		C84FBD5267145436CD8B0F93 /* DynamicPromptPreferenceStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DynamicPromptPreferenceStoreTests.swift; sourceTree = "<group>"; };
 		C85849E44ED914564F02925F /* StoreKitConfiguration.storekit */ = {isa = PBXFileReference; path = StoreKitConfiguration.storekit; sourceTree = "<group>"; };
 		C88E7D845E4834C339CFCE38 /* BlockingScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockingScreen.swift; sourceTree = "<group>"; };
@@ -1205,6 +1207,7 @@
 				316B53480C62C46C5B03D6BD /* ContentSignalsTests.swift */,
 				3A4BDB8DF58BF17A4873E7AD /* DefaultVoiceSubstituteTests.swift */,
 				231CC85690BE929A5DBC7E8C /* DeliveryTagsTests.swift */,
+				C458F288AC60D214E2D3BBF7 /* DisplayDateFormatTests.swift */,
 				5B74C61B6BD2307B6F95F6F4 /* DuplicateAlarmReplacementTests.swift */,
 				C84FBD5267145436CD8B0F93 /* DynamicPromptPreferenceStoreTests.swift */,
 				B7F41137892438F0CB642340 /* EditorPromptPreferenceUpdateTests.swift */,
@@ -1973,6 +1976,7 @@
 				FAB97B744143A054E5775C1C /* ContentSignalsTests.swift in Sources */,
 				B338DD5CB47A0804212972C9 /* DefaultVoiceSubstituteTests.swift in Sources */,
 				983C617AC79712DC89BB04B1 /* DeliveryTagsTests.swift in Sources */,
+				76648FBFF058236D2B20E86F /* DisplayDateFormatTests.swift in Sources */,
 				DCDF09A8C792F10053BE06CA /* DuplicateAlarmReplacementTests.swift in Sources */,
 				0D6DE12A148737B55879EBFC /* DynamicPromptPreferenceStoreTests.swift in Sources */,
 				ABA75892A6D29B0D0D5632DC /* EditorPromptPreferenceUpdateTests.swift in Sources */,

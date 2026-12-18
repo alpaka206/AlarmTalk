@@ -998,22 +998,14 @@ struct AlarmEditorSheet: View {
         // 날짜만 있으면 "8월 7일" 이 오늘인지 내일인지 머릿속으로 계산해야 한다 —
         // 알람은 '언제 울리나' 가 전부라 그 한 단어가 실제로 정보를 준다.
         let fireDate = Date(timeIntervalSince1970: TimeInterval(fireAt) / 1000.0)
-        let label: String = Self.repeatSummaryDateFormatter.string(from: fireDate)
+        // "한 번만" 알람의 다음 발화 날짜 표기(예: 6월 21일 (토)) — 알람 행과 같은 꼴이다.
+        let label: String = fireDate.formatted(Date.FormatStyle.alarmMonthDayWeekday)
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = .autoupdatingCurrent
         if calendar.isDateInToday(fireDate) { return String(localized: "오늘 · \(label)") }
         if calendar.isDateInTomorrow(fireDate) { return String(localized: "내일 · \(label)") }
         return label
     }
-
-    /// "한 번만" 알람의 다음 발화 날짜 표기(예: 6월 21일 (토)). 매 호출 생성 비용을 피하려 static.
-    static let repeatSummaryDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        // 로케일 고정 금지 — 사용자에게 보이는 날짜다(위 `nextFireDateLabel` 주석 참조).
-        formatter.locale = .autoupdatingCurrent
-        formatter.setLocalizedDateFormatFromTemplate("MMMd EEE")
-        return formatter
-    }()
 
     /// 저장을 막을 사유. ⚠ **버튼을 죽이지 않는다**(2026-10-29 두 앱 비교 — CLAUDE.md 「잠그는 것은 '저장 중' 일 때뿐이다」).
     /// 예전 iOS 는 이 값으로 저장 버튼을 회색으로 꺼서, 누를 수도 없고 이유도 듣지 못했다(기록도 남지 않았다). 지금은 버튼을
