@@ -229,6 +229,9 @@ struct SnoozeAlarmIntent: LiveActivityIntent {
 /// 않고, 반복 알람은 목록에서 사라지지도 않는다(`docs/spec/usage-events.md` §2).
 @MainActor
 func recordRingIfObserverMissedIt(_ record: LocalAlarmRecord?, alarmKitID: String) {
+    // 끄거나 미뤘다 = 울렸다. 앱이 죽은 채 울린 알람도 다음에 열면 한 번 묻는다(`RingFeedbackGate`) — 관찰자가
+    // 이미 적었어도 같은 값을 다시 적을 뿐이다.
+    RingFeedbackStore().markRang()
     // 소비는 언제나 한다 — 낡은 표시를 남겨 두면 다음 회차를 삼킨다.
     if ObservedRingMarkerStore.consume(alarmKitID: alarmKitID) { return }
     AlarmAppContext.recordUsageEvent(.alarmRang, record)

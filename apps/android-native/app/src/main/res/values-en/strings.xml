@@ -298,6 +298,12 @@
     <string name="voice_preview_card_title">Try your voice</string>
     <string name="voice_preview_card_body">Record your voice to hear one sentence at no charge. Saving it as an alarm requires Plus.</string>
     <string name="voice_preview_card_close">Dismiss tip</string>
+    <string name="ring_feedback_title">How was your voice alarm?</string>
+    <string name="ring_feedback_good">It was good</string>
+    <string name="ring_feedback_voice_awkward">Voice sounds off</string>
+    <string name="ring_feedback_not_waking">Doesn\'t wake me</string>
+    <string name="ring_feedback_hard_to_use">Hard to use</string>
+    <string name="ring_feedback_thanks">Thanks for telling us.</string>
     <string name="hs_status_inactive">All alarms are off.</string>
     <string name="hs_status_no_alarm">No alarms yet.</string>
     <string name="hs_status_ring_in">Rings in %1$s.</string>

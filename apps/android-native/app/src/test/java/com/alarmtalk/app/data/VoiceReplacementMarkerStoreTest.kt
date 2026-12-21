@@ -39,6 +39,32 @@ class VoiceReplacementMarkerStoreTest {
         assertEquals(0, store.applyIfChanged("u1", "vp1", "2026-08-25 01:00:00") { 3 }.degraded)
     }
 
+    /** 기본 목소리의 옛 교체 표식 — 설치 시각에 따라 갈린다. */
+    private val systemVoiceId = SYSTEM_VOICE_ID_PREFIX + "000000000102"
+    private val oldMarker = "2026-09-14 03:34:49"
+
+    @Test
+    fun replacementBeforeInstallIsNotPickedUpOnAFreshDevice() = runBlocking {
+        val fresh = VoiceReplacementMarkerStore(context, firstInstallMillis = parseVoiceMarkerMillis("2026-12-10 00:00:00")!!)
+        var degrades = 0
+        val result = fresh.applyIfChanged("u-fresh", systemVoiceId, oldMarker) { degrades++; null }
+
+        assertEquals("깔기 전에 끝난 교체다 — 이 기기에 내릴 것이 없다", 0, degrades)
+        assertEquals("확정을 못 했다고 답하면 그 목소리가 '정리 중' 으로 올라가 저장이 막힌다", true, result.persisted)
+        assertEquals(false, result.changed)
+        assertEquals(emptySet<String>(), fresh.settlingProfileIds("u-fresh"))
+    }
+
+    @Test
+    fun replacementAfterInstallIsStillPickedUpOnFirstSight() = runBlocking {
+        val old = VoiceReplacementMarkerStore(context, firstInstallMillis = parseVoiceMarkerMillis("2026-08-01 00:00:00")!!)
+        var degrades = 0
+        val result = old.applyIfChanged("u-old", systemVoiceId, oldMarker) { degrades++; 0 }
+
+        assertEquals("교체 전에 깐 기기는 옛 소리를 문 알람이 있을 수 있다", 1, degrades)
+        assertEquals(true, result.changed)
+    }
+
     @Test
     fun newGenerationDegradesAndCommits() = runBlocking {
         store.applyIfChanged("u2", "vp1", null) { 0 }

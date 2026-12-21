@@ -401,6 +401,8 @@ final class AlarmKitViewModel: ObservableObject {
                             }
                         }
                     }
+                    // 다음에 앱을 열면 한 번 묻는다('어땠어요?') — 디스크에 한 줄만 적는다.
+                    RingFeedbackStore().markRang()
                     UsageEventQueue.shared.record(
                         .alarmRang,
                         alarmID: record.id,
