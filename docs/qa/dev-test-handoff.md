@@ -1,4 +1,4 @@
-# 확인할 것 (갱신 2026-12-17)
+# 확인할 것 (갱신 2026-12-21)
 
 > 이 저장소에 남긴 **유일한 확인 목록**이다. 사람이 직접 보거나 정해야 할 것만 둔다. 끝난 줄은 지우고, 지난 기록은
 > git 이력에서 본다. 동작 규칙은 `docs/spec/` 가 유일 출처다. 실기기 확인 절차는 각 스펙의 「검증 방법」 절에 있다.
@@ -7,8 +7,8 @@
 
 | 스토어 | 게재 중 | 대기 |
 | --- | --- | --- |
-| Google Play | `42 (1.4.2)`, `PUBLISHED` 100% | 없음 |
-| App Store | 1.4.2(빌드 18), `READY_FOR_SALE` | 없음 |
+| Google Play | `42 (1.4.2)`, `PUBLISHED` 100% | `43 (1.4.3)` 릴리스 진행 중(2026-12-21) |
+| App Store | 1.4.2(빌드 18), `READY_FOR_SALE` | 1.4.3(빌드 19) 릴리스 진행 중(2026-12-21) |
 
 - 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 42. 법무 문서 9판(재동의 없음).
 - 확인은 API 로 한다: `.claude/release-tools/play-probe.mjs`(Play `releaseLifecycleState`), `asc-142.mjs state`(ASC `appStoreState`).
