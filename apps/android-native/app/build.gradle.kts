@@ -107,8 +107,8 @@ android {
         // 릴리스마다 versionCode +1(Play 는 이전 업로드보다 큰 값만 받는다), versionName 은 iOS 와 같은 값. 회차별 내용은
         // git 기록·출시 노트에 있다. ⚠ **강제 업데이트 하한이 되는 빌드**(`app-version.ts` 의 Android `minSupported`)는
         // Play 게재를 확인한 **뒤에만** 서버 하한을 올린다 — 받을 것이 없는 강제 업데이트로 앱이 벽돌이 된다(20 은 두 앱을 가리켜 하한으로 못 쓴다).
-        versionCode = 42
-        versionName = "1.4.2"
+        versionCode = 43
+        versionName = "1.4.3"
 
         testInstrumentationRunner = "com.alarmtalk.app.AlarmTalkTestRunner"
 

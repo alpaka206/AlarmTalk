@@ -24,6 +24,69 @@ node -e "const m=require('fs').readFileSync('docs/product/release-notes.md','utf
 
 ---
 
+## 1.4.3 (versionCode 43 / iOS 빌드 19)
+
+첫 사용을 다듬는 회차다(2026-12-21). 알람이 울린 뒤 한 번 묻는 한 줄 질문(두 앱), 새로 깐 안드로이드에서 기본 목소리 셋이
+몇 분 동안 '정리 중' 으로 빠지던 것 수정, 카드 안 행 구분선. 그 밖은 내부 정리다(중복·죽은 코드, 의존성, Room 32). 법무 문서 변경 없음.
+Play 문안에만 첫 줄(기본 목소리)이 있다 — iOS 에는 그 문제가 없었다.
+
+### Play (Android 43)
+
+### ko-KR
+
+```text
+• 처음 설치한 직후에도 기본 목소리 4종을 바로 고를 수 있어요.
+• 알람이 울린 뒤 어땠는지 묻는 짧은 질문이 알람 목록에 한 번 보여요. 답은 고르기만 하면 돼요.
+• 설정과 목록의 구분선을 정돈했어요.
+• 안정성을 높였어요.
+```
+
+### en-US
+
+```text
+• All four default voices are available right after a fresh install.
+• After an alarm rings, the alarm list shows a short one-time question about how it went. Just pick an answer.
+• Tidied the divider lines in settings and lists.
+• Stability improvements.
+```
+
+### ja-JP
+
+```text
+• 初回インストール直後でも、標準の音声4種をすぐに選べるようになりました。
+• アラームが鳴ったあと、感想をたずねる短い質問がアラーム一覧に一度だけ表示されます。選ぶだけで答えられます。
+• 設定と一覧の区切り線を整えました。
+• 安定性を改善しました。
+```
+
+### App Store (iOS 빌드 19)
+
+### ko
+
+```text
+• 알람이 울린 뒤 어땠는지 묻는 짧은 질문이 알람 목록에 한 번 보여요. 답은 고르기만 하면 돼요.
+• 설정과 목록의 구분선을 정돈했어요.
+• 안정성을 높였어요.
+```
+
+### en-US
+
+```text
+• After an alarm rings, the alarm list shows a short one-time question about how it went. Just pick an answer.
+• Tidied the divider lines in settings and lists.
+• Stability improvements.
+```
+
+### ja
+
+```text
+• アラームが鳴ったあと、感想をたずねる短い質問がアラーム一覧に一度だけ表示されます。選ぶだけで答えられます。
+• 設定と一覧の区切り線を整えました。
+• 安定性を改善しました。
+```
+
+---
+
 ## 1.4.2 (versionCode 42 / iOS 빌드 18)
 
 첫 사용을 줄이는 회차다(2026-12-15). 받기 화면이 첫 알람에 쓸 목소리 하나만 기다린다, 직접 입력 칸 예문, 알람 목록의 미리듣기
