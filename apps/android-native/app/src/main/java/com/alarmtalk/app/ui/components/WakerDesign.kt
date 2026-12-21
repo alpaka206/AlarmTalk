@@ -106,6 +106,23 @@ internal fun wakerCardBorder(alpha: Float = 1f): BorderStroke {
     return BorderStroke(1.dp, color.copy(alpha = alpha))
 }
 
+/**
+ * 카드 **안의 행 사이** 구분선 — 글자색의 8%.
+ *
+ * 카드는 이미 테두리(`wakerCardBorder`)로 구분된다. 행 구분선까지 같은 세기(`outlineVariant`)면 선이 두 겹으로 읽혀
+ * 화면이 표처럼 보인다(2026-12-21 오너가 시안 C 를 골랐다). 그래서 행 구분선은 옅게, 카드 테두리는 그대로 둔다.
+ * - 들임은 부르는 쪽이 **행의 글자 시작선**에 맞춘다(설정 카드는 `SettingsRowDivider`).
+ * - 카드 밖의 선(선택 시트의 행 선·모달 머리 선·편집기 하단 바·이용권 카드 구획)은 이 토큰이 아니다 — 거기서는 그 선이
+ *   유일한 경계다.
+ */
+@Composable
+internal fun WakerRowDivider(modifier: Modifier = Modifier) {
+    androidx.compose.material3.HorizontalDivider(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+    )
+}
+
 @Composable
 internal fun wakerOutlinedTextFieldColors(): TextFieldColors =
     OutlinedTextFieldDefaults.colors(

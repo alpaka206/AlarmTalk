@@ -168,6 +168,10 @@
   - 오버레이 스크림은 `WakerScrimColor`(WakerDesign.kt) 사용.
   - **`surfaceContainer*` 5종을 비워 두지 말 것**(Lowest/Low/기본/High/Highest, 라이트·다크 양쪽). 우리가 직접 그리는 화면은 `surface` 를 쓰니 티가 안 나지만, **프레임워크가 그리는 팝업**(드롭다운 메뉴 등)은 이 역할을 읽는다 — 비워 두면 M3 기본 무채색 회흑이 네이비 화면 위에 회색 상자로 얹힌다(2026-08-04 실제 발생).
   - 문서화된 예외: 알림 팩토리(Notification accent — `RingingNotificationFactory.kt`·`SocialNotificationFactory.kt`), 랜딩/로그인 브랜드 비주얼(`LandingScreen`·`AuthScreen`·`ConsentScreen`), 배경 그라데이션(`WakerDesign.kt` 의 `HomeGradientDark/Light`·`homeGradientBrush()` — 로그인 딥네이비 감성을 모든 탭과 하위 전체화면에 재현, 라이트/다크 2종). (`RingingActivity` 는 더 이상 예외가 아니다 — 전부 `MaterialTheme.colorScheme` 로 옮겼다.)
+- **카드 안의 행 구분선**: `WakerRowDivider`(글자색 8%, WakerDesign.kt) / iOS `theme.palette.rowDivider`. 카드는 테두리로 이미
+  구분되므로 행 구분선을 `outlineVariant` 로 그리지 않는다 — 같은 세기면 선이 두 겹으로 읽힌다(2026-12-21 오너 선택). 들임은
+  **행의 글자 시작선**에 맞춘다(설정 카드는 `SettingsRowDivider` / iOS `SettingsDivider`). 카드 테두리(`wakerCardBorder`)는
+  옅게 하지 않는다 — 다크에서 유일한 카드 경계다. 카드 밖의 선(선택 시트·모달 머리·편집기 하단 바)은 `outlineVariant` 그대로다.
 - **동작(애니메이션) 원칙**: 웹 쪽 가이드(ease-out 진입, 눌림 스케일, 중단 가능한 보간)를
   Compose 로 옮긴 것이다 — 코드가 아니라 원리로 번역한다.
   `ease-out` 진입 → `FastOutSlowInEasing` / `spring(DampingRatioNoBouncy)`,

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,7 +103,7 @@ internal fun SettingsScreen(
                         null
                     },
                 )
-                HorizontalDivider()
+                SettingsRowDivider()
                 SettingsRow(
                     label = stringResource(R.string.hs_settings_fortune_info),
                     value = fortuneInfoSettingsLabel(
@@ -130,10 +129,7 @@ internal fun SettingsScreen(
                         value = null,
                         onClick = { showLogoutConfirm = true },
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
+                    SettingsRowDivider()
                     // 회원 탈퇴는 로그아웃과 한 카드에 둔다(2026-12-06 오너 — 더보기 탭 바깥에 두지 않는다). 이 행도 문이다 —
                     // 빨갛게 칠하지 않는다. 확인 모달의 [탈퇴하기] 만 빨강이다.
                     SettingsRow(
@@ -154,10 +150,7 @@ internal fun SettingsScreen(
                     value = null,
                     onClick = onOpenConsentHistory,
                 )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
+                SettingsRowDivider()
                 SettingsRow(
                     label = stringResource(R.string.menu_open_source_licenses),
                     value = null,

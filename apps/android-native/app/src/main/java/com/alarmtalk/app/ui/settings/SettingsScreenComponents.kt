@@ -52,6 +52,12 @@ internal fun SettingsCard(
     }
 }
 
+/** 설정 카드의 행 사이 선 — 행의 글자 시작선(좌우 12)에 맞추고 위아래 4 를 둔다. 설정·더보기·계정 카드가 함께 쓴다. */
+@Composable
+internal fun SettingsRowDivider(modifier: Modifier = Modifier) {
+    WakerRowDivider(modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+}
+
 @Composable
 internal fun SettingsRow(
     label: String,

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -116,19 +115,19 @@ internal fun ConsentHistoryScreen(
                     record = records["terms"],
                     onOpen = onOpenTerms,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                WakerRowDivider(Modifier.padding(horizontal = 12.dp))
                 ConsentRow(
                     label = stringResource(R.string.hs_settings_privacy_policy),
                     record = records["privacy"],
                     onOpen = onOpenPrivacy,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                WakerRowDivider(Modifier.padding(horizontal = 12.dp))
                 ConsentRow(
                     label = stringResource(R.string.consent_type_age14),
                     record = records["age14"],
                     onOpen = null,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                WakerRowDivider(Modifier.padding(horizontal = 12.dp))
                 // 국외 이전은 서비스 이용에 필수라 철회 액션을 두지 않는다. 철회하면 등록 데이터가
                 // 지워지는 데다 다음 실행에 동의 게이트로 앱이 잠긴다 — 30일 유예로 되돌릴 수 있는
                 // 회원 탈퇴가 더 안전하고 정직한 경로라 그쪽으로 안내한다.
@@ -162,7 +161,7 @@ internal fun ConsentHistoryScreen(
                     onWithdraw = { withdrawConfirmOpen = true }.takeIf { !withdrawBusy },
                 )
                 withdrawError?.let { ConsentActionErrorText(it) }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                WakerRowDivider(Modifier.padding(horizontal = 12.dp))
                 // 읽기전용 이력이 아니라 실제 켜고 끄는 토글 — 설정에 있던 마케팅 카드를 이 법적 정보 화면으로 통합했다.
                 ConsentToggleRow(
                     label = stringResource(R.string.consent_type_marketing),

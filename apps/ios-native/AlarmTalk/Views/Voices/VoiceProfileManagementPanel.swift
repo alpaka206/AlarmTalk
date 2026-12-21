@@ -317,7 +317,7 @@ struct VoiceProfileManagementPanel: View {
         ) {
             ForEach(Array(visibleOwnVoices.enumerated()), id: \.element.id) { index, profile in
                 if index > 0 {
-                    Divider().overlay(theme.palette.outlineVariant).padding(.leading, 16)
+                    Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.leading, 16)
                 }
                 if let progressText = progressText(for: profile) {
                     // 만드는 중·지우는 중에는 손대지 못하게 한다 — 그 사이 이름을 바꾸거나 지우면 서버 상태와 어긋난 요청이
@@ -498,7 +498,7 @@ struct VoiceProfileManagementPanel: View {
         VoiceSectionCard(title: String(localized: "voice.section.default", defaultValue: "기본 목소리"), trailing: defaultVoiceDownloadBadge) {
             ForEach(Array(systemVoices.enumerated()), id: \.element.id) { index, profile in
                 if index > 0 {
-                    Divider().overlay(theme.palette.outlineVariant).padding(.leading, 16)
+                    Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.leading, 16)
                 }
                 // ⚠ **부가설명도 ⋮ 도 두지 않는다.** 섹션 이름이 이미 '기본 목소리' 라고
                 // 말하고, 이 행에는 관리할 게 없다(안드로이드 `VoiceProfileManagementPanel.kt:1403`).

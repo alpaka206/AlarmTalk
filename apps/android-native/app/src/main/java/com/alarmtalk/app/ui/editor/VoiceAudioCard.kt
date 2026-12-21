@@ -16,7 +16,6 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -273,7 +272,7 @@ internal fun VoiceAudioCard(
                             onClick = onOpenRandomPromptSettings,
                         )
                         // 행이 자체 패딩(14)을 가지므로 같은 값으로 들여 행 텍스트 시작선에 맞춘다.
-                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                        WakerRowDivider(Modifier.padding(horizontal = 14.dp))
                         VoiceVolumeSummaryRow(
                             volumePercent = editor.voiceVolumePercent,
                             onClick = onOpenVoiceOutputSettings,
