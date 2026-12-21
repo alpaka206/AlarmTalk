@@ -56,7 +56,16 @@ internal fun parseVoiceMarkerMillis(marker: String?): Long? {
  *
  * 계정별이다. 앞 사람의 표식이 새 계정 판정에 쓰이면 안 된다.
  */
-class VoiceReplacementMarkerStore(context: Context) {
+class VoiceReplacementMarkerStore(
+    context: Context,
+    /**
+     * 이 기기에 앱을 **처음 깐 시각**. 그보다 앞선 교체는 이 기기에 남긴 것이 있을 수 없다
+     * (알람도 캐시도 그 뒤에 생겼다 — 백업 복원은 꺼 두었다, `allowBackup="false"`).
+     */
+    private val firstInstallMillis: Long = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
+    }.getOrDefault(0L),
+) {
     private val prefs = context.applicationContext
         .getSharedPreferences("voice_replacement_marker", Context.MODE_PRIVATE)
 
@@ -219,9 +228,16 @@ class VoiceReplacementMarkerStore(context: Context) {
             //   기본 목소리를 줍지 않으므로, 그대로 지운 목소리로 계속 운다.
             //   표식을 못 남기면 **시드도 하지 않는다**(fail-closed) — 다음 회차가 같은
             //   첫 조회로 다시 들어온다.
+            // ⚠ **앱을 깔기 전에 끝난 교체는 집지 않는다**(2026-12-21 운영 기록). 새로 깐 기기는
+            //   기본 목소리 셋(시우·도현·애니)의 옛 표식을 '아직 반영 안 함' 으로 읽어 **정리 중**
+            //   으로 올렸다 — 내릴 알람이 0개인데도 확정은 워커의 재시도에 맡겨져, 가입 직후 몇 분
+            //   동안 그 목소리가 고르기 목록에서 빠지고 고른 알람은 저장이 막혔다(첫 알람을 네 번
+            //   막힌 사용자가 있었다). 설치보다 앞선 교체는 이 기기에 옛 소리를 남길 수 없다.
+            val predatesInstall =
+                parseVoiceMarkerMillis(incoming)?.let { it < firstInstallMillis } ?: false
             val firstSightChanges =
                 prefs.getString(retryKey(userId, profileId), null) != null ||
-                    (incoming.isNotEmpty() && isSystemVoiceId(profileId))
+                    (incoming.isNotEmpty() && isSystemVoiceId(profileId) && !predatesInstall)
             if (firstSightChanges && !markRetryLocked(userId, profileId, invalidatedAt)) {
                 Log.w(TAG, "Failed to persist retry intent before seeding; leaving it retryable")
                 return Seen(changed = false, persisted = false)
@@ -255,7 +271,7 @@ class VoiceReplacementMarkerStore(context: Context) {
             //   **아직 반영하지 않았다**는 뜻으로 읽어도 모호하지 않다.
             //   클론은 그대로 기준선 의미를 유지한다 — 거기서 열면 재등록 때마다 없던
             //   강등이 생긴다.
-            //   ⚠ 새로 깐 기기에서는 대상 알람이 0개라 아무 일도 일어나지 않는다.
+            //   ⚠ 새로 깐 기기는 위 `predatesInstall` 이 거른다 — 대상 알람이 0개여도 '정리 중' 은 올라갔다.
             return Seen(changed = firstSightChanges, persisted = true)
         }
         // 서버 값은 `datetime('now')` 문자열이라 사전순 = 시간순이다. 앞선 값이면 무시한다.
