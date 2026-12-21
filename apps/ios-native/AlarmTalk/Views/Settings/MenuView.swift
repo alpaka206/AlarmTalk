@@ -36,10 +36,8 @@ struct MenuView: View {
                     verticalPadding: 8,
                     action: { themeDialogOpen = true }
                 )
-                // 좌우 8·위아래 4 들인 선 — 안드로이드 `MenuTabPanel` 의 테마·언어 사이 `HorizontalDivider` 와 같다.
+                // 설정 카드 행 사이 선 — 안드로이드 `MenuTabPanel` 의 테마·언어 사이 `SettingsRowDivider` 와 같다.
                 SettingsDivider()
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
                 SettingsValueButton(
                     label: "앱 언어",
                     value: appLanguageLabel,

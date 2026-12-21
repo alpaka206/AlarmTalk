@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -146,7 +145,7 @@ internal fun VoiceCatalogGroup(
                 row()
                 if (index != rows.lastIndex) {
                     // 이름 시작선까지 들여쓴 헤어라인 — 시트 옵션 행과 같은 문법.
-                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    WakerRowDivider(Modifier.padding(start = 16.dp))
                 }
             }
         }

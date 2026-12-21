@@ -99,7 +99,7 @@ struct AlarmSettingDivider: View {
 
     var body: some View {
         Rectangle()
-            .fill(theme.palette.outlineVariant)
+            .fill(theme.palette.rowDivider)
             .frame(height: 1)
             .padding(.leading, leadingInset)
     }

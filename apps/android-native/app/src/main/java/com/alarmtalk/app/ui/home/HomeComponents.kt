@@ -20,7 +20,6 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -219,10 +218,7 @@ internal fun MenuTabPanel(
                 val languageLocale = java.util.Locale.forLanguageTag(appLanguage)
                 val languageValue = languageLocale.getDisplayLanguage(languageLocale)
                     .replaceFirstChar { it.uppercase(languageLocale) }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
+                SettingsRowDivider()
                 SettingsRow(
                     verticalPadding = 8.dp,
                     label = stringResource(R.string.menu_language_label),

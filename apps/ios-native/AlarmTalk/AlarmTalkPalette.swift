@@ -45,6 +45,10 @@ struct AlarmTalkPalette: Equatable {
 
     let outline: Color
     let outlineVariant: Color
+
+    /// 카드 **안의 행 사이** 구분선 — 글자색의 8%. 카드 테두리와 같은 세기면 선이 두 겹으로 읽힌다
+    /// (안드로이드 `WakerRowDivider` 와 같은 값. 2026-12-21 오너가 시안 C 를 골랐다). 카드 밖의 선(선택 시트·하단 바)은 `outlineVariant` 그대로다.
+    var rowDivider: Color { onSurface.opacity(0.08) }
     /// 카드 테두리 — 다크에서 `outlineVariant` 보다 한 단계 밝다.
     /// ⚠ 옅게 되돌리지 말 것: 알람 목록은 **카드와 배경의 대비가 1.0:1** 이라 테두리가
     /// 유일한 구분선이다(2026-08-17 실측). 안드로이드 `WakerCardBorderDark` 와 같은 값.

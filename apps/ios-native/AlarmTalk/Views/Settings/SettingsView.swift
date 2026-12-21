@@ -66,7 +66,6 @@ struct SettingsView: View {
                         note: weatherLegacyNote,
                         action: { weatherDialogOpen = true }
                     )
-                    // 카드 안쪽 여백까지 닿는 선 — 안드로이드 `SettingsScreen` 의 문구 정보 카드(`HorizontalDivider()` 기본값)와 같다.
                     SettingsDivider()
                     SettingsValueButton(
                         label: "운세 정보",
@@ -108,8 +107,6 @@ struct SettingsView: View {
                         legalDestination = .consentHistory
                     }
                     SettingsDivider()
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
                     SettingsValueButton(label: "오픈소스 라이선스") {
                         legalDestination = .ossLicenses
                     }
@@ -416,12 +413,17 @@ struct SettingsChevron: View {
     }
 }
 
-/// 설정 카드 안의 구분선 — `outlineVariant`(안드로이드 `HorizontalDivider` 의 기본 색). 들임은 부르는 쪽이 정한다.
+/// 설정 카드의 행 사이 선 — 옅은 선(`rowDivider`)을 행의 글자 시작선(좌우 12)에 맞추고 위아래 4 를 둔다.
+/// 안드로이드 `SettingsRowDivider` 와 같다. 설정·더보기·계정 카드가 함께 쓴다.
 struct SettingsDivider: View {
     @Environment(\.voiceAlarmTheme) private var theme
 
     var body: some View {
-        Divider().overlay(theme.palette.outlineVariant)
+        Rectangle()
+            .fill(theme.palette.rowDivider)
+            .frame(height: 1)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
     }
 }
 

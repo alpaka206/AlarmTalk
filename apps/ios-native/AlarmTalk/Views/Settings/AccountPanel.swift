@@ -24,8 +24,6 @@ struct AccountPanel: View {
             }
             // 좌우 8·위아래 4 들인 선 — 안드로이드 `SettingsScreen` 계정 카드의 로그아웃·회원 탈퇴 사이 `HorizontalDivider` 와 같다.
             SettingsDivider()
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
             // 회원 탈퇴는 로그아웃과 한 카드에 둔다(2026-12-06 오너 — 더보기 탭 바깥에 두지 않는다). 이 행도 문이다 — 빨갛게
             // 칠하지 않는다. 확인 알럿의 [탈퇴] 만 빨강이다.
             // 신청이 도는 동안(`auth.isBusy`)에는 행을 잠그고 꺾쇠 자리에 진행 표시를 그린다 — 시스템 알럿은 누르는 순간 닫혀
