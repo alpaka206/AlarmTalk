@@ -7,17 +7,17 @@
 
 | 스토어 | 게재 중 | 대기 |
 | --- | --- | --- |
-| Google Play | `42 (1.4.2)`, `PUBLISHED` 100% | `43 (1.4.3)` 검토 중(2026-12-21 제출, 100% · 승인되면 자동 게시) |
+| Google Play | `43 (1.4.3)`, `PUBLISHED`(2026-12-21) | 없음 |
 | App Store | 1.4.2(빌드 18), `READY_FOR_SALE` | 1.4.3(빌드 19) `WAITING_FOR_REVIEW`(2026-12-21 제출, 승인되면 자동 출시) |
 
-- 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 42. 법무 문서 9판(재동의 없음).
+- 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 43. 법무 문서 9판(재동의 없음).
 - 확인은 API 로 한다: `.claude/release-tools/play-probe.mjs`(Play `releaseLifecycleState`), `asc-143.mjs state`(ASC `appStoreState`).
 
 ## 1. 운영에 올리기 전
 
 - 2026-12-21 에 develop 을 main 에 올렸다(#1050 — 정리 1~3차·의존성·1.4.3). 운영 DB 의 `voice_profiles.perso_voice_id` 가 지워진 것을
   확인했다. 지금 develop 과 main 은 같다.
-- [ ] 1.4.3 이 두 스토어에 게재되면 이 표를 고치고 Android `latest` 를 43 으로 올린다(`app-version.ts`).
+- [ ] iOS 1.4.3 이 게재되면 위 표의 App Store 줄을 고친다.
 
 ## 2. 실기기에서 직접 볼 것
 

@@ -137,7 +137,9 @@ const ANDROID: AppVersionPolicy = {
   // 그대로라 차단 화면이 아니라 배너다 — 1.4.1 은 결제 전 미리듣기와 듣지 않아도 저장을 싣는다.
   // 42(2026-12-17): Play `42 (1.4.2)` 이 `PUBLISHED` 100% 인 것을 Play Developer API 로 확인하고 올렸다. 배너다 — 1.4.2 는
   // 직접 입력 한도 안내의 '이용권 보기'·받기 화면 첫 목소리 하나·직접 입력 예문을 싣는다.
-  latest: 42,
+  // 43(2026-12-21): Play `43 (1.4.3)` 이 `PUBLISHED` 인 것을 Play Developer API 로 확인하고 올렸다. 배너다 — 1.4.3 은
+  // 새로 깐 기기의 기본 목소리 '정리 중' 수정과 울린 뒤 한 줄 질문을 싣는다.
+  latest: 43,
   storeUrl: 'https://play.google.com/store/apps/details?id=com.alarmtalk.app',
 };
 
