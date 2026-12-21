@@ -1,4 +1,4 @@
-# 확인할 것 (갱신 2026-12-21)
+# 확인할 것 (갱신 2026-12-22)
 
 > 이 저장소에 남긴 **유일한 확인 목록**이다. 사람이 직접 보거나 정해야 할 것만 둔다. 끝난 줄은 지우고, 지난 기록은
 > git 이력에서 본다. 동작 규칙은 `docs/spec/` 가 유일 출처다. 실기기 확인 절차는 각 스펙의 「검증 방법」 절에 있다.
@@ -8,7 +8,7 @@
 | 스토어 | 게재 중 | 대기 |
 | --- | --- | --- |
 | Google Play | `43 (1.4.3)`, `PUBLISHED`(2026-12-21) | 없음 |
-| App Store | 1.4.2(빌드 18), `READY_FOR_SALE` | 1.4.3(빌드 19) `WAITING_FOR_REVIEW`(2026-12-21 제출, 승인되면 자동 출시) |
+| App Store | 1.4.3(빌드 19), `READY_FOR_SALE`(2026-12-22) | 없음 |
 
 - 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 43. 법무 문서 9판(재동의 없음).
 - 확인은 API 로 한다: `.claude/release-tools/play-probe.mjs`(Play `releaseLifecycleState`), `asc-143.mjs state`(ASC `appStoreState`).
@@ -17,7 +17,7 @@
 
 - 2026-12-21 에 develop 을 main 에 올렸다(#1050 — 정리 1~3차·의존성·1.4.3). 운영 DB 의 `voice_profiles.perso_voice_id` 가 지워진 것을
   확인했다. 지금 develop 과 main 은 같다.
-- [ ] iOS 1.4.3 이 게재되면 위 표의 App Store 줄을 고친다.
+- 1.4.3 은 한 번 반려됐다(2026-12-21 자동 검사 — 연령 등급의 '광고' 가 아니요였다). 광고는 1.4.0 부터 있다 — 예로 고치고 같은 빌드로 다시 냈다.
 
 ## 2. 실기기에서 직접 볼 것
 
