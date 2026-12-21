@@ -207,7 +207,14 @@ internal fun RingFeedbackCard(accountId: String?, hasAnyAlarm: Boolean) {
     var done by remember(accountId) { mutableStateOf(store.isDone(accountId)) }
     // 답한 직후에는 같은 자리에서 고맙다고 말하고, 화면을 떠나면 사라진다.
     var thanked by remember(accountId) { mutableStateOf(false) }
-    val asking = RingFeedbackGate.shows(hasRung = store.hasRung(), done = done, hasAnyAlarm = hasAnyAlarm)
+    // ⚠ '울렸다' 는 울림 서비스가 디스크에 적는다 — Compose 가 지켜보지 않는 값이라 화면으로 돌아올 때 다시 읽는다.
+    //   안 그러면 목록을 띄워 둔 채 첫 알람이 울린 사람은 탭을 오갈 때까지 질문을 못 본다.
+    var hasRung by remember { mutableStateOf(store.hasRung()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        hasRung = store.hasRung()
+        onPauseOrDispose {}
+    }
+    val asking = RingFeedbackGate.shows(hasRung = hasRung, done = done, hasAnyAlarm = hasAnyAlarm)
     if (!asking && !thanked) return
     LaunchedEffect(asking) {
         if (asking) com.alarmtalk.app.data.FirstRunSignals.record(context, "ring_feedback_offered", accountId)

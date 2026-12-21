@@ -53,6 +53,9 @@ enum RingFeedbackGate {
 struct RingFeedbackCard: View {
     @EnvironmentObject private var auth: AuthViewModel
     @Environment(\.voiceAlarmTheme) private var theme
+    /// '울렸다' 는 UserDefaults 값이라 SwiftUI 가 지켜보지 않는다 — 앱으로 돌아올 때 다시 읽게 한다
+    /// (목록을 띄워 둔 채 첫 알람이 울린 사람이 질문을 못 보는 일을 막는다. 안드로이드는 `LifecycleResumeEffect`).
+    @Environment(\.scenePhase) private var scenePhase
 
     let hasAnyAlarm: Bool
 
@@ -63,6 +66,7 @@ struct RingFeedbackCard: View {
     private var userID: String? { auth.session?.user.id }
 
     private var asking: Bool {
+        _ = scenePhase
         let store = RingFeedbackStore()
         return RingFeedbackGate.shows(
             hasRung: store.hasRung,
