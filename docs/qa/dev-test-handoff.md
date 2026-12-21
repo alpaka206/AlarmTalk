@@ -7,22 +7,17 @@
 
 | 스토어 | 게재 중 | 대기 |
 | --- | --- | --- |
-| Google Play | `42 (1.4.2)`, `PUBLISHED` 100% | `43 (1.4.3)` 릴리스 진행 중(2026-12-21) |
-| App Store | 1.4.2(빌드 18), `READY_FOR_SALE` | 1.4.3(빌드 19) 릴리스 진행 중(2026-12-21) |
+| Google Play | `43 (1.4.3)`, `PUBLISHED`(2026-12-21) | 없음 |
+| App Store | 1.4.2(빌드 18), `READY_FOR_SALE` | 1.4.3(빌드 19) `WAITING_FOR_REVIEW`(2026-12-21 제출, 승인되면 자동 출시) |
 
-- 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 42. 법무 문서 9판(재동의 없음).
-- 확인은 API 로 한다: `.claude/release-tools/play-probe.mjs`(Play `releaseLifecycleState`), `asc-142.mjs state`(ASC `appStoreState`).
+- 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 43. 법무 문서 9판(재동의 없음).
+- 확인은 API 로 한다: `.claude/release-tools/play-probe.mjs`(Play `releaseLifecycleState`), `asc-143.mjs state`(ASC `appStoreState`).
 
 ## 1. 운영에 올리기 전
 
-- [ ] **develop → main 릴리스.** develop 에만 있는 것: 1·2차 정리(#1041·#1042)와 마이그레이션 #163(`voice_profiles.perso_voice_id`
-      DROP, dev 적용 확인). main 에 올리면 운영 DB 에서도 그 칸이 지워진다. 서버 동작이 바뀌는 것은 넷뿐이다:
-      옛 앱의 `translate` 값과 무관하게 직접 입력을 재사용, 남은 `'family'` 값을 유료로 세지 않음, 결제 라우트의
-      `USER_NOT_FOUND` 404 갈래 제거(인증이 먼저 401), `/tts/generate` 캐시 응답의 JSON 키 순서. 앱 쪽 변화는 다음 앱 버전에 실린다.
-- [ ] 3차 정리(의존성 최신화 #1044 + 중복·추상화 정리)도 develop 에 있다. 서버에서 **옛 앱 호환을 지운 것**이 셋이다:
-      `POST/PATCH/DELETE /alarm`(이제 404), 응답의 빈 `name` 칸, 매니페스트의 옛 테마 힌트 ① 갈래. **올리기 전에** 관리자 콘솔에서
-      1.3(안드로이드 39·iOS 15) 아래 접속이 없는지 본다. 그 밖에 dev 결제 흉내(`/billing/checkout`)와 시드 `?reset` 을 지웠다.
-      공휴일 라이브러리가 3.40 으로 올라 **노동절(5/1)·제헌절(7/17)** 이 공휴일로 잡힌다(운영은 아직 모른다).
+- 2026-12-21 에 develop 을 main 에 올렸다(#1050 — 정리 1~3차·의존성·1.4.3). 운영 DB 의 `voice_profiles.perso_voice_id` 가 지워진 것을
+  확인했다. 지금 develop 과 main 은 같다.
+- [ ] iOS 1.4.3 이 게재되면 위 표의 App Store 줄을 고친다.
 
 ## 2. 실기기에서 직접 볼 것
 
