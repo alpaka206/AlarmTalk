@@ -18,7 +18,9 @@
  */
 import type { Context, Next } from 'hono';
 import type { AppEnv } from '../types';
+import { jsonError } from '../lib/api-error';
 import { GENERAL_REQUIRED_CONSENTS, needsConsent } from '../lib/consent';
+import { getDB } from '../lib/db';
 
 function isExempt(path: string, method: string): boolean {
   // '/api' prefix 가 있을 수도/없을 수도 있어 정규화 후 정확한 path-segment 로 매칭한다.
@@ -55,23 +57,14 @@ export async function consentMiddleware(c: Context<AppEnv>, next: Next) {
   const userIdPK = c.get('userIdPK');
   if (!userIdPK) {
     // authMiddleware 가 먼저 돌아 userIdPK 를 심어야 한다. 없으면 구성 오류 — fail-closed.
-    return c.json(
-      { error: 'Consent state unavailable', error_code: 'CONSENT_STATE_UNAVAILABLE' },
-      403,
-    );
+    return jsonError(c, 403, 'CONSENT_STATE_UNAVAILABLE', 'Consent state unavailable');
   }
 
-  const { getDB } = await import('../lib/db');
   const db = getDB(c.env);
   if (await needsConsent(db, userIdPK, GENERAL_REQUIRED_CONSENTS)) {
-    return c.json(
-      {
-        error: 'Required consents are missing',
-        error_code: 'CONSENT_REQUIRED',
-        required: GENERAL_REQUIRED_CONSENTS,
-      },
-      403,
-    );
+    return jsonError(c, 403, 'CONSENT_REQUIRED', 'Required consents are missing', {
+      required: GENERAL_REQUIRED_CONSENTS,
+    });
   }
 
   return next();

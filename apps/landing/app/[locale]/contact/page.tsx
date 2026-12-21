@@ -1,51 +1,11 @@
-import type { Metadata } from "next";
 import { ArrowUpRight } from "lucide-react";
-import { getTranslations, setRequestLocale } from "next-intl/server";
-import { hasLocale, useTranslations } from "next-intl";
-import { routing, type Locale } from "@/i18n/routing";
+import { setRequestLocale } from "next-intl/server";
+import { useTranslations } from "next-intl";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/sections/site-footer";
-import { SITE_NAME, localeUrl, localePath, languageAlternates, OG_IMAGES } from "@/lib/site";
+import { translatedPageMetadata } from "@/lib/page-metadata";
 
-export function generateStaticParams() {
-  return routing.locales.map((locale) => ({ locale }));
-}
-
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}): Promise<Metadata> {
-  const { locale } = await params;
-  if (!hasLocale(routing.locales, locale)) return {};
-
-  const t = await getTranslations({ locale, namespace: "contact.meta" });
-  const title = t("title");
-  const description = t("description");
-
-  const ogLocale = ({ ko: "ko_KR", en: "en_US", ja: "ja_JP" } as const)[
-    locale as Locale
-  ];
-
-  return {
-    title,
-    description,
-    alternates: {
-      canonical: localePath(locale, "contact"),
-      languages: languageAlternates("contact"),
-    },
-    openGraph: {
-      type: "website",
-      locale: ogLocale,
-      url: localeUrl(locale, "contact"),
-      siteName: SITE_NAME,
-      title,
-      description,
-      images: OG_IMAGES,
-    },
-    twitter: { card: "summary_large_image", title, description, images: OG_IMAGES },
-  };
-}
+export const generateMetadata = translatedPageMetadata("contact");
 
 export default async function ContactPage({
   params,

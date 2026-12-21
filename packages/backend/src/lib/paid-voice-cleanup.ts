@@ -1,3 +1,4 @@
+import { inPlaceholders } from './caller-ids';
 import type { InStatement } from '@libsql/client';
 import type { DbExecutor } from './transactions';
 import {
@@ -11,19 +12,6 @@ function uniqueIds(ids: Array<string | null | undefined>): string[] {
   return Array.from(new Set(ids.filter((id): id is string => Boolean(id))));
 }
 
-function placeholders(ids: string[]): string {
-  return ids.map(() => '?').join(',');
-}
-
-/**
- * 서버가 강등한 알람 하나 — **서버 알람 사본을 지운 뒤(#147)로는 생기지 않는다**(`revokeDeletedVoices` 가 늘 빈 목록을
- * 돌려준다). 받는 쪽(`notifyDowngradedAlarms`)이 계정 단위로 접어 보내므로 모양만 남긴다.
- */
-export interface DowngradedAlarm {
-  alarmId: string;
-  ownerUserId: string;
-}
-
 export async function deletePaidVoiceDataForUser(
   db: DbExecutor,
   userPk: string,
@@ -31,7 +19,7 @@ export async function deletePaidVoiceDataForUser(
 ): Promise<void> {
   const ids = uniqueIds([userPk, userLoginId]);
   if (ids.length === 0) return;
-  const ph = placeholders(ids);
+  const ph = inPlaceholders(ids);
 
   // ElevenLabs 클론/R2 오디오 외부 삭제 참조를 행 삭제 전에 큐에 적재 —
   // 다운그레이드로 유료 음성 데이터가 사라질 때 클로닝 본체도 함께 사라지게 한다.
@@ -95,7 +83,7 @@ function evictClonedVoicesStatement(ownerIds: string[]): InStatement {
               elevenlabs_voice_id = NULL,
               evicted_at = datetime('now'),
               updated_at = datetime('now')
-          WHERE user_id IN (${placeholders(ownerIds)}) AND elevenlabs_voice_id IS NOT NULL`,
+          WHERE user_id IN (${inPlaceholders(ownerIds)}) AND elevenlabs_voice_id IS NOT NULL`,
     args: ownerIds,
   };
 }
@@ -145,9 +133,8 @@ export async function deleteSensitiveVoiceDataForUser(
 ): Promise<VoiceRevocationNotifications> {
   // 주인 id 는 PK 와 로그인 id 둘 다다 — `voice_profiles.user_id` 에 로그인 id(google_id)가 적힌 옛 행이 있다.
   const ids = uniqueIds([userPk, userLoginId]);
-  if (ids.length === 0) return { downgradedAlarms: [], voiceAccessRevokedUserIds: [] };
-  const ph = placeholders(ids);
-  const downgraded = new Map<string, DowngradedAlarm>();
+  if (ids.length === 0) return { voiceAccessRevokedUserIds: [] };
+  const ph = inPlaceholders(ids);
 
   // 지우는 축은 **'내가 등록한 클론 프로필'** 하나다.
   //
@@ -167,7 +154,7 @@ export async function deleteSensitiveVoiceDataForUser(
     args: ids,
   });
   const cloneIds = cloneProfiles.rows.map((row) => String(row.id));
-  const cph = placeholders(cloneIds);
+  const cph = inPlaceholders(cloneIds);
   const hasClones = cloneIds.length > 0;
 
   const providerVoices = await db.execute({
@@ -215,7 +202,6 @@ export async function deleteSensitiveVoiceDataForUser(
     voiceProfileIds: cloneIds,
     ownerUserIds: ids,
   });
-  for (const target of revocation.downgradedAlarms) downgraded.set(target.alarmId, target);
 
   if (hasClones) {
     await db.execute({
@@ -239,8 +225,5 @@ export async function deleteSensitiveVoiceDataForUser(
     args: ids,
   });
   await db.execute({ sql: `DELETE FROM voice_profiles WHERE user_id IN (${ph})`, args: ids });
-  return {
-    downgradedAlarms: Array.from(downgraded.values()),
-    voiceAccessRevokedUserIds: revocation.voiceAccessRevokedUserIds,
-  };
+  return { voiceAccessRevokedUserIds: revocation.voiceAccessRevokedUserIds };
 }

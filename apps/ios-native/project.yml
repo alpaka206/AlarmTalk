@@ -5,8 +5,7 @@ options:
     iOS: "26.0"
   # 소스 문자열은 한국어. SwiftUI `Text("한국어")` 리터럴이 String Catalog 의 키로 쓰이고,
   # ko=키 자체, en/ja 는 Localizable.xcstrings / InfoPlist.xcstrings 가 제공한다.
-  # (en·ja 를 knownRegions 에 활성화하려면 Mac 에서 Xcode 로 1회 언어 추가 필요 —
-  #  docs/qa/ios-localization.md 참고.)
+  # 번역 규칙(용어·저장값과 표시·언어 변경)은 docs/spec/localization.md.
   developmentLanguage: ko
 configurations:
   Debug: debug
@@ -25,7 +24,7 @@ packages:
   # ⚠ 버전을 못 박는다 — 광고 SDK 는 판 올림마다 동의·추적 동작이 바뀐다. 올릴 때는 스펙 §5 의 개인정보 공개 항목을 다시 본다.
   GoogleMobileAds:
     url: https://github.com/googleads/swift-package-manager-google-mobile-ads
-    exactVersion: "13.11.0"
+    exactVersion: "13.13.0"
   GoogleUserMessagingPlatform:
     url: https://github.com/googleads/swift-package-manager-google-user-messaging-platform
     exactVersion: "3.1.0"
@@ -76,8 +75,9 @@ settings:
     # 서버(정책 9·8 수락)가 이 빌드보다 먼저 나가야 한다. 강제 업데이트 하한은 아니다.
     # 빌드 17(1.4.1). 목소리 미리듣기를 듣지 않아도 저장할 수 있다 — 서버가 먼저 나가야 한다. 법무 문서는 9 그대로.
     # 빌드 18(1.4.2). 받기 화면 단축·직접 입력 예문·미리듣기 안내 카드·한도 안내의 '이용권 보기'. 서버 변경 없음.
-    MARKETING_VERSION: "1.4.2"
-    CURRENT_PROJECT_VERSION: "18"
+    # 빌드 19(1.4.3). 알람이 울린 뒤 한 줄 질문·카드 행 구분선·내부 정리(Room 32, 의존성). 서버가 먼저 나간다(옛 앱 호환 삭제는 서버 쪽 일).
+    MARKETING_VERSION: "1.4.3"
+    CURRENT_PROJECT_VERSION: "19"
     # DEVELOPMENT_TEAM must be set per-developer via xcconfig or Xcode UI.
     # Leaving empty here so xcodegen does not hard-bake a team ID into the project.
     DEVELOPMENT_TEAM: "$(DEVELOPMENT_TEAM)"
@@ -125,6 +125,8 @@ targets:
         buildPhase: resources
         excludes:
           - "license_*.txt"
+          # 안드로이드 기본 알람음(톤). iOS 는 AlarmKit 이 톤을 소유해 쓰지 않는다 — 번들에 싣지 않는다.
+          - "voice_alarm_default.wav"
       # 법무 문서 전문. **단일 출처는 `docs/legal` 하나다** — 안드로이드도 빌드 때 그
       # 원본을 APK 에 복사한다(`build.gradle.kts` 의 copyLegalDocs). 사본을 두지 말 것.
       # ⚠ **동의 화면은 이 번들본을 읽어야 한다.** 실시간 웹 문서를 띄우면 IPA 출시 뒤

@@ -20,7 +20,4 @@ internal object FirstRunSignals {
             props = UsageEventProps(step = step),
         )
     }
-
-    /** 테스트 전용 — 프로세스가 기억한 단계를 비운다. */
-    internal fun resetForTest() = recorded.clear()
 }

@@ -8,6 +8,7 @@
  *  - `ad_revenue_sync`: 마지막 시도·성공 시각, 마지막 오류, 받아 본 날짜 범위(그 안에서 줄이 없는 날은 0 이다).
  * 어느 표에도 사람을 가리키는 값이 없다(AdMob 이 모아 준 숫자뿐이다).
  */
+import { addDaysToDate } from '../weather-source';
 import type { Client } from '@libsql/client/web';
 import type { Env } from '../../types';
 import { logStructured } from '../logger';
@@ -21,9 +22,9 @@ export class AdRevenueError extends Error {
 }
 
 /** 한 회차가 다시 받는 날 수 — AdMob 은 며칠 동안 숫자를 고친다(예상 수익). */
-export const AD_REVENUE_LOOKBACK_DAYS = 14;
+const AD_REVENUE_LOOKBACK_DAYS = 14;
 /** 수익을 받는 통화. 마이크로 단위(1원 = 1,000,000)로 온다. */
-export const AD_REVENUE_CURRENCY = 'KRW';
+const AD_REVENUE_CURRENCY = 'KRW';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REPORT_URL = (publisher: string) => `https://admob.googleapis.com/v1/accounts/${publisher}/networkReport:generate`;
@@ -56,7 +57,7 @@ export function adRevenueMissingSettings(env: AdEnv): string[] {
   return missing;
 }
 
-export interface AdRevenueRow {
+interface AdRevenueRow {
   day: string;
   platform: string;
   format: string;
@@ -65,12 +66,6 @@ export interface AdRevenueRow {
   clicks: number;
   adRequests: number;
   matchedRequests: number;
-}
-
-function addDays(day: string, delta: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + delta);
-  return d.toISOString().slice(0, 10);
 }
 
 function dateParts(day: string): { year: number; month: number; day: number } {
@@ -129,7 +124,7 @@ async function readJson(res: Response, what: string): Promise<unknown> {
 }
 
 /** 갱신 토큰 → 접근 토큰 → 보고서. 하위 요청 2 개. */
-export async function fetchAdRevenue(env: AdEnv, from: string, to: string, fetchImpl: typeof fetch = fetch): Promise<AdRevenueRow[]> {
+async function fetchAdRevenue(env: AdEnv, from: string, to: string, fetchImpl: typeof fetch = fetch): Promise<AdRevenueRow[]> {
   const publisher = adPublisherId(env);
   if (!publisher) throw new AdRevenueError('게시자 id 가 없어요');
   const tokenRes = await fetchImpl(TOKEN_URL, {
@@ -168,7 +163,7 @@ export async function fetchAdRevenue(env: AdEnv, from: string, to: string, fetch
   return parseNetworkReport(await readJson(reportRes, 'AdMob 보고서'));
 }
 
-export interface AdRevenueSyncOutcome {
+interface AdRevenueSyncOutcome {
   status: 'unconfigured' | 'ok' | 'failed';
   stored: number;
 }
@@ -193,7 +188,7 @@ export async function runAdRevenueSync(
   if (adRevenueMissingSettings(env).length > 0) return { status: 'unconfigured', stored: 0 };
   const at = now.toISOString();
   const to = at.slice(0, 10);
-  const from = addDays(to, -(AD_REVENUE_LOOKBACK_DAYS - 1));
+  const from = addDaysToDate(to, -(AD_REVENUE_LOOKBACK_DAYS - 1));
   try {
     const rows = await fetchAdRevenue(env, from, to, hooks.fetchImpl);
     // AdMob 날짜는 계정 시간대라 요청 범위를 하루 벗어난 줄이 올 수 있다 — 범위 안만 적는다(지운 범위와 같게).
@@ -312,7 +307,7 @@ export async function loadAdRevenue(db: Client, env: AdEnv): Promise<AdRevenueVi
   const points: AdRevenueView['points'] = [];
   if (latestDay && coveredFrom) {
     for (let k = 29; k >= 0; k--) {
-      const day = addDays(latestDay, -k);
+      const day = addDaysToDate(latestDay, -k);
       // 줄이 있는 날은 그 값이다(끊기기 전에 받아 둔 날도 — 합계와 어긋나지 않게, 코덱스 #1037). 줄이 없으면 받아 본 범위
       // 안에서만 광고가 없던 날(0)이고, 범위 밖은 모른다.
       const micros = perDay.get(day);

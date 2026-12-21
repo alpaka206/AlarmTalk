@@ -22,7 +22,7 @@ class ClipPreparationScreenLocalizationTest {
         val keys = listOf(
             R.string.voices_clip_prep_failed_body, R.string.voices_clip_prep_rendering_body,
             R.string.voices_clip_prep_downloading_body, R.string.voices_clip_prep_retry,
-            R.string.voices_clip_prep_background,
+            R.string.onb_voice_download_background,
         )
         for (language in listOf("en", "ja")) {
             val config = Configuration(base.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }

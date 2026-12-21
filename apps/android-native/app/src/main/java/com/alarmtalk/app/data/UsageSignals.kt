@@ -262,35 +262,17 @@ internal fun recordManualGenerationResult(
     charCount: Int,
     ownerUserId: String? = null,
 ) {
-    if (response.cacheHit == true) {
-        UsageSignals.record(
-            context,
-            UsageEvents.MANUAL_RESULT_REUSED,
-            voiceProfileId = response.voiceProfileId,
-            messageId = response.messageId,
-            attemptId = attemptId,
-            ownerUserId = ownerUserId,
-            props = UsageEventProps(
-                reuseLocation = UsageEventProps.REUSE_SERVER,
-                chargedSource = response.chargedSource,
-                usageMonth = response.usageMonth,
-                requestId = requestId,
-                resultId = response.messageId,
-                charCount = charCount,
-            ),
-        )
-        if (response.chargedSource == UsageEventProps.CHARGED_AD) AdRewardAttempts.spent(context, requestId)
-        return
-    }
+    val reused = response.cacheHit == true
     UsageSignals.record(
         context,
-        UsageEvents.GENERATION_OUTCOME,
+        if (reused) UsageEvents.MANUAL_RESULT_REUSED else UsageEvents.GENERATION_OUTCOME,
         voiceProfileId = response.voiceProfileId,
         messageId = response.messageId,
         attemptId = attemptId,
         ownerUserId = ownerUserId,
         props = UsageEventProps(
-            outcome = UsageEventProps.OUTCOME_SUCCESS,
+            outcome = UsageEventProps.OUTCOME_SUCCESS.takeIf { !reused },
+            reuseLocation = UsageEventProps.REUSE_SERVER.takeIf { reused },
             chargedSource = response.chargedSource,
             usageMonth = response.usageMonth,
             requestId = requestId,

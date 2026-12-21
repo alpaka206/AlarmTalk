@@ -18,7 +18,7 @@ struct AlarmEditorSheet: View {
     @EnvironmentObject var alarmKit: AlarmKitViewModel
     @EnvironmentObject var voiceStudio: VoiceStudioViewModel
     @EnvironmentObject var prefetcher: StockClipPrefetcher
-    @EnvironmentObject var socialFeatures: SocialFeatureViewModel
+    @EnvironmentObject var billing: BillingViewModel
     @EnvironmentObject var subscriptions: SubscriptionManager
 
     /// 앱 전역 단일 공휴일 설정(`AlarmTalkApp` 이 주입한다). ⚠ **편집기가 따로 만들지 말 것** — 예전에는
@@ -591,10 +591,7 @@ struct AlarmEditorSheet: View {
         }
         .alert(
             String(localized: "기본 목소리로 바꿀까요?"),
-            isPresented: Binding(
-                get: { pendingVoiceSwitch != nil },
-                set: { if !$0 { pendingVoiceSwitch = nil } }
-            )
+            isPresented: Binding(presenting: $pendingVoiceSwitch)
         ) {
             // 주행동 = 기본 액션(파란 채움) — 안드로이드 `VoiceAudioCard` 의 `emphasized = true` 짝(스펙 alarm-editor §4).
             Button(String(localized: "바꾸기")) {
@@ -606,7 +603,7 @@ struct AlarmEditorSheet: View {
         } message: {
             Text(String(localized: "기본 목소리로 바꾸면 지금 입력한 문구가 지워져요."))
         }
-        // 플랜이 시트 오픈 후 비동기로 free 로 확정되는 경우(socialFeatures.subscription
+        // 플랜이 시트 오픈 후 비동기로 free 로 확정되는 경우(billing.subscription
         // 가 늦게 채워질 때) freeVoiceTier 가 뒤늦게 flip 된다. Android 가
         // `LaunchedEffect(freeVoiceTier, playMode)` 로 재확정하듯, freeVoiceTier
         // (및 currentPlan) 변화에도 4-값 잠금을 다시 강제해 유료 컨트롤이 잠깐
@@ -996,27 +993,19 @@ struct AlarmEditorSheet: View {
             return String(localized: "매주 \(days)")
         }
         // mask == 0 : 한 번만 — 다음 발화 날짜를 보여준다(공휴일 OFF 는 의미 없지만 계산은 동일).
-        let fireAt = draftFireAtMillis(now: Int64(Date().timeIntervalSince1970 * 1000))
+        let fireAt = draftFireAtMillis(now: Date().epochMillis)
         // ⚠ **'오늘'/'내일' 을 앞에 붙인다**(안드로이드 `editor2_repeat_today/tomorrow`).
         // 날짜만 있으면 "8월 7일" 이 오늘인지 내일인지 머릿속으로 계산해야 한다 —
         // 알람은 '언제 울리나' 가 전부라 그 한 단어가 실제로 정보를 준다.
         let fireDate = Date(timeIntervalSince1970: TimeInterval(fireAt) / 1000.0)
-        let label: String = Self.repeatSummaryDateFormatter.string(from: fireDate)
+        // "한 번만" 알람의 다음 발화 날짜 표기(예: 6월 21일 (토)) — 알람 행과 같은 꼴이다.
+        let label: String = fireDate.formatted(Date.FormatStyle.alarmMonthDayWeekday)
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = .autoupdatingCurrent
         if calendar.isDateInToday(fireDate) { return String(localized: "오늘 · \(label)") }
         if calendar.isDateInTomorrow(fireDate) { return String(localized: "내일 · \(label)") }
         return label
     }
-
-    /// "한 번만" 알람의 다음 발화 날짜 표기(예: 6월 21일 (토)). 매 호출 생성 비용을 피하려 static.
-    static let repeatSummaryDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        // 로케일 고정 금지 — 사용자에게 보이는 날짜다(위 `nextFireDateLabel` 주석 참조).
-        formatter.locale = .autoupdatingCurrent
-        formatter.setLocalizedDateFormatFromTemplate("MMMd EEE")
-        return formatter
-    }()
 
     /// 저장을 막을 사유. ⚠ **버튼을 죽이지 않는다**(2026-10-29 두 앱 비교 — CLAUDE.md 「잠그는 것은 '저장 중' 일 때뿐이다」).
     /// 예전 iOS 는 이 값으로 저장 버튼을 회색으로 꺼서, 누를 수도 없고 이유도 듣지 못했다(기록도 남지 않았다). 지금은 버튼을
@@ -1058,7 +1047,7 @@ struct AlarmEditorSheet: View {
         //
         // ⚠ **무료여도 기본(스톡) 프리셋 목소리 알람은 만들 수 있다** — 이건 유료 자산이
         // 아니다. 안드로이드 `MainViewModelAlarmActions.voiceAlarmAllowed` 와 같은 규칙이고,
-        // 서버 `alarm-mutation.ts` 의 `usesOnlySystemStockVoice` 도 같은 선을 긋는다.
+        // 서버도 시스템 목소리 문구는 누구에게나 내준다(`GET /tts/messages/:id/audio`).
         // 무료 플랜에서 목소리를 고른 경우는 위 `selectedVoiceUnusable` 가 먼저 잡는다 —
         // 여기 남는 것은 로그아웃과 목소리를 아직 안 고른 경우다.
         if planAccess != .paid, !usesFreeSystemVoiceSelection { return .voiceMissing }
@@ -1155,7 +1144,7 @@ struct AlarmEditorSheet: View {
         )
     }
 
-    /// 랜덤 문구가 켜졌을 때 컨텍스트별 필수 정보가 채워졌는지 — `VoiceStudioViewModel.generateTTS` 검증 미러.
+    /// 랜덤 문구가 켜졌을 때 컨텍스트별 필수 정보(날씨 지역·운세 사주)가 채워졌는지.
     var randomPromptSettingsComplete: Bool {
         guard voiceStudio.randomPrompt else { return true }
         let context = activePromptContext
@@ -1189,7 +1178,7 @@ struct AlarmEditorSheet: View {
     /// editorSaveBlockReason 전용 — 현재 선택으로 기존 알람의 TTS 음원을 그대로 재사용할 수
     /// 있는지. saveFlow 와 같은 방식으로 다음 발화 시각을 계산해 넘긴다(랜덤 문구일 때만 의미).
     private var reuseExistingTtsForCurrentSelection: Bool {
-        let fireAt = draftFireAtMillis(now: Int64(Date().timeIntervalSince1970 * 1000))
+        let fireAt = draftFireAtMillis(now: Date().epochMillis)
         return AlarmEditDraft.canReuseExistingTtsAudio(
             existing: editingAlarm,
             selectedProfileID: voiceStudio.selectedProfileID,
@@ -1244,8 +1233,8 @@ struct AlarmEditorSheet: View {
                 VoiceSelectionSheet.Option(
                     id: $0.id,
                     name: $0.displayName,
-                    // 관계 라벨이 아니라 '내 목소리' — 안드로이드 `ownedVoiceDetail`.
-                    detail: ownVoiceOptionDetail(),
+                    // 관계 라벨이 아니라 '내 목소리' — 안드로이드 `ui/editor/VoiceAudioCard.kt` 의 `ownedVoiceDetail`.
+                    detail: String(localized: "내 목소리"),
                     locked: false
                 )
             }
@@ -1545,7 +1534,7 @@ struct AlarmEditorSheet: View {
     /// 안드로이드도 `emptyList()` 다.
     var availableFreeBuckets: [FreeBucket] {
         guard let profileID = (voiceStudio.selectedProfileID).nilIfBlank else { return [] }
-        let language = VoiceStudioViewModel.appVoiceLanguage()
+        let language = AppLanguage.current
         var variantsByCategory: [String: Set<Int>] = [:]
         for clip in voiceStudio.stockClips
         where clip.voiceProfileId == profileID && (clip.language ?? "ko") == language {
@@ -1854,7 +1843,7 @@ struct AlarmEditorSheet: View {
     /// 고집하면 일본어로 만든 클론을 한국어 기기에서 쓸 때 세트가 통째로 비어 보여
     /// **오프라인 재생이 영영 안 켜진다**(안드로이드 `bucketClipLanguageFor` 와 같은 규칙).
     func bucketClipLanguage(forCategory category: String, profileID: String) -> String {
-        let appLanguage = VoiceStudioViewModel.appVoiceLanguage()
+        let appLanguage = AppLanguage.current
         let languages = Set(
             voiceStudio.stockClips
                 .filter { $0.voiceProfileId == profileID && $0.category == category }
@@ -2051,7 +2040,7 @@ struct AlarmEditorSheet: View {
             userId: userID,
             profileId: profileID,
             text: text,
-            // 랜덤이 아닌 경로의 카테고리·언어는 `VoiceStudioViewModel.generateTTS` 와 같다.
+            // 카테고리·언어는 `VoiceStudioViewModel.generateTTS`(직접 입력만 만든다)와 같다.
             category: "custom",
             // 번역을 없앴으므로 직접 입력 캐시 키 언어는 언제나 원문(ko)이다(2026-08-12).
             language: "ko",
@@ -2138,7 +2127,7 @@ struct AlarmEditorSheet: View {
     /// `authSession == null` 로 판별하듯, 세션 유무를 discriminator 로 쓴다.
     var planAccess: PlanAccess {
         guard auth.session != nil else { return .loggedOut }
-        return currentPlan.meetsOrExceeds(.personal) ? .paid : .free
+        return currentPlan.isPaid ? .paid : .free
     }
 
     /// 로그아웃 상태에서만 음성 모드를 통째로 막는다 (재생 방식 picker + 저장/로드 시
@@ -2166,7 +2155,7 @@ struct AlarmEditorSheet: View {
 
     var currentPlan: PlanTier {
         PlanTier.bestKnown(
-            serverSubscription: socialFeatures.subscription,
+            serverSubscription: billing.subscription,
             storeTier: subscriptions.currentTier,
             user: auth.session?.user
         )
@@ -2346,8 +2335,8 @@ struct AlarmEditorSheet: View {
     }
 
     /// 무료 등급 음성 제약을 강제한다 (Android `AlarmEditorScreen.kt:817-836` 미러).
-    /// `freeVoiceTier && playMode != .alarmOnly` 일 때 음성을 다음 4-값으로 고정한다:
-    /// tts_profile 소스 + randomPrompt=true + randomContext='preset' + translate=false.
+    /// `usesStockClips && playMode != .alarmOnly` 일 때 음성을 다음 4-값으로 고정한다:
+    /// tts_profile 소스 + randomPrompt=true + randomContext='preset' + ttsLanguage='ko'.
     /// 값이 실제로 달라질 때만 재할당하고 preparedAlarm 을 무효화한다(무한 무효화 방지).
     @discardableResult
     func coerceFreeVoiceTierConstraints() -> Bool {
@@ -2398,10 +2387,9 @@ struct AlarmEditorSheet: View {
             voiceStudio.randomContext = presetContext
             changed = true
         }
-        // 언어를 비번역 기본값 "ko"(source)로 고정한다. randomPrompt 분기에서
-        // activeLanguage = ttsLanguage 이므로(VoiceStudioViewModel generateTTS:756) translate=false
-        // 라도 stale en/ja 가 그대로 전송돼 서버가 번역 경로로 흐른다. source 로 맞춰 무료
-        // 프리셋 요청이 번역을 유발하지 못하게 막는다(서버가 source of truth, 이는 클라 차단).
+        // 언어를 원문 기본값 "ko" 로 고정한다. 번역은 없앴고(2026-08-12) 서버도 `translate` 를 버리지만,
+        // `ttsLanguage` 는 기존 음원 재사용 판정(`AlarmEditDraft.canReuseExistingTtsAudio`)과 저장 입력
+        // (`currentSaveInputs`)에 실린다 — 옛 알람에서 물려받은 en/ja 가 남으면 같은 선택인데 다른 입력으로 읽힌다.
         if voiceStudio.ttsLanguage != "ko" {
             voiceStudio.ttsLanguage = "ko"
             changed = true
@@ -2551,8 +2539,7 @@ struct AlarmEditorSheet: View {
         // 비-시스템 프로필이 선택돼 있으면 시스템 보이스로 갈아끼워 403 을 예방한다.
         // 온보딩/목소리 탭에서 고른 기본 목소리(시스템)를 우선 선택 — Android VoiceAudioCard 미러.
         // ⚠ **'온보딩에서 고른 기본 목소리'(`default_voice_<uid>`)를 보지 않는다.**
-        //   그 값을 쓰는 화면이 없어 `setDefaultVoiceId` 를 부르는 곳은 DEBUG 시드뿐이다 —
-        //   실기기에서는 **항상 nil** 이라 이 갈래가 통째로 죽어 있었다.
+        //   그 값을 쓰는 화면이 없어 실기기에서는 **항상 비어** 이 갈래가 통째로 죽어 있었다(접근자도 지웠다).
         //   순서는 그대로다: **마지막에 쓴 것 → 내 클론 → 기본.**
 
         // **마지막에 쓴 목소리가 기본·그룹보다 우선한다**(CLAUDE.md 「목소리 프리셀렉트는
@@ -2702,7 +2689,7 @@ struct AlarmEditorSheet: View {
 
         let existing = editingAlarm
 
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let fireAt = draftFireAtMillis(now: now)
 
         // 단일 저장 버튼 게이트(Android saveEditor 미러). 음성 알람인데 준비된 음원이 없고
@@ -2822,15 +2809,11 @@ struct AlarmEditorSheet: View {
             // 재사용 키는 **보내기 전 값으로** 만든다(`rememberTtsInputAlias` 주석) — 기다리는 사이 바꾼 입력이 이 음성에 묶이지 않게.
             let listenerTitleAtRequest = currentListenerTitle
             let inputKeyAtRequest = ttsInputKeyForReuse(listenerTitle: listenerTitleAtRequest)
+            // 성공 햅틱은 이어지는 finishScheduling 이 울린다 — `generateTTS` 는 울리지 않는다.
             let prepared = await voiceStudio.generateTTS(
                 session: auth.session,
-                alarmHour: draft.hour,
-                alarmMinute: draft.minute,
                 listenerTitleOverride: currentListenerTitle,
-                useListenerTitleOverride: shouldPreserveExistingListenerTitle,
-                // 저장 흐름의 인라인 생성: 성공 햅틱은 이어지는 finishScheduling 이
-                // 울린다. 여기서도 울리면 두 번 진동하므로 억제한다.
-                triggerSuccessHaptic: false
+                useListenerTitleOverride: shouldPreserveExistingListenerTitle
             )
             // 실패 게이트: nil 이면 statusMessage 에 사유가 남고, 레코드를 만들거나
             // finishScheduling 하기 전에 중단한다. draft(시간/이름/반복)는 @State 라 그대로다.
@@ -2852,7 +2835,7 @@ struct AlarmEditorSheet: View {
             do {
                 cachedLocalAudio = try await cachedLocalAudioForSave(existing: existing)
             } catch {
-                localAudioMessage = AudioUserFacingError.message(for: error, fallback: String(localized: "선택한 알람 음성을 준비하지 못했어요."))
+                localAudioMessage = userFacingErrorMessage(error, fallback: String(localized: "선택한 알람 음성을 준비하지 못했어요."))
                 return
             }
         } else {
@@ -3018,7 +3001,7 @@ struct AlarmEditorSheet: View {
         } catch {
             validationAlert = ValidationAlertContent(
                 title: String(localized: "저장할 수 없어요"),
-                message: AudioUserFacingError.message(for: error, fallback: String(localized: "알람 설정을 확인해 주세요."))
+                message: userFacingErrorMessage(error, fallback: String(localized: "알람 설정을 확인해 주세요."))
             )
             return
         }
@@ -3070,7 +3053,7 @@ struct AlarmEditorSheet: View {
             )
             return false
         }
-        store.upsertPreservingServerSyncFields(merged)
+        store.upsertExcludingFromPromotion(merged)
         // 예약 직후의 행 — 교체 정리가 실패하면 롤백이 이 사본과 견줘 그 사이 바뀐 행은 덮지 않는다(`rollbackAlarmReplacement`).
         var staged: LocalAlarmRecord?
         // 충돌을 지우는 사이 계정이 바뀌었으면(자동 401 포함) 그것도 정리 실패다 — 임시 저장을 롤백한다.
@@ -3090,7 +3073,7 @@ struct AlarmEditorSheet: View {
         switch outcome {
         case .scheduleFailed:
             if let existing, auth.session?.user.id == ownerID, store.record(id: merged.id) != nil {
-                store.upsertPreservingServerSyncFields(existing)
+                store.upsertExcludingFromPromotion(existing)
             } else if existing == nil, auth.session?.user.id == ownerID {
                 // 신규 저장 롤백. 반환되는 releasedAudioCacheKey 는 의도적으로
                 // 무시한다 — 같은 키의 음원을 voiceStudio.preparedAlarm 이 아직
@@ -3303,7 +3286,7 @@ struct AlarmEditorSheet: View {
                 try await localRecorder.start()
                 localAudioMessage = String(localized: "녹음 중…")
             } catch {
-                localAudioMessage = AudioUserFacingError.message(for: error, fallback: String(localized: "녹음을 시작할 수 없어요."))
+                localAudioMessage = userFacingErrorMessage(error, fallback: String(localized: "녹음을 시작할 수 없어요."))
             }
         }
     }
@@ -3322,7 +3305,6 @@ struct AlarmEditorSheet: View {
                     previewingLocalAudio = true
                     try editorPreviewPlayer.play(
                         url: url,
-                        startMs: 0,
                         stopAfterMs: Int(AlarmAudioLimits.maxDurationMillis)
                     )
                 } else {
@@ -3331,13 +3313,12 @@ struct AlarmEditorSheet: View {
                     // 방금 녹음한 것은 0 부터 알람에 쓸 길이만큼만 재생한다.
                     try editorPreviewPlayer.play(
                         url: prepared.url,
-                        startMs: 0,
                         stopAfterMs: prepared.durationMs > 0 ? prepared.durationMs : nil
                     )
                 }
             } catch {
                 stopAllEditorPreviews()
-                localAudioMessage = AudioUserFacingError.message(for: error, fallback: String(localized: "미리듣기를 재생하지 못했어요."))
+                localAudioMessage = userFacingErrorMessage(error, fallback: String(localized: "미리듣기를 재생하지 못했어요."))
             }
         }
     }
@@ -3436,10 +3417,7 @@ private struct DuplicateAlarmReplaceAlert: ViewModifier {
     func body(content view: Content) -> some View {
         view.alert(
             String(localized: "같은 시각 알람이 있어요"),
-            isPresented: Binding(
-                get: { content != nil },
-                set: { if !$0 { content = nil } }
-            ),
+            isPresented: Binding(presenting: $content),
             presenting: content
         ) { item in
             Button(String(localized: "취소"), role: .cancel) {}
@@ -3462,10 +3440,7 @@ private struct EditorNoticeAlert: ViewModifier {
     func body(content view: Content) -> some View {
         view.alert(
             content?.title ?? "",
-            isPresented: Binding(
-                get: { content != nil },
-                set: { if !$0 { content = nil } }
-            ),
+            isPresented: Binding(presenting: $content),
             presenting: content
         ) { _ in
             Button(String(localized: "확인")) {}

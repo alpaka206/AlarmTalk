@@ -18,7 +18,7 @@ import Foundation
 // 한쪽만 고치지 말 것.
 
 enum ReceivedAlarmConversion {
-    /// 옛 받은 알람의 `origin` 저장값. 열거형(`AlarmOrigin`)에서는 지웠다 — 이 변환만 문자열로 본다.
+    /// 옛 받은 알람의 `origin` 저장값. `AlarmOrigin` 에서는 지웠다 — 이 변환만 문자열로 본다.
     static let legacyReceivedOrigin = "received_remote"
 
     /// 보낸 사람 오디오의 캐시 키 접두 — 옛 동기화가 `remote-message-<messageId>` 로 받아 두었다.
@@ -104,8 +104,7 @@ enum ReceivedAlarmConversion {
         // 서버의 받은 알람 행과는 끊는다 — 아직 서버에 없는 새 내 알람이라 다음 동기화가 올린다.
         next.remoteAlarmId = nil
         next.lastSyncedAtMillis = nil
-        next.origin = AlarmOrigin.localOwned.rawValue
-        next.syncState = AlarmSyncState.localOnly.rawValue
+        next.origin = AlarmOrigin.localOwned
         next.updatedAtMillis = nowMillis
         if next.alarmKitID != nil { next.scheduledSoundFingerprint = staleScheduleFingerprint }
         return next
@@ -306,7 +305,7 @@ enum ReceivedAlarmPromotion {
         }
         func createdOrder(_ profile: VoiceProfile) -> (Date, String, String) {
             let raw = profile.createdAt ?? ""
-            return (PaidVoiceGate.parseTimestamp(raw) ?? .distantPast, raw, profile.id)
+            return (ServerTimestamp.parse(raw) ?? .distantPast, raw, profile.id)
         }
         return clones.max { createdOrder($0) < createdOrder($1) }
     }
@@ -421,7 +420,7 @@ extension VoiceStudioViewModel {
     /// 목소리 목록을 서버에서 새로 받은 직후(`onAuthoritativeRefresh`) 접근권 정리와 같은 조건에서 부른다 —
     /// 실패한 조회의 목록으로는 판단하지 않는다(`accessibleVoicesAreAuthoritative`).
     /// - Parameter entitlementConfirmed: 이용권 판정이 이번 실행에 서버로 확인됐는가
-    ///   (`SocialFeatureViewModel.entitlementSnapshotComplete`).
+    ///   (`BillingViewModel.entitlementSnapshotComplete`).
     /// - Returns: 승격한 알람 수 — 0 보다 크면 호출부가 예약을 맞춘다(AlarmKit 은 예약할 때 소리를 고정한다).
     @discardableResult
     func promoteConvertedReceivedAlarms(
@@ -438,8 +437,8 @@ extension VoiceStudioViewModel {
         let access = PaidVoiceGate.resolve(snapshot: AccessSnapshotStore().read(userID: owner))
         let manifest = StockClipManifestStore.load(ownerUserID: owner)
         let lastUsed = DefaultVoicePreferenceStore().lastUsedVoiceId(userID: owner)
-        let deviceLanguage = Self.appVoiceLanguage()
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let deviceLanguage = AppLanguage.current
+        let now = Date().epochMillis
         var settled: Set<String> = []
         var promotedOriginals: [LocalAlarmRecord] = []
         var promoted = 0
@@ -463,7 +462,6 @@ extension VoiceStudioViewModel {
             case .promote(let greeting):
                 guard let record else { continue }
                 var next = ReceivedAlarmPromotion.promoted(record, greeting: greeting, nowMillis: now)
-                next.syncState = alarmStore.nextLocalSyncState(for: next).rawValue
                 _ = alarmStore.upsert(next)
                 promoted += 1
                 promotedOriginals.append(record)

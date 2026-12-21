@@ -22,7 +22,6 @@ vi.mock('../src/lib/db', () => ({ getDB: () => db }));
 
 import tts from '../src/routes/tts';
 import voiceProfile from '../src/routes/voice-profile';
-import alarm from '../src/routes/alarm';
 import {
   claimPendingPrerenderVoices,
   markPrerenderFailed,
@@ -59,7 +58,6 @@ function buildApp() {
   });
   app.route('/tts', tts);
   app.route('/voice', voiceProfile);
-  app.route('/alarm', alarm);
   return app;
 }
 
@@ -173,77 +171,6 @@ describe('공개 표식 — 매니페스트·expected_variants·표지를 한 �
     expect(after.expected_variants.clone.cheer_v2).toBeUndefined();
     // 날씨처럼 묶음이 없는 카테고리는 표지가 없다.
     expect(after.clips.filter((clip) => clip.category === 'cheer').every((clip) => clip.theme === 'cheer')).toBe(true);
-  });
-});
-
-describe('옛 앱의 알람 올리기 — 응원 저장값', () => {
-  it('다양하게 / 고정을 응답에 되돌려 준다 — 서버에는 저장하지 않는다', async () => {
-    const app = buildApp();
-    const created = await app.request(
-      '/alarm',
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          time: '07:00',
-          bucket_id: 'cheer',
-          voice_profile_id: SYSTEM_VOICE,
-          cheer_mode: 'pinned',
-          cheer_pinned_content_id: 'cheer_v2_05',
-        }),
-      },
-      ENV,
-    );
-    expect(created.status).toBe(201);
-    const body = (await created.json()) as { alarm: { id: string; cheer_mode: string; cheer_pinned_content_id: string } };
-    expect(body.alarm.cheer_mode).toBe('pinned');
-    expect(body.alarm.cheer_pinned_content_id).toBe('cheer_v2_05');
-
-    const patched = await app.request(
-      `/alarm/${body.alarm.id}`,
-      {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ cheer_mode: 'vary', cheer_pinned_content_id: null }),
-      },
-      ENV,
-    );
-    expect(patched.status).toBe(200);
-    const patchedBody = (await patched.json()) as { alarm: Record<string, unknown> };
-    expect(patchedBody.alarm.cheer_mode).toBe('vary');
-    expect(patchedBody.alarm.cheer_pinned_content_id).toBeNull();
-  });
-
-  it('기상 인사(`wake`)는 버킷으로 받고, 새 응원 카테고리(`cheer_v2`)는 버킷이 아니다', async () => {
-    const app = buildApp();
-    const wake = await app.request(
-      '/alarm',
-      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ time: '07:00', bucket_id: 'wake', voice_profile_id: SYSTEM_VOICE }) },
-      ENV,
-    );
-    expect(wake.status).toBe(201);
-    const v2 = await app.request(
-      '/alarm',
-      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ time: '07:00', bucket_id: 'cheer_v2' }) },
-      ENV,
-    );
-    expect(v2.status).toBe(400);
-    expect(((await v2.json()) as { error_code: string }).error_code).toBe('INVALID_BUCKET_ID');
-  });
-
-  it.each([
-    [{ cheer_mode: 'random' }],
-    [{ cheer_pinned_content_id: 'wake_v1_01' }],
-    [{ cheer_pinned_content_id: 'cheer_v9_01' }],
-    [{ cheer_pinned_content_id: 42 }],
-  ])('모르는 값은 400 INVALID_CHEER_SETTING — %j', async (fields) => {
-    const res = await buildApp().request(
-      '/alarm',
-      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ time: '07:00', bucket_id: 'cheer', ...fields }) },
-      ENV,
-    );
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { error_code: string }).error_code).toBe('INVALID_CHEER_SETTING');
   });
 });
 
@@ -401,10 +328,9 @@ describe('클론은 응원을 고른 것만 보충한다', () => {
     expect(await requestCloneContentSupplement(db, { voiceProfileId: CLONE, ownerUserId: USER, theme: 'cheer' })).toBe('not_released');
   });
 
-  // ⚠ 2026-10-29 — 서버 알람 사본을 지웠다(#147). 옛 앱은 켜고 끌 때마다 테마·목소리를 그대로 올리는데, 그 올리기가
-  //   실패로 접힌 보충을 다시 열면 켜고 끄기마다 유료 합성을 다섯 번씩 다시 시도한다. 이제 보충을 여는 것은 앱의 보충
-  //   요청뿐이고(테마나 목소리를 새로 골랐을 때만 부른다), 알람 올리기는 아무것도 열지 않는다.
-  it('알람 올리기(옛 앱의 POST·PATCH /alarm)는 접힌 보충을 열지 않는다 — 여는 것은 보충 요청뿐이다', async () => {
+  // 2026-10-29 서버 알람 사본을 지운 뒤(#147) 보충을 여는 것은 앱의 보충 요청뿐이다(테마나 목소리를 새로 골랐을 때만 부른다).
+  //   옛 앱의 알람 올리기(`POST·PATCH /alarm`)는 1.3 강제 업데이트 뒤 라우트째 지웠다.
+  it('접힌 보충은 보충 요청으로만 다시 열린다', async () => {
     // 앞 테스트들이 바꿔 둔 상태를 되돌린다 — 공개된 보충 묶음이 있고, 이 클론은 아직 덜 구웠다.
     await db.execute({ sql: `INSERT OR IGNORE INTO stock_content_releases (content_set) VALUES ('cheer_v2')`, args: [] });
     await db.execute({ sql: `DELETE FROM messages WHERE voice_profile_id = ? AND category = 'cheer_v2'`, args: [CLONE] });
@@ -413,29 +339,6 @@ describe('클론은 응원을 고른 것만 보충한다', () => {
             WHERE voice_profile_id = ?`,
       args: [CLONE],
     });
-    const app = buildApp();
-    const created = await app.request(
-      '/alarm',
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ time: '06:40', bucket_id: 'cheer', voice_profile_id: CLONE }),
-      },
-      ENV,
-    );
-    expect(created.status).toBe(201);
-    const id = ((await created.json()) as { alarm: { id: string } }).alarm.id;
-    for (const fields of [
-      { bucket_id: 'cheer', voice_profile_id: CLONE },
-      { is_active: false, bucket_id: 'cheer', voice_profile_id: CLONE },
-    ]) {
-      const patched = await app.request(
-        `/alarm/${id}`,
-        { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) },
-        ENV,
-      );
-      expect(patched.status).toBe(200);
-    }
     expect(await cloneQueue()).toMatchObject({ status: 'done', supplement: 0 });
 
     // 앱이 응원을 새로 고른 저장 뒤에 알리면 그때 열린다.

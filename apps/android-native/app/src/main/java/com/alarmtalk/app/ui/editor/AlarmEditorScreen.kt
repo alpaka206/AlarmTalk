@@ -1,10 +1,7 @@
 package com.alarmtalk.app
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.util.Base64
@@ -48,6 +45,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -57,9 +55,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alarmtalk.app.ads.RewardedAdFlow
 import com.alarmtalk.app.ads.RewardedAds
 import com.alarmtalk.app.ads.RewardedWatchResult
-import com.alarmtalk.app.ads.findHostActivity
-import com.alarmtalk.app.alarm.AlarmStreamVolume
-import com.alarmtalk.app.alarm.VoiceVolumeRamp
 import com.alarmtalk.app.core.AlarmTalkLog
 import com.alarmtalk.app.data.AlarmAudioLimits
 import com.alarmtalk.app.data.AlarmAudioStore
@@ -93,13 +88,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 미리듣기가 맞추는 기기 알람 스트림 크기 — **울림과 같은 값**이어야 한다
- * (`RingingService.NEUTRAL_STREAM_PERCENT`). 두 값이 갈라지면 미리듣기로 검증한 크기가
- * 실제 알람과 달라진다.
- */
-private const val RingingStreamPercent = 100
-
-/**
  * 광고를 끝까지 본 뒤 서버에 보상이 들어왔는지 다시 읽는 횟수·간격(`docs/spec/ad-rewards.md` §3). AdMob 의 확인 콜백은
  * 보통 몇 초 안에 온다 — 그보다 늦으면 기다리게 두지 않고 "잠시 뒤 다시" 를 말한다(보상은 서버에 그대로 들어온다).
  */
@@ -112,10 +100,6 @@ internal fun formatAdRewardNextDate(nextGrantAt: String?, locale: java.util.Loca
     // 다음 달 1일 0시 KST — 기기 시간대가 아니라 그 날짜(KST)로 말한다(서버의 월 경계가 KST 다).
     val date = instant.atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate()
     return java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG).withLocale(locale).format(date)
-}
-
-private enum class AudioPreviewTarget {
-    CachedAudio,
 }
 
 // 세부 설정 pane 슬라이드용 emphasized 이징(타임휠 세틀과 같은 계열의 감속 곡선).
@@ -350,6 +334,7 @@ internal fun AlarmEditorScreen(
         voiceProfiles.any { it.id == editor.voiceProfileId && it.isSystem == true }
     val usesStockClips = freeVoiceTier || isSystemVoiceSelected
     val context = LocalContext.current
+    val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     val appVoiceLanguage = remember(configuration) {
         val lang = configuration.locales.get(0)?.language
@@ -416,9 +401,6 @@ internal fun AlarmEditorScreen(
     var recordingElapsedMillis by remember { mutableStateOf(0L) }
     // 실제 마이크 입력 진폭(0~1) — 녹음 카드의 미니 레벨 바가 소비한다.
     var recordingLevel by remember { mutableStateOf(0f) }
-    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-    var previewTarget by remember { mutableStateOf<AudioPreviewTarget?>(null) }
-    var previewPreparing by remember { mutableStateOf(false) }
 
     /** 아직 못 받은 목소리를 골랐을 때 띄우는 준비 화면 — 그 목소리 id(닫혀 있으면 null). */
     var preparationVoiceId by remember { mutableStateOf<String?>(null) }
@@ -426,9 +408,9 @@ internal fun AlarmEditorScreen(
     // 붙게 해줘"). 저장·문구 종류가 연 준비 화면은 닫기만 한다(이어서 할 일이 자리마다 다르다).
     var preparationAppliesVoice by remember { mutableStateOf(false) }
     var voicePlanGateOpen by remember { mutableStateOf(false) }
-    // 목소리 선택 시트의 '들어보기' — 온보딩/목소리 탭과 같은 재생기를 그대로 쓴다
+    // 목소리 선택 시트의 '들어보기'·목소리 크기 미리듣기(`VoicePreviewController`)
     // (기본 목소리는 내장 인사말이라 네트워크 없이도 즉시 난다).
-    val voicePreview = rememberVoiceOnboardingPreviewController(
+    val voicePreview = rememberVoicePreviewController(
         onDownloadStockAudio = onDownloadStockAudio,
     )
     val activeDynamicPromptPreferences = dynamicPromptPreferences
@@ -495,96 +477,13 @@ internal fun AlarmEditorScreen(
         audioMessage = null
     }
 
-    fun stopPreview() {
-        val wasPlaying = mediaPlayer != null
-        mediaPlayer?.release()
-        mediaPlayer = null
-        previewTarget = null
-        previewPreparing = false
-        // 올렸으면 반드시 되돌린다. `restore` 는 적어 둔 값이 없으면 아무 일도 하지 않으므로
-        // 미리듣기를 하지 않았을 때 불러도 안전하다.
-        if (wasPlaying) AlarmStreamVolume.restore(context, AlarmStreamVolume.Owner.PREVIEW)
-    }
-
-    fun startPreparedPreview(
-        uri: Uri,
-        target: AudioPreviewTarget,
-    ) {
-        if (previewTarget == target && mediaPlayer != null) {
-            stopPreview()
-            return
-        }
-        stopPreview()
-        previewTarget = target
-        previewPreparing = true
-
-        val player = MediaPlayer()
-        // ⚠ **울림과 같은 스트림으로 낸다(USAGE_ALARM).** 기본값(USAGE_MEDIA)으로 두면
-        // 미리듣기는 미디어 볼륨, 실제 알람은 알람 볼륨으로 나가 **같은 설정인데 크기가 다르게**
-        // 들린다. 그러면 목소리 크기 설정을 미리듣기로 검증할 수 없다 — 크게 들어보고 저장했는데
-        // 알람은 작은 상황이 생긴다. 조건은 RingingService.createVoicePlayer 와 같게 유지할 것.
-        runCatching {
-            player.setAudioAttributes(
-                android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
-        }
-        mediaPlayer = player
-        runCatching {
-            player.setDataSource(context, uri)
-            player.setOnPreparedListener { preparedPlayer ->
-                if (mediaPlayer !== preparedPlayer) {
-                    preparedPlayer.release()
-                    return@setOnPreparedListener
-                }
-                runCatching {
-                    fun startFromPreparedPosition() {
-                        if (mediaPlayer !== preparedPlayer) return
-                        previewPreparing = false
-                        // ⚠ **기기 알람 볼륨도 울림과 같게 맞춘다**(2026-09-09 실기기 제보:
-                        //   "예시로 들려준 것과 울리는 것의 크기가 달랐다").
-                        //   스트림과 게인만 맞춰서는 부족했다 — `MediaPlayer.setVolume` 은
-                        //   **스트림 볼륨에 곱해지는 상대값**이라, 울림은
-                        //   `AlarmStreamVolume.applyForRinging(100)` 으로 스트림을 가득
-                        //   올려 놓고 나는데 미리듣기는 기기에 설정된 값 위에서 났다.
-                        //   알람 볼륨이 7/15 인 폰에서는 울림이 두 배 컸다.
-                        //   `stopPreview` 가 되돌린다(프로세스가 죽어도 다음 실행의
-                        //   `restoreIfLeftOver` 가 되돌린다 — 그게 이 클래스의 존재 이유다).
-                        AlarmStreamVolume.applyForRinging(context, RingingStreamPercent, AlarmStreamVolume.Owner.PREVIEW)
-                        val previewVolume = VoiceVolumeRamp.targetVolume(editor.voiceVolumePercent)
-                        preparedPlayer.setVolume(previewVolume, previewVolume)
-                        preparedPlayer.start()
-                    }
-
-                    startFromPreparedPosition()
-                }.onFailure { error ->
-                    AlarmTalkLog.reportError("Failed to start alarm audio preview", error)
-                    stopPreview()
-                }
-            }
-            player.setOnCompletionListener { completedPlayer ->
-                if (mediaPlayer === completedPlayer) stopPreview() else completedPlayer.release()
-            }
-            player.setOnErrorListener { errorPlayer, what, extra ->
-                AlarmTalkLog.reportError("Alarm audio preview error what=$what extra=$extra")
-                if (mediaPlayer === errorPlayer) stopPreview() else errorPlayer.release()
-                true
-            }
-            player.prepareAsync()
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Failed to prepare alarm audio preview", error)
-            stopPreview()
-        }
-    }
+    // 녹음 ▶ 은 목소리 미리듣기와 같은 재생기(`VoicePreviewController.playUri`)로 낸다 — 기기 알람 볼륨을 올리는
+    // 주인이 하나여야 한쪽의 정리가 다른 쪽이 올린 볼륨을 되돌리지 않는다.
+    fun stopPreview() = voicePreview.stopUriPreview()
 
     fun playCachedAudio() {
         val audioUri = editor.localAudioUri ?: return
-        startPreparedPreview(
-            uri = Uri.parse(audioUri),
-            target = AudioPreviewTarget.CachedAudio,
-        )
+        voicePreview.playUri(Uri.parse(audioUri), editor.voiceVolumePercent)
     }
 
     // ⚠ **클립 판정은 여기 없다** — 전부 `ClipPreparationGate.kt` 의 [ClipGate] 에 있다.
@@ -634,19 +533,10 @@ internal fun AlarmEditorScreen(
         var representativeAudio: CachedAlarmAudio? = null
         suspend fun download(clip: StockClip, cacheKey: String): CachedAlarmAudio {
             val response = onDownloadStockAudio(clip.messageId)
-            return withContext(Dispatchers.IO) {
-                audioStore.cacheGeneratedAudio(
-                    bytes = Base64.decode(response.audioBase64, Base64.DEFAULT),
-                    format = response.audioFormat,
-                    rawAudioUri = response.audioUrl,
-                    displayName = cacheKey,
-                    cacheKey = cacheKey,
-                    messageId = clip.messageId,
-                )
-            }
+            return withContext(Dispatchers.IO) { audioStore.cacheMessageAudio(response, clip.messageId, cacheKey) }
         }
         clips.forEachIndexed { index, clip ->
-            val cacheKey = "${AlarmAudioStore.STOCK_CACHE_KEY_PREFIX}${clip.messageId}"
+            val cacheKey = AlarmAudioStore.stockCacheKey(clip.messageId)
             // ⚠ **캐시 확인은 IO 에서 한다**(2026-09-29). 이 함수는 테마를 누르는 순간 메인에서
             //   불린다 — 클립마다 파일을 뒤지면 그동안 화면이 멎는다.
             // 길이는 **대표(첫 클립)만** 잰다 — 편집기에 박히는 오디오는 대표 하나이고, 나머지는
@@ -683,13 +573,13 @@ internal fun AlarmEditorScreen(
     }
 
     fun selectBucket(bucket: String) {
-        if (busy || previewPreparing) return
+        if (busy || voicePreview.uriPreviewPreparing) return
         val profileId = editor.voiceProfileId ?: return
         scope.launch {
             runCatching { bindStockBucketClips(bucket, profileId) }
                 .onFailure { error ->
                     AlarmTalkLog.reportError("Failed to select free bucket in alarm editor bucket=$bucket", error)
-                    audioMessage = userFacingError(error, context.getString(R.string.editor_error_stock_clip_select_failed))
+                    audioMessage = userFacingError(error, resources.getString(R.string.editor_error_stock_clip_select_failed))
                 }
         }
     }
@@ -705,15 +595,15 @@ internal fun AlarmEditorScreen(
                 applyCachedAudio(audio)
                 // 끼어들어 멈췄거나 멈춤 실패 뒤 살린 녹음이면 그 사실을 말한다 — 들어 보고 다시 녹음할 수 있다.
                 audioMessage = when {
-                    result.recoveredAfterStopFailure -> context.getString(R.string.recording_quality_recovered)
-                    result.interruption != null -> context.getString(R.string.recording_interrupted_kept)
+                    result.recoveredAfterStopFailure -> resources.getString(R.string.recording_quality_recovered)
+                    result.interruption != null -> resources.getString(R.string.recording_interrupted_kept)
                     else -> audioMessage
                 }
             }.onFailure { error ->
                 isRecording = false
                 recordingElapsedMillis = 0L
                 AlarmTalkLog.reportError("Failed to stop recording", error)
-                audioMessage = userFacingError(error, context.getString(R.string.editor_error_recording_failed))
+                audioMessage = userFacingError(error, resources.getString(R.string.editor_error_recording_failed))
             }
         }
     }
@@ -729,7 +619,7 @@ internal fun AlarmEditorScreen(
             audioMessage = null
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to start recording", error)
-            audioMessage = userFacingError(error, context.getString(R.string.editor_error_recording_start_failed))
+            audioMessage = userFacingError(error, resources.getString(R.string.editor_error_recording_start_failed))
         }
     }
 
@@ -784,29 +674,29 @@ internal fun AlarmEditorScreen(
                         if (credited) com.alarmtalk.app.data.AdRewardAttempts.granted(context)
                         if (credited) {
                             selectManualRequest += 1
-                            blockAlert = context.getString(R.string.editor_ad_reward_granted_title) to
-                                context.getString(R.string.editor_ad_reward_granted_message)
+                            blockAlert = resources.getString(R.string.editor_ad_reward_granted_title) to
+                                resources.getString(R.string.editor_ad_reward_granted_message)
                         } else {
                             // 보상은 서버에 늦게라도 들어온다 — 다시 저장하면 광고 없이 쓴다. 닫아도 된다.
-                            blockAlert = context.getString(R.string.editor_ad_reward_pending_title) to
-                                context.getString(R.string.editor_ad_reward_pending_message)
+                            blockAlert = resources.getString(R.string.editor_ad_reward_pending_title) to
+                                resources.getString(R.string.editor_ad_reward_pending_message)
                         }
                     }
                     RewardedWatchResult.Dismissed -> Unit
                     RewardedWatchResult.NoFill -> {
-                        blockAlert = context.getString(R.string.editor_ad_reward_unavailable_title) to
-                            context.getString(R.string.editor_ad_reward_no_fill_message)
+                        blockAlert = resources.getString(R.string.editor_ad_reward_unavailable_title) to
+                            resources.getString(R.string.editor_ad_reward_no_fill_message)
                     }
                     is RewardedWatchResult.Refused -> {
-                        blockAlert = context.getString(R.string.editor_ad_reward_unavailable_title) to
+                        blockAlert = resources.getString(R.string.editor_ad_reward_unavailable_title) to
                             (
                                 com.alarmtalk.app.network.apiErrorMessage(context, result.code)
-                                    ?: context.getString(R.string.editor_ad_reward_unavailable_message)
+                                    ?: resources.getString(R.string.editor_ad_reward_unavailable_message)
                                 )
                     }
                     RewardedWatchResult.Unavailable -> {
-                        blockAlert = context.getString(R.string.editor_ad_reward_unavailable_title) to
-                            context.getString(R.string.editor_ad_reward_unavailable_message)
+                        blockAlert = resources.getString(R.string.editor_ad_reward_unavailable_title) to
+                            resources.getString(R.string.editor_ad_reward_unavailable_message)
                     }
                 }
                 // 무엇으로 끝났든 현황을 다시 읽는다 — 예약이 풀렸거나 대기가 생겼다.
@@ -817,8 +707,8 @@ internal fun AlarmEditorScreen(
         }
     }
 
-    // 알람음/목소리 두 토글 → 내부 저장(playMode + alarmSoundEnabled) 매핑.
-    //  둘 다 켬 = 알람+목소리 / 목소리만 = 목소리만 / 알람음만 = 알람만 / 둘 다 끔 = 알람만+무음(진동/화면만)
+    // 알람음/목소리 두 토글 → 내부 저장(playMode + alarmSoundEnabled) 매핑. 재생 방식은 둘뿐이다(알람 / 목소리).
+    //  목소리 켬 = 목소리(알람음 설정은 끄지 않는다) / 알람음만 = 알람 / 둘 다 끔 = 알람 + 무음(진동/화면만)
     // 목소리를 켤 때 voiceSource 를 초기화하던 기존 PlayModeCard onSelect 동작을 보존한다.
     // 상태 변경은 `AlarmEditorState.applyAlarmOutput` 에 있다 — '알람' → '목소리' 에서 직전
     // 문구 선택을 잇는 연결을 테스트가 거기서 본다(`AlarmEditorStateTest`).
@@ -855,7 +745,7 @@ internal fun AlarmEditorScreen(
         // 요청 전에 막혔다(`alarm_save_blocked`) — 사유는 그 이름의 소문자 코드다.
         com.alarmtalk.app.data.AlarmSaveAttempts.blocked(context, reason.name.lowercase())
         val (titleRes, messageRes) = saveBlockAlertStrings(reason)
-        blockAlert = context.getString(titleRes) to context.getString(messageRes)
+        blockAlert = resources.getString(titleRes) to resources.getString(messageRes)
     }
 
     fun saveEditor() {
@@ -880,20 +770,20 @@ internal fun AlarmEditorScreen(
         }
         if (editor.voiceSource == VoiceSources.LOCAL_AUDIO) {
             if (editor.localAudioUri.isNullOrBlank()) {
-                audioMessage = context.getString(R.string.editor_error_record_or_select_file)
+                audioMessage = resources.getString(R.string.editor_error_record_or_select_file)
                 return
             }
             onSave(editor.toDraft())
             return
         }
         if (authSession == null) {
-            audioMessage = context.getString(R.string.editor_error_voice_message_login_required)
+            audioMessage = resources.getString(R.string.editor_error_voice_alarm_login_required)
             return
         }
         val profileId = editor.voiceProfileId
             ?: visibleVoiceProfiles.firstOrNull { it.status == null || it.status == "ready" }?.id
         if (profileId.isNullOrBlank()) {
-            audioMessage = context.getString(R.string.editor_error_select_voice)
+            audioMessage = resources.getString(R.string.editor_error_select_voice)
             return
         }
         // 랜덤 문구를 클론(내/공유)으로 저장할 땐 '등록 때 고른 언어'로 생성·캐시한다 — 뷰어 앱
@@ -910,7 +800,7 @@ internal fun AlarmEditorScreen(
         }
         val text = editor.ttsTextForSave()
         if (text.isBlank() && !editor.voiceRandomPrompt) {
-            audioMessage = context.getString(R.string.editor_error_enter_message_or_random)
+            audioMessage = resources.getString(R.string.editor_error_enter_message_or_random)
             return
         }
         if (
@@ -918,7 +808,7 @@ internal fun AlarmEditorScreen(
             randomContextUsesWeather(editor.voiceRandomContext) &&
             editor.voiceWeatherCity.isBlank()
         ) {
-            audioMessage = context.getString(R.string.editor_error_weather_location_required)
+            audioMessage = resources.getString(R.string.editor_error_weather_location_required)
             return
         }
         if (
@@ -930,7 +820,7 @@ internal fun AlarmEditorScreen(
                     editor.voiceFortuneBirthTime.isBlank()
                 )
         ) {
-            audioMessage = context.getString(R.string.editor_error_fortune_info_required)
+            audioMessage = resources.getString(R.string.editor_error_fortune_info_required)
             return
         }
         val listenerTitleForSave = resolvedVoiceListenerTitle(profileId, text)
@@ -939,7 +829,7 @@ internal fun AlarmEditorScreen(
             .map { it.id }
             .toSet()
         if (profileId !in usableProfileIds && !editor.hasFreshTtsAudio(profileId, text, listenerTitleForSave)) {
-            audioMessage = context.getString(R.string.editor_error_deleted_voice_cannot_edit)
+            audioMessage = resources.getString(R.string.editor_error_deleted_voice_cannot_edit)
             return
         }
         if (editor.hasFreshTtsAudio(profileId, text, listenerTitleForSave)) {
@@ -1086,19 +976,11 @@ internal fun AlarmEditorScreen(
                             text = text,
                             category = editor.activeVoiceCategory(),
                             language = editor.activeVoiceLanguage(),
-                            translate = false,
-                            // ⚠ **`random` 은 언제나 false 다**(2026-08-18). 이 자리에 도달하는 건
-                            // 직접 입력뿐이라, 서버가 문장을 '지어내는' 갈래는 앱에서 사라졌다.
-                            // 되살리지 말 것 — 되살리면 그 알람은 매일 같은 한 문장을 반복한다
-                            // (서버가 다시 지어 줄 주기적 경로가 없다).
-                            //
-                            // ⚠ 같이 사라진 것: `randomContext`·`alarmHour`/`alarmMinute`·
-                            // `weather*`·`fortune*`. 그 값들은 **행에는 그대로 남는다** — 사전렌더
-                            // variant 를 고르는 데(`/tts/prerender-variant`) 쓰이기 때문이다.
-                            // 다만 `/tts/generate` 로는 다시 보내지 말 것.
-                            random = false,
-                            randomContext = null,
-                            listenerTitle = listenerTitleForSave,
+                            // ⚠ **이 자리에 도달하는 건 직접 입력뿐이다**(2026-08-18). 서버가 문장을 '지어내는'
+                            // 갈래(`random`)는 앱에서 사라졌고 서버도 400 `RANDOM_TTS_RETIRED` 로 거절한다. 번역
+                            // (`translate`)·호칭(`listener_title`)도 서버가 받고 버린다 — 요청 모델에서 그 필드를 지웠다.
+                            // 날씨·운세 값은 **행에는 그대로 남는다** — 사전렌더 variant 를 고르는 데
+                            // (`/tts/prerender-variant`) 쓰이기 때문이다. 다만 `/tts/generate` 로는 보내지 않는다.
                             requestId = manualRequestId,
                         ),
                     )
@@ -1112,7 +994,7 @@ internal fun AlarmEditorScreen(
                         charCount = text.length,
                     )
                     generationRecorded = true
-                    val rawAudioUri = response.audioUrl ?: response.audioObjectKey?.let { "r2://$it" }
+                    val rawAudioUri = response.rawAudioUri
                     val cacheKey = AlarmAudioStore.ttsCacheKey(
                         profileId = profileId,
                         text = response.text,
@@ -1132,15 +1014,17 @@ internal fun AlarmEditorScreen(
                         )
                     }
                     // 다음에 같은 문구를 넣으면 이 파일을 바로 찾을 수 있게 화살표를 남긴다.
-                    // 서버 표시 문구(response.text)도 함께 — 번역이 켜지면 입력 원문과 다르다.
+                    // 서버 표시 문구(response.text)도 함께 — 입력 원문과 다를 수 있다(아래).
                     ttsInputKey?.let { inputKey ->
                         audioStore.linkTtsInput(inputKey, cacheKey, response.text)
                         // **표시 문구로도 화살표를 남긴다.** 알람에 저장되는 건 입력 원문이 아니라
                         // 서버 표시 문구이고(setGeneratedTtsAudio — 잠금화면 문구와 음성을 맞추려고),
-                        // '마지막에 쓴 직접 입력 문구' 로 기억되는 것도 그 값이다. 번역이 켜진
-                        // 기기(앱 언어 ≠ ko)에서는 둘이 달라서, 입력 원문 키만 남기면 다음 새 알람이
-                        // 표시 문구로 열려 캐시를 빗나간다 — 재생성도 없고 한도도 안 깎인다던 약속이
-                        // 조용히 깨진다(Codex #685). 같은 값이면 굳이 두 번 쓰지 않는다.
+                        // '마지막에 쓴 직접 입력 문구' 로 기억되는 것도 그 값이다. 둘이 다르면 입력 원문 키만
+                        // 남길 때 다음 새 알람이 표시 문구로 열려 캐시를 빗나간다 — 재생성도 없고 한도도 안
+                        // 깎인다던 약속이 조용히 깨진다(Codex #685). 처음 이 갈래를 만든 이유는 번역이었는데,
+                        // 번역은 2026-12-06 에 없어졌다(서버가 친 글 그대로 읽는다). 그래도 둘은 여전히 갈릴 수
+                        // 있다 — 서버가 표시 문구를 다듬고(`deriveAlarmDisplayText` — 대괄호 지시를 벗긴다), 같은
+                        // 요청의 재시도는 저장된 문구를 돌려준다. 같은 값이면 굳이 두 번 쓰지 않는다.
                         val displayTextKey = AlarmAudioStore.ttsInputKey(
                             userId = reuseUserId!!,
                             profileId = profileId,
@@ -1207,8 +1091,8 @@ internal fun AlarmEditorScreen(
                             }
                             ManualCreationRoute.REWARD_PENDING -> {
                                 quotaAlertShown = true
-                                blockAlert = context.getString(R.string.editor_ad_reward_pending_title) to
-                                    context.getString(R.string.editor_ad_reward_pending_message)
+                                blockAlert = resources.getString(R.string.editor_ad_reward_pending_title) to
+                                    resources.getString(R.string.editor_ad_reward_pending_message)
                             }
                             ManualCreationRoute.NEXT_DATE -> {
                                 // 더 만들 길이 없다 — 아래 두 알럿(다음 제공일·한도 문구) 어느 쪽이 뜨든 이용권 화면으로 가는 버튼을 붙인다.
@@ -1216,8 +1100,8 @@ internal fun AlarmEditorScreen(
                                 val next = formatAdRewardNextDate(manualQuota?.adReward?.nextGrantAt)
                                 if (next != null) {
                                     quotaAlertShown = true
-                                    blockAlert = context.getString(R.string.editor_ad_reward_next_date_title) to
-                                        context.getString(R.string.editor_ad_reward_next_date_message, next)
+                                    blockAlert = resources.getString(R.string.editor_ad_reward_next_date_title) to
+                                        resources.getString(R.string.editor_ad_reward_next_date_message, next)
                                 }
                             }
                             // 그 사이 다른 기기가 바꿨다(기본분·보상이 생겼다) — 다시 저장하면 된다. 아래 문구로 말한다.
@@ -1231,8 +1115,8 @@ internal fun AlarmEditorScreen(
                     // 여기 오는 것은 그 사이 다른 기기가 다 썼거나, 폰에 음성이 없어 다시 받기가 막힌 경우다.
                     if (ttsErrorCode == "MANUAL_TTS_QUOTA_EXCEEDED") {
                         if (!quotaAlertShown) {
-                            blockAlert = context.getString(R.string.editor_save_failed_title) to
-                                context.getString(
+                            blockAlert = resources.getString(R.string.editor_save_failed_title) to
+                                resources.getString(
                                     if (blockAlertOffersPlus) {
                                         R.string.editor_error_manual_tts_quota_free
                                     } else {
@@ -1245,11 +1129,12 @@ internal fun AlarmEditorScreen(
                         // 통일). 예전에는 목소리 카드 안의 글자(`audioMessage`)였다 — 저장 버튼은 하단 고정이라 스크롤한 채 누르면 그 글자가
                         // 화면 밖이었다(위 `blockAlert` 주석). 사유는 공용 표(ApiErrorMessages)가 받는다 — 프리셋 전용 목소리·합성 실패처럼
                         // "잠시 후 다시" 로 뭉개면 영영 눌러 보게 되는 코드들이 거기 있다. 새 생성이 옛 생성을 끊은 것(취소)은 실패가 아니다.
-                        blockAlert = context.getString(R.string.editor_save_failed_title) to
-                            (
-                                com.alarmtalk.app.network.apiErrorMessage(context, ttsErrorCode)
-                                    ?: userFacingError(error, context.getString(R.string.editor_error_voice_generation_failed))
-                                )
+                        blockAlert = resources.getString(R.string.editor_save_failed_title) to
+                            com.alarmtalk.app.network.apiFailureText(
+                                context,
+                                error,
+                                resources.getString(R.string.editor_error_voice_generation_failed),
+                            )
                     }
                     audioMessage = null
                 }
@@ -1287,7 +1172,7 @@ internal fun AlarmEditorScreen(
                     rawAudioUri = reusable.audio.rawAudioUri,
                     listenerTitle = listenerTitleForSave,
                 )
-                audioMessage = context.getString(R.string.editor_existing_voice_cache_used)
+                audioMessage = resources.getString(R.string.editor_existing_voice_cache_used)
                 editor.voiceListenerTitleOverride = listenerTitleForSave.orEmpty()
                 // 이미 만든 결과를 기기에서 다시 썼다(`manual_result_reused`, local) — 서버도 한도도 안 탄다. 원문 대신 길이만.
                 com.alarmtalk.app.data.UsageSignals.record(
@@ -1326,30 +1211,23 @@ internal fun AlarmEditorScreen(
         if (saving) focusManager.clearFocus()
     }
 
-    val recordPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            startRecording()
-        } else {
-            audioMessage = context.getString(R.string.editor_error_mic_permission_required)
-        }
-    }
+    val toggleRecording = rememberRecordToggle(
+        isRecording = { isRecording },
+        onStart = { startRecording() },
+        onStop = { stopRecording() },
+        onPermissionDenied = { audioMessage = resources.getString(R.string.voices_mic_permission_required) },
+    )
 
-    LaunchedEffect(isRecording) {
-        if (isRecording) {
-            val startedAt = System.currentTimeMillis()
-            while (isRecording) {
-                recordingElapsedMillis = (System.currentTimeMillis() - startedAt)
-                    .coerceAtMost(AlarmAudioLimits.MAX_DURATION_MILLIS)
-                recordingLevel = (recorder.maxAmplitude().toFloat() / 32767f).coerceIn(0f, 1f)
-                // 전화·다른 앱이 오디오를 가져갔다 — 그때까지의 녹음을 남기고 멈춘다.
-                if (recordingElapsedMillis >= AlarmAudioLimits.MAX_DURATION_MILLIS || recorder.interruption != null) {
-                    stopRecording()
-                    break
-                }
-                delay(250)
-            }
-        }
-    }
+    RecordingProgressEffect(
+        isRecording = { isRecording },
+        recorder = recorder,
+        maxDurationMillis = AlarmAudioLimits.MAX_DURATION_MILLIS,
+        onProgress = { elapsed, level ->
+            recordingElapsedMillis = elapsed
+            recordingLevel = level
+        },
+        onStop = { stopRecording() },
+    )
 
     DisposableEffect(Unit) {
         onDispose {
@@ -1363,7 +1241,7 @@ internal fun AlarmEditorScreen(
             stopPreview()
             editor.playMode = AlarmPlayModes.ALARM_ONLY
             editor.clearAudio()
-            audioMessage = context.getString(R.string.editor_error_voice_alarm_login_required)
+            audioMessage = resources.getString(R.string.editor_error_voice_alarm_login_required)
         }
     }
 
@@ -1776,12 +1654,11 @@ internal fun AlarmEditorScreen(
     // 다시 돌지 않아 끊기지 않는다.
     // iOS 짝은 `VoiceOutputSettingsPane` 의 `onLeave`.
     LaunchedEffect(settingsDetailPanel) {
-        if (settingsDetailPanel != "voice_output") voicePreview.stopPreview()
-        // ⚠ **편집기에는 재생기가 둘이다.** 위는 목소리 행·목소리 크기용이고, 아래는
-        //   본문 문구 ▶(생성된 TTS·재사용 오디오)다. 2026-09-08 수정이 위 하나만 꺼서
-        //   **문구 페이지에서 나가도 문장이 계속 들렸다**(2026-09-09 지적). 나가는 판정은
-        //   같으므로 같은 자리에서 둘 다 끈다.
-        if (settingsDetailPanel != "random_prompt") stopPreview()
+        if (settingsDetailPanel != "voice_output") voicePreview.stopVoicePreview()
+        // ⚠ **미리듣기가 둘이다**(재생기는 하나 — `VoicePreviewController`). 위는 목소리 행·목소리 크기용이고, 아래는
+        //   본문 ▶(녹음·재사용 오디오)다. 2026-09-08 수정이 위 하나만 꺼서 **문구 페이지에서 나가도 문장이 계속
+        //   들렸다**(2026-09-09 지적). 나가는 판정은 같으므로 같은 자리에서 둘 다 끈다.
+        if (settingsDetailPanel != "random_prompt") voicePreview.stopUriPreview()
     }
 
     // 앱이 뒤로 가는 것도 '나가는 것' 이다 — `MediaPlayer` 는 화면을 떠나도 계속 운다.
@@ -1790,10 +1667,8 @@ internal fun AlarmEditorScreen(
     DisposableEffect(previewLifecycleOwner, voicePreview) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
+                // 목소리 미리듣기도 본문 ▶ 도 — `MediaPlayer` 는 화면을 떠나도 계속 운다.
                 voicePreview.stopPreview()
-                // 앱이 뒤로 가면 본문 문구 미리듣기도 멎어야 한다 — `MediaPlayer` 는
-                // 화면을 떠나도 계속 운다.
-                stopPreview()
             }
         }
         previewLifecycleOwner.lifecycle.addObserver(observer)
@@ -1969,19 +1844,9 @@ internal fun AlarmEditorScreen(
                                 isRecording = isRecording,
                                 recordingElapsedMillis = recordingElapsedMillis,
                                 recordingLevel = recordingLevel,
-                                isCachedAudioPreviewActive = previewTarget == AudioPreviewTarget.CachedAudio,
-                                isPreviewPreparing = previewPreparing,
-                                onRecord = {
-                                    if (isRecording) {
-                                        stopRecording()
-                                    } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                        PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        startRecording()
-                                    } else {
-                                        recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
-                                },
+                                isCachedAudioPreviewActive = voicePreview.uriPreviewActive,
+                                isPreviewPreparing = voicePreview.uriPreviewPreparing,
+                                onRecord = toggleRecording,
                                 onPreviewAudio = { playCachedAudio() },
                                 onDiscardRecording = {
                                     // 미리듣기가 재생 중이면 먼저 멈춘 뒤 녹음을 비운다(소리 잔존 방지).
@@ -2103,7 +1968,7 @@ internal fun AlarmEditorScreen(
                             putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
                             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
                             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(R.string.editor_ringtone_picker_title))
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, resources.getString(R.string.editor_ringtone_picker_title))
                             val current = editor.alarmSoundUri?.let(Uri::parse)
                                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current)

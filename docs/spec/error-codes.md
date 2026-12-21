@@ -47,9 +47,11 @@
 옛 앱 호환 응답이 내던 `CODE_NOT_FOUND` 는 2026-10-26 그 라우트와 함께 지웠고(강제 업데이트 뒤), `NOT_CONNECTED` 는 남겼다.
 2026-10-29 서버 알람 사본을 지우며 알람 행이 있어야 나던 `ALARM_NOT_FOUND`·`ALARM_DELETE_FAILED`·`NO_UPDATE_FIELDS` 를
 지웠다 — 옛 앱의 올리기(`POST/PATCH/DELETE /alarm`)는 형식만 보고 저장 없이 되돌려 주므로 그 코드를 받을 일이 없다
-([alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」). 그 경로가 지금도 내는 형식 코드(`INVALID_ALARM_ID`·
-`REQUIRED_FIELDS_MISSING`·칸 검사의 `INVALID_*`)와 `NOT_CONNECTED` 는 남는다. 두 앱의 문구 표에서도 `ALARM_NOT_FOUND` 를
-뺐다(안드로이드 `api_error_alarm_not_found`, iOS `APIErrorMessages`·목소리 화면의 `knownErrorCodes`).
+([alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」). 그 경로가 내던 형식 코드(`INVALID_ALARM_ID`·
+`REQUIRED_FIELDS_MISSING`·칸 검사의 `INVALID_*`)와 `NOT_CONNECTED` 는 1.3 강제 업데이트 뒤 그 라우트를 지운 뒤에도(2026-12-18)
+목록에 남겼다. dev 스텁 결제(`POST /billing/checkout`, 2026-12-18)만 내던 `CHECKOUT_DISABLED`·`PLAN_KEY_REQUIRED`·
+`PLAN_INACTIVE`·`FREE_NOT_BILLABLE` 도 같다 — 위 원칙의 예외로, 사용 검사는 `test/error-codes.test.ts` 의 `retiredWithRemovedRoutes` 로 비켜 간다. 두 앱의 문구 표에서도 `ALARM_NOT_FOUND` 를
+뺐다(안드로이드 `api_error_alarm_not_found`, iOS `APIErrorMessages`. 목소리 화면의 `knownErrorCodes` 목록은 2026-12-17 에 통째로 지웠다).
 
 ## 3. 기록은 전부, 경보는 골라서
 
@@ -244,7 +246,7 @@
 
 일반 오류 헬퍼는 글에 한글이 있는지가 아니라 **사용자에게 보여줄 문구로 만든 출처**인지 본다.
 Android는 `UserFacingException`(원인 예외 안의 것도 포함), iOS는 `AppUserFacingError`의
-`userFacingDescription`만 언어와 무관하게 표시한다. iOS의 URL 오류는 `NSURLErrorDomain`에
+`errorDescription`만 언어와 무관하게 표시한다. iOS의 URL 오류는 `NSURLErrorDomain`에
 `NSLocalizedDescriptionKey`가 실제로 채워진 경우만, StoreKit 구매 오류는 시스템의 현지화된
 `Product.PurchaseError.errorDescription`을 쓴다. StoreKit 네트워크 오류는 앱의 네트워크 문구로,
 나머지 시스템·개발자 오류는 화면 폴백으로 바꾼다. 취소 여부는 문구 판정보다 먼저 확인한다.
@@ -263,7 +265,7 @@ iOS 를 맞췄다).
 - 결제 확인은 iOS 가 먼저 불렀고(`SubscriptionManager.syncWithBackend`), 안드로이드가 2026-11-22 에 맞췄다(`billingFailureMessage` —
   그 화면의 표 → 공용 표 → 기본 문장). 그전 안드로이드는 공용 표를 건너뛰어 문장이 정해진 코드(`CROSS_STORE_RENEWAL_ACTIVE`·
   `RATE_LIMITED` 등)도 기본 문장으로 뭉갰다.
-- 해지 실패도 같은 층이다 — 안드로이드 `billingFailureMessage`, iOS `SocialFeatureViewModel.billingErrorMessage`(2026-11-22 에 iOS 가
+- 해지 실패도 같은 층이다 — 안드로이드 `billingFailureMessage`, iOS `BillingViewModel.billingErrorMessage`(2026-11-22 에 iOS 가
   공용 표를 부르게 맞췄다. 그전 iOS 는 화면 표 → 기본 문장이라, 같은 `RATE_LIMITED` 가 안드로이드는 "요청이 너무 많아요…", iOS 는
   "해지에 실패했어요" 였다).
 
@@ -324,7 +326,7 @@ iOS 를 맞췄다).
 ## 5. 코드를 새로 만들 때
 
 1. `packages/shared/src/schemas/error-codes.ts` 의 도메인 묶음에 알파벳 순으로 넣는다.
-2. 백엔드에서 내보낸다 — `jsonError(c, status, code, message)` 또는 `errorBody(code, message)`.
+2. 백엔드에서 내보낸다 — `jsonError(c, status, code, message, extra?)`.
    리터럴로 `error_code: 'FOO'` 를 새로 쓰지 말 것.
 3. 사용자에게 보여 줄 말이 따로 있으면 **두 앱의 표에 같이** 넣는다.
 4. 눈에 띄어야 하면 `ALERTING_ERROR_CODES` 에 넣는다(기준: 사용자가 막혔고, **우리가**
@@ -341,7 +343,7 @@ iOS 를 맞췄다).
 | 규칙 | Android | iOS | 백엔드 |
 | --- | --- | --- | --- |
 | 코드 목록 | — | — | `packages/shared/src/schemas/error-codes.ts` |
-| 코드 붙여 응답 | — | — | `lib/api-error.ts` 의 `jsonError`·`errorBody` |
+| 코드 붙여 응답 | — | — | `lib/api-error.ts` 의 `jsonError` |
 | 본문 크기 제한·소비 시점 | — | — | `middleware/bodyLimit.ts` · `test/bodyLimit.test.ts` |
 | 본문 초과의 서버 장애 오인 방지 | — | — | `lib/logger.ts`의 요청별 초과 표시 확인; 최종 413은 `middleware/errorCode.ts`에서 기록 |
 | 기록·경보 | — | — | `middleware/errorCode.ts` |
@@ -366,9 +368,9 @@ iOS 를 맞췄다).
 | 파기된 계정의 404 는 401 과 **같은 갈래**(코드 없는 404 는 **세션 유지**) | `ui/main/MainViewModelAuthActions.kt` 의 `isDestroyedAccountFailure` → `MainViewModel.handleUnauthorized` · `DestroyedAccountSessionTest` | `AuthViewModel.refreshUserApplyingToken` 의 `status == 404 && errorCode == "AUTH_USER_NOT_FOUND"` · `AlarmTalkTests/UnauthorizedSessionHandlingTests` 의 `SessionHealthCheckDestroyedAccountTests` | `routes/auth.ts` 의 `GET /auth/me`(그 밖의 라우트는 `middleware/auth.ts` 가 401) |
 | 응답에서 코드 꺼내기 | `network/ApiErrors.kt` 의 `apiErrorCode`(본문을 소진하지 않는다 — 위 행) | `APIError.serverErrorCode` | — |
 | 코드 → 문구(공용) | `network/ApiErrorMessages.kt` | `APIErrorMessages.swift` | — |
-| 일반 오류 문구의 출처 | `ui/util/PlatformAndLabelUtils.kt`의 `UserFacingException`·`userFacingError` | `UserFacingError.swift`의 `AppUserFacingError`·`userFacingErrorMessage`, `AudioUserFacingError`도 위임 | 서버 문장은 앱에서 직접 표시하지 않음 |
+| 일반 오류 문구의 출처 | `ui/util/PlatformAndLabelUtils.kt`의 `UserFacingException`·`userFacingError` | `UserFacingError.swift`의 `AppUserFacingError`·`userFacingErrorMessage`(오디오·구매 실패도 이걸 직접 부른다) | 서버 문장은 앱에서 직접 표시하지 않음 |
 | 코드 → 문구(목소리 화면) | `ui/main/MainViewModelVoiceActions.kt` | `VoiceStudioViewModel+ErrorMapping.swift` | — |
-| 말소리 없음 `VOICE_CLONE_NO_SPEECH` — 공용 표의 같은 문장(ko·en·ja) · 사용자가 고칠 수 있는 400 이지만 경보(§3 — 늘면 전사 고장) | `network/ApiErrorMessages.kt` 의 `VOICE_CLONE_NO_SPEECH` → `msg_voice_clone_no_speech`(`res/values{,-en,-ja}/strings.xml`) ← `ui/main/MainViewModelVoiceActions.kt` 의 등록 실패 갈래(화면 층은 자리만 정한다 — `RegistrationFailureSurface.ReRecord`, [voice-and-message.md](voice-and-message.md) 구현 지도) · 회귀 `VoiceRegistrationFailureWiringTest`(`theNoSpeechSentenceIsOneTableEntryInThreeLanguages`·`theNoSpeechSentenceSaysTheSameThingAsTheIosCatalog`) | `APIErrorMessages.swift` 의 `VOICE_CLONE_NO_SPEECH`(`Localizable.xcstrings` en·ja) ← `VoiceStudioViewModel+ErrorMapping.swift` 의 `localizedVoiceMessage(forCode:)`(기본 갈래가 공용 표) · 폴백 목록 `knownErrorCodes` · 회귀 `AlarmTalkTests/VoiceLocalizationTests` 의 `noSpeechRejectionCopy` | `routes/voice-profile.ts` 의 `POST /clone` → `checkCloneSpeech` → `jsonError(c, 400, 'VOICE_CLONE_NO_SPEECH', …)` · 경보 `ALERTING_ERROR_CODES`(`packages/shared/src/schemas/error-codes.ts`) ← `middleware/errorCode.ts` · 회귀 `test/error-codes.test.ts`(경보 목록에 있다)·`test/voice-clone-speech-gate.test.ts`(몸통) |
+| 말소리 없음 `VOICE_CLONE_NO_SPEECH` — 공용 표의 같은 문장(ko·en·ja) · 사용자가 고칠 수 있는 400 이지만 경보(§3 — 늘면 전사 고장) | `network/ApiErrorMessages.kt` 의 `VOICE_CLONE_NO_SPEECH` → `msg_voice_clone_no_speech`(`res/values{,-en,-ja}/strings.xml`) ← `ui/main/MainViewModelVoiceActions.kt` 의 등록 실패 갈래(화면 층은 자리만 정한다 — `RegistrationFailureSurface.ReRecord`, [voice-and-message.md](voice-and-message.md) 구현 지도) · 회귀 `VoiceRegistrationFailureWiringTest`(`theNoSpeechSentenceIsOneTableEntryInThreeLanguages`·`theNoSpeechSentenceSaysTheSameThingAsTheIosCatalog`) | `APIErrorMessages.swift` 의 `VOICE_CLONE_NO_SPEECH`(`Localizable.xcstrings` en·ja) ← `VoiceStudioViewModel+ErrorMapping.swift` 의 `localizedVoiceMessage(forCode:)`(기본 갈래가 공용 표) · 회귀 `AlarmTalkTests/VoiceLocalizationTests` 의 `noSpeechRejectionCopy` | `routes/voice-profile.ts` 의 `POST /clone` → `checkCloneSpeech` → `jsonError(c, 400, 'VOICE_CLONE_NO_SPEECH', …)` · 경보 `ALERTING_ERROR_CODES`(`packages/shared/src/schemas/error-codes.ts`) ← `middleware/errorCode.ts` · 회귀 `test/error-codes.test.ts`(경보 목록에 있다)·`test/voice-clone-speech-gate.test.ts`(몸통) |
 | 코드 → 문구(로그인 화면) | `ui/main/MainViewModelAuthActions.kt` 의 login 갈래 | `AuthViewModel.loginErrorMessage` | — |
-| 코드 → 문구(결제 확인·해지 — 화면 표 → 공용 표 → 기본 문장, §4) | `ui/main/MainViewModelBillingActions.kt` 의 `billingFailureMessage` ← `confirmGooglePurchase`·`cancelSubscription` · 회귀 `BillingParityRulesTest` | `SubscriptionManager.syncWithBackend`(`APIErrorMessages.message(for:)`) · 해지는 `SocialFeatureViewModel.billingErrorMessage`(`APIErrorMessages.message(for:fallback:)`) | `routes/billing-apple.ts`·`routes/billing-google.ts`·`routes/billing-mutation.ts` |
-| 코드 → 문구(이메일 인증 확인·가입·비밀번호 재설정 확정 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만) | `ui/main/MainViewModelAuthActions.kt` 의 `emailCodeFailureMessage(context, error, fallback)`(표 → 화면 폴백) ← `confirmEmailVerification`(폴백 `api_error_server`)·`register`(`duplicateEmailMessage` 다음, 폴백 `msg_register_failed`)·`confirmPasswordReset`(폴백 `msg_password_reset_failed`) · 회귀 `EmailCodeFailureMessageTest`(Robolectric, ko·en·ja) | `AuthViewModel.emailCodeErrorMessage(for:fallback:)`(`loginErrorMessage(for:)` 의 형제 — `nonisolated static`) ← `verifyEmailCode`·`performRegisterWithEmail`·`confirmPasswordReset` · 회귀 `AlarmTalkTests/EmailCodeErrorMessageTests` | `routes/auth.ts` 의 `checkEmailVerificationCode`(`/email-code/verify`·`/register`·`/password-reset/confirm` 공용) — 규칙은 [session-and-auth.md](session-and-auth.md) 「이메일 인증 코드」 |
+| 코드 → 문구(결제 확인·해지 — 화면 표 → 공용 표 → 기본 문장, §4) | `ui/main/MainViewModelBillingActions.kt` 의 `billingFailureMessage` ← `confirmGooglePurchase`·`cancelSubscription` · 회귀 `BillingParityRulesTest` | `SubscriptionManager.syncWithBackend`(`APIErrorMessages.message(for:)`) · 해지는 `BillingViewModel.billingErrorMessage`(`APIErrorMessages.message(for:fallback:)`) | `routes/billing-apple.ts`·`routes/billing-google.ts`·`routes/billing-mutation.ts` |
+| 코드 → 문구(이메일 인증 확인·가입·비밀번호 재설정 확정 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만) | `network/ApiErrorMessages.kt` 의 `apiFailureText(context, error, fallback)`(표 → 화면 폴백) ← `confirmEmailVerification`(폴백 `api_error_server`)·`register`(`duplicateEmailMessage` 다음, 폴백 `msg_register_failed`)·`confirmPasswordReset`(폴백 `msg_password_reset_failed`) · 회귀 `EmailCodeFailureMessageTest`(Robolectric, ko·en·ja) | `APIErrorMessages.message(for:fallback:)`(표 → 화면 폴백을 직접 부른다) ← `AuthViewModel` 의 `verifyEmailCode`·`performRegisterWithEmail`·`confirmPasswordReset` · 회귀 `AlarmTalkTests/EmailCodeErrorMessageTests` | `routes/auth.ts` 의 `checkEmailVerificationCode`(`/email-code/verify`·`/register`·`/password-reset/confirm` 공용) — 규칙은 [session-and-auth.md](session-and-auth.md) 「이메일 인증 코드」 |

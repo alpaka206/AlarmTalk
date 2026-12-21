@@ -19,7 +19,7 @@ final class BusyFlagSeparationTests: XCTestCase {
     /// 새로고침은 쓰기 플래그를 건드리지 않는다 — 세션이 없어 즉시 반환하는 경로에서도
     /// 마찬가지고, 무엇보다 **두 플래그가 별개의 저장소**여야 한다.
     func test_socialViewModel_새로고침플래그와_쓰기플래그는_별개다() async {
-        let vm = SocialFeatureViewModel()
+        let vm = BillingViewModel()
 
         XCTAssertFalse(vm.isBusy)
         XCTAssertFalse(vm.isRefreshing)
@@ -44,7 +44,7 @@ final class BusyFlagSeparationTests: XCTestCase {
     /// 세션 없이 부른 새로고침이 **쓰기 플래그를 남겨 두지 않는다**.
     /// 남으면 그 뒤의 모든 쓰기 액션이 영구히 막힌다.
     func test_세션없는_새로고침은_쓰기플래그를_남기지_않는다() async {
-        let social = SocialFeatureViewModel()
+        let social = BillingViewModel()
         await social.refreshAll(session: nil)
         XCTAssertFalse(social.isBusy)
         XCTAssertFalse(social.isRefreshing)

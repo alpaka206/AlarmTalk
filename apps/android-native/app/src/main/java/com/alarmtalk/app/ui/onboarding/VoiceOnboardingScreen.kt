@@ -79,12 +79,12 @@ internal fun VoiceOnboardingScreen(
     // 앱을 닫아 버려, 몇 초 기다리면 될 일에 사용자가 튕겨 나간다.
     BackHandler { onSkip() }
 
-    SceneSystemBars(top = OnbSceneTop, bottom = OnbSceneBottom)
+    SceneSystemBars(top = NavySceneTop, bottom = NavySceneBottom)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(listOf(OnbSceneTop, OnbSceneBottom)),
+                Brush.verticalGradient(listOf(NavySceneTop, NavySceneBottom)),
             ),
     ) {
         Column(
@@ -129,7 +129,7 @@ internal fun VoiceOnboardingScreen(
                         // 44 분의 몇 인지는 사용자에게 의미 없는 숫자다(무료 버킷 문구 수 ×
                         // 언어 수). 얼마나 남았는지만 알면 되므로 퍼센트로 환산해 보여준다.
                         text = if (total > 0) {
-                            stringResource(R.string.onb_voice_download_progress, done * 100 / total)
+                            stringResource(R.string.onb_voice_download_progress, com.alarmtalk.app.data.ClipReadiness.percent(done, total))
                         } else {
                             stringResource(R.string.onb_voice_loading)
                         },
@@ -177,7 +177,3 @@ internal fun VoiceOnboardingScreen(
         }
     }
 }
-
-// 새벽 네이비 온보딩 배경(AuthScreen 의 장면 색과 동일 값 — 그쪽은 private 이라 재선언).
-private val OnbSceneTop = Color(0xFF1A2A52)
-private val OnbSceneBottom = Color(0xFF070C1D)

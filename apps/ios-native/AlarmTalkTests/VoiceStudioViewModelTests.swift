@@ -102,8 +102,7 @@ final class VoiceStudioViewModelTests: XCTestCase {
         )
     }
 
-    /// 목소리 높이 두 코드(등록 확정 — 스펙 voice-and-message §4-3)는 공용 표가 받는다. 본문에만 코드가 실린 응답도
-    /// 찾는다(`knownErrorCodes`). 문구는 화면 이름(`톤 조절`)을 따라 '톤' 이다.
+    /// 목소리 높이 두 코드(등록 확정 — 스펙 voice-and-message §4-3)는 공용 표가 받는다. 문구는 화면 이름(`톤 조절`)을 따라 '톤' 이다.
     func test_localizedVoiceMessage_voicePitchCodes() {
         XCTAssertEqual(
             VoiceStudioViewModel.localizedVoiceMessage(forCode: "INVALID_VOICE_PITCH"),
@@ -113,7 +112,7 @@ final class VoiceStudioViewModelTests: XCTestCase {
             VoiceStudioViewModel.localizedVoiceMessage(forCode: "VOICE_PITCH_LOCKED"),
             "톤은 목소리를 등록할 때만 정할 수 있어요."
         )
-        let err = APIError.server(status: 409, message: "VOICE_PITCH_LOCKED: pitch is fixed", errorCode: nil)
+        let err = APIError.server(status: 409, message: "pitch is fixed", errorCode: "VOICE_PITCH_LOCKED")
         XCTAssertEqual(VoiceStudioViewModel().mapVoiceError(err, fallback: "목소리를 만들지 못했어요"), "톤은 목소리를 등록할 때만 정할 수 있어요.")
     }
 
@@ -146,22 +145,13 @@ final class VoiceStudioViewModelTests: XCTestCase {
         XCTAssertEqual(vm.mapVoiceError(err, fallback: siteFallback), PaidGateCopy.message)
     }
 
-    func test_mapVoiceError_jsonInMessageFallback() {
+    /// 코드는 `error_code` 에서만 읽는다 — `APIError.server` 는 응답 해석 한 곳에서 그 칸을 채워 만들므로,
+    /// 문장(message)에서 코드를 다시 긁어내지 않는다.
+    func test_mapVoiceError_readsCodeOnlyFromErrorCode() {
         let vm = VoiceStudioViewModel()
-        // server 응답 message 안에 raw JSON 이 박힌 경우.
-        let raw = "{\"error\":\"slot\",\"error_code\":\"VOICE_SLOT_EXHAUSTED\"}"
-        let err = APIError.server(status: 403, message: raw, errorCode: nil)
-        XCTAssertEqual(
-            vm.mapVoiceError(err, fallback: siteFallback),
-            "지금은 목소리 생성 요청이 많아요. 잠시 후 다시 시도해 주세요."
-        )
-    }
-
-    func test_mapVoiceError_keywordFallback() {
-        let vm = VoiceStudioViewModel()
-        // JSON 디코드 실패하지만 message 안에 known code substring 이 있는 경우.
         let err = APIError.server(status: 400, message: "raw: VOICE_PROFILE_NOT_FOUND detected", errorCode: nil)
-        XCTAssertEqual(vm.mapVoiceError(err, fallback: siteFallback), "목소리를 찾지 못했어요. 새로고침 후 다시 시도해 주세요.")
+        XCTAssertEqual(vm.mapVoiceError(err, fallback: siteFallback), siteFallback)
+        XCTAssertFalse(vm.isNoSpeechRejection(APIError.server(status: 400, message: "VOICE_CLONE_NO_SPEECH", errorCode: nil)))
     }
 
     /// 코드가 없으면 **오류 종류가 아니라 그 자리의 폴백**이다 — 안드로이드 `userFacingError(error, fallback)` 와 같다(2026-11-22 두 앱
@@ -306,10 +296,9 @@ final class VoiceStudioViewModelTests: XCTestCase {
         XCTAssertTrue(vm.isMonthlyLimitRejection(
             APIError.server(status: 429, message: "limit", errorCode: "VOICE_MONTHLY_CHANGE_LIMIT_REACHED")
         ))
-        // 본문에만 코드가 실린 응답도 같은 갈래다 — 문구를 고를 때와 같은 방법으로 읽는다.
-        let inBody = APIError.server(status: 429, message: "VOICE_MONTHLY_CHANGE_LIMIT_REACHED: used", errorCode: nil)
-        XCTAssertTrue(vm.isMonthlyLimitRejection(inBody))
-        XCTAssertEqual(vm.mapVoiceError(inBody, fallback: "목소리를 만들지 못했어요"), APIErrorMessages.message(for: "VOICE_MONTHLY_CHANGE_LIMIT_REACHED"))
+        // 문구도 같은 코드로 고른다 — 흐름과 문구가 어긋나지 않는다.
+        let limit = APIError.server(status: 429, message: "used", errorCode: "VOICE_MONTHLY_CHANGE_LIMIT_REACHED")
+        XCTAssertEqual(vm.mapVoiceError(limit, fallback: "목소리를 만들지 못했어요"), APIErrorMessages.message(for: "VOICE_MONTHLY_CHANGE_LIMIT_REACHED"))
 
         let others: [Error] = [
             // 같은 429 라도 기다리면 풀리는 것은 흐름을 끝내지 않는다.
@@ -453,8 +442,7 @@ final class VoiceStudioViewModelTests: XCTestCase {
     private static let noSpeechBody =
         #"{"error":"No speech was found in the recording","error_code":"VOICE_CLONE_NO_SPEECH"}"#
 
-    /// 말소리 거절만 다시 녹음으로 간다. 문구는 공용 표가 고르고(목소리 화면도 같은 문장), 본문에만 코드가 실린 응답도
-    /// 같은 갈래다 — 문구를 고를 때와 같은 방법으로 읽는다.
+    /// 말소리 거절만 다시 녹음으로 간다. 문구는 공용 표가 고른다(목소리 화면도 같은 문장).
     func test_isNoSpeechRejection_onlyForTheNoSpeechCode() {
         let vm = VoiceStudioViewModel()
         XCTAssertEqual(APIErrorMessages.message(for: "VOICE_CLONE_NO_SPEECH"), Self.noSpeechSentence)
@@ -464,10 +452,6 @@ final class VoiceStudioViewModelTests: XCTestCase {
         XCTAssertTrue(vm.isNoSpeechRejection(rejection))
         XCTAssertFalse(vm.isMonthlyLimitRejection(rejection), "다시 녹음하면 되는 거절에 흐름을 끝낸다")
         XCTAssertEqual(vm.mapVoiceError(rejection, fallback: "목소리를 만들지 못했어요"), Self.noSpeechSentence)
-
-        let inBody = APIError.server(status: 400, message: "VOICE_CLONE_NO_SPEECH: transcript too short", errorCode: nil)
-        XCTAssertTrue(vm.isNoSpeechRejection(inBody))
-        XCTAssertEqual(vm.mapVoiceError(inBody, fallback: "목소리를 만들지 못했어요"), Self.noSpeechSentence)
 
         let others: [Error] = [
             // 같은 400 이라도 녹음을 버릴 이유가 아닌 것들.

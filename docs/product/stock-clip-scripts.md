@@ -208,7 +208,7 @@ variant 인덱스가 그 순서와 일치해야 클라가 사주+날짜로 고�
 ⚠ **정본 id 는 `cheer` 다. `love` 는 옛 이름이고 읽을 때만 접어 받는다**(2026-09-03).
 처음에는 "표시 이름만 바꾸고 id 는 `love` 로 둔다" 로 계획했다가 작업 중에 뒤집었는데
 이 문단만 옛 계획으로 남아 있었다(리뷰 14차). 지금 코드는 전부 `cheer` 다 —
-`STOCK_CLIP_PRESETS`·`CLONE_CLIP_SEEDS`·양 앱·`validateAlarmFields`, 그리고 마이그레이션
+`STOCK_CLIP_PRESETS`·`CLONE_CLIP_SEEDS`·양 앱, 그리고 마이그레이션
 `#110` 이 `messages.category` 와 `alarms.bucket_id` 를 `cheer` 로 옮긴다.
 
 `love` 는 **지우지 않는다** — 스토어에 올라간 구버전 앱과 기기 로컬 DB 는 우리가 고칠 수
@@ -306,9 +306,8 @@ variant 인덱스가 그 순서와 일치해야 클라가 사주+날짜로 고�
 4. `npm run preview:stock` → 사람이 듣는다 → `npm run publish:stock -- --env dev|prod`(환경별로 두 번).
    절차는 [`docs/ops/tts-model-rerender.md`](../ops/tts-model-rerender.md), 원리는 스펙 §5-3.
 
-⚠ `POST /api/admin/seed-stock-clips?reset` 은 쓰지 않는다 — 행을 지우고 **그 클립을 물고 있던 알람을
-`sound-only` 로 떼어 낸다**(무료 사용자의 기존 알람이 목소리를 잃는다). 선례는 마이그레이션 #45
-(`rename-reassign-stock-voices`).
+전체를 지우고 다시 굽던 `POST /api/admin/seed-stock-clips?reset` 은 2026-12-18 에 걷었다 — 행을 지워 **그 클립을 물고 있던
+알람이 목소리를 잃었다**(선례는 마이그레이션 #45 `rename-reassign-stock-voices`).
 
 # 다른 언어
 

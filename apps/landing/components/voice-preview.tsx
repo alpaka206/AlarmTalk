@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Play, Square } from "lucide-react";
 import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import { usePrefersReducedMotion } from "./motion/use-prefers-reduced-motion";
+import { PREVIEW_VOICES, type VoiceId } from "@/lib/voices";
 
 /**
  * 「미리 들어보기」 — 기본 목소리 넷의 인사말을 **골라서** 듣는 작은 플레이어.
@@ -28,11 +29,6 @@ import { usePrefersReducedMotion } from "./motion/use-prefers-reduced-motion";
  * 끊는다, 스프링은 튕기지 않는다(bounce 0). 축소 동작 설정에서는 눌림 축소만 빼고 파형은
  * 그대로 둔다 — 파형은 사용자가 직접 시작한 재생의 진행 표시라 장식 모션이 아니다.
  */
-
-/** 기본 목소리 4명 — 앱이 보여 주는 순서 그대로(애니의 파일명은 앱과 같은 이력상 이름이 아니라 표시 이름을 따른다). */
-const PREVIEW_VOICES = ["siwoo", "mina", "dohyun", "aeni"] as const;
-
-type VoiceId = (typeof PREVIEW_VOICES)[number];
 
 /** 페이지 언어의 인사말. 앱도 기기 언어로 같은 파일을 고른다(`SystemVoices.kt`). */
 function previewClipSrc(voice: VoiceId, locale: string): string {

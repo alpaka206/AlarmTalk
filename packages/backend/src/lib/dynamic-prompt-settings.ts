@@ -1,6 +1,6 @@
 import { isValidFortuneBirthDate, isValidFortuneBirthTime, WeatherRegions } from '@alarmtalk/shared';
 
-export type DynamicPromptSettings = {
+type DynamicPromptSettings = {
   /**
    * 날씨 지역. `region` 은 목록의 키(`packages/shared/src/weather-regions.json`)이고, `country`/`city`
    * 는 **옛 앱이 읽는 글자**다 — 알맞은 `region` 이면 서버가 한국어 글자(`WeatherRegions.canonicalLabels`)

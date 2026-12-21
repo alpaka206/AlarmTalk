@@ -7,9 +7,15 @@ import { Reveal } from "../motion/reveal";
  *
  * CTA 는 네 곳뿐이다(헤더 · 히어로 · 여기 · 푸터). 상시 플로팅 버튼은 두지 않는다:
  * 모바일에서 화면 아래 떠 있는 버튼은 우리 스크린샷 속 앱 탭바와 겹쳐 보인다.
+ *
+ * 요금 페이지 끝도 같은 블록을 문구만 바꿔 쓴다(`namespace="pricing.cta"`).
  */
-export function FinalCta() {
-  const t = useTranslations("finalCta");
+export function FinalCta({
+  namespace = "finalCta",
+}: {
+  namespace?: "finalCta" | "pricing.cta";
+}) {
+  const t = useTranslations(namespace);
 
   return (
     <section className="bg-bg-alt">

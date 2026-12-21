@@ -92,7 +92,6 @@ function revokedInfo(over: Record<string, unknown> = {}) {
 
 /** 매핑된 구독이 있는 상태. */
 function pushMappedSubscription(changed: Record<string, unknown> = {}) {
-  mockDB.pushResult([{ id: 'caller-pk' }]); // resolveUserPk
   const row = {
     user_id: 'owner-pk',
     subscription_id: 'sub-1',
@@ -122,7 +121,6 @@ describe('POST /billing/apple/confirm — 다른 스토어가 갱신 중', () =>
     transactionInfo = revokedInfo({ revocationDate: undefined });
     // 확정은 체인의 현재 상태로 판정한다 — 살아 있는 구독이어야 교차 스토어 검사까지 간다.
     chainStatus = 1;
-    mockDB.pushResult([{ id: 'caller-pk' }]); // resolveUserPk
     // 계정 식별자가 없는 트랜잭션이라 라우트가 '이미 묶인 것인가' 를 먼저 본다.
     mockDB.pushResult([{ user_id: 'caller-pk' }]);
     mockDB.pushResult([
@@ -149,7 +147,6 @@ describe('POST /billing/apple/confirm — 다른 스토어가 갱신 중', () =>
   it('애플만 살아 있으면 막지 않는다', async () => {
     transactionInfo = revokedInfo({ revocationDate: undefined });
     chainStatus = 1;
-    mockDB.pushResult([{ id: 'caller-pk' }]);
     mockDB.pushResult([{ user_id: 'caller-pk' }]); // 이미 묶인 트랜잭션
     mockDB.pushResult([
       {
@@ -267,7 +264,6 @@ describe('POST /billing/apple/confirm — 환불된 트랜잭션', () => {
   });
 
   it('매핑된 구독이 없으면(선물·이미 정리됨) 아무것도 하지 않는다', async () => {
-    mockDB.pushResult([{ id: 'caller-pk' }]); // resolveUserPk
     mockDB.pushResult([]); // 매핑 없음
 
     const res = await buildApp().request(
@@ -419,7 +415,6 @@ describe('POST /billing/apple/confirm — 환불된 트랜잭션', () => {
 
   it('환불이 아니면 회수 경로를 타지 않는다', async () => {
     transactionInfo = revokedInfo({ revocationDate: undefined });
-    mockDB.pushResult([{ id: 'caller-pk' }]);
     mockDB.pushResult([]); // 이후 흐름은 이 테스트의 관심사가 아니다
 
     await buildApp().request(

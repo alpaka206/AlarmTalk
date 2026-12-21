@@ -8,7 +8,7 @@ import Foundation
 /// 만든 원인이다. 유료 게이트 문구는 `PaidGateCopy` 가 유일 출처다.
 import SwiftUI
 
-/// PlanGate 상태값. View modifier 들이 sheet item 으로 사용.
+/// 요금제 등급 값 — 무료와 플러스(`personal`) 둘이다.
 enum PlanTier: String, CaseIterable, Codable, Equatable {
     case free
     case personal
@@ -22,38 +22,29 @@ enum PlanTier: String, CaseIterable, Codable, Equatable {
         }
     }
 
-    /// 표시만 바꾼다. 권한 판정(from)은 기존 계약을 유지한다. 모르는 키는 호출부가 폴백한다.
+    /// 플랜 키의 표시 이름. 유료 판정은 `from` 그대로이고, 모르는 키는 nil(호출부가 폴백한다).
+    /// `individual` 은 **표시 전용** 별칭이다(안드로이드 `ui/billing/BillingPanelHelpers.kt` 와 같다 — 권한 판정에는 없다).
     static func displayName(forPlanKey key: String?, bundle: Bundle = .main) -> String? {
-        let tier: PlanTier
-        switch key?.lowercased() {
-        case "free": tier = .free
-        case "personal", "individual", "plus", "plus_monthly", "plus_yearly": tier = .personal
-        default: return nil
-        }
-        return tier.localizedDisplayLabel(bundle: bundle)
+        guard let key = key?.lowercased() else { return nil }
+        if key == PlanTier.free.rawValue { return PlanTier.free.localizedDisplayLabel(bundle: bundle) }
+        guard key == "individual" || from(key) == .personal else { return nil }
+        return PlanTier.personal.localizedDisplayLabel(bundle: bundle)
     }
 
-    /// 현재 플랜이 `required` 이상의 권한을 가지는지. 개인 > 무료.
-    func meetsOrExceeds(_ required: PlanTier) -> Bool {
-        Self.tierOrder[self] ?? 0 >= Self.tierOrder[required] ?? 0
-    }
-
-    private static let tierOrder: [PlanTier: Int] = [
-        .free: 0,
-        .personal: 1,
-    ]
+    /// 유료(플러스) 등급인가. 등급이 둘뿐이라 순서표 없이 이것 하나로 비교한다(2026-12-18 — `meetsOrExceeds`·`tierOrder` 정리).
+    var isPaid: Bool { self == .personal }
 
     /// `AuthUser.plan` 또는 `BillingPlan.key` 등에서 받은 문자열을 안전하게 매핑.
-    /// 알 수 없는 값은 `.free` 로 폴백(유료 목록은 shared `PAID_USER_PLANS` 와 같다).
+    /// 알 수 없는 값은 `.free` 로 폴백. 유료 목록은 `PaidPlans`(shared `PAID_USER_PLANS`·`PAID_PLAN_TYPES` 와 같다 —
+    /// 플랜 키는 `personal`, `users.plan` 은 `plus`)에 과거 코드의 키(`plus_*`)를 더한 것이다.
     static func from(_ raw: String?) -> PlanTier {
-        switch raw?.lowercased() {
-        // 플랜 키는 `personal`, `users.plan` 은 `plus` 다(`plus_*` 는 과거 코드의 키).
-        case "personal", "plus", "plus_monthly", "plus_yearly":
-            return .personal
-        default:
-            return .free
-        }
+        guard let key = raw?.lowercased() else { return .free }
+        let paid = PaidPlans.userPlans.contains(key) || PaidPlans.planTypes.contains(key) || legacyPaidPlanKeys.contains(key)
+        return paid ? .personal : .free
     }
+
+    /// 과거 코드의 유료 플랜 키.
+    private static let legacyPaidPlanKeys: Set<String> = ["plus_monthly", "plus_yearly"]
 
     /// iOS 는 StoreKit entitlement, 백엔드 구독 응답, 세션의 마지막 plan 값이
     /// 짧은 시간 서로 다를 수 있다. 화면 게이트는 가장 높은 "최근 확인 상태"를
@@ -96,9 +87,8 @@ enum PlanTier: String, CaseIterable, Codable, Equatable {
                 candidates.append(PlanTier.from(userPlan))
             }
         }
-        return candidates.max { lhs, rhs in
-            (tierOrder[lhs] ?? 0) < (tierOrder[rhs] ?? 0)
-        } ?? .free
+        // 후보 중 가장 높은 등급 — 둘뿐이라 하나라도 유료면 유료다.
+        return candidates.contains(where: \.isPaid) ? .personal : .free
     }
 
     /// 세션 사용자로 등급을 본다. 편집기·목소리 등록처럼 **쓸 수 있는가** 를 묻는 자리가 쓴다.
@@ -108,23 +98,5 @@ enum PlanTier: String, CaseIterable, Codable, Equatable {
         user: AuthUser?
     ) -> PlanTier {
         bestKnown(serverSubscription: serverSubscription, storeTier: storeTier, userPlan: user?.plan)
-    }
-}
-
-/// 이용권 화면의 **'현재 이용권' 카드**와 결제 버튼. 현재 카드는 산 이용권이다(`BillingPanel.currentTier`).
-struct PlanScreenCurrent: Equatable {
-    /// '현재 이용권' 뱃지·강조를 다는 카드.
-    let currentTier: PlanTier
-
-    func isCurrent(_ tier: PlanTier) -> Bool { tier == currentTier }
-
-    /// 결제 버튼 — 무료 카드엔 없고, 현재 이용권 카드에도 없다(다시 살 것이 없다).
-    func showsPurchase(_ tier: PlanTier) -> Bool {
-        tier != .free && !isCurrent(tier)
-    }
-
-    /// - Parameter purchasedTier: 산 이용권(`BillingPanel.currentTier`).
-    static func resolve(purchasedTier: PlanTier) -> PlanScreenCurrent {
-        PlanScreenCurrent(currentTier: purchasedTier)
     }
 }

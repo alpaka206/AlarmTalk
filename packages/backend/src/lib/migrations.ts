@@ -1973,7 +1973,7 @@ export const migrations: Migration[] = [
     ],
   },
   {
-    // 정리 감사(docs/qa/cleanup-audit-2026-08-01.md) ① — 쿼리 플래너가 쓸 수 없거나
+    // 정리 감사(2026-08-01, 문서는 지웠다 — git 이력) ① — 쿼리 플래너가 쓸 수 없거나
     // 상위 인덱스에 완전히 포함되는 인덱스를 걷는다. **인덱스만** 손대는 마이그레이션이라
     // 되돌리기가 CREATE INDEX 한 줄이고 데이터 손실이 0이다 — 그래서 컬럼 DROP(#90)과
     // 일부러 분리했다(롤백 단위를 다르게 두려는 것).
@@ -2441,7 +2441,7 @@ export const migrations: Migration[] = [
     name: 'drop-unused-index-and-column',
     // 2026-09-02 구조 감사에서 **읽는 코드가 하나도 없다**고 확인된 것만 지운다.
     // 각 항목은 반증 단계를 거쳤다(조사 → "쓰는 곳을 찾아내려 애쓴다" → 살아남은 것만).
-    // 전문: `docs/qa/structural-audit-2026-09-02.md` §5.
+    // 전문은 그때의 구조 감사 문서였다(지웠다 — git 이력).
     //
     // ⚠ **여기 없는 것은 일부러 뺐다.**
     //  - `subscriptions` 의 apple 컬럼 3개: #82 가 뺐고 **#96 이 iOS 되살리기의 일부로
@@ -3728,7 +3728,7 @@ export const migrations: Migration[] = [
     ],
   },  {
     // **안 쓰는 칸·표를 지운다**(2026-11-09 오너 "정리해도 되는 것들은 지워 봐" — 안 쓰는 DB·코드 감사에서 '안 읽힌다'·'지워도
-    // 안전하다' 두 갈래 검증을 모두 통과한 것만). 지우지 않는 것과 그 이유는 `docs/ops/unused-schema-audit-2026-11.md` 에 있다.
+    // 안전하다' 두 갈래 검증을 모두 통과한 것만). 지우지 않은 것과 그 이유는 그때의 감사 문서에 있었다(2026-12-17 에 지웠다 — git 이력).
     //  - `weather_region_daily`: 공식 예보로 바꾼 #127 뒤로 읽고 쓰는 코드가 없다(새 원천은 `weather_region_daily_official`).
     //  - 쓰기만 하고 아무도 읽지 않는 칸 — 같은 배포에서 쓰기를 뺐다: `event_likes.updated_at`, `tts_synthesis_usage.updated_at`,
     //    `manual_tts_usage.updated_at`, `voice_profile_change_ledger.updated_at`, `retained_billing_records.amount_currency`(늘 NULL),
@@ -3778,7 +3778,7 @@ export const migrations: Migration[] = [
     ],
   },
   {
-    // **쓰기만 하고 아무도 읽지 않는 칸을 지운다**(2026-11-23, #149 의 다음 회차 — `docs/ops/unused-schema-audit-2026-11.md`).
+    // **쓰기만 하고 아무도 읽지 않는 칸을 지운다**(2026-11-23, #149 의 다음 회차).
     //  - `users.updated_at`·`push_tokens.updated_at`: 고칠 때마다 적기만 했다.
     //  - 표 `voice_draft_attempt_usage`: 목소리 초안 시도를 세기만 했다(아무것도 막지 않고, 두 앱 모두 그 수를 읽지 않는다 —
     //    `GET /voice/draft-quota` 는 옛 iOS 디코딩 호환으로 `limit/used/remaining` 을 0 으로 싣는다). ⚠ **이 표를 부르는 코드
@@ -3947,6 +3947,15 @@ export const migrations: Migration[] = [
         covered_to TEXT
       )`,
     ],
+  },
+  {
+    // 운영·dev 에만 남은 `voice_profiles.perso_voice_id` 를 지운다(2026-12-17 DDL 점검). 커밋 6f092a0c 가 #1 의 본문에서
+    // 이 칸을 뺐지만 원장은 id 만 보고 재실행하지 않아, 이미 적용된 DB 에는 칸이 남아 있었다(`test/schema-fresh.test.ts` 머리 주석).
+    // Perso 는 2026-12-07 에 키까지 지웠고 운영 11행 전부 NULL 이다. 새 DB 에는 칸이 없으므로 여기서는 'no such column' 이
+    // 나고, 그건 `isIdempotentDDLError` 가 이미 적용된 것으로 받는다.
+    id: 163,
+    name: 'drop-voice-profiles-perso-voice-id',
+    statements: [`ALTER TABLE voice_profiles DROP COLUMN perso_voice_id`],
   },
 ];
 // Errors that mean the statement was already applied — safe to ignore so

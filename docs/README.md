@@ -16,7 +16,7 @@
 | [product/](product/README.md) | 제품 방향, 대상 사용자, 음성 프롬프트 설계 |
 | [tech/](tech/README.md) | 시스템 구조, DB 운영 규약, API 개요 |
 | [standards/](standards/README.md) | 코딩 컨벤션, git 워크플로, 아키텍처 결정 |
-| [qa/](qa/README.md) | 테스트 전략과 진행 중인 실기기 검증 |
+| [qa/dev-test-handoff.md](qa/dev-test-handoff.md) | 확인할 것 — 스토어 상태, 실기기 확인, 오너 할 일 |
 | [manual/](manual/README.md) | 사용자 매뉴얼 (en · ko · ja) |
 | [legal/](legal/README.md) | 개인정보처리방침, 이용약관, 동의 문구, 스토어 고지 |
 | [brand/](brand/README.md) | 아이콘·OG 원본과 파생물 재생성 절차 |

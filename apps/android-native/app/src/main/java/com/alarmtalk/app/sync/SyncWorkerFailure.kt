@@ -62,8 +62,44 @@ internal fun syncWorkerOutcome(error: Throwable): SyncWorkerOutcome =
         error is CancellationException -> SyncWorkerOutcome.RETHROW
         AlarmTalkLog.isHandledAuthFailure(error) -> SyncWorkerOutcome.SESSION_EXPIRED
         AlarmTalkLog.isAccountPendingDeletion(error) -> SyncWorkerOutcome.SESSION_EXPIRED
-        apiErrorCode(error) == "CONSENT_REQUIRED" -> SyncWorkerOutcome.CONSENT_PENDING
+        apiErrorCode(error) == AlarmTalkLog.CONSENT_REQUIRED_CODE -> SyncWorkerOutcome.CONSENT_PENDING
         else -> SyncWorkerOutcome.RETRY
+    }
+
+/**
+ * **워커 실패의 마무리 — 한 곳이다.** 판정([syncWorkerOutcome])대로 취소는 되던지고, 끝난 세션은 끊고 성공으로 끝내며
+ * ([endWorkerSession] — 재시도해 봐야 같은 토큰이 또 거절당한다), 동의가 정해지지 않았으면 조용히 미루고, 나머지는
+ * 보고하고 다시 시도한다. 워커마다 이 네 갈래를 손으로 펼쳐 두었었다.
+ *
+ * [failureReport] 는 Sentry 묶음 키라 워커마다 예전 문장 그대로 넘긴다. 판정을 따로 하는 워커(파기된 계정의 404 를
+ * 세션 끝으로 읽는 `RemoteAlarmSyncWorker`)는 [outcome] 을 넘긴다.
+ */
+internal suspend fun finishSyncWorkerFailure(
+    error: Throwable,
+    context: android.content.Context,
+    sessionStore: AuthSessionStore,
+    expectedGeneration: Long,
+    usedToken: String,
+    userId: String,
+    workerName: String,
+    failureReport: String,
+    deferredLog: String = "$workerName deferred: consent not settled yet",
+    outcome: SyncWorkerOutcome = syncWorkerOutcome(error),
+): androidx.work.ListenableWorker.Result =
+    when (outcome) {
+        SyncWorkerOutcome.RETHROW -> throw error
+        SyncWorkerOutcome.SESSION_EXPIRED -> {
+            endWorkerSession(error, context, sessionStore, expectedGeneration, usedToken, userId, workerName)
+            androidx.work.ListenableWorker.Result.success()
+        }
+        SyncWorkerOutcome.CONSENT_PENDING -> {
+            Log.i(TAG, deferredLog)
+            androidx.work.ListenableWorker.Result.success()
+        }
+        SyncWorkerOutcome.RETRY -> {
+            AlarmTalkLog.reportError(failureReport, error)
+            androidx.work.ListenableWorker.Result.retry()
+        }
     }
 
 /**

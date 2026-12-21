@@ -1,3 +1,4 @@
+import { kstMonth } from './kst';
 import type { DbExecutor } from './transactions';
 
 /**
@@ -18,8 +19,6 @@ import type { DbExecutor } from './transactions';
  */
 export const AD_REWARD_MONTHLY_LIMIT = 10;
 
-// 월 경계는 KST(UTC+9) — 직접 입력 월 한도(`manual-tts-quota.ts`)와 같다.
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 /** 서명된 보상 시각을 믿는 범위. 그 밖이면(시계가 틀린 값) 처리 시각으로 센다. */
 const REWARD_TIME_PAST_LIMIT_MS = 40 * 24 * 60 * 60 * 1000;
 const REWARD_TIME_FUTURE_LIMIT_MS = 24 * 60 * 60 * 1000;
@@ -33,7 +32,8 @@ export function grantMonthFor(rewardedAtMs: number | null, nowMs: number = Date.
     rewardedAtMs !== null &&
     rewardedAtMs >= nowMs - REWARD_TIME_PAST_LIMIT_MS &&
     rewardedAtMs <= nowMs + REWARD_TIME_FUTURE_LIMIT_MS;
-  return new Date((usable ? rewardedAtMs : nowMs) + KST_OFFSET_MS).toISOString().slice(0, 7);
+  // 월 경계는 KST(UTC+9) — 직접 입력 월 한도(`manual-tts-quota.ts`)와 같다.
+  return kstMonth(usable ? rewardedAtMs : nowMs);
 }
 
 /**

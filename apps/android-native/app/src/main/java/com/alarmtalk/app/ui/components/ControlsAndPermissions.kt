@@ -109,27 +109,16 @@ internal fun AlarmTalkSwitch(
 internal fun AlarmTalkCheckbox(
     checked: Boolean,
     onCheckedChange: ((Boolean) -> Unit)?,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
 ) {
     Checkbox(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        enabled = enabled,
-        modifier = modifier,
         colors = CheckboxDefaults.colors(
             checkedColor = MaterialTheme.colorScheme.primary,
             checkmarkColor = MaterialTheme.colorScheme.onPrimary,
             uncheckedColor = MaterialTheme.colorScheme.outline,
         ),
     )
-}
-
-/** "7:30" 12시간제(분 0패딩) — 리스트 시각 표시용(오전/오후는 별도 표기). */
-private fun alarmRowClockLabel(hour: Int, minute: Int): String {
-    val hour12 = hour % 12
-    val displayHour = if (hour12 == 0) 12 else hour12
-    return "$displayHour:${"%02d".format(minute)}"
 }
 
 /** 토글 켜진 알람이 다음 울릴 날짜 — 로케일에 맞춘 "7월 7일 (화)" 형태(연도 생략). */
@@ -303,11 +292,7 @@ internal fun AlarmRow(
                         // 시각 앞에 오전/오후를 작게 붙이고 12시간제로 표시.
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = if (alarm.hour < 12) {
-                                    stringResource(R.string.rd2_am)
-                                } else {
-                                    stringResource(R.string.rd2_pm)
-                                },
+                                text = stringResource(amPmRes(alarm.hour)),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontSize = 16.sp,
                                     lineHeight = 20.sp,
@@ -318,7 +303,7 @@ internal fun AlarmRow(
                                 modifier = Modifier.padding(end = 6.dp, bottom = 6.dp),
                             )
                             Text(
-                                text = alarmRowClockLabel(alarm.hour, alarm.minute),
+                                text = clockLabel12(alarm.hour, alarm.minute),
                                 style = MaterialTheme.typography.headlineLarge.copy(
                                     fontSize = 32.sp,
                                     lineHeight = 40.sp,
@@ -436,10 +421,7 @@ internal fun AlarmRow(
 private data class AlarmRowNotice(val textResId: Int, val isError: Boolean)
 
 // 여기 넣기 전 기준: **사용자가 할 일이 있는가.** 없으면 넣지 않는다.
-// 서버 동기화 실패(syncState=FAILED)를 뺀 이유가 그것이다 — 알람은 그대로 울리고
-// (울림은 온디바이스다), 실패한 행은 다음 sync 마다 자동으로 다시 올라간다
-// (AlarmSyncService 의 OUTBOUND_SYNC_STATES 에 FAILED 가 들어 있다). 할 일이 없는데
-// 빨간 경고를 띄우면, 멀쩡히 울릴 알람을 고장 난 것으로 믿고 다른 알람을 또 맞춘다.
+// 할 일이 없는데 빨간 경고를 띄우면, 멀쩡히 울릴 알람을 고장 난 것으로 믿고 다른 알람을 또 맞춘다.
 // 대신 조용히 삼키지는 않는다 — 실패는 로그(AlarmTalkLog)에 남는다.
 private fun alarmRowNotice(alarm: AlarmEntity): AlarmRowNotice? = when {
     // 이건 다르다: 예약 자체가 실패해 **정말 안 울린다.** 다시 저장해 달라고 해야 한다.

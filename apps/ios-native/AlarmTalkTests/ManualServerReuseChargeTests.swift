@@ -12,10 +12,13 @@ final class ManualServerReuseChargeTests: XCTestCase {
             from: "private func recordManualGenerationAnswer(",
             to: "private func recordManualGenerationFailure("
         ))
-        let reuse = String(try AppSourceText.region(of: answer, from: "reuseLocation: .server,", to: "return"))
-        XCTAssertTrue(reuse.contains("chargedSource: response.chargedSource.flatMap(UsageEventProps.ChargedSource.init(rawValue:))"))
-        XCTAssertTrue(reuse.contains("usageMonth: response.usageMonth"))
-        XCTAssertFalse(reuse.contains("ChargedSource.none"), "서버 재사용을 '세지 않음' 으로 적지 않는다")
+        // 서버 재사용과 새 제작은 기록 한 번을 함께 쓴다 — 재사용 갈래도 같은 정산 칸을 싣는다.
+        XCTAssertTrue(answer.contains("reusedOnServer ? .manualResultReused : .generationOutcome"))
+        XCTAssertTrue(answer.contains("reuseLocation: reusedOnServer ? .server : nil"))
+        XCTAssertEqual(answer.components(separatedBy: "UsageEventQueue.shared.record(").count - 1, 1, "기록은 한 번이다")
+        XCTAssertTrue(answer.contains("chargedSource: response.chargedSource.flatMap(UsageEventProps.ChargedSource.init(rawValue:))"))
+        XCTAssertTrue(answer.contains("usageMonth: response.usageMonth"))
+        XCTAssertFalse(answer.contains("ChargedSource.none"), "서버 재사용을 '세지 않음' 으로 적지 않는다")
 
         let local = String(try AppSourceText.region(of: source, from: "func recordManualLocalReuse(", to: "charCount: textCount"))
         XCTAssertTrue(local.contains("reuseLocation: .local"))

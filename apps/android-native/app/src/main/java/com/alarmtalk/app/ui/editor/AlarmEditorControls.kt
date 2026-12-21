@@ -605,16 +605,9 @@ internal const val WakeMessageContext = "wake"
 // + 직접 입력. preset 을 목록에 노출하는 이유: 새 알람의 기본값이자 '마지막에 고른 문구 종류'로
 // 기억될 수 있는 값이라, 목록에 없으면 요약 행은 '기본 인사말'인데 선택기를 열면 아무것도(또는
 // 엉뚱한 항목이) 체크돼 보인다. 사용자에겐 선택이 리셋된 것으로 읽힌다. 되돌아올 길도 필요하다.
-internal val EditorMessageContexts: List<Pair<String, Int>> = listOf(
-    "preset" to R.string.editor_msg_mode_preset,
-    // 기상 인사(스펙 voice-and-message §5-4) — 기본 목소리 전용 스톡 클립(`wake`). 클론의 같은 자리는 위 preset 이다.
-    "wake" to R.string.editor2_ctx_wake,
-    "wake_weather" to R.string.editor2_ctx_wake_weather,
-    "wake_fortune" to R.string.editor2_ctx_wake_fortune,
-    "cheer" to R.string.editor2_ctx_love,
-    "medication" to R.string.editor2_ctx_medication,
-    ManualMessageContext to R.string.editor_msg_mode_manual,
-)
+// 순서·라벨은 [RandomPromptContexts] 그대로이고 끝에 직접 입력만 붙는다 — 손으로 다시 적지 않는다.
+internal val EditorMessageContexts: List<Pair<String, Int>> =
+    RandomPromptContexts + (ManualMessageContext to R.string.editor_msg_mode_manual)
 
 /**
  * 스톡 클립을 쓰는 목소리(무료 플랜 · 기본 목소리)가 고를 수 있는 버킷 category — **노출 순서**.
@@ -649,7 +642,7 @@ internal val FreeBucketOrder: List<String> = EditorMessageContexts
     //    1. **내용이 다르다.** 스톡 `greeting` 은 목소리 미리듣기용 자기소개다
     //       ("만나서 반가워요, 앞으로 매일 깨워 드릴게요") — 매일 아침 울릴 문구가 아니다.
     //       클론의 `preset` 은 **생성된 기상 인사**라 같은 이름의 다른 것이다.
-    //    2. **미리듣기 클립을 알람으로 돌려 쓰지 않는다.** 예전에는 서버 알람 쓰기(`alarm-mutation.ts`)도
+    //    2. **미리듣기 클립을 알람으로 돌려 쓰지 않는다.** 예전에는 서버 알람 쓰기도
     //       시스템 보이스 + greeting 을 `INVALID_BUCKET_ID`(400) 로 거절했다. 서버 알람 사본을 지운 뒤
     //       (2026-10-29, #147)로는 **막는 곳이 이 목록뿐이다** — 옛 알람 테마 힌트(`legacyBucketHintsOf`)도 이걸로 거른다.
     //   기본 목소리에도 '기본 인사말' 을 주려면 **기상 인사 스톡 클립을 따로 구워야** 한다

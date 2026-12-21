@@ -36,14 +36,22 @@
  *   그래서 `preview:stock` 이 esbuild 로 먼저 번들한다.
  */
 
-import { mkdirSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 
 import { STOCK_CLIP_PRESETS, systemStockTexts } from '../src/lib/stock-clips.ts';
 import { ELEVENLABS_TTS_OUTPUT_FORMAT } from '../src/lib/elevenlabs.ts';
 import { TTS_MODEL_ID, TTS_VOICE_SETTINGS } from '../src/lib/tts-model.ts';
-import { planBulkRerender, readTtsBudgetConfig, runWithConcurrency } from '../src/lib/tts-budget.ts';
+import { planBulkRerender, readBulkRenderConfig, runWithConcurrency } from './bulk-render.ts';
 import { speechCharacters } from '../src/lib/tts-usage.ts';
+import { argValue, hasFlag, readEnvVar } from './env-file.ts';
+import {
+  findRepoRoot,
+  STOCK_LANGUAGES,
+  stockClipFileName,
+  SYSTEM_VOICES,
+  type StockLanguage,
+} from './stock-voices.ts';
 import {
   computeFingerprint,
   fingerprintKey,
@@ -51,42 +59,12 @@ import {
   saveFingerprints,
 } from './stock-preview-fingerprint.ts';
 
-/**
- * ⚠ `import.meta.url` 로 저장소 뿌리를 잡지 않는다. 이 스크립트는 extensionless import 를
- *   쓰는 서버 소스를 그대로 가져오므로 **esbuild 로 번들해서** 돌리는데, 그러면
- *   `import.meta.url` 이 번들 위치(임시 폴더)를 가리켜 `voice-preview/` 를 못 찾는다.
- *   실제로 그렇게 "240개 전부 없음" 으로 읽었다. cwd 에서 위로 올라가며 찾는다.
- */
-function findRepoRoot(): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 8; i += 1) {
-    if (existsSync(resolve(dir, 'packages/backend')) && existsSync(resolve(dir, 'apps'))) {
-      return dir;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  throw new Error(`저장소 뿌리를 못 찾았다(cwd=${process.cwd()}). packages/backend 에서 실행할 것.`);
-}
-
+// 저장소 뿌리는 cwd 에서 찾는다 — 번들해서 돌리므로 `import.meta.url` 을 못 쓴다(`findRepoRoot`).
 const REPO_ROOT = findRepoRoot();
 const BACKEND_DIR = resolve(REPO_ROOT, 'packages/backend');
 const OUT_ROOT = resolve(REPO_ROOT, 'voice-preview');
 
-/**
- * 교체 후의 시스템 목소리 4종. `migrations.ts` #111 과 **같은 값**이어야 한다 —
- * 다르면 시청본과 실제 알람이 다른 목소리가 된다.
- */
-const VOICES: { name: string; providerVoiceId: string }[] = [
-  { name: '시우', providerVoiceId: '1W00IGEmNmwmsDeYy7ag' },
-  { name: '미나', providerVoiceId: 'aiUUgjHa4mpHf6UenZuf' }, // #111 이 안 건드리는 유일한 목소리
-  { name: '도현', providerVoiceId: 'MFZUKuGQUsGJPQjTS4wC' },
-  { name: '애니', providerVoiceId: 'OSwaPSNdfituxkWcjlkR' },
-];
-
-const LANGUAGES = ['ko', 'en', 'ja'] as const;
-type Language = (typeof LANGUAGES)[number];
+type Language = StockLanguage;
 
 /**
  * 제공자에게 실제로 보내는 글자. 서버(`generateStockClip`)와 **같은 함수**(`systemStockTexts`)로 만든다 —
@@ -96,19 +74,6 @@ function providerTextFor(text: string): string {
   return systemStockTexts(text).synthesisText;
 }
 
-function argValue(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    if (arg === name) return argv[i + 1];
-    if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
-  }
-  return undefined;
-}
-function hasFlag(name: string): boolean {
-  return process.argv.slice(2).includes(name);
-}
-
 function loadApiKey(): string {
   const fromEnv = process.env.ELEVENLABS_API_KEY;
   if (fromEnv) return fromEnv;
@@ -116,21 +81,8 @@ function loadApiKey(): string {
   if (!existsSync(path)) {
     throw new Error('ELEVENLABS_API_KEY 가 없다 — 환경변수나 .dev.vars.dev 에 넣을 것.');
   }
-  for (const raw of readFileSync(path, 'utf-8').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq < 0) continue;
-    if (line.slice(0, eq).trim() !== 'ELEVENLABS_API_KEY') continue;
-    let value = line.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    if (value) return value;
-  }
+  const value = readEnvVar(path, 'ELEVENLABS_API_KEY');
+  if (value) return value;
   throw new Error('.dev.vars.dev 에 ELEVENLABS_API_KEY 가 비어 있다.');
 }
 
@@ -163,9 +115,9 @@ function collectTargets(): Target[] {
   const onlyVoice = argValue('--voice');
   const onlyCategory = argValue('--category');
   const targets: Target[] = [];
-  for (const language of LANGUAGES) {
+  for (const language of STOCK_LANGUAGES) {
     if (onlyLang && onlyLang !== language) continue;
-    for (const voice of VOICES) {
+    for (const voice of SYSTEM_VOICES) {
       if (onlyVoice && onlyVoice !== voice.name) continue;
       const dir = outputDir(language, voice.name);
       for (const preset of STOCK_CLIP_PRESETS) {
@@ -173,7 +125,7 @@ function collectTargets(): Target[] {
         const texts = preset.texts[language] as readonly string[] | undefined;
         if (!texts) continue;
         texts.forEach((text, variant) => {
-          const fileName = `${preset.category}_${String(variant).padStart(2, '0')}.mp3`;
+          const fileName = stockClipFileName(preset.category, variant);
           targets.push({
             language,
             voiceName: voice.name,
@@ -269,13 +221,10 @@ async function main(): Promise<void> {
     return;
   }
   // 예산 — 플래그가 환경 변수보다 앞선다. 값은 찍지 않는다(이름과 정했는지만).
-  const budget = readTtsBudgetConfig(
-    {
-      TTS_RERENDER_BATCH_MAX_CHARS: argValue('--max-chars') ?? process.env.TTS_RERENDER_BATCH_MAX_CHARS,
-      TTS_RERENDER_CONCURRENCY: argValue('--concurrency') ?? process.env.TTS_RERENDER_CONCURRENCY,
-    },
-    'script',
-  );
+  const budget = readBulkRenderConfig({
+    TTS_RERENDER_BATCH_MAX_CHARS: argValue('--max-chars') ?? process.env.TTS_RERENDER_BATCH_MAX_CHARS,
+    TTS_RERENDER_CONCURRENCY: argValue('--concurrency') ?? process.env.TTS_RERENDER_CONCURRENCY,
+  });
   const plan = planBulkRerender(
     pending.map((t) => ({ target: t, characters: speechCharacters(providerTextFor(t.text)) })),
     budget,

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -208,7 +207,7 @@ internal fun CompactSelectionDot(selected: Boolean) {
 @Composable
 internal fun SnoozeOptionDivider() {
     // 라디오 점(18dp) + 좌우 여백에 맞춰 텍스트 시작선(14+18+12)까지 들여쓴다.
-    HorizontalDivider(Modifier.padding(start = 44.dp))
+    WakerRowDivider(Modifier.padding(start = 44.dp))
 }
 
 @Composable

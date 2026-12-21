@@ -20,6 +20,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -168,6 +176,112 @@ internal fun VoicePreviewEntryCard(
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * 알람이 울린 뒤 한 번 묻는 한 줄 질문 — 순수 판정(`docs/spec/usage-events.md` §7.1).
+ *
+ * 한 번 써 보고 떠나는 사람이 왜 떠나는지 기록만으로는 알 수 없다(2026-12-21 운영 기록 — 오류 없이 하루 쓰고 끝난다).
+ * 그래서 알람이 한 번이라도 울린 기기에서, 그 계정에 한 번만 묻는다. 답하거나 닫으면 다시 묻지 않는다.
+ */
+internal object RingFeedbackGate {
+    /** 답의 종류 — 기록의 `step` 은 `ring_feedback_<key>` 다. iOS `RingFeedbackGate.answers` 와 같은 목록·순서. */
+    val answers = listOf(
+        "good" to R.string.ring_feedback_good,
+        "voice_awkward" to R.string.ring_feedback_voice_awkward,
+        "not_waking" to R.string.ring_feedback_not_waking,
+        "hard_to_use" to R.string.ring_feedback_hard_to_use,
+    )
+
+    fun shows(hasRung: Boolean, done: Boolean, hasAnyAlarm: Boolean): Boolean = hasRung && !done && hasAnyAlarm
+}
+
+/** 알람 목록 맨 위의 질문 카드 — 그릴지까지 스스로 정한다(부르는 쪽은 자리와 알람 유무만 준다). */
+@Composable
+internal fun RingFeedbackCard(accountId: String?, hasAnyAlarm: Boolean) {
+    val context = LocalContext.current
+    val store = remember { com.alarmtalk.app.data.RingFeedbackStore(context) }
+    var done by remember(accountId) { mutableStateOf(store.isDone(accountId)) }
+    // 답한 직후에는 같은 자리에서 고맙다고 말하고, 화면을 떠나면 사라진다.
+    var thanked by remember(accountId) { mutableStateOf(false) }
+    // ⚠ '울렸다' 는 울림 서비스가 디스크에 적는다 — Compose 가 지켜보지 않는 값이라 화면으로 돌아올 때 다시 읽는다.
+    //   안 그러면 목록을 띄워 둔 채 첫 알람이 울린 사람은 탭을 오갈 때까지 질문을 못 본다.
+    var hasRung by remember { mutableStateOf(store.hasRung()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        hasRung = store.hasRung()
+        onPauseOrDispose {}
+    }
+    val asking = RingFeedbackGate.shows(hasRung = hasRung, done = done, hasAnyAlarm = hasAnyAlarm)
+    if (!asking && !thanked) return
+    LaunchedEffect(asking) {
+        if (asking) com.alarmtalk.app.data.FirstRunSignals.record(context, "ring_feedback_offered", accountId)
+    }
+    val finish = { step: String, thank: Boolean ->
+        com.alarmtalk.app.data.FirstRunSignals.record(context, step, accountId)
+        store.markDone(accountId)
+        done = true
+        thanked = thank
+    }
+    Card(
+        shape = WakerCardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = wakerCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        if (thanked) {
+            Text(
+                text = stringResource(R.string.ring_feedback_thanks),
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.ring_feedback_title),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    IconButton(onClick = { finish("ring_feedback_dismissed", false) }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.voice_preview_card_close),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                // 두 줄에 둘씩 — 글자 크기를 키워도 칸 안에서 줄바꿈으로 흐른다.
+                Column(
+                    modifier = Modifier.padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RingFeedbackGate.answers.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { (key, label) ->
+                                OutlinedButton(
+                                    onClick = { finish("ring_feedback_$key", true) },
+                                    modifier = Modifier.weight(1f),
+                                    shape = WakerChipShape,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(label),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

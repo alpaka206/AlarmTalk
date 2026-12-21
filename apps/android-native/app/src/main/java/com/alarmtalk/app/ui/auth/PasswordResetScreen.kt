@@ -64,13 +64,9 @@ internal fun PasswordResetScreen(
     // 보낸 것도 확인한 것도 **그 주소에** 묶인다 — 주소를 고치면 `인증 받기` 로 돌아간다(가입과 같다).
     val codeSent = codeSentTo != null && codeSentTo == normalizedEmail
     val verified = codeSent && verifiedEmail == normalizedEmail
-    // 서버 정책(@alarmtalk/shared PasswordSchema)과 일치: 8~128자 + 영문·숫자 각 1자 이상.
-    val passwordAtLeastMin = password.length >= 8
-    val passwordUnderMax = password.length <= 128
-    val passwordHasLetterAndDigit = password.any { it.isLetter() } && password.any { it.isDigit() }
-    val passwordPolicyValid = passwordAtLeastMin && passwordUnderMax && passwordHasLetterAndDigit
-    val passwordMatches = password.isNotBlank() && password == confirmPassword
-    val canConfirm = verified && code.length == VerificationCodeLength && passwordPolicyValid && passwordMatches
+    // 서버 정책(@alarmtalk/shared PasswordSchema)과 일치 — 가입 화면과 같은 판정([NewPasswordCheck]).
+    val newPassword = NewPasswordCheck(password, confirmPassword)
+    val canConfirm = verified && code.length == VerificationCodeLength && newPassword.policyValid && newPassword.matches
 
     // 거절된 인증 코드를 칸에 남기지 않는다 — 서버가 코드를 거절했을 때(틀림·만료·시도 상한)와 다시
     // 받기가 성공했을 때 뷰모델이 신호를 올린다. 가입 화면(`AuthScreen`)과 같은 규칙이고 이유도 같다:
@@ -162,28 +158,13 @@ internal fun PasswordResetScreen(
                 )
                 // 비밀번호 확인 칸 — 가입 화면과 같다(2026-11-16 오너 "비밀번호 찾기에는 비밀번호 확인 일치가 왜 없어").
                 // 잘못 친 채 바꾸면 그 비밀번호로는 로그인할 수 없어 재설정을 한 번 더 해야 한다.
-                AuthTextField(
-                    label = stringResource(R.string.auth_label_confirm_password),
-                    value = confirmPassword,
-                    onValueChange = { confirmPassword = it },
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                    enabled = !busy,
-                    isError = confirmPassword.isNotBlank() && !passwordMatches,
-                    supportingText = if (confirmPassword.isNotBlank() && !passwordMatches) {
-                        { Text(stringResource(R.string.auth_password_mismatch)) }
-                    } else {
-                        null
-                    },
+                ConfirmPasswordWithRules(
+                    confirmPassword = confirmPassword,
+                    onConfirmPasswordChange = { confirmPassword = it },
                     passwordVisible = confirmPasswordVisible,
                     onTogglePasswordVisible = { confirmPasswordVisible = !confirmPasswordVisible },
-                    showPasswordLabel = stringResource(R.string.auth_confirm_password_show),
-                    hidePasswordLabel = stringResource(R.string.auth_confirm_password_hide),
-                )
-                PasswordRules(
-                    passwordAtLeastMin = passwordAtLeastMin,
-                    passwordHasLetterAndDigit = passwordHasLetterAndDigit,
-                    passwordMatches = passwordMatches,
+                    enabled = !busy,
+                    check = newPassword,
                 )
 
                 // 주 버튼은 규칙에서 12 + 4 떨어진다 — iOS `PasswordResetView.confirmButton` 의 `.padding(.top, 4)` 와 같다.

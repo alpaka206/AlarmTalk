@@ -2,7 +2,8 @@
  * Google Play 구독 서버 제어 (purchases.subscriptionsv2 get/cancel/revoke).
  *
  * billing-google.ts(confirm)·billing-google-rtdn.ts 와 같은 서비스 계정 인증
- * (getGoogleAccessToken + androidpublisher scope)을 재사용한다.
+ * (getGoogleAccessToken + androidpublisher scope)을 재사용하고, 주소(`playApiBase`)와 조회 요청
+ * (`fetchPlaySubscriptionV2`)도 여기 하나다.
  *
  * 호출자 규약: "Play 성공을 확인하기 전에는 로컬 DB·음성 데이터를 바꾸지 않는다."
  * 그래서 여기 함수들은 실패를 조용히 삼키지 않고 전부 throw 한다.
@@ -28,8 +29,10 @@ export async function googlePaymentAnchor(
   const { account, packageName } = requirePlayConfig(env);
   const accessToken = await getGoogleAccessToken(account, ANDROID_PUBLISHER_SCOPE);
   const response = await fetch(
-    `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName)}/orders/${encodeURIComponent(orderId)}`,
-    { headers: { Authorization: `Bearer ${accessToken}` } },
+    `${playApiBase(packageName)}/orders/${encodeURIComponent(orderId)}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
   );
   if (!response.ok) throw new Error(`Play order lookup failed (${response.status})`);
   const order = (await response.json()) as {
@@ -51,6 +54,14 @@ export async function googlePaymentAnchor(
 }
 
 export const ANDROID_PUBLISHER_SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
+
+/**
+ * 그 앱의 Play Developer API 주소(`…/applications/{패키지}`). 구독 조회·해지·확인(acknowledge)·주문 조회가 모두 이
+ * 아래다 — 주소를 손으로 다시 쓰지 말 것.
+ */
+export function playApiBase(packageName: string): string {
+  return `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName)}`;
+}
 
 export interface SubscriptionV2Response {
   subscriptionState?: string;
@@ -105,7 +116,7 @@ export function googlePlanKeyFromProductId(productId: string): 'personal' | null
     personal_monthly: 'personal',
     // ⚠ **커플·가족(`couple_monthly`·`family_monthly`)은 2026-10-20 에 없앴다**(이용권 폐지). 선물
     //   상품(1회성 `personal_gift_1m`)도 2026-10-14 에 없앴다 — 되살리지 말 것(App Store 심사 지침
-    //   3.1.1, `routes/code.ts` 머리말). 목록에 없는 상품은 확정 라우트가 Play API 를 부르기 전에
+    //   3.1.1, `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 목록에 없는 상품은 확정 라우트가 Play API 를 부르기 전에
     //   400 `UNKNOWN_PRODUCT` 로 돌려준다 — 확인 처리되지 않은 구매는 Play 가 3일 뒤 환불한다.
   };
   return products[productId] ?? null;
@@ -125,7 +136,7 @@ export function isRecoverablePlayState(state: string): boolean {
 export type PlayEnv = Pick<Env, 'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON' | 'ANDROID_PACKAGE_NAME'>;
 
 /** 서비스 계정/패키지 env 미설정 — 호출자가 스텁 폴백이나 스킵을 판단한다. */
-export class PlayBillingUnconfiguredError extends Error {
+class PlayBillingUnconfiguredError extends Error {
   constructor() {
     super('Google Play billing is not configured (service account or package name missing)');
     this.name = 'PlayBillingUnconfiguredError';
@@ -164,17 +175,18 @@ function requirePlayConfig(env: PlayEnv): {
   return { account, packageName };
 }
 
-async function playSubscriptionFetch(
-  env: PlayEnv,
+/**
+ * `purchases.subscriptionsv2` 를 이미 받은 토큰으로 부른다. 토큰 발급 실패와 조회 실패를 따로 기록·응답하는
+ * 라우트(`/google/confirm`·RTDN)는 토큰을 스스로 받아 이걸 쓴다. 나머지는 `playSubscriptionFetch` 다.
+ */
+export function fetchPlaySubscriptionV2(
+  accessToken: string,
+  packageName: string,
   purchaseToken: string,
-  action: '' | ':cancel' | ':revoke',
+  action: '' | ':cancel' | ':revoke' = '',
   init?: { method: 'POST'; body: string },
 ): Promise<Response> {
-  const { account, packageName } = requirePlayConfig(env);
-  const accessToken = await getGoogleAccessToken(account, ANDROID_PUBLISHER_SCOPE);
-  const url =
-    `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName)}` +
-    `/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}${action}`;
+  const url = `${playApiBase(packageName)}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}${action}`;
   return fetch(url, {
     method: init?.method ?? 'GET',
     headers: {
@@ -183,6 +195,17 @@ async function playSubscriptionFetch(
     },
     ...(init ? { body: init.body } : {}),
   });
+}
+
+async function playSubscriptionFetch(
+  env: PlayEnv,
+  purchaseToken: string,
+  action: '' | ':cancel' | ':revoke',
+  init?: { method: 'POST'; body: string },
+): Promise<Response> {
+  const { account, packageName } = requirePlayConfig(env);
+  const accessToken = await getGoogleAccessToken(account, ANDROID_PUBLISHER_SCOPE);
+  return fetchPlaySubscriptionV2(accessToken, packageName, purchaseToken, action, init);
 }
 
 /**

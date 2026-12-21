@@ -2,7 +2,6 @@ package com.alarmtalk.app
 
 import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -116,7 +115,7 @@ internal fun SubscriptionPanel(
     // '현재 이용권' 카드 — 산 이용권(구독 응답의 `plan.key`)으로 가른다([planScreenCurrentOf]). 해지 버튼도 그 값으로만 가른다.
     val planScreen = planScreenCurrentOf(purchasedPlanKey = currentPlan?.key)
     val statusContext = LocalContext.current
-    val currentExpiresAt = formatPass(subscription?.expiresAt, PassDateFormatter)
+    val currentExpiresAt = formatPassDate(subscription?.expiresAt)
     val currentStatusText = when {
         cancelScheduled && nextPlan != null -> {
             val nextName = passPlanName(statusContext, nextPlan.key, nextPlan.name)
@@ -262,7 +261,7 @@ internal fun SubscriptionPanel(
             onPurchase = {
                 val productId = PlayBillingProducts.productIdFor(option.key)
                 purchaseTarget = null
-                val activity = context.findActivity()
+                val activity = context.findHostActivity()
                 if (productId != null && activity != null) {
                     onPurchasePlay(activity, productId)
                 }
@@ -382,8 +381,8 @@ private fun PlayPurchaseDialog(
 }
 
 /**
- * 이용권 화면의 **'현재 이용권' 카드** — [planScreenCurrentOf] 의 답. iOS `PlanScreenCurrent.resolve`
- * (`Views/Common/PlanTier.swift`)가 같은 입력에 같은 답을 낸다.
+ * 이용권 화면의 **'현재 이용권' 카드** — [planScreenCurrentOf] 의 답. iOS 는 `BillingPanel`
+ * (`Views/Settings/BillingPanel.swift`) 안에서 같은 입력에 같은 답을 바로 낸다.
  */
 internal data class PlanScreenCurrent(
     /** '현재 이용권' 뱃지·강조를 다는 카드의 key(`free`·`personal`). */
@@ -411,13 +410,6 @@ internal data class PlanScreenCurrent(
  */
 internal fun planScreenCurrentOf(purchasedPlanKey: String?): PlanScreenCurrent =
     PlanScreenCurrent(currentKey = purchasedPlanKey ?: PlanScreenCurrent.FREE_PLAN_KEY)
-
-/** Compose Context 에서 결제 시트 호출에 필요한 Activity 를 찾는다. */
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
 
 /** 플러스 혜택 한 줄 — 강조색 체크 + 글자(A안). */
 @Composable
@@ -600,7 +592,7 @@ private fun CancelSubscriptionDialog(
     // "11월 22일" — 체험 안내와 같은 꼴이다([formatPassDay]).
     val endDate = formatPassDay(
         subscription?.expiresAt,
-        LocalConfiguration.current.locales[0] ?: java.util.Locale.getDefault(),
+        LocalConfiguration.current.locales[0] ?: java.util.Locale.ROOT,
     )
     // 로그아웃 확인과 같은 iOS 알럿 스타일(IosAlertDialog)로 통일 — 확인형 모달은 전부 이 계열.
     if (confirmImmediate) {
@@ -736,9 +728,7 @@ internal fun trialDisclosureText(context: Context, iso: String, rawPrice: String
     val period = runCatching { java.time.Period.parse(iso.trim().uppercase()) }.getOrNull() ?: return null
     if (period.isZero || period.isNegative) return null
     val firstCharge = today.plus(period)
-    val locale = context.resources.configuration.locales[0]
-    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMMd")
-    val date = java.time.format.DateTimeFormatter.ofPattern(pattern, locale).format(firstCharge)
+    val date = formatMonthDay(firstCharge, context.resources.configuration.locales[0])
     return context.getString(R.string.billing_plan_trial_disclosure, date, rawPrice)
 }
 

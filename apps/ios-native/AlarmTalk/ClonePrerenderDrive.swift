@@ -6,7 +6,7 @@ import os
 /// 사용자에게는 '서버가 만드는 중' 과 '폰이 받는 중' 이 두 가지 일이 아니라 "알람 음성이
 /// 준비되는 중" 하나다. 단계마다 n/21 을 따로 세면 생성이 끝나는 순간 100% 에서 0% 로
 /// 되돌아가 **진행이 후퇴한 것처럼** 보인다. 그래서 **생성 0~50%, 다운로드 50~100%** 로
-/// 이어 붙인다 — 안드로이드 `CloneVoiceReadiness`·`PrerenderDriveState` 와 같은 규칙이다
+/// 이어 붙인다 — 안드로이드 `VoiceProfileRow` 의 `readinessPercent`·`PrerenderDriveState` 와 같은 규칙이다
 /// (`ui/voices/VoiceProfileManagementPanel.kt`).
 ///
 /// ⚠ **세는 것만으로는 만들어지지도, 받아지지도 않는다.** 서버 생성은 5분 크론이 도는데,

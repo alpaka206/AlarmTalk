@@ -10,7 +10,6 @@ vi.mock('../src/lib/db', () => ({
   initDB: async () => {},
 }));
 
-import alarmRoutes from '../src/routes/alarm';
 import ttsRoutes from '../src/routes/tts';
 import userRoutes from '../src/routes/user';
 
@@ -27,10 +26,6 @@ function buildApp(route: string, handler: Hono<AppEnv>, userId = 'user-1') {
   app.use('*', fakeAuthMiddleware(userId));
   app.route(route, handler);
   return app;
-}
-
-function pushMessageBelongsToCaller() {
-  mockDB.pushResult([{ '1': 1 }]);
 }
 
 async function measureLatency(fn: () => Promise<Response>): Promise<{ res: Response; ms: number }> {
@@ -85,46 +80,15 @@ describe('API latency baselines', () => {
     });
   });
 
-  describe('POST /alarm (create)', () => {
-    it('responds within write threshold', async () => {
-      mockDB.pushResult([{ plan: 'plus' }]); // user plan check
-      mockDB.pushResult([{ id: ID.message }]); // message exists
-      pushMessageBelongsToCaller();
-      mockDB.pushResult([], 1); // INSERT
-      const app = buildApp('/alarm', alarmRoutes);
-      const { res, ms } = await measureLatency(() =>
-        app.request(
-          jsonReq('POST', '/alarm', {
-            message_id: ID.message,
-            time: '08:30',
-            repeat_days: [1, 3, 5],
-            mode: 'sound-only',
-          }),
-        ),
-      );
-      expect(res.status).toBe(201);
-      expect(ms).toBeLessThan(WRITE_LATENCY_THRESHOLD_MS);
-    });
-  });
-
   describe('PATCH /user/me', () => {
     it('responds within write threshold', async () => {
       mockDB.pushResult([], 1);
       const app = buildApp('/user', userRoutes);
       const { res, ms } = await measureLatency(() =>
-        app.request(jsonReq('PATCH', '/user/me', { name: '새 이름' })),
+        app.request(jsonReq('PATCH', '/user/me', { dynamic_prompt_settings: {} })),
       );
       expect(res.status).toBe(200);
       expect(ms).toBeLessThan(WRITE_LATENCY_THRESHOLD_MS);
-    });
-  });
-
-  describe('validation fast-path', () => {
-    it('POST /alarm rejects missing required fields within threshold', async () => {
-      const app = buildApp('/alarm', alarmRoutes);
-      const { res, ms } = await measureLatency(() => app.request(jsonReq('POST', '/alarm', {})));
-      expect(res.status).toBe(400);
-      expect(ms).toBeLessThan(LATENCY_THRESHOLD_MS);
     });
   });
 

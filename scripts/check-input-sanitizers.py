@@ -46,6 +46,8 @@ import re
 import sys
 from pathlib import Path
 
+from localization_lexers import blank_comments
+
 ROOT = Path(__file__).resolve().parent.parent
 
 ANDROID = ROOT / "apps/android-native/app/src/main/java"
@@ -135,42 +137,7 @@ def blank_comments_and_strings(text: str, kotlin: bool) -> str:
     지우지 않으면 주석에 남은 옛 이름("`isDigit` 필터는 …")이 걸리고, 문자열 속 중괄호가 블록의
     끝을 흐린다. 한 줄 문자열은 줄 끝에서 끊는다 — 보간 속 따옴표를 잘못 읽어도 그 줄에서 멈춘다.
     """
-    out = list(text)
-    n = len(text)
-
-    def blank(start: int, end: int) -> None:
-        for k in range(start, end):
-            if out[k] != "\n":
-                out[k] = " "
-
-    i = 0
-    while i < n:
-        if text.startswith("//", i):
-            end = text.find("\n", i)
-            end = n if end == -1 else end
-        elif text.startswith("/*", i):
-            depth, end = 1, i + 2
-            while end < n and depth:
-                if text.startswith("/*", end):
-                    depth, end = depth + 1, end + 2
-                elif text.startswith("*/", end):
-                    depth, end = depth - 1, end + 2
-                else:
-                    end += 1
-        elif text.startswith('"""', i):
-            end = text.find('"""', i + 3)
-            end = n if end == -1 else end + 3
-        elif text[i] == '"' or (kotlin and text[i] == "'"):
-            quote, end = text[i], i + 1
-            while end < n and text[end] not in (quote, "\n"):
-                end += 2 if text[end] == "\\" else 1
-            end = min(end + 1, n)
-        else:
-            i += 1
-            continue
-        blank(i, end)
-        i = end
-    return "".join(out)
+    return blank_comments(text, quotes="\"'" if kotlin else '"', blank_strings=True)
 
 
 def handler_body(code: str, match: re.Match) -> tuple[int, int] | None:
@@ -261,10 +228,10 @@ def main() -> int:
             print(f"  {f}")
         print(
             "\n고치는 법:"
-            "\n  Android — sanitizeDisplayName(it, maxLength = DisplayNameMaxLength|VoiceNameMaxLength)"
+            "\n  Android — sanitizeDisplayName(it).takeWithoutSplittingPairs(VoiceNameMaxLength)"
             "\n            문구처럼 줄바꿈을 허용하는 필드는"
-            "\n            sanitizeUserText(it, allowNewlines = true).takeWithoutSplittingPairs(n)"
-            "\n  iOS     — InputSanitizer.clampDisplayName(_) / .clampVoiceName(_)"
+            "\n            sanitizeUserText(it).takeWithoutSplittingPairs(n)"
+            "\n  iOS     — InputSanitizer.clampVoiceName(_)"
             "\n            (길이는 UTF-16 으로 세야 서버와 같다 — prefix(n) 은 grapheme 단위라 어긋난다)"
             "\n  인증 코드 칸 — Android sanitizeVerificationCode(it) / iOS InputSanitizer.sanitizeVerificationCode(_)"
             "\n            (isDigit·isNumber 는 ASCII 가 아닌 숫자를 그대로 넘긴다 — 서버가 바꿔 주는 것은 세 숫자 블록뿐이다)"

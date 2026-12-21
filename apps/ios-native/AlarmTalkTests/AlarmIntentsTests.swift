@@ -44,7 +44,7 @@ final class AlarmIntentsTests: XCTestCase {
         canSnooze: Bool = true,
         state: AlarmRuntimeState = .armed
     ) -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         return LocalAlarmRecord(
             label: "test",
             hour: 7,

@@ -50,7 +50,7 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
     var remoteAlarmId: String?
     var lastSyncedAtMillis: Int64?
     var syncState: String           // AlarmSyncState.rawValue
-    /// `AlarmOrigin.rawValue`. ⚠ **관대한 문자열로 둔다** — 모르는 값도 던지지 않고 읽는다.
+    /// `AlarmOrigin.localOwned`. ⚠ **관대한 문자열로 둔다** — 모르는 값도 던지지 않고 읽는다.
     /// 옛 받은 알람(`received_remote`)은 로드할 때 내 알람으로 바뀐다
     /// (`ReceivedAlarmConversion`).
     var origin: String
@@ -245,16 +245,11 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
     /// 가 모두 이 헬퍼로 동일한 분기를 표현해 inline 술어 분기 발산을 막는다.
     var isHolidayOffRecurring: Bool { repeatDaysMask != 0 && holidayOff }
 
-    /// 알람 행에 쓰는 **12시간제** 시각(오전/오후는 [meridiemLabel] 로 따로 그린다).
-    /// 안드로이드 `alarmRowClockLabel` 과 같다 — 시계 화면과 같은 읽기 방식이라
-    /// 24시간제("19:30")보다 알람 목록에서 알아보기 쉽다.
-    var clockLabel12h: String {
-        let h12 = hour % 12 == 0 ? 12 : hour % 12
-        return String(format: "%d:%02d", h12, minute)
-    }
+    /// 알람 행에 쓰는 **12시간제** 시각(오전/오후는 [meridiemLabel] 로 따로 그린다) — 규칙은 `AlarmClockLabel`.
+    var clockLabel12h: String { AlarmClockLabel.time(hour: hour, minute: minute) }
 
-    /// 오전/오후. 시각 앞에 **작게** 붙인다(안드로이드 `rd2_am`/`rd2_pm`).
-    var meridiemLabel: String { hour < 12 ? String(localized: "오전") : String(localized: "오후") }
+    /// 오전/오후. 시각 앞에 **작게** 붙인다.
+    var meridiemLabel: String { AlarmClockLabel.meridiem(hour: hour) }
 
     /// 행 둘째 줄의 '다음 울릴 날짜' — 예: "8월 7일 (금)".
     ///
@@ -262,23 +257,18 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
     /// ABBREV_WEEKDAY|NO_YEAR)` 로 만든다. 라벨(알람 이름) 대신 이걸 두는 게 의도다 —
     /// 기본 시계 앱의 라벨보다 '언제 울리나' 가 실용적이라서.
     func nextFireDateLabel() -> String {
-        // ⚠ **로케일을 고정하지 말 것.** 사용자에게 보여 주는 날짜라 기기 언어를 따라야 한다
-        // (안드로이드는 어디에서도 로케일을 고정하지 않는다). 기계 파싱용 포맷터만
-        // `en_US_POSIX` 를 쓴다.
-        let formatter = DateFormatter()
-        formatter.locale = .autoupdatingCurrent
-        formatter.setLocalizedDateFormatFromTemplate("MMMEd")
+        let style = Date.FormatStyle.alarmMonthDayWeekday
         // ⚠ **꺼진 알람은 저장된 시각이 아니라 다시 계산한 다음 울림을 말한다**(2026-10-29 두 앱 비교 — 안드로이드
         //   `ui/components/ControlsAndPermissions.kt` 의 `AlarmRow` 짝). 끄거나 한 번 울고 꺼진 알람은 `fireAtMillis` 를 그대로
         //   둔다 — 그 값을 읽으면 어제 울린 일회성·지난주에 끈 반복 알람이 지난 날짜를 보였다. 켜진 알람은 실제 예약값이다.
         if !enabled,
            let next = try? nextFireAtMillis(
-               nowMillis: Int64(Date().timeIntervalSince1970 * 1000),
+               nowMillis: Date().epochMillis,
                isHoliday: { LocalHolidayCalendar.isHoliday($0) }
            ) {
-            return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(next) / 1000.0))
+            return Date(timeIntervalSince1970: TimeInterval(next) / 1000.0).formatted(style)
         }
-        return formatter.string(from: nextFireDate)
+        return nextFireDate.formatted(style)
     }
 
     /// AlarmKit UUID 호환 헬퍼.
@@ -342,14 +332,14 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         remoteAlarmId: String? = nil,
         lastSyncedAtMillis: Int64? = nil,
         syncState: String = AlarmSyncState.localOnly.rawValue,
-        origin: String = AlarmOrigin.localOwned.rawValue,
+        origin: String = AlarmOrigin.localOwned,
         alarmVolumePercent: Int = 100,
         alarmSoundUri: String? = nil,
         alarmSoundLabel: String? = nil,
         enabled: Bool = true,
         state: String = AlarmRuntimeState.idle.rawValue,
-        createdAtMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
-        updatedAtMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        createdAtMillis: Int64 = Date().epochMillis,
+        updatedAtMillis: Int64 = Date().epochMillis,
         alarmKitID: String? = nil
     ) {
         self.id = id
@@ -531,14 +521,14 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
                 : AlarmSyncState.localOnly.rawValue
         }
 
-        self.origin = try c.decodeIfPresent(String.self, forKey: .origin) ?? AlarmOrigin.localOwned.rawValue
+        self.origin = try c.decodeIfPresent(String.self, forKey: .origin) ?? AlarmOrigin.localOwned
         self.alarmVolumePercent = try c.decodeIfPresent(Int.self, forKey: .alarmVolumePercent) ?? 100
         self.alarmSoundUri = try c.decodeIfPresent(String.self, forKey: .alarmSoundUri)
         self.alarmSoundLabel = try c.decodeIfPresent(String.self, forKey: .alarmSoundLabel)
         self.enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         self.state = try c.decodeIfPresent(String.self, forKey: .state) ?? AlarmRuntimeState.idle.rawValue
 
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         self.createdAtMillis = try c.decodeIfPresent(Int64.self, forKey: .createdAtMillis) ?? now
 
         self.updatedAtMillis = try c.decodeIfPresent(Int64.self, forKey: .updatedAtMillis) ?? now
@@ -649,7 +639,7 @@ struct LocalAlarmRecord: Identifiable, Codable, Equatable, Hashable {
         let resolved = candidate > reference
             ? candidate
             : (cal.date(byAdding: .day, value: 1, to: candidate) ?? candidate)
-        return Int64(resolved.timeIntervalSince1970 * 1000)
+        return resolved.epochMillis
     }
 }
 
@@ -786,5 +776,24 @@ extension LocalAlarmRecord {
         if let bucket = bucketId.nilIfBlank { return bucket.trimmingCharacters(in: .whitespaces) }
         if voiceRandomPrompt { return voiceRandomContext.nilIfBlank?.trimmingCharacters(in: .whitespaces) ?? "preset" }
         return "manual"
+    }
+}
+
+extension Date.FormatStyle {
+    /// 알람 날짜 표기 — "6월 9일 (화)" / "Tue, Jun 9" / "6月9日(火)"(기기 로케일의 '월 일 요일'). 알람 행의 다음 울림
+    /// (`LocalAlarmRecord.nextFireDateLabel`)과 편집기의 한 번만 알람 요약(`AlarmEditorSheet.repeatSummary`)이 쓴다.
+    /// 예전 두 DateFormatter 템플릿(`MMMEd` / `MMMd EEE`)과 글자까지 같다(2026-12-18 ko·en·ja 외 8개 로케일 400일 비교,
+    /// 고정 테스트 `DisplayDateFormatTests`).
+    ///
+    /// ⚠ **로케일을 고정하지 말 것.** 사용자에게 보여 주는 날짜라 기기 언어를 따라야 한다
+    /// (안드로이드는 어디에서도 로케일을 고정하지 않는다). 기계 파싱용 포맷터만 `en_US_POSIX` 를 쓴다.
+    static var alarmMonthDayWeekday: Date.FormatStyle {
+        alarmMonthDayWeekday(locale: .autoupdatingCurrent)
+    }
+
+    /// 위와 같다 — 로케일만 받는다(테스트가 ko·en·ja 를 고정한다). 달력은 그 로케일의 것(DateFormatter 의 기본과 같다).
+    static func alarmMonthDayWeekday(locale: Locale, timeZone: TimeZone = .autoupdatingCurrent) -> Date.FormatStyle {
+        Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: timeZone)
+            .month(.abbreviated).day().weekday(.abbreviated)
     }
 }

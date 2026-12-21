@@ -91,7 +91,7 @@
   '광고 개인정보 설정' 이 띄운다(§4). iOS 는 ATT 를 묻지 않는다(§5).
 - **빌드 설정**: 안드로이드 `alarmTalkProdAdmobBannerAdUnitId`(dev 는 `alarmTalkDev…`, 기본값은 Google 시험용 배너), iOS
   `ADMOB_BANNER_AD_UNIT_ID`. 비면 배너만 없다(보상형은 그대로). iOS Release 는 시험용 ID 도 없는 것으로 본다(`AdMobConfig.resolve`).
-- 구현: 안드로이드 `ads/BannerAds.kt`(`ListEndBannerAd`) · `AlarmListScreen`, iOS `Ads/BannerAds.swift` · `AlarmsListView` ·
+- 구현: 안드로이드 `ads/BannerAds.kt`(`ListEndBannerAd`) · `AlarmListScreen`(알람 탭)·`VoicesTabScreen`(목소리 탭), iOS `Ads/BannerAds.swift` · `AlarmsListView` ·
   `VoiceProfileManagementPanel`. 회귀: `BannerAdGateTest`, `AdRewardGateTests`, `test/app-version.test.ts`.
 
 ## 3. 광고를 봤다는 사실은 **AdMob 서버가** 알려 준다 — 시청 승인 세션
@@ -267,7 +267,7 @@ AdMob 은 200 이 아니면 다시 부른다(공식 재전송은 짧다 — 1초
 
 ## 5. iOS — Google Mobile Ads + UMP
 
-- SwiftPM(`project.yml` 의 `GoogleMobileAds` 13.11.0 · `GoogleUserMessagingPlatform` 3.1.0, 판을 못 박는다). 래퍼는
+- SwiftPM(`project.yml` 의 `GoogleMobileAds` 13.13.0 · `GoogleUserMessagingPlatform` 3.1.0, 판을 못 박는다). 래퍼는
   `Ads/RewardedAds.swift` 하나 — 편집기는 SDK 를 직접 가져오지 않는다.
 - 앱 ID(`GADApplicationIdentifier`)·광고 단위(`ALARMTALK_ADMOB_REWARDED_AD_UNIT_ID`)는 빌드 설정 `ADMOB_APP_ID`·
   `ADMOB_REWARDED_AD_UNIT_ID` 로만 받는다(코드에 적지 않는다 — gitignore 된 `Local.xcconfig` 또는 `xcodebuild … ADMOB_…=`).

@@ -16,13 +16,9 @@ import Foundation
 /// 막는 건 주입 방어가 아니라 이름을 못 쓰게 하는 것이다 — 주입은 서버의 `?`-바인딩이 막는다.
 enum InputSanitizer {
 
-    /// 표시 이름 상한. 서버 `DISPLAY_NAME_MAX_LENGTH`(30) 와 같아야 한다.
-    /// 앱이 더 느슨하면 서버에서 거절당하고, 더 빡빡하면 서버가 허용하는 이름을 못 쓴다.
-    static let displayNameMaxLength: Int = 30
-
     /// 목소리 프로필 이름 상한. 서버 `VOICE_NAME_MAX_LENGTH`(50) 와 같아야 한다.
-    /// 계정 닉네임보다 긴 건 **의도다** — 사람 이름이 아니라 라벨이라
-    /// ("엄마 목소리(2024년 녹음)") 여유를 둔다. **글자 규칙은 둘이 같다.**
+    /// 앱이 더 느슨하면 서버에서 거절당하고, 더 빡빡하면 서버가 허용하는 이름을 못 쓴다.
+    /// (계정 닉네임과 그 상한은 2026-10-29 에 없앴다 — 받을 이름이 없다.)
     static let voiceNameMaxLength = 50
 
     /// 일반 사용자 입력 정리.
@@ -76,7 +72,7 @@ enum InputSanitizer {
     /// 상한까지 자른다. **길이는 서버와 같은 단위(UTF-16 코드 유닛)로 센다.**
     ///
     /// ⚠ Swift `String.count` 는 **grapheme cluster** 단위라 서버와 다르다. 서버
-    /// (`@alarmtalk/shared` 의 `DisplayNameSchema`)는 JS `String.length` = UTF-16 코드
+    /// (`@alarmtalk/shared` 의 `normalizeDisplayName` 과 상한 검사)는 JS `String.length` = UTF-16 코드
     /// 유닛으로 센다. 이모지 하나가 Swift 로는 1, 서버로는 2다.
     ///
     /// 그래서 `count` 로 자르면 **앱은 통과시키는데 서버가 거절하는 이름**이 생긴다 —
@@ -85,7 +81,7 @@ enum InputSanitizer {
     /// 가입 자체가 막힌다.
     ///
     /// 자를 때 **서러게이트 쌍을 반으로 가르지 않는다** — 깨진 문자가 DB·JWT 에 실린다.
-    /// 서버 `clampDisplayName` 도 같은 보호를 한다.
+    /// 서버는 상한을 넘으면 자르지 않고 거부한다.
     static func clamp(_ raw: String, max maxLength: Int) -> String {
         let units = Array(raw.utf16)
         guard units.count > maxLength else { return raw }
@@ -95,13 +91,7 @@ enum InputSanitizer {
         return String(decoding: units[0..<end], as: UTF16.self)
     }
 
-    /// 표시 이름 한 번에 — 정리 후 상한까지. 외부에서 받은 값(애플/구글이 준 이름 등)처럼
-    /// **거부해 봐야 알려 줄 사람이 없는** 값에 쓴다. 서버 `clampDisplayName` 과 같은 역할.
-    static func clampDisplayName(_ raw: String) -> String {
-        clamp(sanitizeDisplayName(raw), max: displayNameMaxLength)
-    }
-
-    /// 목소리 이름 한 번에.
+    /// 목소리 이름 한 번에 — 정리(`sanitizeDisplayName`) 후 상한까지.
     static func clampVoiceName(_ raw: String) -> String {
         clamp(sanitizeDisplayName(raw), max: voiceNameMaxLength)
     }

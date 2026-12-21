@@ -15,7 +15,7 @@ import SwiftUI
 struct MenuView: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @EnvironmentObject private var auth: AuthViewModel
-    @AppStorage(AlarmTalkThemeMode.storageKey) private var themeModeRaw = AlarmTalkThemeMode.system.rawValue
+    @AppStorage(AlarmTalkThemeMode.storageKey) private var themeMode: AlarmTalkThemeMode = .system
 
     /// 프로필(내 정보 · 앱 설정) 진입.
     let onOpenSettings: () -> Void
@@ -32,14 +32,12 @@ struct MenuView: View {
             VStack(alignment: .leading, spacing: 0) {
                 SettingsValueButton(
                     label: "화면 테마",
-                    value: currentThemeMode.label,
+                    value: themeMode.label,
                     verticalPadding: 8,
                     action: { themeDialogOpen = true }
                 )
-                // 좌우 8·위아래 4 들인 선 — 안드로이드 `MenuTabPanel` 의 테마·언어 사이 `HorizontalDivider` 와 같다.
+                // 설정 카드 행 사이 선 — 안드로이드 `MenuTabPanel` 의 테마·언어 사이 `SettingsRowDivider` 와 같다.
                 SettingsDivider()
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
                 SettingsValueButton(
                     label: "앱 언어",
                     value: appLanguageLabel,
@@ -67,9 +65,9 @@ struct MenuView: View {
         }
         .bottomSheet(isPresented: $themeDialogOpen, onDismiss: { themeDialogOpen = false }) {
             ThemeModePickerSheet(
-                current: currentThemeMode,
+                current: themeMode,
                 onSelect: { mode in
-                    themeModeRaw = mode.rawValue
+                    themeMode = mode
                     themeDialogOpen = false
                 }
             )
@@ -109,14 +107,10 @@ struct MenuView: View {
         auth.session?.user.email.nilIfBlank ?? String(localized: "내 계정")
     }
 
-    private var currentThemeMode: AlarmTalkThemeMode {
-        AlarmTalkThemeMode.normalized(themeModeRaw)
-    }
-
     /// 지금 앱이 실제로 쓰는 언어. iOS 는 앱별 언어를 시스템 설정에서 바꾸므로
     /// 여기서는 **현재 값을 보여주기만** 한다.
     private var appLanguageLabel: String {
-        switch VoiceStudioViewModel.appVoiceLanguage() {
+        switch AppLanguage.current {
         case "en": return "English"
         case "ja": return "日本語"
         default: return "한국어"
@@ -124,7 +118,7 @@ struct MenuView: View {
     }
 
     static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        AppBuild.version ?? "1.0"
     }
 }
 

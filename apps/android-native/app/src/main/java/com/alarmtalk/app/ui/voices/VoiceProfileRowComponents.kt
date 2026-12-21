@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,18 +79,6 @@ internal fun VoiceFieldLabel(text: String) {
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-/** 유료 클론 목소리의 알람 음성 준비 상태(서버 사전렌더 + 로컬 다운로드) 표시용. */
-internal sealed interface CloneVoiceReadiness {
-    /**
-     * 알람 음성이 준비되는 **하나의 진행률**(0~100).
-     *
-     * 서버 생성과 로컬 다운로드는 사용자에게 두 가지 일이 아니라 "알람 음성이 준비되는 중"
-     * 하나다. 단계별로 n/21 을 따로 세면 생성이 끝나는 순간 100% 에서 0% 로 되돌아가
-     * 진행이 후퇴한 것처럼 보인다. 그래서 생성 0~50%, 다운로드 50~100% 로 이어 붙인다.
-     */
-    data class Progress(val percent: Int) : CloneVoiceReadiness
 }
 
 /**
@@ -158,7 +145,7 @@ internal fun VoiceCatalogGroup(
                 row()
                 if (index != rows.lastIndex) {
                     // 이름 시작선까지 들여쓴 헤어라인 — 시트 옵션 행과 같은 문법.
-                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    WakerRowDivider(Modifier.padding(start = 16.dp))
                 }
             }
         }
@@ -300,7 +287,14 @@ internal fun VoiceProfileRow(
     onDelete: () -> Unit,
     /** 메뉴의 '이 목소리로 새 알람 만들기' — null 이면 그 행을 그리지 않는다. */
     onCreateAlarm: (() -> Unit)? = null,
-    readiness: CloneVoiceReadiness? = null,
+    /**
+     * 유료 클론 목소리의 알람 음성 준비 진행률(0~100, 서버 사전렌더 + 로컬 다운로드). null 이면 그리지 않는다(다 됐거나 모른다).
+     *
+     * 서버 생성과 로컬 다운로드는 사용자에게 두 가지 일이 아니라 "알람 음성이 준비되는 중" 하나다. 단계별로 n/21 을 따로
+     * 세면 생성이 끝나는 순간 100% 에서 0% 로 되돌아가 진행이 후퇴한 것처럼 보인다. 그래서 생성 0~50%, 다운로드 50~100% 로
+     * 이어 붙인다.
+     */
+    readinessPercent: Int? = null,
 ) {
     val isProcessing = profile.status == "processing"
     val isDeleting = profile.status == "deleting"
@@ -341,11 +335,7 @@ internal fun VoiceProfileRow(
         belowContent = {
             // 알람 음성(사전렌더 클립) 준비 상태 — 서버·로컬 둘 다 끝났으면 아무것도 표시하지 않는다.
             // 실패는 그리지 않는다 — 목소리 탭이 스스로 다시 걸고(`VoiceAutoRetry`) 그동안 '준비 중' 으로 보인다.
-            when (readiness) {
-                is CloneVoiceReadiness.Progress -> VoicePrerenderProgressLine(readiness.percent)
-
-                null -> Unit
-            }
+            readinessPercent?.let { VoicePrerenderProgressLine(it) }
         },
     )
     if (menuExpanded) {
@@ -392,7 +382,7 @@ private fun VoiceProfileMenuSheet(
                 )
             }
             WakerSheetOptionRow(
-                title = stringResource(R.string.voicesr_edit_name),
+                title = stringResource(R.string.voices_edit_name_title),
                 selected = false,
                 onClick = {
                     dismiss()

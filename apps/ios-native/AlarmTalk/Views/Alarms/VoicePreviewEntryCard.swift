@@ -23,7 +23,7 @@ enum VoicePreviewEntryGate {
 /// 알람 행 뒤, 배너 앞에 놓이는 안내 카드 — 그릴지까지 스스로 정한다(부르는 쪽은 자리와 알람 유무만 준다).
 struct VoicePreviewEntryCard: View {
     @EnvironmentObject private var auth: AuthViewModel
-    @EnvironmentObject private var socialFeatures: SocialFeatureViewModel
+    @EnvironmentObject private var billing: BillingViewModel
     @EnvironmentObject private var subscriptions: SubscriptionManager
     @EnvironmentObject private var voiceStudio: VoiceStudioViewModel
     @Environment(\.voiceAlarmTheme) private var theme
@@ -38,13 +38,9 @@ struct VoicePreviewEntryCard: View {
     private var shows: Bool {
         VoicePreviewEntryGate.shows(
             // 무료 확인은 배너와 같은 신호다 — 이번 실행의 서버·스토어 답만 센다(`ListEndBannerAd.shows` 주석).
-            confirmedFree: socialFeatures.entitlementSnapshotComplete && subscriptions.hasLoadedEntitlements
+            confirmedFree: billing.entitlementSnapshotComplete && subscriptions.hasLoadedEntitlements
                 && !subscriptions.purchaseStartedThisRun
-                && PaidVoiceGate.resolve(snapshot: PaidVoiceGate.liveSnapshot(
-                    subscriptionResponse: socialFeatures.subscription,
-                    storeTier: subscriptions.currentTier,
-                    user: auth.session?.user
-                )) == .notEntitled,
+                && PaidVoiceGate.resolve(snapshot: PaidVoiceGate.liveSnapshot(billing: billing, subscriptions: subscriptions, auth: auth)) == .notEntitled,
             // 목록은 번들 기본 목소리로 시작한다 — 비어 있지 않다고 받은 것이 아니다. 이번 실행에 서버가 확정해 준 목록만 센다.
             voicesLoaded: voiceStudio.accessibleVoicesAreAuthoritative,
             hasOwnVoice: voiceStudio.profiles.contains { $0.isSystem != true },
@@ -99,14 +95,7 @@ struct VoicePreviewEntryCard: View {
             .padding(.trailing, 4)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
-            .background(
-                theme.palette.surface,
-                in: RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
-                    .stroke(theme.palette.cardBorder, lineWidth: 1)
-            )
+            .wakerCardSurface(radius: theme.shapes.vocaCard)
             // ⚠ '화면에 보였다' 가 아니다 — 목록 끝이라 스크롤해야 보일 수 있다. 그릴 조건이 맞아 목록에 놓였다는 뜻이다.
             .onAppear { FirstRunSignals.record("voice_preview_card_offered", userID: userID) }
         }

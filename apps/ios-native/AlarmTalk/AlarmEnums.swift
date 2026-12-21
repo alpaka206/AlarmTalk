@@ -42,7 +42,7 @@ enum AlarmPlayMode: String, Codable, CaseIterable, Identifiable {
 }
 
 // MARK: - Sync State
-// Android: `AlarmEntity.kt:56-61` `AlarmSyncStates`
+// Android 짝은 없다 — 안드로이드는 이 칸을 Room 31→32 에서 지웠다(`AlarmDatabase.MIGRATION_31_32`).
 enum AlarmSyncState: String, Codable, CaseIterable {
     case localOnly = "local_only"
     case synced
@@ -51,10 +51,11 @@ enum AlarmSyncState: String, Codable, CaseIterable {
 }
 
 // MARK: - Origin
-// Android: `data/AlarmConstants.kt` 의 `AlarmOrigins`. 받은 알람 갈래(`received_remote`)는 없앴다 —
+// Android 짝은 없다 — 안드로이드는 origin 칸을 Room 31→32 에서 지웠다(`AlarmDatabase.MIGRATION_31_32`). 받은 알람 갈래(`received_remote`)는 없앴다 —
 // 남은 행은 로드할 때 내 알람으로 바뀐다(`ReceivedAlarmConversion`).
-enum AlarmOrigin: String, Codable, CaseIterable {
-    case localOwned = "local_owned"
+enum AlarmOrigin {
+    /// 이 기기에서 만든 내 알람 — 지금 남은 유일한 값이다(`LocalAlarmRecord.origin` 의 저장 글자).
+    static let localOwned = "local_owned"
 }
 
 // MARK: - Runtime State
@@ -125,9 +126,6 @@ enum SnoozeRepeatLimit: Int, Codable, CaseIterable {
     case unlimited = 0
     case three = 3
     case five = 5
-
-    static var validValues: [Int] { [three.rawValue, five.rawValue, unlimited.rawValue] }
-    static func isValid(_ value: Int) -> Bool { validValues.contains(value) }
 }
 
 // MARK: - Repeat Days
@@ -187,6 +185,8 @@ enum AlarmAudioLimits {
 /// 사라지면서 서버가 그 셋을 **400 으로 거절**하게 됐는데 iOS 만 메뉴에 계속 그리고 있었다 —
 /// 고르면 저장이 100% 실패했다. 반대로 실제로 있는 `medication`(약)은 iOS 에서 **고를 수조차
 /// 없었다.** 새 값을 늘릴 때는 반드시 `tts.ts` 의 화이트리스트부터 확인할 것.
+///
+/// 선언 순서가 곧 편집기·무료 테마 목록의 순서다(`allCases`).
 enum RandomPromptContext: String, CaseIterable, Identifiable {
     case preset
     /// 기상 인사 — 기본 목소리 전용 스톡 클립 `wake`(스펙 voice-and-message §5-4). 클론의 같은 자리는 `preset`(생성된
@@ -205,14 +205,6 @@ enum RandomPromptContext: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let defaultContext: RandomPromptContext = .preset
-    static let alarmEditorCases: [RandomPromptContext] = [
-        .preset,
-        .wake,
-        .wakeWeather,
-        .wakeFortune,
-        .cheer,
-        .medication
-    ]
 
     static func normalized(_ rawValue: String?) -> RandomPromptContext {
         switch rawValue {

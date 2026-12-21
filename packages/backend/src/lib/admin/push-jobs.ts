@@ -12,8 +12,9 @@
  *   끝에 수신 거부 방법을 붙인다(정보통신망법 제50조). 시간 밖이면 걸음이 멈추고 다음 날 이어 보낼 수 있다.
  * - 같은 기록을 두 창이 동시에 걷지 않도록 커서를 **비교 후 교체**로 넘긴다 — 진 쪽은 보내지 않는다.
  */
+import { kstHour } from '../kst';
 import type { Client } from '@libsql/client/web';
-import type { ErrorCode } from '@alarmtalk/shared';
+import { normalizeEmail, type ErrorCode } from '@alarmtalk/shared';
 import type { Env } from '../../types';
 import {
   SOCIAL_CHANNEL_ID,
@@ -32,7 +33,7 @@ import {
   type AudienceCandidate,
 } from './audience';
 
-export type PushKind = 'notice' | 'ad';
+type PushKind = 'notice' | 'ad';
 
 export const PUSH_TITLE_MAX = 50;
 export const PUSH_BODY_MAX = 240;
@@ -58,7 +59,7 @@ type PushEnv = Pick<
   | 'ADMIN_AD_PUSH_ENABLED'
 >;
 
-export interface PushCopy {
+interface PushCopy {
   kind: PushKind;
   title: string;
   body: string;
@@ -136,15 +137,12 @@ export function adPushEnabled(env: Pick<Env, 'ADMIN_AD_PUSH_ENABLED'>): boolean 
 }
 
 /** 광고인데 스위치가 꺼져 있으면 막는다 — 시험 발송과 전체 발송이 같은 문장을 쓴다. */
-export function assertAdPushAllowed(env: Pick<Env, 'ADMIN_AD_PUSH_ENABLED'>, kind: PushKind): void {
+function assertAdPushAllowed(env: Pick<Env, 'ADMIN_AD_PUSH_ENABLED'>, kind: PushKind): void {
   if (kind === 'ad' && !adPushEnabled(env)) {
     throw new AdminPushError('ADMIN_PUSH_AD_DISABLED', '광고 알림은 지금 꺼져 있어요. 서비스 안내만 보낼 수 있어요.');
   }
 }
 
-export function kstHour(nowMs: number): number {
-  return new Date(nowMs + 9 * 60 * 60 * 1000).getUTCHours();
-}
 
 export function isWithinAdHours(nowMs: number): boolean {
   const h = kstHour(nowMs);
@@ -208,7 +206,7 @@ export async function sendTestPush(
   if (copy.kind === 'ad' && !isWithinAdHours(nowMs)) {
     throw new AdminPushError('ADMIN_PUSH_OUTSIDE_AD_HOURS', '광고 알림은 오전 8시부터 오후 9시 전까지만 보낼 수 있어요.');
   }
-  const normalized = email.trim().toLowerCase();
+  const normalized = normalizeEmail(email);
   if (!normalized) throw new AdminPushError('ADMIN_PUSH_TEST_RECIPIENT_NOT_FOUND', '받을 계정의 이메일을 적어 주세요.');
   const user = await db.execute({
     sql: `SELECT id FROM users WHERE lower(email) = ? LIMIT 1`,
@@ -254,7 +252,7 @@ export async function sendTestPush(
 }
 
 /** 같은 문구의 시험 발송이 최근에 한 대 이상 닿았는가. */
-export async function hasRecentPassingTest(db: Client, copy: PushCopy, nowMs: number): Promise<boolean> {
+async function hasRecentPassingTest(db: Client, copy: PushCopy, nowMs: number): Promise<boolean> {
   const since = new Date(nowMs - TEST_VALID_MS).toISOString().replace('T', ' ').slice(0, 19);
   const res = await db.execute({
     sql: `SELECT 1 FROM admin_push_jobs
@@ -293,7 +291,7 @@ export async function createPushJob(
   return id;
 }
 
-export interface JobState {
+interface JobState {
   id: string;
   status: 'sending' | 'done' | 'canceled';
   sent: number;

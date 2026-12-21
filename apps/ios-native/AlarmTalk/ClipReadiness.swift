@@ -28,26 +28,27 @@ enum ClipReadiness {
         var isReady: Bool { expected > 0 && missing == 0 && !isRendering && !renderFailed }
     }
 
-    /// 전체 진행률(0.0~1.0). **생성과 다운로드를 합친다.**
-    ///
-    /// 아직 서버가 만들고 있는 목소리는 그 몫이 통째로 남은 것으로 센다 — 사용자에게는
-    /// '만드는 중' 도 '받는 중' 도 똑같이 기다리는 시간이다.
-    static func progress(_ voices: [VoiceProgress]) -> Double {
-        let expected = voices.reduce(0) { $0 + $1.expected }
-        guard expected > 0 else { return 1 }
-        let done = voices.reduce(0) { partial, voice in
-            // 렌더 중이면 아직 받을 수 있는 것이 없다(매니페스트에 안 올라와 있다).
-            partial + (voice.isRendering ? 0 : voice.cached)
-        }
-        return min(Double(done) / Double(expected), 1)
+    /// 전체 진행률의 퍼센트 표시용 정수(0~100). **생성과 다운로드를 합친다** — 아직 서버가 만들고 있는 목소리는
+    /// 그 몫이 통째로 남은 것으로 센다(사용자에게는 '만드는 중' 도 '받는 중' 도 똑같이 기다리는 시간이다).
+    /// 규칙은 `percent(done:total:)` 하나다.
+    static func percent(_ voices: [VoiceProgress]) -> Int {
+        let (done, expected) = counts(voices)
+        return percent(done: done, total: expected)
     }
 
-    /// 퍼센트 표시용 정수(0~100). **100% 는 진짜 다 됐을 때만** 나오게 내림한다 —
-    /// 99.6% 가 100% 로 보이면 사용자는 끝난 줄 알고 나간다.
-    static func percent(_ voices: [VoiceProgress]) -> Int {
-        let ratio = progress(voices)
-        if ratio >= 1 { return 100 }
-        return min(Int(ratio * 100), 99)
+    /// 받은 개수 / 받아야 할 개수 → 퍼센트(0~100). **100% 는 진짜 다 됐을 때만** 나오게 내림한다 —
+    /// 99.6% 가 100% 로 보이면 사용자는 끝난 줄 알고 나간다. 받아야 할 것이 없으면(0) 다 된 것이다.
+    /// 진행률을 퍼센트로 보여 주는 화면(받기·교체·알람 관문·목소리 탭)은 모두 이걸 쓴다.
+    static func percent(done: Int, total: Int) -> Int {
+        guard total > 0, done < total else { return 100 }
+        return min(max(done, 0) * 100 / total, 99)
+    }
+
+    /// 렌더 중이면 아직 받을 수 있는 것이 없다(매니페스트에 안 올라와 있다) — 그 몫은 통째로 남은 것으로 센다.
+    private static func counts(_ voices: [VoiceProgress]) -> (done: Int, expected: Int) {
+        let expected = voices.reduce(0) { $0 + $1.expected }
+        let done = voices.reduce(0) { $0 + ($1.isRendering ? 0 : $1.cached) }
+        return (done, expected)
     }
 
     static func isReady(_ voices: [VoiceProgress]) -> Bool {

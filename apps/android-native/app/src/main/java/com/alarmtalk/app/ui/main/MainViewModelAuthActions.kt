@@ -1,7 +1,6 @@
 package com.alarmtalk.app
 
 import android.app.Application
-import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
@@ -21,7 +20,7 @@ import com.alarmtalk.app.network.PasswordResetRequest
 import com.alarmtalk.app.network.RegisterRequest
 import com.alarmtalk.app.network.AlarmTalkApiClient
 import com.alarmtalk.app.network.apiErrorCode
-import com.alarmtalk.app.network.apiErrorMessage
+import com.alarmtalk.app.network.apiFailureText
 import com.alarmtalk.app.sync.RemoteAlarmSyncScheduler
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -31,7 +30,7 @@ import kotlinx.coroutines.withContext
 internal fun MainViewModel.login(email: String, password: String) {
     val normalizedEmail = email.trim()
     if (normalizedEmail.isBlank() || password.isBlank()) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_login_email_password_required)
+        message = str(R.string.msg_login_email_password_required)
         return
     }
     viewModelScope.launch {
@@ -57,11 +56,8 @@ internal fun MainViewModel.login(email: String, password: String) {
             // 문구가 아니라 이 코드를 보게 한다(`apiErrorMessage` 주석).
             val errorCode = com.alarmtalk.app.network.apiError(error).code
             loginErrorCode = errorCode
-            loginError = when (errorCode) {
-                "AUTH_INVALID_CREDENTIALS" -> app.getString(R.string.auth_error_invalid_credentials)
-                else -> com.alarmtalk.app.network.apiErrorMessage(app, errorCode)
-                    ?: userFacingError(error, app.getString(R.string.msg_login_failed))
-            }
+            // `AUTH_INVALID_CREDENTIALS` 의 문구도 공용 표(ApiErrorMessages)에 있다.
+            loginError = apiFailureText(app, error, app.getString(R.string.msg_login_failed))
         }
         authBusy = false
     }
@@ -72,7 +68,7 @@ internal fun MainViewModel.requestEmailVerification(email: String) {
     if (authBusy) return
     val normalizedEmail = email.trim().lowercase()
     if (normalizedEmail.isBlank()) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_email_required)
+        message = str(R.string.msg_email_required)
         return
     }
     viewModelScope.launch {
@@ -88,8 +84,8 @@ internal fun MainViewModel.requestEmailVerification(email: String) {
             emailCodeFieldClearTick++
             message = response.debugCode
                 ?.takeIf { BuildConfig.DEBUG && it.isNotBlank() }
-                ?.let { getApplication<android.app.Application>().getString(R.string.msg_verification_code_debug, it) }
-                ?: getApplication<android.app.Application>().getString(R.string.msg_verification_code_sent)
+                ?.let { str(R.string.msg_verification_code_debug, it) }
+                ?: str(R.string.msg_verification_code_sent)
         }.onFailure { error ->
             AlarmTalkLog.reportError("Email verification request failed", error)
             // 스낵바는 키보드에 가려 '아무 반응 없음'처럼 보인다 — 화면 인라인으로 안내한다.
@@ -99,7 +95,7 @@ internal fun MainViewModel.requestEmailVerification(email: String) {
                 authNotice = friendly
             } else {
                 registerError = friendly
-                    ?: userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_verification_code_send_failed))
+                    ?: userFacingError(error, str(R.string.msg_verification_code_send_failed))
             }
         }
         authBusy = false
@@ -148,19 +144,6 @@ private val EMAIL_CODE_REFUSAL_CODES = setOf(
  */
 internal fun isEmailCodeRefusal(errorCode: String?): Boolean = errorCode in EMAIL_CODE_REFUSAL_CODES
 
-/**
- * 인증 코드를 확인하는 세 자리(인증 확인·가입·비밀번호 재설정 확정)의 실패 문구 — 공용 표
- * (`ApiErrorMessages`)가 서버의 거절 이유를 말하고, 표에 없으면 그 화면의 폴백이다
- * (`docs/spec/error-codes.md` §4). iOS `AuthViewModel.emailCodeErrorMessage(for:fallback:)`.
- *
- * ⚠ **'인증 코드가 맞지 않아요' 를 [fallback] 으로 넘기지 말 것.** 그 문장은
- * `AUTH_EMAIL_CODE_INVALID` 일 때만 표가 말한다. 예전에는 인증 확인의 폴백이 그 문장이라 시도 상한
- * (429)도 네트워크 실패도 "틀렸다" 로 읽혔다 — 2026-10-09 prod 의 신규 가입자는 상한에 닿은 뒤에도
- * 그 말만 들었고, 다시 받으라는 말은 어디에도 없었다.
- */
-internal fun emailCodeFailureMessage(context: Context, error: Throwable, fallback: String): String =
-    apiErrorMessage(context, apiErrorCode(error)) ?: userFacingError(error, fallback)
-
 /** 코드가 거절됐으면 코드 칸을 비우라는 신호를 올린다. 거절이었는지를 돌려준다. */
 private fun MainViewModel.clearEmailCodeFieldIfRefused(error: Throwable): Boolean {
     val refused = isEmailCodeRefusal(apiErrorCode(error))
@@ -175,7 +158,7 @@ internal fun MainViewModel.confirmEmailVerification(email: String, code: String)
     if (authBusy) return
     val normalizedEmail = email.trim().lowercase()
     if (normalizedEmail.isBlank() || code.trim().length != 6) {
-        registerError = getApplication<android.app.Application>().getString(R.string.msg_verification_code_six_digits_required)
+        registerError = str(R.string.msg_verification_code_six_digits_required)
         return
     }
     viewModelScope.launch {
@@ -190,12 +173,12 @@ internal fun MainViewModel.confirmEmailVerification(email: String, code: String)
             )
         }.onSuccess {
             registerEmailVerified = normalizedEmail
-            message = getApplication<android.app.Application>().getString(R.string.msg_email_verification_completed)
+            message = str(R.string.msg_email_verification_completed)
         }.onFailure { error ->
             AlarmTalkLog.reportError("Email verification confirm failed", error)
             val app = getApplication<android.app.Application>()
-            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([emailCodeFailureMessage]).
-            registerError = emailCodeFailureMessage(app, error, app.getString(R.string.api_error_server))
+            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([apiFailureText]).
+            registerError = apiFailureText(app, error, app.getString(R.string.api_error_server))
             clearEmailCodeFieldIfRefused(error)
         }
         authBusy = false
@@ -211,11 +194,11 @@ internal fun MainViewModel.register(
     val normalizedEmail = email.trim().lowercase()
     val trimmedCode = emailVerificationCode.trim()
     if (normalizedEmail.isBlank() || password.isBlank() || trimmedCode.isBlank()) {
-        registerError = getApplication<android.app.Application>().getString(R.string.msg_register_all_fields_required)
+        registerError = str(R.string.msg_register_all_fields_required)
         return
     }
     if (registerEmailVerified != normalizedEmail) {
-        registerError = getApplication<android.app.Application>().getString(R.string.msg_register_verify_email_first)
+        registerError = str(R.string.msg_register_verify_email_first)
         return
     }
     viewModelScope.launch {
@@ -237,7 +220,7 @@ internal fun MainViewModel.register(
             registerEmailVerified = null
             recordAuthSuccess(method = "email_register")
             onSignedIn()
-            message = getApplication<android.app.Application>().getString(R.string.msg_register_success, response.user.email)
+            message = str(R.string.msg_register_success, response.user.email)
         }.onFailure { error ->
             AlarmTalkLog.reportError("Email registration failed", error)
             val app = getApplication<android.app.Application>()
@@ -246,7 +229,7 @@ internal fun MainViewModel.register(
                 authNotice = friendly
             } else {
                 registerError = friendly
-                    ?: emailCodeFailureMessage(app, error, app.getString(R.string.msg_register_failed))
+                    ?: apiFailureText(app, error, app.getString(R.string.msg_register_failed))
                 // 가입은 같은 코드를 **한 번 더** 판정한다 — 인증을 통과하고도 코드를 받은 지 10분이
                 // 지났으면 여기서 만료로 거절된다. 그때 '인증 완료' 를 내려야 코드 줄과 '다시 받기' 가
                 // 돌아온다. 안 내리면 "다시 받아 주세요" 옆에 꺼진 버튼만 남고, 그 주소로는 프로세스가
@@ -264,7 +247,7 @@ internal fun MainViewModel.requestPasswordReset(email: String) {
     if (authBusy) return
     val normalizedEmail = email.trim().lowercase()
     if (normalizedEmail.isBlank()) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_email_required)
+        message = str(R.string.msg_email_required)
         return
     }
     viewModelScope.launch {
@@ -279,11 +262,11 @@ internal fun MainViewModel.requestPasswordReset(email: String) {
             emailCodeFieldClearTick++
             message = response.debugCode
                 ?.takeIf { BuildConfig.DEBUG && it.isNotBlank() }
-                ?.let { getApplication<android.app.Application>().getString(R.string.msg_verification_code_debug, it) }
-                ?: getApplication<android.app.Application>().getString(R.string.msg_password_reset_code_sent)
+                ?.let { str(R.string.msg_verification_code_debug, it) }
+                ?: str(R.string.msg_password_reset_code_sent)
         }.onFailure { error ->
             AlarmTalkLog.reportError("Password reset request failed", error)
-            message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_verification_code_send_failed))
+            message = userFacingError(error, str(R.string.msg_verification_code_send_failed))
         }
         authBusy = false
     }
@@ -299,7 +282,7 @@ internal fun MainViewModel.verifyPasswordResetCode(email: String, code: String) 
     if (authBusy) return
     val normalizedEmail = email.trim().lowercase()
     if (normalizedEmail.isBlank() || code.trim().length != 6) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_verification_code_six_digits_required)
+        message = str(R.string.msg_verification_code_six_digits_required)
         return
     }
     viewModelScope.launch {
@@ -313,12 +296,12 @@ internal fun MainViewModel.verifyPasswordResetCode(email: String, code: String) 
             )
         }.onSuccess {
             passwordResetVerified = normalizedEmail
-            message = getApplication<android.app.Application>().getString(R.string.msg_email_verification_completed)
+            message = str(R.string.msg_email_verification_completed)
         }.onFailure { error ->
             AlarmTalkLog.reportError("Password reset code verify failed", error)
             val app = getApplication<android.app.Application>()
-            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([emailCodeFailureMessage]).
-            message = emailCodeFailureMessage(app, error, app.getString(R.string.api_error_server))
+            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([apiFailureText]).
+            message = apiFailureText(app, error, app.getString(R.string.api_error_server))
             clearEmailCodeFieldIfRefused(error)
         }
         authBusy = false
@@ -336,7 +319,7 @@ internal fun MainViewModel.confirmPasswordReset(
     val normalizedEmail = email.trim().lowercase()
     if (normalizedEmail.isBlank() || code.trim().length != 6 || newPassword.isBlank()) {
         // 재설정 화면이다 — 가입 문구("회원가입 정보를…")를 빌려 쓰지 않는다(2026-11-22, iOS 와 같은 말).
-        message = getApplication<android.app.Application>().getString(R.string.msg_reset_all_fields_required)
+        message = str(R.string.msg_reset_all_fields_required)
         return
     }
     viewModelScope.launch {
@@ -352,12 +335,12 @@ internal fun MainViewModel.confirmPasswordReset(
         }.onSuccess {
             passwordResetCodeSentTo = null
             passwordResetVerified = null
-            message = getApplication<android.app.Application>().getString(R.string.msg_password_reset_done)
+            message = str(R.string.msg_password_reset_done)
             onSuccess()
         }.onFailure { error ->
             AlarmTalkLog.reportError("Password reset confirm failed", error)
             val app = getApplication<android.app.Application>()
-            message = emailCodeFailureMessage(app, error, app.getString(R.string.msg_password_reset_failed))
+            message = apiFailureText(app, error, app.getString(R.string.msg_password_reset_failed))
             // 거절된 숫자를 칸에 남기지 않는다. 확인을 마친 뒤 10분이 지나 만료로 거절되면 '인증됨' 도 내려야
             // 코드 줄과 `다시 받기` 가 돌아온다(가입의 [register] 와 같은 이유).
             if (clearEmailCodeFieldIfRefused(error)) passwordResetVerified = null
@@ -368,31 +351,21 @@ internal fun MainViewModel.confirmPasswordReset(
 
 internal fun MainViewModel.finishGoogleLogin(idToken: String) {
     if (idToken.isBlank()) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_google_login_not_confirmed)
+        message = str(R.string.msg_google_login_not_confirmed)
         return
     }
-    viewModelScope.launch {
-        authBusy = true
-        // 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보낸다 — 늦은 폐기가 이 세션을 죽이지 않게([awaitServerSignOutCleanup]).
-        awaitServerSignOutCleanup()
-        runCatching {
-            api.loginGoogle(GoogleLoginRequest(idToken = idToken))
-        }.onSuccess { response ->
-            authSession = authSessionStore.saveGoogleSession(response)
-            recordAuthSuccess(method = "google")
-            onSignedIn()
-            message = null
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Google token exchange failed", error)
-            message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_google_login_failed))
-        }
-        authBusy = false
-    }
+    exchangeSocialToken(
+        method = "google",
+        failureReport = "Google token exchange failed",
+        failureRes = R.string.msg_google_login_failed,
+        request = { api.loginGoogle(GoogleLoginRequest(idToken = idToken)) },
+        saveSession = { response -> authSessionStore.saveGoogleSession(response) },
+    )
 }
 
 /**
  * 카카오 SDK 가 준 액세스 토큰을 우리 세션으로 바꾼다(`POST /auth/kakao`). 계정을 찾고 붙이는 판정은 서버가 한다
- * (`docs/spec/session-and-auth.md` 「카카오 로그인」). 구글 경로([finishGoogleLogin])와 같은 모양이다.
+ * (`docs/spec/session-and-auth.md` 「카카오 로그인」). 구글 경로([finishGoogleLogin])와 같은 길([exchangeSocialToken])이다.
  */
 internal fun MainViewModel.finishKakaoLogin(accessToken: String) {
     if (authBusy) return
@@ -400,20 +373,39 @@ internal fun MainViewModel.finishKakaoLogin(accessToken: String) {
         showKakaoSignInFailed()
         return
     }
+    exchangeSocialToken(
+        method = "kakao",
+        failureReport = "Kakao token exchange failed",
+        failureRes = R.string.msg_kakao_login_failed,
+        request = { api.loginKakao(KakaoLoginRequest(accessToken = accessToken)) },
+        saveSession = { response -> authSessionStore.saveKakaoSession(response) },
+    )
+}
+
+/**
+ * 외부 로그인(구글·카카오)이 준 토큰을 우리 세션으로 바꾸는 공통 길 — 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보내고
+ * (늦은 폐기가 이 세션을 죽이지 않게 — [awaitServerSignOutCleanup]), 받으면 세션을 적고 로그인 뒤처리를 한다.
+ */
+private fun MainViewModel.exchangeSocialToken(
+    method: String,
+    failureReport: String,
+    @androidx.annotation.StringRes failureRes: Int,
+    request: suspend () -> com.alarmtalk.app.network.AuthTokenResponse,
+    saveSession: (com.alarmtalk.app.network.AuthTokenResponse) -> AuthSession,
+) {
     viewModelScope.launch {
         authBusy = true
-        // 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보낸다 — 늦은 폐기가 이 세션을 죽이지 않게([awaitServerSignOutCleanup]).
         awaitServerSignOutCleanup()
         runCatching {
-            api.loginKakao(KakaoLoginRequest(accessToken = accessToken))
+            request()
         }.onSuccess { response ->
-            authSession = authSessionStore.saveKakaoSession(response)
-            recordAuthSuccess(method = "kakao")
+            authSession = saveSession(response)
+            recordAuthSuccess(method = method)
             onSignedIn()
             message = null
         }.onFailure { error ->
-            AlarmTalkLog.reportError("Kakao token exchange failed", error)
-            message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_kakao_login_failed))
+            AlarmTalkLog.reportError(failureReport, error)
+            message = userFacingError(error, str(failureRes))
         }
         authBusy = false
     }
@@ -421,7 +413,7 @@ internal fun MainViewModel.finishKakaoLogin(accessToken: String) {
 
 /** 카카오 SDK 로그인 자체가 실패했다(취소는 여기 오지 않는다 — `KakaoLoginResult.Cancelled`). */
 internal fun MainViewModel.showKakaoSignInFailed() {
-    message = getApplication<android.app.Application>().getString(R.string.msg_kakao_login_failed)
+    message = str(R.string.msg_kakao_login_failed)
 }
 
 /**
@@ -608,7 +600,7 @@ internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> U
             }
             clearSignedInSession(departingUserId = session?.user?.id)
             dismissDeleteAccount()
-            message = getApplication<android.app.Application>().getString(R.string.msg_account_deletion_requested)
+            message = str(R.string.msg_account_deletion_requested)
         } catch (error: Throwable) {
             // ⚠ **이미 탈퇴 유예면 실패가 아니다**(코덱스 #904). 다른 기기가 먼저 신청했다 — 서버는 이 기기의 세션도 끊었고
             //   푸시 등록도 지웠다. 이 흐름이 로그아웃 창(`signingOut`)을 열어 둔 채라 인터셉터의 떠나기는 그 창 때문에
@@ -622,7 +614,7 @@ internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> U
                 }
                 clearSignedInSession(departingUserId = session.user.id)
                 dismissDeleteAccount()
-                message = getApplication<android.app.Application>().getString(R.string.msg_account_deletion_requested)
+                message = str(R.string.msg_account_deletion_requested)
                 return@launch
             }
             AlarmTalkLog.reportError("Failed to request account deletion", error)
@@ -633,7 +625,7 @@ internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> U
             // 확인 창이 열린 채다 — 스낵바는 그 창의 어두운 막 아래에 깔린다. 창 안에 빨간 글자로 말한다.
             failAction(
                 SignedInAction.ACCOUNT_DELETION,
-                userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_account_deletion_request_failed)),
+                userFacingError(error, str(R.string.msg_account_deletion_request_failed)),
             )
         } finally {
             authBusy = false
@@ -689,7 +681,7 @@ internal suspend fun MainViewModel.leaveAccountForPendingDeletion(session: AuthS
     if (signingOut) return
     markSignOutInProgress()
     clearSignedInSession(departingUserId = session.user.id)
-    message = getApplication<android.app.Application>().getString(R.string.msg_account_left_pending_deletion)
+    message = str(R.string.msg_account_left_pending_deletion)
 }
 
 /**
@@ -997,7 +989,7 @@ private fun MainViewModel.handleConsentVersionMismatch(error: Throwable, action:
     val serverVersion = api.current?.toIntOrNull()
     val bundled = bundledPolicyVersion?.toIntOrNull()
     if (serverVersion != null && bundled != null && serverVersion <= bundled) {
-        failAction(action, getApplication<android.app.Application>().getString(R.string.msg_consent_record_failed))
+        failAction(action, str(R.string.msg_consent_record_failed))
         return true
     }
     consentUnsupported = true
@@ -1049,7 +1041,7 @@ internal fun MainViewModel.submitConsents(agreedOptional: Set<String>) {
     val collect = consentCollect.ifEmpty { SIGNUP_REQUIRED_CONSENT_TYPES }
         .filter { it in KNOWN_CONSENT_TYPES }
     if (collect.isEmpty()) {
-        message = getApplication<android.app.Application>().getString(R.string.msg_consent_update_required)
+        message = str(R.string.msg_consent_update_required)
         return
     }
     // 이 요청을 시작한 계정. 응답이 오는 사이 401 로 세션이 끊기고 다른 계정이 로그인해도
@@ -1089,7 +1081,7 @@ internal fun MainViewModel.submitConsents(agreedOptional: Set<String>) {
             needsConsent = false
             // 동의 전에 거절된 요청이 남긴 '필수 동의가 필요해요' 안내는 이제 낡았다 — 방금 동의한 사람에게 홈에서
             // 오류처럼 한 번 더 보였다(2026-12-14 실기기). 다른 안내는 건드리지 않는다.
-            if (message == getApplication<android.app.Application>().getString(R.string.r3misc_consent_required)) {
+            if (message == str(R.string.r3misc_consent_required)) {
                 message = null
             }
             // 방금 받은 유형은 더 받을 게 없다. 비우지 않으면 showConsentScreen 이 계속 true 라
@@ -1116,7 +1108,7 @@ internal fun MainViewModel.submitConsents(agreedOptional: Set<String>) {
             if (handleConsentVersionMismatch(error, SignedInAction.CONSENT)) return@onFailure
             failAction(
                 SignedInAction.CONSENT,
-                userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_consent_record_failed)),
+                userFacingError(error, str(R.string.msg_consent_record_failed)),
             )
         }
         authBusy = false
@@ -1190,7 +1182,7 @@ internal fun MainViewModel.submitVoiceConsents() {
             // 시트(자기 창)가 열린 채다 — 스낵바는 그 아래에 깔린다. 시트 안에 빨간 글자로 말한다.
             failAction(
                 SignedInAction.SENSITIVE_CONSENT,
-                userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_consent_record_failed)),
+                userFacingError(error, str(R.string.msg_consent_record_failed)),
             )
         }
     }
@@ -1323,7 +1315,7 @@ private fun MainViewModel.sendMarketingConsent(agreed: Boolean, rollbackTo: Bool
                     // 스위치 바로 아래에 빨간 글자로 말한다(동의 내역 화면) — 스낵바는 화면 위쪽에 잠깐 떴다 사라진다.
                     failAction(
                         SignedInAction.MARKETING,
-                        userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_marketing_consent_update_failed)),
+                        userFacingError(error, str(R.string.msg_marketing_consent_update_failed)),
                     )
                 }
             }
@@ -1354,7 +1346,7 @@ private fun MainViewModel.sendMarketingConsent(agreed: Boolean, rollbackTo: Bool
  */
 internal suspend fun MainViewModel.withdrawVoiceBiometricConsent(): Boolean {
     val session = authSession ?: run {
-        message = getApplication<android.app.Application>().getString(R.string.msg_login_required_to_use)
+        message = str(R.string.msg_login_required_to_use)
         return false
     }
     clearActionError(SignedInAction.WITHDRAWAL)
@@ -1379,7 +1371,7 @@ internal suspend fun MainViewModel.withdrawVoiceBiometricConsent(): Boolean {
         AlarmTalkLog.reportError("Failed to resolve owned voices before consent withdrawal", error)
         failAction(
             SignedInAction.WITHDRAWAL,
-            userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_voice_consent_withdraw_failed)),
+            userFacingError(error, str(R.string.msg_voice_consent_withdraw_failed)),
         )
         return false
     }
@@ -1440,7 +1432,7 @@ internal suspend fun MainViewModel.withdrawVoiceBiometricConsent(): Boolean {
                 // 철회 버튼 아래에 빨간 글자로 말한다(동의 내역 화면).
                 failAction(
                     SignedInAction.WITHDRAWAL,
-                    userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_voice_consent_withdraw_failed)),
+                    userFacingError(error, str(R.string.msg_voice_consent_withdraw_failed)),
                 )
                 false
             },
@@ -1449,7 +1441,7 @@ internal suspend fun MainViewModel.withdrawVoiceBiometricConsent(): Boolean {
 }
 
 internal fun MainViewModel.showGoogleSetupRequired() {
-    message = getApplication<android.app.Application>().getString(R.string.r3misc_google_signin_unavailable)
+    message = str(R.string.r3misc_google_signin_unavailable)
 }
 
 internal fun MainViewModel.showGoogleSignInFailed(reason: String) {
@@ -1697,7 +1689,7 @@ internal fun MainViewModel.responseStillBelongsToRequester(
 /** 로그인 세션이 없으면 [messageRes] 를 띄우고 null — 액션 함수 첫 줄의 `?: return` 가드다. */
 internal fun MainViewModel.sessionOrMessage(@StringRes messageRes: Int): AuthSession? =
     authSession ?: run {
-        message = getApplication<Application>().getString(messageRes)
+        message = str(messageRes)
         null
     }
 

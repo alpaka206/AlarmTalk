@@ -46,3 +46,14 @@ export function logRouteError(c: Context<any>, err: unknown): void {
   // 한 번 더 올리지 않도록 표시해 둔다 — 같은 사고가 Sentry 에 둘로 보이면 세는 게 틀어진다.
   c.set('errorReported', true);
 }
+
+/**
+ * 던져진 것의 이름만 — 로그에는 메시지 대신 이걸 싣는다(전사 원문·제공자 응답 본문·주소가 메시지에 실릴 수 있다).
+ * 이름이 없으면 `typeof`(예: `string`).
+ */
+export function errorName(err: unknown): string {
+  if (typeof err === 'object' && err !== null && 'name' in err) {
+    return String((err as { name: unknown }).name);
+  }
+  return typeof err;
+}

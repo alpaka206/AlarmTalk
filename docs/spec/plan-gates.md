@@ -119,7 +119,7 @@ iOS 를 안드로이드(`editorVisibleVoiceProfiles`)에 맞췄다(`AlarmEditorS
 - **진입 갱신** — 탭·화면에 들어갈 때. 같은 계정의 **완결된** 갱신이 같은 앱 진입 안에서
   **60초** 안에 있었으면 다시 받지 않는다. 알람·목소리·더보기 탭과 화면(편집기·이용권)이
   모두 같은 창을 본다. 알람 탭은 **이용권만** 다시 받는다(홈의 머리 카드가 쓴다 — 안드로이드 `refreshBilling`,
-  iOS `socialFeatures.refreshOnEntry`). (2026-10-29 전 iOS 알람 탭은 이 창이 아니라 알람 올리기를 돌았다 — 아래.)
+  iOS `billing.refreshOnEntry`). (2026-10-29 전 iOS 알람 탭은 이 창이 아니라 알람 올리기를 돌았다 — 아래.)
   - ⚠ **목소리 탭의 진입 갱신은 빼지 말 것**(2026-08-24 실기기). 예전에는 목소리 탭이 앱
     시작의 캐시 스냅샷에만 기대, 다른 기기에서 플랜이 바뀌면 유료 사용자가 '추가' 를
     눌렀는데 이용권 안내 모달이 떴다. 창은 그 낡음을 60초 이하로 묶을 뿐 없애지 않는다.
@@ -157,7 +157,7 @@ iOS 를 안드로이드(`editorVisibleVoiceProfiles`)에 맞췄다(`AlarmEditorS
 - 결제 전 조회 수위와 계정 요청 표(순번)는 **보내기 전에** 뜬다 — 구독 읽기와 `/auth/me` 가 맨
   처음에 출발하므로, 그 뒤에 성공한 결제 전 조회·뒤에 보낸 계정 요청의 답을 이 회차가 되돌리지 못한다.
 - 구독 조회가 실패하면 `/auth/me` 의 답은 **세션의 plan 으로만** 쓴다 — 이미 나간 계정 요청의 결과를 버리지
-  않는다(코덱스 #827, iOS `SocialFeatureViewModel.refreshAll` → `onFreshPlan`). 권한 스냅샷에는 쓰지 않고(구독 없는 반쪽
+  않는다(코덱스 #827, iOS `BillingViewModel.refreshAll` → `onFreshPlan`). 권한 스냅샷에는 쓰지 않고(구독 없는 반쪽
   스냅샷 금지) 토큰도 굴리지 않는다 — 무상태 JWT 라 지금 토큰이 그대로 유효하다([`session-and-auth.md`](session-and-auth.md)).
 
 ## 신규 1개월 무료 — **스토어 무료 체험** (2026-10-26)
@@ -262,7 +262,7 @@ iOS 를 안드로이드(`editorVisibleVoiceProfiles`)에 맞췄다(`AlarmEditorS
 | --- | --- | --- | --- |
 | 세 상태 열거 | `VoiceGateReason` (`ui/editor/AlarmEditorScreen.kt`) | `PlanAccess` (`Views/Editor/AlarmEditorSheet.swift`) | — |
 | 게이트 표시(비로그인·유료 갈래는 두 앱이 §1 의 표와 다르다 — 같은 절의 '지금 구현' 표) | `PlanGateDialog` (`ui/components/PlanGateDialog.kt`) | 내용 `showVoicePlanLockedAlert` (`AlarmEditorSheet.swift`) → 그리기 `VoicePlanGateAlert` | — |
-| 유료 판정 — **유일 출처** | `resolvePaidVoiceAccess` (`ui/util/PlatformAndLabelUtils.kt`) | `PaidVoiceGate.resolve` | `hasPersonalVoiceAccess`(`routes/billing-helpers.ts`) |
+| 유료 판정 — **유일 출처** | `resolvePaidVoiceAccess` (`ui/util/PlatformAndLabelUtils.kt`) | `PaidVoiceGate.resolve` | `hasPersonalVoiceAccess`(`lib/billing-helpers.ts`) |
 | 판정 소비 — 표시·게이트 | `MainViewModel.isPaidVoiceEntitledOptimistic` | `PlanTier.bestKnown`(보류면 남은 행으로 등급을 올리지 않는다) | — |
 | 판정 소비 — 되돌릴 수 없는 잠금 | `MainViewModel.isDefinitelyFreePlan` · 갈래 `foregroundPlanLockAction`(`ui/billing/ForegroundPlanLock.kt`) | `AlarmTalkApp.applyFreePlanVoiceLockIfNeeded` | — |
 | 게이트에 코드 입력 없음(§2 — 결제 쪽 액션은 '이용권 보기' 하나) | `PlanGateDialog` 의 액션 두 개(입력 슬롯 없음) — 회귀 `GiftCodeRemovalTest`. CI 검사 (e) 가 `PlanGateDialog.kt` 전체에서 입력 칸·코드 등록 이름을 막는다 | `VoicePlanGateAlert`(편집기) · `VoiceProfileManagementPanel` 의 `planGateOpen` 알럿(목소리 탭) · 문구 `PaidGateCopy`. CI 검사 (e) 가 앞의 파일 전체와 뒤의 알럿 블록을 막는다 | — |
@@ -270,15 +270,15 @@ iOS 를 안드로이드(`editorVisibleVoiceProfiles`)에 맞췄다(`AlarmEditorS
 | 코드 칸 없음 — 앱 어디에도(더보기의 '초대 코드 등록' 도 지웠다, 2026-10-20) · 옛 앱의 등록 라우트도 지웠다(2026-10-26) | 더보기에 코드 등록 행이 없다(`ui/home/HomeComponents.kt`) | 더보기에 코드 등록 행이 없다(`MenuView`) | 라우트 없음 — 없는 경로는 404 `NOT_FOUND`(`index.ts` 의 `app.notFound`) — 회귀 `test/old-app-compat.test.ts` |
 | 파는 상품은 개인 월간 구독 하나(코드를 발급하는 1회성·소모성 상품 없음 · 커플·가족 상품 없음) | `PlayBillingProducts.all`(`billing/PlayBillingManager.kt`) | `SubscriptionProduct`(`Services/IAP/SubscriptionProduct.swift`) · `Configuration/StoreKitConfiguration.storekit` | `APPLE_PRODUCT_TO_PLAN_KEY`(`lib/apple-storekit.ts`) · `googlePlanKeyFromProductId`(`lib/play-subscriptions.ts`) — `personal_monthly` 하나, 목록 밖 상품은 400 `UNKNOWN_PRODUCT` |
 | 강제 — 무엇이 막는가(CI lint 는 필수 체크, 두 앱의 단위 테스트는 각 빌드 워크플로 — 필수 체크가 아니다) | CI lint `scripts/check-paid-unlock-codes.py` 의 (a) 화면 문구·(b) 코드·(e) 게이트 모양 + 단위 테스트 `GiftCodeRemovalTest`(`android-build.yml`) | 같은 검사의 (a)·(b)·(e) + 단위 테스트 `GiftRemovalTests`(`ios-build.yml`) | 같은 검사의 (b) 코드·라우트 경로·(d) 초대 코드 형식이 남지 않았는지 + `gift-codes-retired.test.ts`·`code.test.ts`(필수 `test` 잡). 스토어 문구 원본은 같은 검사의 (c) |
-| 구독 조회 | `subscriptionResponse` | `socialFeatures.subscription` | `routes/billing-query.ts` |
-| 진입 갱신 — 목소리·이용권(완결된 갱신만 · 60초 · 같은 계정·같은 앱 진입 · 보낼 때 적는다) | `ui/app/AlarmTalkApp.kt` 의 `lastTabRefreshAt`(키는 `tab to sessionEffectKey` — 계정 + 세션 세대라 규칙과 같다. ⚠ 표를 갱신 **전에** 적는다 — 실패 뒤 재시도 규칙은 아직 다르다) | `EntryRefreshFreshness` · `SocialFeatureViewModel.refreshOnEntry` · `VoiceStudioViewModel.refreshOnEntry` — 부르는 자리 `MainTabsView.refreshForSelectedTab`(알람 — 이용권만 · 목소리·더보기)·`MainTabsView.refreshAll`·`AlarmEditorSheet`·`BillingPanel` | — |
-| 알람 탭 진입 = 이용권만(알람 올리기 없음 — 2026-10-29 iOS 의 알람 탭 동기화 스로틀 `AlarmTabSyncThrottle`·`tabRefreshThrottleKey` 를 지웠다) | 같은 `lastTabRefreshAt` 의 `NativeTab.Alarms` → `refreshBilling`(+ 매니페스트 `loadStockClips(ManifestNeed.RECENT)`) | `MainTabsView.refreshForSelectedTab` 의 `.alarms` → `alarmKit.refreshAuthorizationState` · `socialFeatures.refreshOnEntry`(위 행의 창) | — |
-| 쓰기·푸시 뒤 이용권 + plan(`/auth/me` 한 번 — 끝까지 못 가면 사용자 새로고침) | — | `SocialFeatureViewModel.refreshAllThenUserIfIncomplete` — 부르는 자리 `plan_changed`(`AlarmTalkApp` 의 `onPlanChanged`)·`BillingPanel` 의 구매·복원·구독 관리 시트 닫힘. 해지는 `BillingPanel.startCancel` 이 같은 규칙을 직접 본다(`entitlementSnapshotComplete` — 2026-11-22 전에는 해지 뒤 `/auth/me` 를 언제나 한 번 더 불렀다) | — |
-| 이용권 새로고침의 조회는 한꺼번에(쓰는 순서·가드는 그대로 · 수위·계정 표는 보내기 전에) | `MainViewModelBillingActions.refreshBillingData`(구독 하나) | `SocialFeatureViewModel.refreshAll`(`async let`); 회귀 `EntryRefreshFreshnessTests`(두 조회가 한꺼번에·표는 보내기 전에·구독 실패에도 계정 답을 이 진입의 결과로) | — |
+| 구독 조회 | `subscriptionResponse` | `billing.subscription` | `routes/billing-query.ts` |
+| 진입 갱신 — 목소리·이용권(완결된 갱신만 · 60초 · 같은 계정·같은 앱 진입 · 보낼 때 적는다) | `ui/app/AlarmTalkApp.kt` 의 `lastTabRefreshAt`(키는 `tab to sessionEffectKey` — 계정 + 세션 세대라 규칙과 같다. ⚠ 표를 갱신 **전에** 적는다 — 실패 뒤 재시도 규칙은 아직 다르다) | `EntryRefreshFreshness` · `BillingViewModel.refreshOnEntry` · `VoiceStudioViewModel.refreshOnEntry` — 부르는 자리 `MainTabsView.refreshForSelectedTab`(알람 — 이용권만 · 목소리·더보기)·`MainTabsView.refreshAll`·`AlarmEditorSheet`·`BillingPanel` | — |
+| 알람 탭 진입 = 이용권만(알람 올리기 없음 — 2026-10-29 iOS 의 알람 탭 동기화 스로틀 `AlarmTabSyncThrottle`·`tabRefreshThrottleKey` 를 지웠다) | 같은 `lastTabRefreshAt` 의 `NativeTab.Alarms` → `refreshBilling`(+ 매니페스트 `loadStockClips(ManifestNeed.RECENT)`) | `MainTabsView.refreshForSelectedTab` 의 `.alarms` → `alarmKit.refreshAuthorizationState` · `billing.refreshOnEntry`(위 행의 창) | — |
+| 쓰기·푸시 뒤 이용권 + plan(`/auth/me` 한 번 — 끝까지 못 가면 사용자 새로고침) | — | `BillingViewModel.refreshAllThenUserIfIncomplete` — 부르는 자리 `plan_changed`(`AlarmTalkApp` 의 `onPlanChanged`)·`BillingPanel` 의 구매·복원·구독 관리 시트 닫힘. 해지는 `BillingPanel.startCancel` 이 같은 규칙을 직접 본다(`entitlementSnapshotComplete` — 2026-11-22 전에는 해지 뒤 `/auth/me` 를 언제나 한 번 더 불렀다) | — |
+| 이용권 새로고침의 조회는 한꺼번에(쓰는 순서·가드는 그대로 · 수위·계정 표는 보내기 전에) | `MainViewModelBillingActions.refreshBillingData`(구독 하나) | `BillingViewModel.refreshAll`(`async let`); 회귀 `EntryRefreshFreshnessTests`(두 조회가 한꺼번에·표는 보내기 전에·구독 실패에도 계정 답을 이 진입의 결과로) | — |
 | 이용권 화면 — 카드는 언제나(폴백 가격) · 화면에 들어올 때 상품 다시 받기 · 시작 버튼은 늘 눌리고 누를 때 상품을 다시 받는다 | `ui/billing/BillingPanels.kt` 의 `SubscriptionPanel`(`planPriceLabel`) · `MainViewModelBillingActions.reloadPlayProducts` ← `AlarmTalkApp` 의 `NativeTab.Billing` 진입 · `billing/PlayBillingManager.kt` 의 `launchPurchase`(캐시에 없으면 조회) | `Views/Settings/BillingPanel.swift` 의 `beginPurchase`(상품이 없으면 `fetchProducts` → 그래도 없으면 `PurchaseBlockReason.loadFailed`) · `Views/Settings/BillingPanelComponents.swift` 의 `PlanPurchaseButton`·`FallbackPlanPrice` | `plans.price_krw`(폴백 숫자의 출처) |
-| 바쁨 하나(시작·복원·해지를 함께 잠근다 · 스피너 없음) | `MainViewModel.billingBusy` | `BillingPanel.billingBusy`(`billingTaskInFlight`·`socialFeatures.isBusy`·`subscriptions.isPurchasing`) | — |
+| 바쁨 하나(시작·복원·해지를 함께 잠근다 · 스피너 없음) | `MainViewModel.billingBusy` | `BillingPanel.billingBusy`(`billingTaskInFlight`·`billing.isBusy`·`subscriptions.isPurchasing`) | — |
 | 플러스 카드 상태 줄 | `SubscriptionPanel` 의 `currentStatusText`(`billing_status_*`) | `BillingPanel.currentStatusText`·`subscriptionStatusText` ← `BillingSubscription.cancelAtPeriodEnd`·`BillingSubscriptionResponse.nextPlan`; 회귀 `PurchaseBlockReasonTests` | `GET /billing/subscription` 의 `cancel_at_period_end`·`next_plan` |
-| 결과는 위쪽 안내(결제·복원·해지·조회 실패 · 사용자가 닫은 결제는 말하지 않음 · 배경 재동기화 실패는 띄우지 않음) | `MainViewModel.message` → `TopMessageHost`(종류 `ui/app/SnackbarSeverity.kt`) | `BillingPanel` 의 `toast` → `.authToast(style:)`(`AuthToastStyle`) ← `PurchaseResult.userMessage`·`RestoreResult.userMessage`·`SocialFeatureViewModel.CancelOutcome`·`SocialFeatureViewModel.refreshFailureMessage`; 회귀 `SubscriptionManagerTests`·`BillingLocalizationTests` | — |
+| 결과는 위쪽 안내(결제·복원·해지·조회 실패 · 사용자가 닫은 결제는 말하지 않음 · 배경 재동기화 실패는 띄우지 않음) | `MainViewModel.message` → `TopMessageHost`(종류 `ui/app/SnackbarSeverity.kt`) | `BillingPanel` 의 `toast` → `.authToast(style:)`(`AuthToastStyle`) ← `PurchaseResult.userMessage`·`RestoreResult.userMessage`·`BillingViewModel.CancelOutcome`·`BillingViewModel.refreshFailureMessage`; 회귀 `SubscriptionManagerTests`·`BillingLocalizationTests` | — |
 | 복원 — 서버가 확인해야 성공 · '없음' 과 '못 물었다' 를 가른다 | `PlayBillingManager.restorePurchases`(못 물으면 null) → `restoreResultMessageRes` · 보낸 것은 `confirmGooglePurchase`(`UserRestore`); 회귀 `BillingParityRulesTest` | `SubscriptionManager.restorePurchases`(`RestoreResult` — `.restored`·`.nothingToRestore`·`.cancelled`·`.failure`, 다른 계정 표식도 보낸다 → `syncWithBackend`) → `BillingPanel.restorePurchases` | `POST /billing/google/confirm`·`POST /billing/apple/confirm` |
 | 다른 스토어 갱신 — 누를 때·결제 직전 알럿 | `ui/billing/BillingPanels.kt` 의 `otherStoreOwnsRenewal` → `CrossStoreRenewalBlockDialog`(누를 때 `showCrossStoreBlock` · 결제 직전 `crossStoreRenewalBlocked` → `MainViewModel.billingCrossStoreBlockOpen`) | `BillingPanel.presentPurchaseConfirmation`·`confirmAndPurchase` → `purchaseBlock`(`playOwnsRenewal` · 조회 실패 `loadFailed`) | `store_renewal_providers` |
 | 해지 알럿의 날짜 "M월 d일" | `ui/billing/BillingPanelHelpers.kt` 의 `formatPassDay`(← `formatMonthDay`); 회귀 `BillingParityRulesTest` | `Views/Settings/BillingPanelComponents.swift` 의 `formatPassDay`(`.dateTime.month(.wide).day()`) | — |
@@ -362,7 +362,8 @@ iOS 1.2.11(빌드 8)이 App Store 심사 지침 **3.1.1**("인앱 결제가 아�
   - 발급한 코드 목록(`GET /billing/vouchers`)과 공유할 코드(`POST /billing/vouchers/family-share`)는 INV- 만 돌려줬다
     — 옛 GIFT- 행이 남아 있어도 옛 앱의 목록·공유 화면에 나오지 않았다(2026-10-14 2차). 2026-10-20 부터 목록은 언제나
     빈 배열이고 공유 라우트는 없다.
-  - dev 스텁 `POST /billing/checkout` 의 `gift: true` 는 400 `INVALID_REQUEST` 다. 운영자가 코드를 찍어 내던 dev 라우트
+  - dev 스텁 `POST /billing/checkout`(그 `gift: true` 는 400 `INVALID_REQUEST` 였다)은 2026-12-18 에 통째로 지웠다 —
+    테스트 계정의 이용권은 `packages/backend/scripts/apply-dev-plan.ts` 로 준다. 운영자가 코드를 찍어 내던 dev 라우트
     `POST /billing/test-codes` 는 지웠다(그 코드는 주인 구독이 없어 등록조차 안 됐고, 되게 고치면 운영자 코드로 이용권을
     여는 1.2.11 반려의 모양이 된다). 에러 코드 `FORBIDDEN`·`INVALID_COUNT`·`INVALID_DAYS` 는 그 라우트만 냈다.
   - 에러 코드 `GIFT_PERSONAL_ONLY`·`INVALID_GIFT_PLAN` 과, 선물 확정 갈래만 내던 `PURCHASE_NOT_COMPLETED` 는
@@ -414,8 +415,7 @@ iOS 1.2.11(빌드 8)이 App Store 심사 지침 **3.1.1**("인앱 결제가 아�
     ⚠ 관계 라벨의 '가족'(목소리 등록의 관계·호칭)은 막지 않는다 — 막는 것은 이용권 이름이다.
   - **두 앱의 단위 테스트**: Android `GiftCodeRemovalTest`(`android-build.yml`), iOS `GiftRemovalTests`(`ios-build.yml`).
     둘 다 필수 체크가 아니다.
-  - 못 보는 것: 심사 노트와 App Store '이 버전의 새로운 기능' 의 실제 입력값(저장소 밖) — 제출 전에 사람이 읽는다
-    (`docs/qa/dev-test-handoff.md`).
+  - 못 보는 것: 심사 노트와 App Store '이 버전의 새로운 기능' 의 실제 입력값(저장소 밖) — 제출 전에 사람이 읽는다.
 
 ## 커플·가족 이용권 — **폐지** (2026-10-20)
 
@@ -526,7 +526,7 @@ iOS 1.2.11(빌드 8)이 App Store 심사 지침 **3.1.1**("인앱 결제가 아�
 | 규칙 | 백엔드 | 안드로이드 | iOS |
 | --- | --- | --- | --- |
 | 상품 매핑 = `personal_monthly` 하나 | `APPLE_PRODUCT_TO_PLAN_KEY`(`lib/apple-storekit.ts`) · `googlePlanKeyFromProductId`(`lib/play-subscriptions.ts`) — 목록 밖은 400 `UNKNOWN_PRODUCT` | `PlayBillingProducts.all`(`billing/PlayBillingManager.kt`) | `SubscriptionProduct`(`Services/IAP/SubscriptionProduct.swift`) · `Configuration/StoreKitConfiguration.storekit` |
-| 옛 앱 호환 응답(상태 없음 · DB 를 보지 않음) — 그룹·공유·받은 알람 조회와 `POST /code/register` 는 2026-10-26 에 지웠다(404 `NOT_FOUND`, 위 「옛 앱에 남겼던 응답」) | 남은 것: `routes/alarm-mutation.ts`(`POST /`·`PATCH /:id`·`DELETE /:id` — 2026-10-29 부터 저장 없이 되돌려 준다 · `target_user_id` 의 403, [alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」) — 회귀 `test/alarm-compat.test.ts`·`test/old-app-compat.test.ts` | 부르지 않는다 | 부르지 않는다 |
+| 옛 앱 호환 응답(상태 없음 · DB 를 보지 않음) — 그룹·공유·받은 알람 조회와 `POST /code/register` 는 2026-10-26 에 지웠다(404 `NOT_FOUND`, 위 「옛 앱에 남겼던 응답」) | 남은 것 없음 — 옛 앱의 알람 올리기(`POST/PATCH/DELETE /alarm`)도 1.3 강제 업데이트 뒤 지웠다(404, [alarm-lifecycle.md](alarm-lifecycle.md) 「서버에는 알람이 없다」) — 회귀 `test/old-app-compat.test.ts` | 부르지 않는다 | 부르지 않는다 |
 | 서버 표·컬럼 삭제(원자적 하나) | `lib/migrations.ts` #131 `drop-couple-family-plans` — 회귀 `test/migrations.test.ts` | — | — |
 | 개인 경로의 그룹 문장 제거(같은 배포) | `lib/store-billing.ts`(같은 플랜 갱신) · `lib/billing-cancel.ts`(해지 행 문장 · 무료 강등) · `routes/voice-profile.ts`(목소리 삭제) · `lib/voice-slots.ts` | — | — |
 | 목소리·문구 접근 = 내 문구(내 목소리·시스템 목소리) 또는 시스템 스톡 프리셋 | `routes/tts.ts` 의 `GET /messages/:id/audio`·`findUsableVoiceProfile` — 2026-10-29 부터 유일한 판정(알람 쓰기 쪽 짝 `messageBelongsToCaller`·`voiceProfileBelongsToCaller` 는 서버 알람 사본과 함께 지웠다) | — | — |

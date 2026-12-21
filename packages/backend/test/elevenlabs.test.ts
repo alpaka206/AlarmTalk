@@ -31,27 +31,6 @@ function errorResponse(status: number, body: string) {
 describe('ElevenLabsClient', () => {
   const client = new ElevenLabsClient('test-api-key-123');
 
-  describe('listVoices', () => {
-    it('올바른 URL + 헤더로 요청', async () => {
-      mockFetch.mockResolvedValueOnce(okJson({ voices: [{ voice_id: 'v1', name: 'Test' }] }));
-
-      const result = await client.listVoices();
-
-      expect(mockFetch).toHaveBeenCalledOnce();
-      const [url, opts] = mockFetch.mock.calls[0];
-      expect(url).toBe('https://api.elevenlabs.io/v1/voices');
-      expect(opts.headers['xi-api-key']).toBe('test-api-key-123');
-      expect(result.voices).toHaveLength(1);
-      expect(result.voices[0].voice_id).toBe('v1');
-    });
-
-    it('API 에러 시 예외 발생', async () => {
-      mockFetch.mockResolvedValueOnce(errorResponse(401, 'Unauthorized'));
-
-      await expect(client.listVoices()).rejects.toThrow('ElevenLabs API error 401: Unauthorized');
-    });
-  });
-
   describe('textToSpeech', () => {
     it('eleven_v4_turbo 에 stability·similarity_boost 두 값만 보낸다', async () => {
       mockFetch.mockResolvedValueOnce(okArrayBuffer());

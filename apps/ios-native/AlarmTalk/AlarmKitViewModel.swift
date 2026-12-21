@@ -218,7 +218,7 @@ final class AlarmKitViewModel: ObservableObject {
     /// 임의로 잘라 무슨 말인지도 알 수 없다. 문구는 Live Activity 가 따옴표로 보여 준다
     /// (`AlarmLiveActivity.swift`). 알럿이 말할 것은 **어느 알람인가**다.
     nonisolated static func alertTitle(for record: LocalAlarmRecord) -> String {
-        let time = "\(record.meridiemLabel) \(record.clockLabel12h)"
+        let time = AlarmClockLabel.full(hour: record.hour, minute: record.minute)
         // 기본 이름("알람")은 이름이 없는 것으로 본다 — `AlarmDefaultLabel`.
         guard let label = AlarmDefaultLabel.custom(record.label) else { return time }
         return "\(time) · \(label)"
@@ -401,6 +401,8 @@ final class AlarmKitViewModel: ObservableObject {
                             }
                         }
                     }
+                    // 다음에 앱을 열면 한 번 묻는다('어땠어요?') — 디스크에 한 줄만 적는다.
+                    RingFeedbackStore().markRang()
                     UsageEventQueue.shared.record(
                         .alarmRang,
                         alarmID: record.id,
@@ -485,7 +487,33 @@ final class AlarmKitViewModel: ObservableObject {
             if let readScheduledIDs { liveIDs = try readScheduledIDs() }
             else { liveIDs = Set(try AlarmManager.shared.alarms.map(\.id)) }
         } catch { return 0 }
+        // ⚠ **여기서 `statusMessage` 를 세우지 않는다.** 이 sweep 는 앱을 열 때마다 도는데, 사용자가 시킨 적 없는
+        // 실패를 매번 알리면 그 문구가 소음이 된다. 못 끊은 것은 목록에 그대로 두어 다음 기회에 다시 시도한다.
+        return cancelPendingHandles(
+            pending,
+            liveIDs: liveIDs,
+            cancel: { uuid in
+                if let cancelAlarm { try cancelAlarm(uuid) }
+                else { try AlarmManager.shared.cancel(id: uuid) }
+            },
+            store: store
+        ).cleared
+    }
+
+    /// 회수 목록의 UUID 들을 끊는다 — 전경 sweep(`retryPendingCancellations`)와 목소리 회수 확정
+    /// (`releaseOwedHandles`)이 같은 판정을 쓴다. UUID 로 읽히지 않으면 취소할 방법이 없어 목록에서만 지우고,
+    /// `liveIDs` 를 읽었으면 OS 에 이미 없는 것(사용자가 지웠거나 발화 후 사라졌다)은 끝난 것으로 센다.
+    /// 끝난 것은 목록에서 지우고 그 손잡이를 가리키던 행을 정리한다(`applyResolvedCancellations`).
+    ///
+    /// - Returns: 끊었거나 OS 에 없다고 확인한 수(`cleared` — 읽히지 않는 UUID 는 세지 않는다), 못 끊은 수(`failed`).
+    private func cancelPendingHandles(
+        _ raws: some Sequence<String>,
+        liveIDs: Set<UUID>?,
+        cancel: (UUID) throws -> Void,
+        store: LocalAlarmStore
+    ) -> (cleared: Int, failed: Int) {
         var cleared = 0
+        var failed = 0
         // 이번 회차에 **끝난** UUID 들(끊었거나, OS 에 이미 없다고 확인했거나).
         var resolved: Set<String> = []
         // ⚠ **출처는 지우기 전에 담아 둔다.** `remove` 가 출처 기록도 함께 지우므로,
@@ -496,27 +524,24 @@ final class AlarmKitViewModel: ObservableObject {
             PendingAlarmCancellationStore.remove(raw)
             resolved.insert(raw)
         }
-        for raw in pending {
+        for raw in raws {
             guard let uuid = UUID(uuidString: raw) else {
                 // UUID 로 읽히지 않으면 취소할 방법이 없다 — 붙들고 있을 이유도 없다.
                 markResolved(raw)
                 continue
             }
-            if !liveIDs.contains(uuid) {
+            if let liveIDs, !liveIDs.contains(uuid) {
                 // OS 에 이미 없다(사용자가 지웠거나 발화 후 사라졌다).
                 markResolved(raw)
                 cleared += 1
                 continue
             }
             do {
-                if let cancelAlarm { try cancelAlarm(uuid) }
-                else { try AlarmManager.shared.cancel(id: uuid) }
+                try cancel(uuid)
                 markResolved(raw)
                 cleared += 1
             } catch {
-                // ⚠ **여기서 `statusMessage` 를 세우지 않는다.** 이 sweep 는 앱을 열 때마다
-                // 도는데, 사용자가 시킨 적 없는 실패를 매번 알리면 그 문구가 소음이 된다.
-                // 목록에 그대로 두어 다음 기회에 다시 시도한다.
+                failed += 1
             }
         }
         // 끝난 UUID 를 가리키던 손잡이를 비운다.
@@ -528,7 +553,7 @@ final class AlarmKitViewModel: ObservableObject {
         // 안전판은 `enabled` 가 아니라 **UUID 일치**다: 그 사이 새 UUID 로 다시 예약된
         // 행이라면 값이 달라 여기 걸리지 않는다.
         applyResolvedCancellations(resolved, origins: resolvedOrigins, store: store)
-        return cleared
+        return (cleared, failed)
     }
 
     /// 끝난 UUID 를 가리키던 행을 정리한다.
@@ -787,7 +812,7 @@ final class AlarmKitViewModel: ObservableObject {
     ) async -> (recovered: Int, completed: Bool) {
         statusMessage = nil
         let forceHolidayOffRecompute = mode != .normal
-        let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMillis = Date().epochMillis
         let holidayPredicate = holidayStore.holidayPredicate()
         // ⚠ **계정이 없다고 재무장을 통째로 건너뛰지도, 아무나 되살리지도 말 것**
         // (Codex #699 P1 — 두 번에 걸쳐 양쪽 극단을 다 밟았다).
@@ -1220,7 +1245,7 @@ final class AlarmKitViewModel: ObservableObject {
             expectedVariants: loaded?.expectedVariants,
             languages: DefaultVoiceSubstitute.languages(
                 for: record,
-                deviceLanguage: VoiceStudioViewModel.appVoiceLanguage()
+                deviceLanguage: AppLanguage.current
             ),
             cachedURL: { [audioCache] key in audioCache.cachedURL(for: key) }
         )
@@ -1278,34 +1303,12 @@ final class AlarmKitViewModel: ObservableObject {
         guard !owed.isEmpty else { return true }
         // 목록을 못 읽으면(권한 회수 등) 실재를 단정하지 않고 취소만 시도한다.
         let liveIDs = (try? AlarmManager.shared.alarms).map { Set($0.map(\.id)) }
-        var cleared = true
-        var resolved: Set<String> = []
-        // ⚠ 출처는 지우기 전에 담아 둔다 — `remove` 가 출처 기록도 함께 지운다.
-        var resolvedOrigins: [String: PendingAlarmCancellationStore.Origin] = [:]
-        func markResolved(_ raw: String) {
-            resolvedOrigins[raw] = PendingAlarmCancellationStore.origin(of: raw)
-            PendingAlarmCancellationStore.remove(raw)
-            resolved.insert(raw)
-        }
-        for raw in owed {
-            guard let uuid = UUID(uuidString: raw) else {
-                // UUID 로 읽히지 않으면 취소할 방법이 없다 — 붙들고 있을 이유도 없다.
-                markResolved(raw)
-                continue
-            }
-            if let liveIDs, !liveIDs.contains(uuid) {
-                markResolved(raw)
-                continue
-            }
-            do {
-                try AlarmManager.shared.cancel(id: uuid)
-                markResolved(raw)
-            } catch {
-                cleared = false
-            }
-        }
-        applyResolvedCancellations(resolved, origins: resolvedOrigins, store: store)
-        return cleared
+        return cancelPendingHandles(
+            owed,
+            liveIDs: liveIDs,
+            cancel: { try AlarmManager.shared.cancel(id: $0) },
+            store: store
+        ).failed == 0
     }
 
     /// **예약을 확실히 없앤다** — 이미 OS 에 없으면 성공으로 본다.
@@ -1530,9 +1533,9 @@ final class AlarmKitViewModel: ObservableObject {
             presentation: presentation,
             metadata: metadata,
             // GROUP 3 (3): alert tint 를 LA 와 동일한 단일 브랜드 토큰으로 둔다.
-            // AlarmTalkTheme.primary 는 AlarmTalkBrand.primaryLight 에서 파생되고,
+            // AlarmTalkPalette.dynamic.primary 는 AlarmTalkBrand.primaryLight/Dark 에서 파생되고,
             // LA 위젯도 AlarmTalkBrand 를 참조하므로 alert tint 와 LA tint 가 동기된다.
-            tintColor: AlarmTalkTheme.primary
+            tintColor: AlarmTalkPalette.dynamic.primary
         )
         let snoozeDuration = Alarm.CountdownDuration(preAlert: nil, postAlert: TimeInterval(record.snoozeMinutes * 60))
         let alertSound = AlarmSoundResolver.makeAlertSound(resolution)

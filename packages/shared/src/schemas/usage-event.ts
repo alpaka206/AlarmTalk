@@ -104,10 +104,10 @@ function withoutRetiredProps(value: unknown): unknown {
 }
 
 /** 한 번에 보낼 수 있는 이벤트 수. 큐가 밀려도 요청 하나가 지나치게 커지지 않게 막는다. */
-export const USAGE_EVENT_BATCH_MAX = 100;
+const USAGE_EVENT_BATCH_MAX = 100;
 
 /** 자유 문자열 상한. 짧은 부가 값(예: 스누즈 회차)만 담는다. */
-export const USAGE_EVENT_DETAIL_MAX = 120;
+const USAGE_EVENT_DETAIL_MAX = 120;
 
 const IdSchema = z.string().uuid();
 
@@ -115,7 +115,7 @@ const IdSchema = z.string().uuid();
  * 스키마 판. 없으면 1(2026-09-07 계약 — 식별자 + `detail`). 2판부터 공통 필드와 [UsageEventPropsSchema] 를 싣는다.
  * ⚠ 옛 앱·옛 큐가 남긴 1판 기록도 계속 받는다.
  */
-export const USAGE_EVENT_SCHEMA_VERSION = 2;
+const USAGE_EVENT_SCHEMA_VERSION = 2;
 
 /**
  * 짧은 **코드**(사유·단계·방법 같은 것). 자유 문장이 아니다 — 영문 소문자·숫자·`_`·`.`·`-` 만 받는다.
@@ -131,13 +131,13 @@ export const ENTITLEMENT_SOURCES = ['paid', 'trial', 'free'] as const;
 export type EntitlementSource = (typeof ENTITLEMENT_SOURCES)[number];
 
 /** 직접 입력 제작이 무엇으로 정산됐나 — 월 기본분(무료 3·유료 30) / 광고 보상 / 세지 않음(재사용·실패 환불). 서버 응답 값 그대로. */
-export const CHARGED_SOURCES = ['base', 'ad', 'none'] as const;
+const CHARGED_SOURCES = ['base', 'ad', 'none'] as const;
 
 /** 준비 범위 — 고른 목소리 하나 / 기본 목소리 전체 / 테마 클립 묶음 / 문구 클립 하나. */
-export const PREPARATION_SCOPES = ['selected_voice', 'all_voices', 'bucket', 'clip'] as const;
+const PREPARATION_SCOPES = ['selected_voice', 'all_voices', 'bucket', 'clip'] as const;
 
 /** 준비를 시작할 때 기기에 이미 있던 정도. */
-export const PREPARATION_CACHE_STATES = ['cold', 'partial', 'warm'] as const;
+const PREPARATION_CACHE_STATES = ['cold', 'partial', 'warm'] as const;
 
 /**
  * 2판의 **정해진 칸.** 서버는 칸마다 열을 하나씩 두고(`usage_events` #142) 그대로 옮겨 적는다 — 큰 JSON 을

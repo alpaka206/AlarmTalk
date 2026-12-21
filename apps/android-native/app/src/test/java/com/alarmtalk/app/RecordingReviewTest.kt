@@ -11,7 +11,6 @@ import com.alarmtalk.app.data.RecordingQualityMetrics
 import com.alarmtalk.app.data.RecordingQualityVerdict
 import com.alarmtalk.app.data.RecordingRejection
 import com.alarmtalk.app.data.RecordingStopFailureKind
-import com.alarmtalk.app.data.SpeechDetectionMethod
 import com.alarmtalk.app.data.classifyRecordingStopFailure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,7 +37,6 @@ class RecordingReviewTest {
         peakDbfs = -9.0,
         speechRmsDbfs = -44.0,
         clippingRatio = 0.0,
-        method = SpeechDetectionMethod.BASIC_SIGNAL,
     )
 
     @Test

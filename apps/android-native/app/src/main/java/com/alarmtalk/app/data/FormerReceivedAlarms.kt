@@ -73,8 +73,7 @@ class FormerReceivedAlarmStore(context: Context) {
         /** 계정 칸(`pending_<id>`)과 겹치지 않는 이름이다. */
         const val UNOWNED_KEY = "unowned"
 
-        fun keyFor(userId: String?): String? =
-            userId?.trim()?.takeIf { it.isNotEmpty() }?.let { "pending_$it" }
+        fun keyFor(userId: String?): String? = accountScopedKey("pending", userId)
     }
 }
 
@@ -105,8 +104,7 @@ internal data class PromotionGreeting(
  * 편집기로 저장한 행은 이 모양이 깨진다(목소리 모드는 문구를 골라야 저장되고, '알람' 모드는 목소리를 비운다).
  */
 internal fun AlarmEntity.keepsReceivedConversionShape(): Boolean =
-    origin == AlarmOrigins.LOCAL_OWNED &&
-        voiceSource == VoiceSources.TTS_PROFILE &&
+    voiceSource == VoiceSources.TTS_PROFILE &&
         voiceProfileId == SUBSTITUTE_SYSTEM_VOICE_ID &&
         !voiceRandomPrompt &&
         listOf(
@@ -215,7 +213,6 @@ internal fun AlarmEntity.promotedToCloneGreeting(greeting: PromotionGreeting, no
         contextVariantIndex = null,
         contextResolvedAtMillis = null,
         voiceRepeat = true,
-        syncState = nextLocalSyncState(),
         updatedAtMillis = nowMillis,
     )
 }

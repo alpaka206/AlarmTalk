@@ -7,7 +7,8 @@ struct AlarmTalkApp: App {
     /// SwiftUI `App` 에는 원격 알림 콜백이 없어 델리게이트로 받는다.
     @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(AlarmTalkThemeMode.storageKey) private var themeModeRaw = AlarmTalkThemeMode.system.rawValue
+    // 저장값은 rawValue 문자열 그대로다(키 `theme_mode`) — 모르는 값이면 기본값(.system)으로 읽는다.
+    @AppStorage(AlarmTalkThemeMode.storageKey) private var themeMode: AlarmTalkThemeMode = .system
 
     // 화면 확인 모드(-UIPreviewSeed)에서는 **임시 파일**을 쓴다 — 표본 알람이 진짜
     // 저장소에 남으면 다음 실행에서 사용자 알람으로 취급돼 서버에 올라간다
@@ -28,7 +29,7 @@ struct AlarmTalkApp: App {
     @StateObject private var holidayStore = HolidayStore()
     @StateObject private var auth = BackgroundDependencies.shared.auth
     @StateObject private var voiceStudio = BackgroundDependencies.shared.voiceStudio
-    @StateObject private var socialFeatures = BackgroundDependencies.shared.socialFeatures
+    @StateObject private var billing = BackgroundDependencies.shared.billing
     /// 기본 목소리 교체가 아직 안 끝났는가 — 차단 화면과 재시도 축(`stockClipLanguageKey`).
     @StateObject private var stockReplacement = StockReplacementStatus.shared
     /// 백엔드 최소지원버전 게이팅. 로그인 여부와 무관하게 앱 진입을 막을 수 있어
@@ -78,7 +79,7 @@ struct AlarmTalkApp: App {
                     // 새로 소유하게 된 목소리로는 다시 돌지 않는다 — 그래서 첫 등록이
                     // 앱을 껐다 켤 때까지 100% 미만에 갇혔다.
                     .environmentObject(stockClipPrefetcher)
-                    .environmentObject(socialFeatures)
+                    .environmentObject(billing)
                     .environmentObject(subscriptions)
                     .environmentObject(versionGate)
                     // Phase 2: 앱 전역 단일 공휴일 국가 설정을 SettingsView 등이 공유.
@@ -117,9 +118,9 @@ struct AlarmTalkApp: App {
                         BackgroundDependencies.shared.revalidateStoreEntitlement = { [weak subscriptions] in
                             await subscriptions?.refreshPurchasedProducts()
                         }
-                        subscriptions.onServerEntitlementUpdated = { [weak socialFeatures, weak auth] in
-                            guard let socialFeatures, let auth else { return }
-                            await socialFeatures.refreshSubscriptionSilently(session: auth.session)
+                        subscriptions.onServerEntitlementUpdated = { [weak billing, weak auth] in
+                            guard let billing, let auth else { return }
+                            await billing.refreshSubscriptionSilently(session: auth.session)
                             // ⚠ **`users.plan` 도 함께 읽는다**(코덱스 #733 2차). 구독 응답만
                             //   새로 받으면 `auth.session.user.plan` 은 옛 유료 값 그대로라,
                             //   `PaidVoiceGate.resolve` 가 구독이 사라진 뒤에도 그 값으로
@@ -249,7 +250,7 @@ struct AlarmTalkApp: App {
                             // 사용자 새로고침은 이용권 새로고침이 **끝까지 못 갔을 때만** 부른다 —
                             // 끝까지 갔으면 그 `/auth/me` 가 plan·프로모·토큰을 이미 넣었다
                             // (`refreshAllThenUserIfIncomplete`, 스펙 plan-gates §4).
-                            await socialFeatures.refreshAllThenUserIfIncomplete(auth: auth)
+                            await billing.refreshAllThenUserIfIncomplete(auth: auth)
                             // StoreKit 도 다시 읽는다 — 환불·회수는 캐시된 만료 시각을
                             // 무효로 만드는데 그 신호가 판정 1단이다(배경 경로와 같은 이유).
                             await subscriptions.refreshPurchasedProducts()
@@ -294,7 +295,7 @@ struct AlarmTalkApp: App {
                         // 앞 계정에 넘겨 둔 백그라운드 다운로드를 버린다(로그아웃·전환·탈퇴). 같은 계정의 콜드 스타트는 그대로 둔다.
                         BackgroundClipDownloader.shared.accountChanged(to: auth.session?.user.id)
                         voiceStudio.clearUserScopedRemoteState(preservingManifestFor: auth.session?.user.id)
-                        socialFeatures.restoreAccessSnapshot(session: auth.session)
+                        billing.restoreAccessSnapshot(session: auth.session)
                         // 이 시점의 내 목소리 목록은 대개 비어 있다(방금 지웠고 서버 응답 전) —
                         // 목록이 도착하면 아래 `onChange` 가 내 클론을 실어 다시 부른다.
                         stockClipPrefetcher.start(
@@ -318,7 +319,7 @@ struct AlarmTalkApp: App {
                         guard state == .finished else { return }
                         Task { await promoteHeldReceivedAlarms() }
                     }
-                    .onChange(of: socialFeatures.isRefreshing) { wasRefreshing, refreshing in
+                    .onChange(of: billing.isRefreshing) { wasRefreshing, refreshing in
                         guard wasRefreshing, !refreshing else { return }
                         Task { await promoteHeldReceivedAlarms() }
                     }
@@ -484,7 +485,7 @@ struct AlarmTalkApp: App {
             // 안 보인다. 기본값이 `.system` 이라 **출고 상태가 그랬다.**
             // (다크 아이폰에서는 우연히 멀쩡해서 캡처로도 안 잡혔다.)
             .modifier(PreferredColorSchemeIfSet(
-                scheme: AlarmTalkThemeMode.normalized(themeModeRaw).preferredColorScheme
+                scheme: themeMode.preferredColorScheme
             ))
         }
         // **앱에 들어온 것을 센다** — 진입 번호의 유일한 출처(`AppEntrySignal`). 콜드 스타트의
@@ -626,7 +627,7 @@ struct AlarmTalkApp: App {
         let promoted = voiceStudio.promoteConvertedReceivedAlarms(
             alarmStore: alarmStore,
             ownerUserId: owner,
-            entitlementConfirmed: socialFeatures.entitlementSnapshotComplete
+            entitlementConfirmed: billing.entitlementSnapshotComplete
         )
         if promoted > 0 {
             await AlarmScheduleReconciler.reconcile(store: alarmStore, alarmKit: alarmKit, ownerUserId: owner)
@@ -658,7 +659,7 @@ struct AlarmTalkApp: App {
         //   물러날 때는 **그 회차가 끝날 때까지 기다린다**(합류, 코덱스 #827) — 전경 복귀는 이 함수 뒤에
         //   보충을 시작하는데, 곧바로 돌아오면 도는 회차의 강제 조회가 공개되기 전에 보충이 같은
         //   매니페스트를 한 번 더 받는다.
-        let rebindKey = "\(startAccount)|\(VoiceStudioViewModel.appVoiceLanguage())"
+        let rebindKey = "\(startAccount)|\(AppLanguage.current)"
         guard StockReplacementStatus.shared.beginRebind(key: rebindKey) else {
             await StockReplacementStatus.shared.waitForRebind(key: rebindKey)
             return
@@ -1028,7 +1029,7 @@ struct AlarmTalkApp: App {
         // (`StockReplacementStatus.retry`). 계정·언어와 같은 자격이다.
         [
             auth.session?.user.id ?? "anonymous",
-            VoiceStudioViewModel.appVoiceLanguage(),
+            AppLanguage.current,
             String(stockReplacement.retryToken),
         ].joined(separator: "|")
     }
@@ -1037,10 +1038,10 @@ struct AlarmTalkApp: App {
         [
             auth.session?.user.id ?? "anonymous",
             alarmStore.hasLoadedFromDisk ? "loaded" : "loading",
-            socialFeatures.subscription?.subscription?.id ?? "no-subscription-id",
-            socialFeatures.subscription?.subscription?.status ?? "no-subscription-status",
-            socialFeatures.subscription?.plan?.key ?? "no-plan-key",
-            socialFeatures.subscription?.plan?.planType ?? "no-plan-type",
+            billing.subscription?.subscription?.id ?? "no-subscription-id",
+            billing.subscription?.subscription?.status ?? "no-subscription-status",
+            billing.subscription?.plan?.key ?? "no-plan-key",
+            billing.subscription?.plan?.planType ?? "no-plan-type",
             subscriptions.currentTier.rawValue,
             subscriptions.hasLoadedEntitlements ? "entitlements-loaded" : "entitlements-loading",
             // ⚠ **`users.plan` 도 키다**(2026-09-01 리뷰). 보류는 구독 id·status·plan 을
@@ -1059,7 +1060,7 @@ struct AlarmTalkApp: App {
         // 되돌릴 수 없는 **잠금** 쪽에서만 그 플래그를 요구한다(아래).
         guard auth.session != nil,
               alarmStore.hasLoadedFromDisk,
-              socialFeatures.subscription != nil else {
+              billing.subscription != nil else {
             return
         }
         // ⚠ **판정은 `PaidVoiceGate.resolve` 하나로 한다**(2026-09-01 리뷰).
@@ -1068,9 +1069,9 @@ struct AlarmTalkApp: App {
         // 남긴 채 plan 만 회수)에서 이 자리가 유료로 읽혀 **잠그지 않을 뿐 아니라 아래 복원
         // 갈래로 빠져 이미 잠긴 알람까지 되돌렸다.** 되돌릴 수 없는 판단은 판정기가 한다.
         // 스토어는 지금 StoreKit 이 들고 있는 값이 곧 1단이라 따로 본다(기한 불필요).
-        let storeSaysPaid = subscriptions.currentTier.meetsOrExceeds(.personal)
+        let storeSaysPaid = subscriptions.currentTier.isPaid
         let snapshot = AccessSnapshot(
-            subscriptionResponse: socialFeatures.subscription,
+            subscriptionResponse: billing.subscription,
             storePlanKey: nil,
             storeEntitlementUntilMillis: nil,
             userPlan: auth.session?.user.plan
@@ -1093,7 +1094,7 @@ struct AlarmTalkApp: App {
             // ⚠ **무료 강등 안내만 지운다**(Codex #703 P2). 무조건 비우면 다른 기기가 적어
             // 둔 목소리 교체 안내(복원되지 않는 안내)를 띄우기도 전에 지운다.
             DowngradeNoticeStore().clear(userID: auth.session?.user.id, ifCause: .freePlan)
-            _ = await socialFeatures.restorePaidVoiceAlarms(
+            _ = await billing.restorePaidVoiceAlarms(
                 alarmStore: alarmStore,
                 alarmKit: alarmKit,
                 // 잠글 때와 **같은 계정**만 복원한다(안드로이드와 같은 규칙).
@@ -1103,7 +1104,7 @@ struct AlarmTalkApp: App {
         }
         guard access == .notEntitled, subscriptions.hasLoadedEntitlements else { return }
         let ownerID = auth.session?.user.id
-        let locked = await socialFeatures.applyFreePlanVoiceLock(
+        let locked = await billing.applyFreePlanVoiceLock(
             alarmStore: alarmStore,
             alarmKit: alarmKit,
             voiceStudio: voiceStudio,

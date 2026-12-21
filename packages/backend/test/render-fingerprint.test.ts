@@ -146,7 +146,6 @@ describe('직접 입력의 논리 결과 키', () => {
     voiceProfileId: 'vp-1',
     voiceGeneration: '',
     language: 'ko',
-    translate: false,
     text: '일어날 시간이야',
   };
 
@@ -159,10 +158,24 @@ describe('직접 입력의 논리 결과 키', () => {
       // 제자리 교체(녹음을 갈았다) — 새 목소리라 새 결과다.
       manualResultLogicalKey({ ...parts, voiceGeneration: '2026-10-26 00:00:00' }),
       manualResultLogicalKey({ ...parts, language: 'en' }),
-      manualResultLogicalKey({ ...parts, translate: true }),
       manualResultLogicalKey({ ...parts, text: '일어날 시간이야 ' }),
     ]);
     for (const key of changed) expect(key).not.toBe(base);
     expect(base).toMatch(/^lk1-[0-9a-f]{32}$/);
+  });
+
+  // 번역 칸을 인자에서 뺐어도 해시하는 JSON 에는 translate:false 가 그대로 든다 — 원장에 적힌 키가 한 글자도 바뀌면
+  // 이미 낸 결과를 새 제작으로 센다. 기대값은 바꾸기 전 구현과 같은 정규 JSON 을 파이썬 hashlib 으로 따로 셈한 것이다.
+  it('키가 바꾸기 전과 같다(translate:false 고정)', async () => {
+    expect(await manualResultLogicalKey(parts)).toBe('lk1-c47df306f7270c91a688fd992a524d79');
+    expect(
+      await manualResultLogicalKey({
+        userPk: 'u-9',
+        voiceProfileId: 'vp-1',
+        voiceGeneration: '2026-10-26 00:00:00',
+        language: 'en',
+        text: 'Wake up "now"',
+      }),
+    ).toBe('lk1-8d20c2a87d8220e846c777ecd99663ea');
   });
 });

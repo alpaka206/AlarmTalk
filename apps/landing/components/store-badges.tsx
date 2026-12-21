@@ -35,13 +35,11 @@ function AppleGlyph() {
 
 type BadgeProps = {
   href: string;
-  live: boolean;
   glyph: React.ReactNode;
   eyebrow: string;
   label: string;
   ariaLive: string;
-  ariaSoon: string;
-};
+} & ({ live?: true; ariaSoon?: never } | { live: boolean; ariaSoon: string });
 
 /**
  * 스토어 배지 하나. 텍스트는 aria-hidden 으로 감추고 접근형 이름은 aria-label 한 줄로
@@ -50,7 +48,7 @@ type BadgeProps = {
  * 링크가 아직 안 열리면(`live=false`) 죽은 링크 대신 정직한 '곧 출시' 상태로 그린다 —
  * role="img" + aria-label 이라야 비대화형 배지도 스크린리더가 한 번에 읽는다.
  */
-function Badge({ href, live, glyph, eyebrow, label, ariaLive, ariaSoon }: BadgeProps) {
+function Badge({ href, live = true, glyph, eyebrow, label, ariaLive, ariaSoon }: BadgeProps) {
   const inner = (
     <span aria-hidden="true" translate="no" className="flex items-center gap-3">
       {glyph}
@@ -101,20 +99,18 @@ function Badge({ href, live, glyph, eyebrow, label, ariaLive, ariaSoon }: BadgeP
  */
 export function StoreBadges({ className }: { className?: string }) {
   const t = useTranslations("store");
-  // Play 는 게재 중이다. 예전에는 env 로 주소를 "#" 로 덮어 '곧 출시' 로 내릴 수 있었지만, 스토어 주소를 env 로 덮지
-  // 않게 되면서(lib/site.ts — "test" 사고) 그 길도 없어졌다. 내려야 하면 App Store 처럼 스위치를 둔다.
-  const playLive = true;
 
   return (
     <div className={`flex flex-wrap items-center justify-center gap-3 ${className ?? ""}`}>
+      {/* Play 는 게재 중이라 늘 링크다. 예전에는 env 로 주소를 "#" 로 덮어 '곧 출시' 로 내릴 수 있었지만, 스토어
+          주소를 env 로 덮지 않게 되면서(lib/site.ts 의 "test" 사고) 그 길도 없어졌다. 내려야 하면 App Store 처럼
+          스위치와 '곧 출시' 접근형 이름을 다시 둔다. */}
       <Badge
         href={STORE_LINKS.googlePlay}
-        live={playLive}
         glyph={<GooglePlayGlyph />}
-        eyebrow={playLive ? t("googlePlayEyebrow") : t("comingSoonEyebrow")}
+        eyebrow={t("googlePlayEyebrow")}
         label={t("googlePlayLabel")}
         ariaLive={t("googlePlayAria")}
-        ariaSoon={t("comingSoonAria")}
       />
       <Badge
         href={STORE_LINKS.appStore}

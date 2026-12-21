@@ -23,7 +23,7 @@ vi.mock('toucan-js', () => ({
   },
 }));
 vi.mock('../src/lib/account-deletion', () => ({
-  purgeUserAccount: vi.fn().mockResolvedValue({ downgradedAlarms: [], voiceAccessRevokedUserIds: [] }),
+  purgeUserAccount: vi.fn().mockResolvedValue({ voiceAccessRevokedUserIds: [] }),
   pseudonymizeBillingForRetention: vi.fn().mockResolvedValue(undefined),
 }));
 const withWriteTransaction = vi.hoisted(() => vi.fn());
@@ -76,7 +76,7 @@ describe('scheduled() — 계정 파기 격리', () => {
   it('앞 계정의 파기가 던져도 뒤 계정의 파기를 시도한다', async () => {
     withWriteTransaction
       .mockRejectedValueOnce(new Error('Too many subrequests by single Worker invocation.'))
-      .mockResolvedValue({ downgradedAlarms: [], voiceAccessRevokedUserIds: [] });
+      .mockResolvedValue({ voiceAccessRevokedUserIds: [] });
 
     await worker.scheduled(
       { scheduledTime: new Date('2026-09-20T00:00:00.000Z').getTime(), cron: '*/5 * * * *' } as never,
@@ -183,7 +183,7 @@ describe('scheduled() — 계정 파기 격리', () => {
   });
 
   it('파기 순서는 기한이 먼저 온 계정부터로 고정이다', async () => {
-    withWriteTransaction.mockResolvedValue({ downgradedAlarms: [], voiceAccessRevokedUserIds: [] });
+    withWriteTransaction.mockResolvedValue({ voiceAccessRevokedUserIds: [] });
     await worker.scheduled(
       { scheduledTime: new Date('2026-09-20T00:00:00.000Z').getTime(), cron: '*/5 * * * *' } as never,
       { TURSO_DATABASE_URL: 'mock', TURSO_AUTH_TOKEN: 'mock', PASSWORD_PEPPER: 'pep' } as never,
@@ -195,7 +195,7 @@ describe('scheduled() — 계정 파기 격리', () => {
   });
 
   it('5분 틱의 파기는 목소리 철회 통지를 그 틱에서 보낸다', async () => {
-    withWriteTransaction.mockResolvedValue({ downgradedAlarms: [], voiceAccessRevokedUserIds: ['m1'] });
+    withWriteTransaction.mockResolvedValue({ voiceAccessRevokedUserIds: ['m1'] });
 
     await worker.scheduled(
       { scheduledTime: new Date('2026-09-20T00:00:00.000Z').getTime(), cron: '*/5 * * * *' } as never,
@@ -204,6 +204,6 @@ describe('scheduled() — 계정 파기 격리', () => {
 
     const { notifyDowngradedAlarms } = await import('../src/lib/fcm');
     expect(vi.mocked(notifyDowngradedAlarms)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifyDowngradedAlarms).mock.calls[0]![3]).toContain('m1');
+    expect(vi.mocked(notifyDowngradedAlarms).mock.calls[0]![2]).toContain('m1');
   });
 });

@@ -21,7 +21,6 @@
  * 다르면(= 원장 `request_hash` 가 새 캐시 키와 다르면 — 키가 결정론적이라 둘은 같은 질문이다) **같은 message_id 에
  * 소리만 갈아 끼운다**(`replaceStockClipInPlace`). 합성 모델을 바꾼 회차(eleven_v3 → eleven_v4_turbo)가 이 길로
  * 간다 — 행을 은퇴시키지 않으므로 앱에 차단 화면이 뜨지 않고, 앱은 바뀐 `audio_url` 을 보고 다시 받는다.
- * ⚠ `POST /api/admin/seed-stock-clips?reset=` 은 쓰지 말 것 — 행을 지우고 알람을 sound-only 로 뗀다.
  *
  * **음량**(2026-10-08): 서버는 모든 합성을 `TTS_LOUDNESS_BOOST_DB` 만큼 올려 묶는다. 게시본도 같아야 해서, 들어 본
  * 바이트를 **같은 셈·같은 인코더로 올린 사본**(`mp3-loudness-boost.ts` — 다시 합성하지 않는다)을 만들어 그걸 올린다.
@@ -64,7 +63,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 
-import { createClient, type Client } from '@libsql/client';
+import type { Client } from '@libsql/client';
 import { stockContentSet, stockContentSetForCategory } from '@alarmtalk/shared';
 
 import {
@@ -73,12 +72,27 @@ import {
   systemStockTexts,
   clipTailSilenceMs,
 } from '../src/lib/stock-clips.ts';
-import { computeTtsCacheKey, generatedTtsObjectKey, STOCK_TTS_CACHE_SCOPE } from '../src/lib/audio-cache.ts';
+import {
+  computeTtsCacheKey,
+  generatedAudioAssetInsert,
+  generatedTtsObjectKey,
+  STOCK_TTS_CACHE_SCOPE,
+} from '../src/lib/audio-cache.ts';
 import { renderStamp, stockPublishRenderSettings, type RenderStamp } from '../src/lib/render-fingerprint.ts';
 import { ledgerAudioUrlFor, replaceStockClipInPlace } from '../src/lib/stock-clip-replace.ts';
 import { ELEVENLABS_TTS_OUTPUT_FORMAT } from '../src/lib/elevenlabs.ts';
 import { TTS_LOUDNESS_BOOST_DB, TTS_MODEL_ID, TTS_VOICE_SETTINGS } from '../src/lib/tts-model.ts';
 import { afconvertDecoder, AlreadyBoostedError, boostMp3 } from './mp3-loudness-boost.ts';
+import { argValue, hasFlag, loadEnvFile } from './env-file.ts';
+import { openTurso } from './turso-env.ts';
+import {
+  findRepoRoot,
+  STOCK_LANGUAGES,
+  stockClipBaseName,
+  stockClipFileName,
+  SYSTEM_VOICES,
+  type StockLanguage,
+} from './stock-voices.ts';
 import {
   computeFingerprint,
   fingerprintKey,
@@ -92,16 +106,7 @@ import {
 const PROVIDER = 'elevenlabs';
 const OUTPUT_FORMAT = 'mp3';
 
-/** 교체 후의 시스템 목소리. `migrations.ts` #111 · 시청본 생성기와 **같은 값**이어야 한다. */
-const VOICES = [
-  { name: '시우', profileId: '70000000-0000-4000-9000-000000000101', providerVoiceId: '1W00IGEmNmwmsDeYy7ag' },
-  { name: '미나', profileId: '70000000-0000-4000-9000-000000000102', providerVoiceId: 'aiUUgjHa4mpHf6UenZuf' },
-  { name: '도현', profileId: '70000000-0000-4000-9000-000000000103', providerVoiceId: 'MFZUKuGQUsGJPQjTS4wC' },
-  { name: '애니', profileId: '70000000-0000-4000-9000-000000000104', providerVoiceId: 'OSwaPSNdfituxkWcjlkR' },
-];
-
-const LANGUAGES = ['ko', 'en', 'ja'] as const;
-type Language = (typeof LANGUAGES)[number];
+type Language = StockLanguage;
 
 const BUCKETS: Record<string, string> = {
   dev: 'voice-alarm-voices',
@@ -112,19 +117,6 @@ const ENV_FILES: Record<string, string> = {
   prod: '.dev.vars.prod',
 };
 
-function findRepoRoot(): string {
-  // 번들해서 돌리므로 `import.meta.url` 은 임시 폴더를 가리킨다 — cwd 에서 위로 찾는다
-  // (`prerender-stock-preview.ts` 와 같은 이유).
-  let dir = process.cwd();
-  for (let i = 0; i < 8; i += 1) {
-    if (existsSync(resolve(dir, 'packages/backend')) && existsSync(resolve(dir, 'apps'))) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  throw new Error(`저장소 뿌리를 못 찾았다(cwd=${process.cwd()}). packages/backend 에서 실행할 것.`);
-}
-
 const REPO_ROOT = findRepoRoot();
 const BACKEND_DIR = resolve(REPO_ROOT, 'packages/backend');
 const PREVIEW_ROOT = resolve(REPO_ROOT, 'voice-preview');
@@ -133,36 +125,6 @@ const PREVIEW_ROOT = resolve(REPO_ROOT, 'voice-preview');
  * 나오므로 남은 사본을 믿지 않는다. 올리기 전에 들어 보고 싶으면 `--dry-run` 뒤 여기서 듣는다.
  */
 const STAGING_ROOT = resolve(BACKEND_DIR, 'node_modules/.cache/publish-stock-clips');
-
-function argValue(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    if (arg === name) return argv[i + 1];
-    if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
-  }
-  return undefined;
-}
-const hasFlag = (name: string) => process.argv.slice(2).includes(name);
-
-function loadEnvFile(path: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const raw of readFileSync(path, 'utf-8').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq < 0) continue;
-    let value = line.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    out[line.slice(0, eq).trim()] = value;
-  }
-  return out;
-}
 
 /** ko 는 `voice-preview/<목소리>/`, en·ja 는 `voice-preview/<언어>/<목소리>/`. */
 function previewPath(language: Language, voiceName: string, fileName: string): string {
@@ -206,16 +168,16 @@ function collectTargets(): Target[] {
   const onlyLang = argValue('--lang');
   const onlyVoice = argValue('--voice');
   const targets: Target[] = [];
-  for (const language of LANGUAGES) {
+  for (const language of STOCK_LANGUAGES) {
     if (onlyLang && onlyLang !== language) continue;
-    for (const voice of VOICES) {
+    for (const voice of SYSTEM_VOICES) {
       if (onlyVoice && onlyVoice !== voice.name) continue;
       for (const preset of STOCK_CLIP_PRESETS) {
         if (!categoryIncluded(preset.category)) continue;
         const texts = preset.texts[language] as readonly string[] | undefined;
         if (!texts) continue;
         texts.forEach((baseText, variant) => {
-          const fileName = `${preset.category}_${String(variant).padStart(2, '0')}.mp3`;
+          const fileName = stockClipFileName(preset.category, variant);
           targets.push({
             language,
             voiceName: voice.name,
@@ -282,19 +244,24 @@ async function repairLedgerIfMissing(
   });
   if (existing.rows.length > 0) return 'present';
   if ((await ledgerAudioUrlFor(db, cacheKey)) !== null) return 'hash-taken';
-  await db.execute({
-    sql: `INSERT INTO generated_audio_assets
-            (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-             model_id, language, request_hash, text,
-             audio_url, audio_object_key, audio_format, render_fingerprint, render_revision)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [
-      crypto.randomUUID(), SYSTEM_VOICE_LIBRARY_USER_ID, target.profileId, messageId,
-      PROVIDER, target.providerVoiceId, TTS_MODEL_ID, target.language,
-      cacheKey, synthesisText, `r2://${objectKey}`, objectKey, OUTPUT_FORMAT,
-      stamp.fingerprint, stamp.revision,
-    ],
-  });
+  await db.execute(
+    generatedAudioAssetInsert({
+      userId: SYSTEM_VOICE_LIBRARY_USER_ID,
+      voiceProfileId: target.profileId,
+      messageId,
+      provider: PROVIDER,
+      providerVoiceId: target.providerVoiceId,
+      modelId: TTS_MODEL_ID,
+      language: target.language,
+      requestHash: cacheKey,
+      text: synthesisText,
+      audioUrl: `r2://${objectKey}`,
+      audioObjectKey: objectKey,
+      audioFormat: OUTPUT_FORMAT,
+      renderFingerprint: stamp.fingerprint,
+      renderRevision: stamp.revision,
+    }),
+  );
   return 'repaired';
 }
 
@@ -330,7 +297,7 @@ async function stageBoostedClips(targets: Target[]): Promise<boolean> {
   let kept = 0;
   const netDbs: number[] = [];
   for (const target of targets) {
-    const label = `${target.language}/${target.voiceName}/${target.category}_${String(target.variant).padStart(2, '0')}`;
+    const label = `${target.language}/${target.voiceName}/${stockClipBaseName(target.category, target.variant)}`;
     if (!(fullGainDb > 0)) {
       // 0 이면 서버도 굽지 않고 제공자 MP3 를 그대로 쓴다(`needsVoiceBake`) — 들어 본 바이트를 그대로 올린다.
       // 키에서도 음량이 빠지므로 올리기 전의 키·바이트로 돌아간다.
@@ -398,12 +365,12 @@ async function releaseContentSet(db: Client, envName: string, setId: string, dry
     return;
   }
   const missing: string[] = [];
-  for (const language of LANGUAGES) {
-    for (const voice of VOICES) {
+  for (const language of STOCK_LANGUAGES) {
+    for (const voice of SYSTEM_VOICES) {
       for (let variant = 0; variant < set.items.length; variant += 1) {
         const target = { profileId: voice.profileId, category: set.category, language, variant };
         const row = await publishedMessage(db, target);
-        if (!row?.audioUrl) missing.push(`${language}/${voice.name}/${set.category}_${String(variant).padStart(2, '0')}`);
+        if (!row?.audioUrl) missing.push(`${language}/${voice.name}/${stockClipBaseName(set.category, variant)}`);
       }
     }
   }
@@ -415,7 +382,7 @@ async function releaseContentSet(db: Client, envName: string, setId: string, dry
     return;
   }
   if (dryRun) {
-    console.log(`[공개 예정] ${envName} · ${setId} (${set.items.length}개 × ${VOICES.length}목소리 × ${LANGUAGES.length}언어)`);
+    console.log(`[공개 예정] ${envName} · ${setId} (${set.items.length}개 × ${SYSTEM_VOICES.length}목소리 × ${STOCK_LANGUAGES.length}언어)`);
     return;
   }
   await db.execute({
@@ -437,7 +404,7 @@ async function main(): Promise<void> {
   // 공개(`--release`)는 게시와 따로 돈다 — 올리는 것이 없고, 다 올라갔는지 보고 표식만 적는다.
   const releaseSetId = argValue('--release');
   if (releaseSetId) {
-    await releaseContentSet(openDb(env), envName, releaseSetId, dryRun);
+    await releaseContentSet(openDb(env, envFile), envName, releaseSetId, dryRun);
     return;
   }
 
@@ -458,7 +425,7 @@ async function main(): Promise<void> {
       // 서버의 시스템 스톡 갈래(`generateStockClip`)와 **같은 함수**로 문구를 만든다.
       providerText: systemStockTexts(t.baseText).synthesisText,
     });
-    if (fingerprints[fingerprintKey(t.language, t.voiceName, `${t.category}_${String(t.variant).padStart(2, '0')}.mp3`)] !== expected) {
+    if (fingerprints[fingerprintKey(t.language, t.voiceName, stockClipFileName(t.category, t.variant))] !== expected) {
       staleFiles.push(`${t.language}/${t.voiceName}/${t.category}_${t.variant}`);
     }
   }
@@ -486,7 +453,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const db = openDb(env);
+  const db = openDb(env, envFile);
 
   // ⚠ **`retired_at` 이 없으면 아직 #110 이 안 돌았다.** 그 상태로 진행하면 같은 자리에
   //   살아 있는 옛 행이 있어 전부 건너뛰고, 사용자는 "왜 아무것도 안 올라가지" 로 읽는다.
@@ -519,7 +486,7 @@ async function main(): Promise<void> {
   let skipped = 0;
   let failed = 0;
   for (const target of targets) {
-    const label = `${target.language}/${target.voiceName}/${target.category}_${String(target.variant).padStart(2, '0')}`;
+    const label = `${target.language}/${target.voiceName}/${stockClipBaseName(target.category, target.variant)}`;
     try {
       const { synthesisText, displayText, deliveryTagsJson } = systemStockTexts(target.baseText);
       // ⚠ **제공자에게 보낸 그 글자로 키를 만든다** — 시청본도 같은 글자로 구웠고, 서버도 같다.
@@ -669,19 +636,26 @@ async function main(): Promise<void> {
           if (heldBy !== null && heldBy !== audioUrl) {
             throw new Error(`같은 request_hash 의 원장 행이 다른 오브젝트(${heldBy})를 가리킨다`);
           }
-          if (heldBy === null) await tx.execute({
-            sql: `INSERT INTO generated_audio_assets
-                    (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
-                     model_id, language, request_hash, text,
-                     audio_url, audio_object_key, audio_format, render_fingerprint, render_revision)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            args: [
-              crypto.randomUUID(), SYSTEM_VOICE_LIBRARY_USER_ID, target.profileId, messageId,
-              PROVIDER, target.providerVoiceId, TTS_MODEL_ID, target.language,
-              cacheKey, synthesisText, audioUrl, objectKey, OUTPUT_FORMAT,
-              stamp.fingerprint, stamp.revision,
-            ],
-          });
+          if (heldBy === null) {
+            await tx.execute(
+              generatedAudioAssetInsert({
+                userId: SYSTEM_VOICE_LIBRARY_USER_ID,
+                voiceProfileId: target.profileId,
+                messageId,
+                provider: PROVIDER,
+                providerVoiceId: target.providerVoiceId,
+                modelId: TTS_MODEL_ID,
+                language: target.language,
+                requestHash: cacheKey,
+                text: synthesisText,
+                audioUrl,
+                audioObjectKey: objectKey,
+                audioFormat: OUTPUT_FORMAT,
+                renderFingerprint: stamp.fingerprint,
+                renderRevision: stamp.revision,
+              }),
+            );
+          }
         }
         await tx.commit();
       } catch (txError) {
@@ -717,8 +691,8 @@ async function main(): Promise<void> {
 }
 
 /** 환경의 DB. 게시 갈래는 게시본 사본을 다 만든 **뒤에** 연다(위 `categoryIncluded` 주석). */
-function openDb(env: Record<string, string>): Client {
-  return createClient({ url: env.TURSO_DATABASE_URL!, authToken: env.TURSO_AUTH_TOKEN });
+function openDb(env: Record<string, string>, envFile: string): Client {
+  return openTurso(env, envFile);
 }
 
 await main();

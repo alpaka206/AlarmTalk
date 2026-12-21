@@ -1,3 +1,4 @@
+import { sha256Hex } from './jose';
 import type { Client } from '@libsql/client';
 import {
   TTS_FINAL_AUDIO_FORMAT,
@@ -93,7 +94,7 @@ export function currentRenderExtras(): RenderExtras {
 }
 
 /**
- * 서버 합성 한 번의 설정 — 합성 갈래(`createSynthesisAttempts`)가 attempt 에 실은 값(공급자·provider voice·모델·높이·음량)
+ * 서버 합성 한 번의 설정 — 합성 갈래(`createSynthesisAttempt`)가 attempt 에 실은 값(공급자·provider voice·모델·높이·음량)
  * 과 그 합성의 언어로 만든다. 호출부(직접 입력·사전렌더)가 원장에 지문을 적을 때 쓴다.
  */
 export function serverRenderSettings(parts: {
@@ -154,11 +155,6 @@ export function canonicalJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
 }
 
-async function sha256Hex(input: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 /** 렌더 지문 — 설정 전부. `rf1-` + 32자. */
 export async function renderFingerprint(settings: RenderSettings): Promise<string> {
   return `rf1-${(await sha256Hex(canonicalJson(settings))).slice(0, 32)}`;
@@ -215,16 +211,17 @@ export async function renderExtrasCacheKeyPart(extras: RenderExtras): Promise<st
  *   끼운 제자리 교체는 **새 목소리**라 새 결과다. LRU 반납 뒤 재등록은 세대를 바꾸지 않는다(서비스 사정).
  * - 글자는 앱이 보낸 그대로(`request_id` 지문과 같은 입력 — `manualRequestFingerprint`)다. 합성 글자는 글자 규칙 세대에
  *   따라 바뀌므로 쓰지 않는다.
+ * - ⚠ 해시하는 JSON 에는 `translate: false` 가 **언제나** 들어간다. 번역은 2026-12-06 에 없앴지만(옛 앱이 `translate: true`
+ *   를 보내도 같은 글자·같은 소리다) 그 칸을 빼면 지금까지 원장에 적힌 모든 키가 달라져, 이미 낸 결과를 새 제작으로 센다.
  */
 export async function manualResultLogicalKey(parts: {
   userPk: string;
   voiceProfileId: string;
   voiceGeneration: string;
   language: string;
-  translate: boolean;
   text: string;
 }): Promise<string> {
-  return `lk1-${(await sha256Hex(canonicalJson(parts))).slice(0, 32)}`;
+  return `lk1-${(await sha256Hex(canonicalJson({ ...parts, translate: false }))).slice(0, 32)}`;
 }
 
 /**

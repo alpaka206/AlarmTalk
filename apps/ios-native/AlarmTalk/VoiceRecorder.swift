@@ -192,7 +192,7 @@ final class VoiceRecorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
                     recorder.updateMeters()
                     RecordingLevelMeter.shared.update(RecordingLevelMeter.linearLevel(peakDecibels: recorder.peakPower(forChannel: 0)))
                 }
-                // Android `VoiceProfileManagementPanel` 의 녹음 루프(`LaunchedEffect(isRecording)`) 하드 캡 미러 —
+                // Android 녹음 루프(`ui/components/RecordingSession.kt` 의 `RecordingProgressEffect`) 하드 캡 미러 —
                 // 2분(MAX_DURATION) 도달 시 녹음을 자동 정지한다. 사용자가 멈추지 않아
                 // 2분을 넘기면 업로드 단계에서 거부되던 문제를 사전 차단한다.
                 if elapsed * 1000 >= Double(VoiceProfileLimits.maxDurationMs) {
@@ -239,7 +239,7 @@ enum VoiceRecorderError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .microphoneDenied:
-            // 안드로이드 `voices_mic_permission_required`·`editor_error_mic_permission_required` 와 같은 말.
+            // 안드로이드 `voices_mic_permission_required` 와 같은 말.
             return String(localized: "마이크 권한이 필요해요.")
         }
     }

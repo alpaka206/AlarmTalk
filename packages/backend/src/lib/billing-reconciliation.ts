@@ -29,7 +29,7 @@ import {
 } from './billing-cancel';
 import { sendPaymentFailedPush } from './fcm';
 import { logStructured } from './logger';
-import { planTypeToUserPlan } from '../routes/billing-helpers';
+import { planTypeToUserPlan } from './billing-helpers';
 
 export class BillingStateUnavailableError extends Error {
   constructor(

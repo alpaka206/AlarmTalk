@@ -8,30 +8,25 @@
  *   TURSO_DATABASE_URL, TURSO_AUTH_TOKEN  → --env-file 값에서 자동 로드 (기본: .dev.vars.dev)
  *   R2_BUCKET (선택, 기본값 voice-alarm-voices)
  *
+ * ⚠ **운영에는 돌지 않는다** — 파일 이름·ENVIRONMENT·버킷·DB 주소에 `prod` 가 보이면 거절한다(`prodTargetReason`).
+ *   지우기 전 확인은 대화형 터미널에서 묻거나 `--yes` 로만 넘긴다(CI 라고 저절로 넘기지 않는다).
+ *
  * 사용:
  *   npm run reset:test-data --workspace=backend
  *   (또는 packages/backend 에서: npm run reset:test-data)
  */
 
-import { createClient } from '@libsql/client';
-import { readFileSync } from 'node:fs';
+import type { Client } from '@libsql/client';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as readline from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
+import { argValue, hasFlag, prodTargetReason } from './env-file.ts';
+import { openTursoFromEnvFile } from './turso-env.ts';
+import { PLAN_SEEDS } from './plan-seeds.ts';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const BACKEND_DIR = resolve(SCRIPT_DIR, '..');
-
-function argValue(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    if (arg === name) return argv[i + 1];
-    if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
-  }
-  return undefined;
-}
 
 const DEV_VARS = resolve(BACKEND_DIR, argValue('--env-file') ?? '.dev.vars.dev');
 
@@ -40,34 +35,17 @@ const PROTECTED_TABLES = new Set<string>([
   '_litestream_lock',
 ]);
 
-function loadDevVars(): Record<string, string> {
-  const text = readFileSync(DEV_VARS, 'utf-8');
-  const out: Record<string, string> = {};
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq < 0) continue;
-    const k = line.slice(0, eq).trim();
-    let v = line.slice(eq + 1).trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-      v = v.slice(1, -1);
-    }
-    out[k] = v;
-  }
-  return out;
-}
-
 async function confirm(message: string): Promise<boolean> {
-  if (process.argv.includes('--yes') || process.env.CI) return true;
+  // CI 라고 저절로 '예' 하지 않는다 — 지우는 일은 사람이 `--yes` 로 명시할 때만 묻지 않고 간다. 대화형 터미널이 아니면 거절한다.
+  if (hasFlag('--yes')) return true;
+  if (!stdin.isTTY) return false;
   const rl = readline.createInterface({ input: stdin, output: stdout });
   const answer = (await rl.question(`${message} [y/N] `)).trim().toLowerCase();
   rl.close();
   return answer === 'y' || answer === 'yes';
 }
 
-async function clearDatabase(url: string, authToken: string): Promise<void> {
-  const client = createClient({ url, authToken });
+async function clearDatabase(client: Client): Promise<void> {
   const list = await client.execute(
     "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_%' ESCAPE '\\'",
   );
@@ -101,20 +79,15 @@ async function clearDatabase(url: string, authToken: string): Promise<void> {
   await reseedPlans(client);
 }
 
-async function reseedPlans(client: ReturnType<typeof createClient>): Promise<void> {
-  // 무료와 개인 둘뿐이다(커플·가족 행은 마이그레이션 #131 이 지웠다).
-  const seeds: Array<[string, string, string, string, number, number, number]> = [
-    ['70000000-0000-4000-8000-000000000001', 'free', '무료', 'free', 36500, 0, 1],
-    ['70000000-0000-4000-8000-000000000002', 'personal', '플러스', 'personal', 30, 3900, 1],
-  ];
-  for (const args of seeds) {
+async function reseedPlans(client: Client): Promise<void> {
+  for (const args of PLAN_SEEDS) {
     await client.execute({
       sql: `INSERT OR IGNORE INTO plans (id, key, name, plan_type, period_days, price_krw, is_active)
             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      args,
+      args: [...args],
     });
   }
-  console.log(`  ↻ reseeded plans (${seeds.length} rows)`);
+  console.log(`  ↻ reseeded plans (${PLAN_SEEDS.length} rows)`);
 }
 
 async function clearR2Bucket(bucket: string, env: Record<string, string | undefined>): Promise<void> {
@@ -167,13 +140,19 @@ async function clearR2BucketViaApi(bucket: string, accountId: string, apiToken: 
   if (total === 0) console.log('  (R2 bucket is already empty)');
 }
 
+function refuseProd(target: Parameters<typeof prodTargetReason>[0]): void {
+  const reason = prodTargetReason(target);
+  if (reason) throw new Error(`Refusing to reset a production target (${reason}). This script is for dev only.`);
+}
+
 async function main(): Promise<void> {
-  const env = { ...loadDevVars(), ...process.env };
-  const tursoUrl = env.TURSO_DATABASE_URL;
-  const tursoToken = env.TURSO_AUTH_TOKEN;
-  if (!tursoUrl || !tursoToken) {
-    throw new Error('TURSO_DATABASE_URL / TURSO_AUTH_TOKEN missing — check --env-file');
-  }
+  // ⚠ **운영은 지우지 않는다**(CLAUDE.md 「배포 / 환경」 — 운영 DB 전체 초기화 금지). `--yes` 로도 넘지 못한다.
+  //   파일 이름은 열기 전에, 값은 읽은 뒤에 본다.
+  refuseProd({ envFile: DEV_VARS, env: process.env });
+  const { db, env } = openTursoFromEnvFile(DEV_VARS, {
+    overrides: process.env,
+    beforeOpen: (loaded) => refuseProd({ envFile: DEV_VARS, env: loaded }),
+  });
   const bucket = env.R2_BUCKET ?? 'voice-alarm-voices';
 
   console.log('Reset target:');
@@ -187,7 +166,7 @@ async function main(): Promise<void> {
   }
 
   console.log('\n[1/2] Clearing DB tables...');
-  await clearDatabase(tursoUrl, tursoToken);
+  await clearDatabase(db);
 
   console.log('\n[2/2] Clearing R2 bucket...');
   await clearR2Bucket(bucket, env);

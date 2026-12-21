@@ -53,6 +53,16 @@ final class LocalizedDisplayTests: XCTestCase {
         XCTAssertEqual(bundledSystemVoiceProfiles()[1].name, "미나")
     }
 
+    /// 앱 언어는 한 곳(`AppLanguage`)에서만 정한다 — 번들이 고른 현지화를 ko·en·ja 로 줄이고 그 밖은 ko.
+    func testAppLanguageReducesToSupportedLanguages() {
+        for (identifier, expected) in [("ko", "ko"), ("ko-KR", "ko"), ("en", "en"), ("en-GB", "en"), ("ja-JP", "ja"), ("fr", "ko"), ("Base", "ko")] {
+            XCTAssertEqual(AppLanguage.resolve(identifier), expected, identifier)
+        }
+        XCTAssertEqual(AppLanguage.resolve(nil), "ko")
+        XCTAssertTrue(["ko", "en", "ja"].contains(AppLanguage.current))
+        XCTAssertEqual(AlarmPresentationLanguage.current, AppLanguage.current)
+    }
+
     func testLegalLinksFollowAppLanguageWithKoreanFallback() {
         for (language, path) in [("ko", "ko"), ("en-US", "en"), ("ja", "ja"), ("fr", "ko")] {
             XCTAssertEqual(LegalLinks.url(for: "terms", language: language).absoluteString, "https://alarm-talk.com/\(path)/terms")

@@ -20,7 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
+import com.alarmtalk.app.core.sha256Hex
 import java.util.Locale
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
@@ -135,7 +135,7 @@ class AlarmAudioStore(
 
     fun cachedRecording(file: File): CachedAlarmAudio {
         val bytes = file.readBytes()
-        val cacheKey = sha256(bytes)
+        val cacheKey = sha256Hex(bytes)
         val extension = file.extension.takeIf { it.isNotBlank() } ?: "m4a"
         val cachedFile = findCachedFile(cacheKey) ?: File(audioDir, "${safeCacheKey(cacheKey)}.$extension").also { target ->
             if (target.absolutePath != file.absolutePath) {
@@ -346,7 +346,7 @@ class AlarmAudioStore(
         messageId: String? = null,
     ): CachedAlarmAudio {
         val extension = format.lowercase(Locale.US).substringBefore(';').takeIf { it.length in 2..5 } ?: "mp3"
-        val resolvedCacheKey = cacheKey ?: sha256(bytes)
+        val resolvedCacheKey = cacheKey ?: sha256Hex(bytes)
         // 같은 클립을 두 경로가 동시에 받을 수 있다(프리페치 워커 ↔ 편집기/수신 동기화).
         // 키별 lock 이 없으면 한쪽이 staging 을 rename 하는 사이 다른 쪽이 같은 staging 을
         // 건드려, 늦은 쪽이 target 이 이미 있는데도 IOException 으로 실패한다 —
@@ -366,6 +366,27 @@ class AlarmAudioStore(
             releaseCacheKeyLockIfUnused(resolvedCacheKey, lock)
         }
     }
+
+    /**
+     * 서버에서 받은 메시지 오디오(`GET /tts/messages/:id/audio`)를 [cacheKey] 로 캐시한다 — 스톡 클립·인사말을
+     * 받아 두는 자리가 모두 이 모양이었다(디코드 → [cacheGeneratedAudio], 이름과 키가 같다).
+     *
+     * 같은 바이트를 여러 키로 적는 자리(교체 새로고침·선다운로드)는 [bytes] 를 한 번 디코드해 넘긴다.
+     */
+    fun cacheMessageAudio(
+        response: com.alarmtalk.app.network.TtsMessageAudioResponse,
+        messageId: String,
+        cacheKey: String = stockCacheKey(messageId),
+        bytes: ByteArray = decodeMessageAudio(response),
+    ): CachedAlarmAudio =
+        cacheGeneratedAudio(
+            bytes = bytes,
+            format = response.audioFormat,
+            rawAudioUri = response.audioUrl,
+            displayName = cacheKey,
+            cacheKey = cacheKey,
+            messageId = messageId,
+        )
 
     private fun cacheGeneratedAudioLocked(
         bytes: ByteArray,
@@ -828,41 +849,13 @@ class AlarmAudioStore(
             val muxer = MediaMuxer(target.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             try {
                 extractor.setDataSource(context, sourceUri, null)
-                val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
-                    extractor.getTrackFormat(index)
-                        .getString(MediaFormat.KEY_MIME)
-                        ?.startsWith("audio/") == true
-                } ?: error("No audio track found.")
-                extractor.selectTrack(trackIndex)
-                val inputFormat = extractor.getTrackFormat(trackIndex)
+                val inputFormat = selectAudioTrack(extractor)
                 val outputTrackIndex = muxer.addTrack(inputFormat)
-                val maxInputSize = if (inputFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                    inputFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
-                } else {
-                    256 * 1024
-                }.coerceAtLeast(64 * 1024)
-                val buffer = ByteBuffer.allocate(maxInputSize)
                 val bufferInfo = MediaCodec.BufferInfo()
                 muxer.start()
-                val requestedStartUs = startMillis * 1_000
-                extractor.seekTo(requestedStartUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-                val trimStartUs = extractor.sampleTime.takeIf { it >= 0L } ?: requestedStartUs
-                val endUs = trimStartUs + maxDurationMillis * 1_000
-
-                while (true) {
-                    val sampleTimeUs = extractor.sampleTime
-                    if (sampleTimeUs < 0 || sampleTimeUs >= endUs) break
-                    buffer.clear()
-                    val sampleSize = extractor.readSampleData(buffer, 0)
-                    if (sampleSize < 0) break
-                    bufferInfo.set(
-                        0,
-                        sampleSize,
-                        (sampleTimeUs - trimStartUs).coerceAtLeast(0L),
-                        codecBufferFlags(extractor.sampleFlags),
-                    )
+                copyTrimmedSamples(extractor, inputFormat, startMillis, maxDurationMillis) { buffer, size, presentationUs ->
+                    bufferInfo.set(0, size, presentationUs, codecBufferFlags(extractor.sampleFlags))
                     muxer.writeSampleData(outputTrackIndex, buffer, bufferInfo)
-                    extractor.advance()
                 }
             } finally {
                 runCatching { muxer.stop() }
@@ -889,33 +882,10 @@ class AlarmAudioStore(
             val extractor = MediaExtractor()
             try {
                 extractor.setDataSource(context, sourceUri, null)
-                val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
-                    extractor.getTrackFormat(index)
-                        .getString(MediaFormat.KEY_MIME)
-                        ?.startsWith("audio/") == true
-                } ?: error("No audio track found.")
-                extractor.selectTrack(trackIndex)
-                val inputFormat = extractor.getTrackFormat(trackIndex)
-                val maxInputSize = if (inputFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                    inputFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
-                } else {
-                    256 * 1024
-                }.coerceAtLeast(64 * 1024)
-                val buffer = ByteBuffer.allocate(maxInputSize)
-                val requestedStartUs = startMillis * 1_000
-                extractor.seekTo(requestedStartUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-                val trimStartUs = extractor.sampleTime.takeIf { it >= 0L } ?: requestedStartUs
-                val endUs = trimStartUs + maxDurationMillis * 1_000
-
+                val inputFormat = selectAudioTrack(extractor)
                 target.outputStream().use { output ->
-                    while (true) {
-                        val sampleTimeUs = extractor.sampleTime
-                        if (sampleTimeUs < 0 || sampleTimeUs >= endUs) break
-                        buffer.clear()
-                        val sampleSize = extractor.readSampleData(buffer, 0)
-                        if (sampleSize < 0) break
-                        output.write(buffer.array(), 0, sampleSize)
-                        extractor.advance()
+                    copyTrimmedSamples(extractor, inputFormat, startMillis, maxDurationMillis) { buffer, size, _ ->
+                        output.write(buffer.array(), 0, size)
                     }
                 }
             } finally {
@@ -928,6 +898,49 @@ class AlarmAudioStore(
             AlarmTalkLog.reportError("Failed to trim selected mp3 voice audio scheme=${sourceUri.scheme}", error)
             throw UserFacingException(context.getString(R.string.rd_audio_mp3_trim_failed), error)
         }.getOrThrow()
+    }
+
+    /** 첫 오디오 트랙을 골라 그 형식을 돌려준다. */
+    private fun selectAudioTrack(extractor: MediaExtractor): MediaFormat {
+        val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
+            extractor.getTrackFormat(index)
+                .getString(MediaFormat.KEY_MIME)
+                ?.startsWith("audio/") == true
+        } ?: error("No audio track found.")
+        extractor.selectTrack(trackIndex)
+        return extractor.getTrackFormat(trackIndex)
+    }
+
+    /**
+     * 고른 트랙을 [startMillis] 앞의 싱크 지점부터 [maxDurationMillis] 만큼 읽어 샘플마다 [write] 에 넘긴다 — 컨테이너로
+     * 다시 싸든(mp4) 프레임 그대로 잇든(mp3) 자르는 셈은 같다. 시각은 자른 시작 기준이다.
+     */
+    private inline fun copyTrimmedSamples(
+        extractor: MediaExtractor,
+        inputFormat: MediaFormat,
+        startMillis: Long,
+        maxDurationMillis: Long,
+        write: (buffer: ByteBuffer, size: Int, presentationUs: Long) -> Unit,
+    ) {
+        val maxInputSize = if (inputFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+            inputFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
+        } else {
+            256 * 1024
+        }.coerceAtLeast(64 * 1024)
+        val buffer = ByteBuffer.allocate(maxInputSize)
+        val requestedStartUs = startMillis * 1_000
+        extractor.seekTo(requestedStartUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+        val trimStartUs = extractor.sampleTime.takeIf { it >= 0L } ?: requestedStartUs
+        val endUs = trimStartUs + maxDurationMillis * 1_000
+        while (true) {
+            val sampleTimeUs = extractor.sampleTime
+            if (sampleTimeUs < 0 || sampleTimeUs >= endUs) break
+            buffer.clear()
+            val sampleSize = extractor.readSampleData(buffer, 0)
+            if (sampleSize < 0) break
+            write(buffer, sampleSize, (sampleTimeUs - trimStartUs).coerceAtLeast(0L))
+            extractor.advance()
+        }
     }
 
     private fun audioTrackMime(uri: Uri): String? {
@@ -1141,9 +1154,16 @@ class AlarmAudioStore(
          */
         const val STOCK_CACHE_KEY_PREFIX = "stock_"
 
+        /** 스톡 클립의 캐시 키(`stock_<messageId>`) — 키는 이 한 곳에서만 만든다. */
+        fun stockCacheKey(messageId: String): String = "$STOCK_CACHE_KEY_PREFIX$messageId"
+
+        /** 메시지 오디오 응답의 base64 를 바이트로. */
+        fun decodeMessageAudio(response: com.alarmtalk.app.network.TtsMessageAudioResponse): ByteArray =
+            android.util.Base64.decode(response.audioBase64, android.util.Base64.DEFAULT)
+
         /** 같은 서버 message ID를 담을 수 있는 캐시 네임스페이스. 존재하는 stale 키만 갱신한다. */
         fun messageCacheKeys(messageId: String): List<String> = listOf(
-            "$STOCK_CACHE_KEY_PREFIX$messageId",
+            stockCacheKey(messageId),
             "greeting_$messageId",
         )
 
@@ -1216,7 +1236,7 @@ class AlarmAudioStore(
             serverCacheKey: String? = null,
         ): String =
             serverCacheKey?.takeIf { it.isNotBlank() }
-                ?: sha256(listOf("tts-v2", profileId, text.trim().replace(Regex("\\s+"), " "), category, language).joinToString("|"))
+                ?: sha256Hex(listOf("tts-v2", profileId, text.trim().replace(Regex("\\s+"), " "), category, language).joinToString("|"))
 
         /**
          * "사용자가 무엇을 입력했는가" 로 만드는 키. 파일 이름이 아니라 [linkTtsInput] 별칭의
@@ -1237,7 +1257,7 @@ class AlarmAudioStore(
             language: String,
             listenerTitle: String?,
         ): String =
-            sha256(
+            sha256Hex(
                 listOf(
                     "tts-input-v1",
                     userId,
@@ -1255,7 +1275,7 @@ class AlarmAudioStore(
             startMillis: Long = 0L,
             maxDurationMillis: Long = AlarmAudioLimits.MAX_DURATION_MILLIS,
         ): String =
-            sha256(
+            sha256Hex(
                 listOf(
                     "source",
                     sourceUri,
@@ -1268,12 +1288,6 @@ class AlarmAudioStore(
         fun safeCacheKey(cacheKey: String): String =
             cacheKey.lowercase(Locale.US).replace(Regex("[^a-z0-9_-]"), "_").take(96)
 
-        private fun sha256(input: String): String = sha256(input.toByteArray(Charsets.UTF_8))
-
-        private fun sha256(bytes: ByteArray): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-            return digest.joinToString("") { "%02x".format(it) }
-        }
     }
 }
 

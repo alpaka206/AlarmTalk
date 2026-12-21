@@ -110,13 +110,11 @@ data class KakaoLoginRequest(
 )
 
 data class UpdateProfileRequest(
-    val name: String? = null,
     @SerializedName("dynamic_prompt_settings") val dynamicPromptSettings: DynamicPromptSettings? = null,
 )
 
 data class UpdateProfileResponse(
     val success: Boolean,
-    val name: String? = null,
     @SerializedName("dynamic_prompt_settings") val dynamicPromptSettings: DynamicPromptSettings? = null,
 )
 
@@ -124,11 +122,9 @@ data class LogoutResponse(
     val success: Boolean = false,
 )
 
+/** 서버는 `status`·`purge_at`·`grace_days` 도 싣지만 앱은 읽지 않는다 — 신청이 성공했는지만 본다(유예 화면이 없다). */
 data class AccountDeletionResponse(
     val success: Boolean = false,
-    val status: String = "pending_deletion",
-    @SerializedName("purge_at") val purgeAt: String? = null,
-    @SerializedName("grace_days") val graceDays: Int = 30,
 )
 
 data class ConsentItemRequest(

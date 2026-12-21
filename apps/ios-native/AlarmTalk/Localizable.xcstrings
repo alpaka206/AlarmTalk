@@ -1308,23 +1308,6 @@
         }
       }
     },
-    "날씨가 들어간 문구는 지역을 골라 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For phrases with weather, please choose a region."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "天気を含む文には、地域を選んでください。"
-          }
-        }
-      }
-    },
     "남성" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2021,23 +2004,6 @@
         }
       }
     },
-    "로그인 정보를 다시 확인해 주세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Please check your login info again"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログイン情報をもう一度ご確認ください"
-          }
-        }
-      }
-    },
     "로그인에 실패했어요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2616,23 +2582,6 @@
         }
       }
     },
-    "무료 이용권은 여기에서 적용할 수 없어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Free plan can't be applied here"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無料プランはここでは適用できません"
-          }
-        }
-      }
-    },
     "문구" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2646,23 +2595,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文"
-          }
-        }
-      }
-    },
-    "문구 수정" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit line"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フレーズを編集"
           }
         }
       }
@@ -4089,23 +4021,6 @@
         }
       }
     },
-    "엄마" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mom"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "お母さん"
-          }
-        }
-      }
-    },
     "업데이트가 필요해요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4356,23 +4271,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "占い情報"
-          }
-        }
-      }
-    },
-    "운세가 들어간 문구는 성별, 생년월일, 태어난 시간을 입력해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For phrases with fortune, please enter gender, date of birth, and time of birth."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "占いを含む文には、性別・生年月日・生まれた時間を入力してください。"
           }
         }
       }
@@ -4858,23 +4756,6 @@
         }
       }
     },
-    "이미 사용 중인 이용권이에요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're already using this plan"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "すでにご利用中のプランです"
-          }
-        }
-      }
-    },
     "이번 달 목소리는 다 만들었어요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4956,23 +4837,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "プラン情報を読み込めませんでした"
-          }
-        }
-      }
-    },
-    "이용권 정보를 찾지 못했어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "We couldn't find the plan information"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プラン情報が見つかりませんでした"
           }
         }
       }
@@ -5639,23 +5503,6 @@
         }
       }
     },
-    "지금은 선택할 수 없는 이용권이에요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This plan can't be selected right now"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今は選択できないプランです"
-          }
-        }
-      }
-    },
     "지역" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6066,23 +5913,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "一人の声だけが入った音声を入れてください。\n複数人の声が混ざると、声が変わってしまうことがあります。"
-          }
-        }
-      }
-    },
-    "할머니" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grandma"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "おばあちゃん"
           }
         }
       }
@@ -8977,28 +8807,6 @@
         }
       }
     },
-    "%@ (필수)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ (required)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@（必須）"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ (필수)"
-          }
-        }
-      }
-    },
     "%@ 이용권은 %@이에요. App Store로 안전하게 결제되고 언제든 해지할 수 있어요. 해지해도 남은 기간은 그대로 이용할 수 있어요." : {
       "localizations" : {
         "en" : {
@@ -11249,23 +11057,6 @@
         }
       }
     },
-    "예: 엄마, 친구" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "e.g. Mom, friend"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "例:お母さん、友だち"
-          }
-        }
-      }
-    },
     "이메일 주소 형식이 올바르지 않아요." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11876,6 +11667,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "国外移転への同意はサービスの利用に必須です。撤回するには「設定」から退会してください。"
+          }
+        }
+      }
+    },
+    "목소리 알람, 어땠어요?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How was your voice alarm?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "声のアラームはどうでしたか？"
+          }
+        }
+      }
+    },
+    "좋았어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was good"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "よかった"
+          }
+        }
+      }
+    },
+    "목소리가 어색해요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice sounds off"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "声が不自然"
+          }
+        }
+      }
+    },
+    "잘 안 깨요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doesn't wake me"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起きられない"
+          }
+        }
+      }
+    },
+    "쓰기 어려워요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hard to use"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使いにくい"
+          }
+        }
+      }
+    },
+    "알려 주셔서 고마워요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanks for telling us."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "教えてくれてありがとうございます。"
           }
         }
       }

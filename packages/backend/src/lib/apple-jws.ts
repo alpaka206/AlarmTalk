@@ -20,6 +20,7 @@
 //
 // WebCrypto 만 쓴다(Workers 런타임). X.509 는 필요한 만큼만 DER 로 읽는다 — 확장·이름의 뜻을 해석하지 않고,
 // 필요한 필드(서명 대상 바이트·공개키·유효기간·확장 OID·CA 여부)만 꺼낸다.
+import { sha256Hex } from './jose';
 
 /**
  * **Apple Root CA - G3** 인증서(DER)의 SHA-256 지문. https://www.apple.com/certificateauthority/ 의
@@ -29,9 +30,9 @@ export const APPLE_ROOT_CA_G3_SHA256 =
   '63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179';
 
 /** 잎 인증서 표식(App Store 서명용). */
-export const APPLE_LEAF_MARKER_OID = '1.2.840.113635.100.6.11.1';
+const APPLE_LEAF_MARKER_OID = '1.2.840.113635.100.6.11.1';
 /** 중간 인증서 표식(Apple Worldwide Developer Relations CA). */
-export const APPLE_INTERMEDIATE_MARKER_OID = '1.2.840.113635.100.6.2.1';
+const APPLE_INTERMEDIATE_MARKER_OID = '1.2.840.113635.100.6.2.1';
 
 const OID_EC_PUBLIC_KEY = '1.2.840.10045.2.1';
 const OID_BASIC_CONSTRAINTS = '2.5.29.19';
@@ -277,11 +278,6 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
-}
-
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function base64ToBytes(value: string): Uint8Array {

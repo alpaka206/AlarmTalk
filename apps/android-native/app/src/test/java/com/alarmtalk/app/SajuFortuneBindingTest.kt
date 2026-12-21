@@ -1,10 +1,9 @@
 package com.alarmtalk.app
 
 import com.alarmtalk.app.data.AlarmEntity
-import com.alarmtalk.app.data.AlarmOrigins
 import com.alarmtalk.app.data.AlarmPlayModes
 import com.alarmtalk.app.data.AlarmStates
-import com.alarmtalk.app.data.AlarmSyncStates
+import com.alarmtalk.app.data.CHEER_BUCKET_ID
 import com.alarmtalk.app.data.DefaultAlarmSounds
 import com.alarmtalk.app.data.FORTUNE_BUCKET_ID
 import com.alarmtalk.app.data.SAJU_FORTUNE_CATEGORY
@@ -17,7 +16,6 @@ import com.alarmtalk.app.data.cloneContentSupplementTheme
 import com.alarmtalk.app.data.encodeBucketClipKeys
 import com.alarmtalk.app.data.fortuneThemeIndex
 import com.alarmtalk.app.data.hasCompleteSajuFortuneSet
-import com.alarmtalk.app.data.needsCloneCheerSupplement
 import com.alarmtalk.app.data.stockCategoryForBucket
 import com.alarmtalk.app.network.StockClip
 import com.alarmtalk.app.sync.StockClipLanguageRebinder
@@ -129,8 +127,8 @@ class SajuFortuneBindingTest {
         val clone = alarm(clipKeys = emptyList(), voiceId = "clone-1")
         assertEquals(FORTUNE_BUCKET_ID, cloneContentSupplementTheme(clone, previous = null))
         assertEquals("cheer", cloneContentSupplementTheme(clone.copy(bucketId = "cheer"), previous = null))
-        assertTrue(needsCloneCheerSupplement(clone.copy(bucketId = "cheer"), previous = null))
-        assertFalse(needsCloneCheerSupplement(clone, previous = null))
+        assertTrue(cloneContentSupplementTheme(clone.copy(bucketId = "cheer"), previous = null) == CHEER_BUCKET_ID)
+        assertFalse(cloneContentSupplementTheme(clone, previous = null) == CHEER_BUCKET_ID)
         // 테마·목소리가 그대로인 저장(시각만 고침)은 다시 묻지 않는다. 기본 목소리·날씨는 보충이 없다.
         assertNull(cloneContentSupplementTheme(clone, previous = clone))
         assertNull(cloneContentSupplementTheme(alarm(clipKeys = emptyList()), previous = null))
@@ -179,10 +177,6 @@ class SajuFortuneBindingTest {
         ttsMessageId = clipKeys.firstOrNull()?.removePrefix("stock_"),
         bucketId = FORTUNE_BUCKET_ID,
         bucketClipKeysJson = encodeBucketClipKeys(clipKeys),
-        remoteAlarmId = null,
-        lastSyncedAtMillis = null,
-        syncState = AlarmSyncStates.LOCAL_ONLY,
-        origin = AlarmOrigins.LOCAL_OWNED,
         alarmVolumePercent = 100,
         alarmSoundUri = null,
         alarmSoundLabel = null,

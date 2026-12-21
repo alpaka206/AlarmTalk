@@ -28,7 +28,7 @@ enum AlarmTimeCalculator {
         minute: Int,
         repeatDaysMask: Int,
         holidayOff: Bool = false,
-        nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        nowMillis: Int64 = Date().epochMillis,
         timeZone: TimeZone = .current,
         isHoliday: (Date) -> Bool = { LocalHolidayCalendar.isHoliday($0) }
     ) throws -> Int64 {
@@ -101,4 +101,10 @@ enum AlarmTimeCalculator {
     private static func epochMillis(of date: Date) -> Int64 {
         Int64((date.timeIntervalSince1970 * 1000).rounded())
     }
+}
+
+extension Date {
+    /// 1970 기준 **밀리초**(소수는 버린다) — 알람 행·서버 계약이 쓰는 시각 단위. 지금 시각은 `Date().epochMillis`.
+    /// 다음 울림 계산만 반올림한다(`AlarmTimeCalculator.epochMillis(of:)`).
+    var epochMillis: Int64 { Int64(timeIntervalSince1970 * 1000) }
 }

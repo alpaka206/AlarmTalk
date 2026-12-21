@@ -22,6 +22,8 @@ import SwiftUI
 /// dark #A6D2FF. These hexes are byte-identical to Android `AlarmTalkTheme.kt`.
 struct AlarmTalkPalette: Equatable {
     let primary: Color
+    /// `primary` 채움 **위에 얹는** 글자·아이콘 색. ⚠ `.white` 로 고정하지 말 것 — 다크의 `primary` 는 연하늘(#A6D2FF)이라
+    /// 흰 글자가 묻힌다. 채움과 글자는 같은 축에서 나와야 한쪽만 바뀌어도 대비가 유지된다.
     let onPrimary: Color
     let primaryContainer: Color
     let onPrimaryContainer: Color
@@ -43,6 +45,10 @@ struct AlarmTalkPalette: Equatable {
 
     let outline: Color
     let outlineVariant: Color
+
+    /// 카드 **안의 행 사이** 구분선 — 글자색의 8%. 카드 테두리와 같은 세기면 선이 두 겹으로 읽힌다
+    /// (안드로이드 `WakerRowDivider` 와 같은 값. 2026-12-21 오너가 시안 C 를 골랐다). 카드 밖의 선(선택 시트·하단 바)은 `outlineVariant` 그대로다.
+    var rowDivider: Color { onSurface.opacity(0.08) }
     /// 카드 테두리 — 다크에서 `outlineVariant` 보다 한 단계 밝다.
     /// ⚠ 옅게 되돌리지 말 것: 알람 목록은 **카드와 배경의 대비가 1.0:1** 이라 테두리가
     /// 유일한 구분선이다(2026-08-17 실측). 안드로이드 `WakerCardBorderDark` 와 같은 값.

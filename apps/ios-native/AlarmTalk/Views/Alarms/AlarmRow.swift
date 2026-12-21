@@ -377,7 +377,7 @@ struct AlarmRow: View {
 private extension LocalAlarmRecord {
     /// Preview 전용 더미 인스턴스. snake_case 필드까지 모두 채워 화면 표시를 확인.
     static var previewSample: LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         return LocalAlarmRecord(
             id: "preview-1",
             label: "아침 알람",
@@ -405,7 +405,7 @@ private extension LocalAlarmRecord {
             remoteAlarmId: nil,
             lastSyncedAtMillis: nil,
             syncState: AlarmSyncState.localOnly.rawValue,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             alarmVolumePercent: 100,
             alarmSoundUri: nil,
             alarmSoundLabel: nil,
@@ -438,7 +438,7 @@ private extension LocalAlarmRecord {
 
 /// 선택 모드 상단 바 — 오른쪽에 [취소][삭제] 둘만.
 ///
-/// 안드로이드 `AlarmListScreen.kt:377-402`. 선택 개수는 행마다 체크 표시로 이미 보이므로
+/// 안드로이드 `ui/alarms/AlarmListScreen.kt` 의 `AlarmSelectionBar`. 선택 개수는 행마다 체크 표시로 이미 보이므로
 /// 숫자를 따로 쓰지 않고, 취소·삭제를 오른쪽에 나란히 둬 엄지 이동을 줄인다
 /// (되돌릴 수 없는 삭제가 바깥쪽).
 struct AlarmSelectionBar: View {

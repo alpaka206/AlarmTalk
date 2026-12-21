@@ -47,13 +47,17 @@ struct AlarmsListView: View {
                         if let displayedMessage {
                             Text(displayedMessage)
                                 .font(.footnote)
-                                .foregroundStyle(AlarmTalkTheme.textSecondary)
+                                .foregroundStyle(theme.palette.onSurfaceVariant)
                                 .padding(.horizontal, 4)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
                                 .onTapGesture { dismissDisplayedMessage() }
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityHint(String(localized: "탭하면 닫혀요"))
+                        }
+                        // 알람이 울린 뒤 한 번 묻는 한 줄 질문 — 목록 맨 위(끝에 두면 못 본다). 고르는 중에는 그리지 않는다.
+                        if !selectionMode {
+                            RingFeedbackCard(hasAnyAlarm: !visibleAlarms.isEmpty)
                         }
                         localAlarmSection
                         // 목록 **끝**의 배너 — 무료가 확인된 계정에만 그려진다(`BannerAdGate`, 스펙 ad-rewards §2-1). 고르는 중에는
@@ -228,7 +232,7 @@ struct AlarmsListView: View {
     }
 
     /// 알람 행 둘째 줄에 붙일 목소리 이름. 관계 라벨(엄마·할머니)은 쓰지 않는다 — 저장된
-    /// 한국어 그대로라 en·ja 화면에 「엄마」가 섞였다. 안드로이드도 이름만 쓴다(`alarmRowVoiceName`).
+    /// 한국어 그대로라 en·ja 화면에 「엄마」가 섞였다. 안드로이드도 이름만 쓴다(`ui/alarms/AlarmListScreen.kt` 의 `voiceName`).
     private func voiceName(for alarm: LocalAlarmRecord) -> String? {
         guard let id = alarm.voiceProfileId, !id.isEmpty else { return nil }
         // ⚠ **옛 모양으로 잠긴 알람에는 목소리 이름을 보여주지 않는다.** 2026-09-29 전의 무료
@@ -237,7 +241,7 @@ struct AlarmsListView: View {
         // 지금의 잠금은 행을 **기본 목소리 알람**으로 고쳐 쓰므로(`DefaultVoiceSubstitute.locked`)
         // 그 기본 목소리 이름이 보여야 한다 — 보관본(`preLockVoice`)이 있으면 막지 않는다.
         guard alarm.preLockPlayMode == nil || alarm.preLockVoice != nil else { return nil }
-        return alarmRowVoiceName(voiceProfileID: id, profiles: voiceStudio.profiles)
+        return voiceStudio.profiles.first(where: { $0.id == id })?.displayName
     }
 
     /// 빈 상태 카드 — 안드로이드 `ui/home/HomeCards.kt:28-91`.
@@ -270,17 +274,10 @@ struct AlarmsListView: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity)
-            .background(
-                theme.palette.surface,
-                in: RoundedRectangle(cornerRadius: theme.shapes.large, style: .continuous)
-            )
             // ⚠ **테두리를 빼지 말 것**(2026-08-17 지적). 이 카드만 테두리가 없어서,
             // 다크에서 배경과 표면의 대비가 1.0:1 인 구간에 놓이면 **카드가 통째로
             // 사라져 보인다.** 알람 행과 같은 선이다.
-            .overlay(
-                RoundedRectangle(cornerRadius: theme.shapes.large, style: .continuous)
-                    .stroke(theme.palette.cardBorder, lineWidth: 1)
-            )
+            .wakerCardSurface(radius: theme.shapes.large)
         }
         // 누르면 살짝 준다 — 안드로이드 `EmptyAlarmHeroCard` 의 `wakerPressScale`(0.97)과 같다.
         .buttonStyle(PressScaleButtonStyle(scale: 0.97))

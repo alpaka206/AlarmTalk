@@ -6,8 +6,8 @@ import com.alarmtalk.app.data.CHEER_BUCKET_ID
 import com.alarmtalk.app.data.DefaultAlarmSounds
 import com.alarmtalk.app.data.VibrationPatterns
 import com.alarmtalk.app.data.VoiceSources
+import com.alarmtalk.app.data.cloneContentSupplementTheme
 import com.alarmtalk.app.data.messageKindForUsage
-import com.alarmtalk.app.data.needsCloneCheerSupplement
 import com.alarmtalk.app.network.LegacyBucketHint
 import com.alarmtalk.app.network.StockClip
 import com.alarmtalk.app.network.StockClipListResponse
@@ -20,7 +20,7 @@ import org.junit.Test
 /**
  * **서버 알람 사본을 없앤 뒤(2026-10-29) 앱이 대신 맡는 것들.**
  *
- * 사본이 하던 일 중 앱으로 옮긴 셋 — 응원 보충 신호(`needsCloneCheerSupplement`), 버킷 없는 옛 알람의 테마 힌트
+ * 사본이 하던 일 중 앱으로 옮긴 셋 — 응원 보충 신호(`cloneContentSupplementTheme`), 버킷 없는 옛 알람의 테마 힌트
  * (`legacyBucketHintsOf`), 관리자 '알람 문구 종류' 가 읽는 저장 기록의 종류(`messageKindForUsage`) — 과, 올리기 경로가
  * 정말 없어졌는지(배선)를 본다.
  */
@@ -31,19 +31,19 @@ class ServerCopyRemovalTest {
     @Test
     fun `내 클론으로 응원을 새로 고르면 보충을 알린다`() {
         val saved = alarm(bucketId = CHEER_BUCKET_ID, voiceProfileId = clone)
-        assertTrue(needsCloneCheerSupplement(saved, previous = null))
-        assertTrue("다른 테마에서 응원으로 바꿨다", needsCloneCheerSupplement(saved, previous = saved.copy(bucketId = "weather")))
-        assertTrue("다른 목소리에서 이 클론으로 바꿨다", needsCloneCheerSupplement(saved, previous = saved.copy(voiceProfileId = "other")))
+        assertTrue(cloneContentSupplementTheme(saved, previous = null) == CHEER_BUCKET_ID)
+        assertTrue("다른 테마에서 응원으로 바꿨다", cloneContentSupplementTheme(saved, previous = saved.copy(bucketId = "weather")) == CHEER_BUCKET_ID)
+        assertTrue("다른 목소리에서 이 클론으로 바꿨다", cloneContentSupplementTheme(saved, previous = saved.copy(voiceProfileId = "other")) == CHEER_BUCKET_ID)
     }
 
     @Test
     fun `켜고 끄기·시각만 고친 저장, 기본 목소리, 알람음·녹음은 알리지 않는다`() {
         val saved = alarm(bucketId = CHEER_BUCKET_ID, voiceProfileId = clone)
-        assertFalse(needsCloneCheerSupplement(saved.copy(enabled = false, hour = 9), previous = saved))
-        assertFalse(needsCloneCheerSupplement(saved.copy(voiceProfileId = SYSTEM_VOICE), previous = null))
-        assertFalse(needsCloneCheerSupplement(saved.copy(playMode = AlarmPlayModes.ALARM_ONLY), previous = null))
-        assertFalse(needsCloneCheerSupplement(saved.copy(voiceSource = VoiceSources.LOCAL_AUDIO), previous = null))
-        assertFalse(needsCloneCheerSupplement(saved.copy(bucketId = "weather"), previous = null))
+        assertFalse(cloneContentSupplementTheme(saved.copy(enabled = false, hour = 9), previous = saved) == CHEER_BUCKET_ID)
+        assertFalse(cloneContentSupplementTheme(saved.copy(voiceProfileId = SYSTEM_VOICE), previous = null) == CHEER_BUCKET_ID)
+        assertFalse(cloneContentSupplementTheme(saved.copy(playMode = AlarmPlayModes.ALARM_ONLY), previous = null) == CHEER_BUCKET_ID)
+        assertFalse(cloneContentSupplementTheme(saved.copy(voiceSource = VoiceSources.LOCAL_AUDIO), previous = null) == CHEER_BUCKET_ID)
+        assertFalse(cloneContentSupplementTheme(saved.copy(bucketId = "weather"), previous = null) == CHEER_BUCKET_ID)
     }
 
     @Test
@@ -92,7 +92,7 @@ class ServerCopyRemovalTest {
     @Test
     fun `알람 저장 성공이 응원 보충을 알린다`() {
         val actions = withoutLineComments(readSource("ui/main/MainViewModelAlarmActions.kt"))
-        listOf("internal fun MainViewModel.createAlarm(", "internal fun MainViewModel.updateAlarm(").forEach { signature ->
+        listOf("internal fun MainViewModel.saveAlarm(").forEach { signature ->
             assertTrue("$signature 성공이 보충을 알리지 않는다", functionBody(actions, signature).contains("requestCloneContentSupplementIfNeeded(saved,"))
         }
     }
@@ -139,10 +139,6 @@ class ServerCopyRemovalTest {
         voiceRepeat = true,
         voiceVolumePercent = 100,
         ttsMessageId = null,
-        remoteAlarmId = null,
-        lastSyncedAtMillis = null,
-        syncState = "local_only",
-        origin = "local_owned",
         alarmVolumePercent = 100,
         alarmSoundUri = null,
         alarmSoundLabel = null,

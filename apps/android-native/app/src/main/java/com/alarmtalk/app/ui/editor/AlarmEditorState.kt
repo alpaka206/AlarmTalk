@@ -14,11 +14,6 @@ import com.alarmtalk.app.data.appVoiceLanguageOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-internal fun hour12(hour: Int): Int = when (val value = floorMod(hour, 12)) {
-    0 -> 12
-    else -> value
-}
-
 internal fun googleSignInErrorMessage(context: android.content.Context, statusCode: Int): String = when (statusCode) {
     10 -> context.getString(R.string.r3ed_google_signin_error_config)
     7 -> context.getString(R.string.r3ed_google_signin_error_network)
@@ -558,7 +553,7 @@ internal class AlarmEditorState(
 
     fun hasSelectedStockClipAudio(profileId: String, text: String): Boolean =
         !localAudioUri.isNullOrBlank() &&
-            audioCacheKey?.startsWith("stock_") == true &&
+            audioCacheKey?.startsWith(com.alarmtalk.app.data.AlarmAudioStore.STOCK_CACHE_KEY_PREFIX) == true &&
             generatedTtsKey == buildTtsKey(
                 profileId = profileId,
                 text = text,

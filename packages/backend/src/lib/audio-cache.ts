@@ -1,6 +1,8 @@
+import type { InStatement } from '@libsql/client/web';
+import { sha256Hex } from './jose';
 import { currentRenderExtras, renderExtrasCacheKeyPart, type RenderExtras } from './render-fingerprint';
 
-export interface TtsCacheInput {
+interface TtsCacheInput {
   provider: string;
   providerVoiceId: string;
   voiceProfileId: string;
@@ -96,10 +98,72 @@ export function generatedTtsObjectKey(userId: string, cacheKey: string, format =
   return `generated-tts/${encodeURIComponent(userId)}/${cacheKey}.${safeFormat}`;
 }
 
-async function sha256Hex(input: string | Uint8Array): Promise<string> {
-  const data = typeof input === 'string' ? new TextEncoder().encode(input) : input;
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
+
+/** `generated_audio_assets`(합성 오디오 원장) 한 행. */
+interface GeneratedAudioAssetRow {
+  userId: string;
+  voiceProfileId: string;
+  messageId: string | null;
+  provider: string;
+  providerVoiceId: string;
+  modelId: string;
+  language: string;
+  /** 합성 캐시 키 — 칸 이름은 `request_hash`(전역 UNIQUE). */
+  requestHash: string;
+  text: string;
+  audioUrl: string;
+  audioObjectKey: string | null;
+  audioFormat: string;
+  renderFingerprint: string;
+  renderRevision: string;
+  /** 논리 결과 키(#139) — 직접 입력 합성만 싣는다. */
+  logicalKey?: string | null;
+}
+
+/**
+ * 원장 한 행을 넣는 문장 — 칸 목록의 **단일 출처**(예전에는 여섯 자리에 같은 INSERT 를 손으로 적었다).
+ *
+ * - `conflict`: `'fail'`(같은 해시면 오류) / `'ignore'`(`INSERT OR IGNORE`) / `'refresh'`(같은 해시면 게시 시각과 렌더
+ *   지문만 이번 렌더 것으로 올린다 — 연결(`message_id`)은 건드리지 않는다).
+ * - `createdAtMs`: 게시 시각을 밀리초까지 적는다 — 다시 굽는 회차가 '요청 뒤에 게시된 것' 을 같은 초 안에서도 가른다.
+ *   끄면 칸 기본값과 같은 `datetime('now')` 다.
+ */
+export function generatedAudioAssetInsert(
+  row: GeneratedAudioAssetRow,
+  options: { conflict?: 'fail' | 'ignore' | 'refresh'; createdAtMs?: boolean } = {},
+): InStatement {
+  const conflict = options.conflict ?? 'fail';
+  const createdAt = options.createdAtMs ? `strftime('%Y-%m-%d %H:%M:%f', 'now')` : `datetime('now')`;
+  const sql = `INSERT INTO generated_audio_assets
+      (id, user_id, voice_profile_id, message_id, provider, provider_voice_id,
+       model_id, language, request_hash, text,
+       audio_url, audio_object_key, audio_format, render_fingerprint, render_revision, logical_key, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${createdAt})${
+        conflict === 'refresh'
+          ? `
+      ON CONFLICT(request_hash) DO UPDATE SET created_at = excluded.created_at,
+        render_fingerprint = excluded.render_fingerprint, render_revision = excluded.render_revision`
+          : ''
+      }`;
+  return {
+    sql: conflict === 'ignore' ? sql.replace('INSERT INTO', 'INSERT OR IGNORE INTO') : sql,
+    args: [
+      crypto.randomUUID(),
+      row.userId,
+      row.voiceProfileId,
+      row.messageId,
+      row.provider,
+      row.providerVoiceId,
+      row.modelId,
+      row.language,
+      row.requestHash,
+      row.text,
+      row.audioUrl,
+      row.audioObjectKey,
+      row.audioFormat,
+      row.renderFingerprint,
+      row.renderRevision,
+      row.logicalKey ?? null,
+    ],
+  };
 }

@@ -1,3 +1,4 @@
+import { inPlaceholders } from './caller-ids';
 import type { Client } from '@libsql/client/web';
 import type { Env } from '../types';
 import { logStructured } from './logger';
@@ -24,7 +25,7 @@ export interface FcmMessage {
   data?: Record<string, string>;
 }
 
-export interface FcmSendResult {
+interface FcmSendResult {
   token: string;
   success: boolean;
   /** FCM 에러 코드. UNREGISTERED / INVALID_ARGUMENT 면 토큰을 정리해야 한다. */
@@ -82,7 +83,7 @@ async function getPushTargetsForUsers(
   const unique = Array.from(new Set(userIds.filter(Boolean)));
   const byUser = new Map<string, PushTarget[]>(unique.map((id) => [id, []]));
   if (unique.length === 0) return byUser;
-  const ph = unique.map(() => '?').join(', ');
+  const ph = inPlaceholders(unique);
   const result = await db.execute({
     sql: `SELECT u.id AS uid, u.google_id AS gid, pt.token, pt.platform FROM push_tokens pt
           JOIN users u ON u.id = pt.user_id
@@ -190,20 +191,27 @@ export async function pruneStaleTokens(db: Client, results: FcmSendResult[]): Pr
   // 보내고 여러 기기가 한꺼번에 UNREGISTERED 로 돌아오면 그 수만큼 왕복이 생겼다.
   // 플레이스홀더는 개수만큼 만들고 값은 예외 없이 `args` 로 넘긴다(SQL 규약).
   const tokens = stale.map((r) => r.token);
-  const placeholders = tokens.map(() => '?').join(', ');
+  await deletePushTokens(db, tokens, 'fcm.pruneStaleTokens', {
+    // 토큰 전문은 남기지 않는다 — 앞 8자만으로도 어느 기기였는지 대조는 된다.
+    samples: tokens.slice(0, 5).map((t) => t.slice(0, 8) + '...'),
+  });
+}
+
+/** 죽은 푸시 토큰을 한 문장으로 지우고 한 줄 남긴다. 실패해도 던지지 않는다(다음 발송이 다시 걸러낸다). */
+async function deletePushTokens(
+  db: Client,
+  tokens: string[],
+  at: string,
+  extra: Record<string, unknown> = {},
+): Promise<void> {
   try {
     await db.execute({
-      sql: `DELETE FROM push_tokens WHERE token IN (${placeholders})`,
+      sql: `DELETE FROM push_tokens WHERE token IN (${inPlaceholders(tokens)})`,
       args: tokens,
     });
-    logStructured('info', {
-      at: 'fcm.pruneStaleTokens',
-      removed: tokens.length,
-      // 토큰 전문은 남기지 않는다 — 앞 8자만으로도 어느 기기였는지 대조는 된다.
-      samples: tokens.slice(0, 5).map((t) => t.slice(0, 8) + '...'),
-    });
+    logStructured('info', { at, removed: tokens.length, ...extra });
   } catch (err) {
-    logStructured('error', { at: 'fcm.pruneStaleTokens', error: String(err) });
+    logStructured('error', { at, error: String(err) });
   }
 }
 
@@ -220,7 +228,7 @@ export async function pruneStaleTokens(db: Client, results: FcmSendResult[]): Pr
  *
  * ⚠ 갈래를 호출부마다 베끼지 말 것 — 네 곳에 흩어지면 하나를 빠뜨린다.
  */
-export type SilentSignal = { userId: string; data: Record<string, string> };
+type SilentSignal = { userId: string; data: Record<string, string> };
 
 /** 여러 사용자·신호를 플랫폼별 한 묶음으로 보내 OAuth/APNs 준비 왕복을 중복하지 않는다. */
 async function sendSilentSignals(
@@ -316,7 +324,7 @@ export async function sendVoiceShareChangedPush(
  * 강등 신호를 만든다 — **계정 단위로 접어서**.
  *
  * 목소리 접근권을 잃은 계정에 `voice_access_revoked` 를 **한 번씩** 보낸다(서버 알람 사본을 지운 뒤(#147)로는
- * `targets` 가 언제나 비어 있다 — 알람은 기기에만 있다). 클라는 이 신호로 목소리 접근권을 다시 확인해 로컬
+ * 알람이 기기에만 있어 계정 단위뿐이다). 클라는 이 신호로 목소리 접근권을 다시 확인해 로컬
  * 알람을 내린다(`VoiceAccessSyncWorker` / iOS `onAuthoritativeRefresh`) — 알람마다 보내면 토큰
  * 조회와 FCM 왕복만 알람 수만큼 늘어나, 한 스윕이 여러 알람을 강등할 때 Workers 서브리퀘스트
  * 상한에 걸릴 수 있다(AGENTS.md).
@@ -328,7 +336,6 @@ export async function sendVoiceShareChangedPush(
  * Android와 iOS가 반드시 같은 수신자·payload를 받게 한다.
  */
 export function buildDowngradeSignals(
-  targets: Array<{ alarmId: string; ownerUserId: string }>,
   voiceAccessRevokedUserIds: string[] = [],
   options: {
     /**
@@ -349,10 +356,7 @@ export function buildDowngradeSignals(
   } = {},
 ): SilentSignal[] {
   // 알람은 기기에만 있어(#147) 서버가 알람으로는 찾을 수 없다 — 접근권을 잃은 계정 전부에 보낸다.
-  const voiceAccessOwners = new Set([
-    ...targets.map((t) => t.ownerUserId),
-    ...voiceAccessRevokedUserIds.filter(Boolean),
-  ]);
+  const voiceAccessOwners = new Set(voiceAccessRevokedUserIds.filter(Boolean));
 
   const signals: SilentSignal[] = [];
   // 타입 문자열은 그대로 둔다 — 옛 클라도 이 신호로 목소리 접근권 재확인을 깨우고,
@@ -381,7 +385,6 @@ export function buildDowngradeSignals(
 export async function notifyDowngradedAlarms(
   db: Client,
   env: SignalPushEnv | undefined,
-  targets: Array<{ alarmId: string; ownerUserId: string }>,
   /**
    * 목소리 접근권을 잃은 계정들 — 알람은 기기에만 있어(#147) 서버가 알람으로 찾을 수 없다.
    * 발사는 로컬이고
@@ -392,10 +395,10 @@ export async function notifyDowngradedAlarms(
   options: { replacedVoiceProfileId?: string; replacedGeneration?: string } = {},
 ): Promise<void> {
   if (!env) return;
-  if (targets.length === 0 && voiceAccessRevokedUserIds.length === 0) return;
+  if (voiceAccessRevokedUserIds.length === 0) return;
   // 신호를 모아 **플랫폼별 한 번에** 보낸다. iOS 토큰을 FCM에 섞으면 무효 토큰으로 오인해
   // 삭제하므로 모든 무음 신호가 쓰는 공통 라우터를 반드시 거친다.
-  const signals = buildDowngradeSignals(targets, voiceAccessRevokedUserIds, options);
+  const signals = buildDowngradeSignals(voiceAccessRevokedUserIds, options);
   if (signals.length === 0) return;
   try {
     await sendSilentSignals(db, env, signals);
@@ -671,14 +674,5 @@ export async function sendBillingStateSignals(
 export async function pruneDeadApnsTokens(db: Client, results: ApnsSendResult[]): Promise<void> {
   const dead = results.filter((r) => !r.success && isDeadApnsToken(r.reason)).map((r) => r.token);
   if (dead.length === 0) return;
-  const placeholders = dead.map(() => '?').join(', ');
-  try {
-    await db.execute({
-      sql: `DELETE FROM push_tokens WHERE token IN (${placeholders})`,
-      args: dead,
-    });
-    logStructured('info', { at: 'push.apns.prune', removed: dead.length });
-  } catch (err) {
-    logStructured('error', { at: 'push.apns.prune', error: String(err) });
-  }
+  await deletePushTokens(db, dead, 'push.apns.prune');
 }

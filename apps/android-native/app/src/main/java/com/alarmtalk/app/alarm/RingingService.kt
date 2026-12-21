@@ -4,7 +4,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -281,7 +280,7 @@ class RingingService : Service() {
             // 그래서 스트림은 **중립(가득)** 으로 올리고, 크기는 게인 한 곳에서만 정한다 —
             // 「목소리 슬라이더 = 목소리 게인, 알람음 슬라이더 = 톤 게인」(docs/spec).
             // (올리기만 하고 낮추지 않으며, 끝나면 원복한다 — `AlarmStreamVolume`.)
-            AlarmStreamVolume.applyForRinging(applicationContext, NEUTRAL_STREAM_PERCENT)
+            AlarmStreamVolume.applyForRinging(applicationContext)
             val bucketVoiceUri = alarm?.let { repository.resolveBucketClipLocalUri(it) }
             startRingingAudio(alarm, bucketVoiceUri)
             val pattern = alarm?.vibrationPattern ?: VibrationPatterns.DEFAULT
@@ -295,6 +294,8 @@ class RingingService : Service() {
             type = UsageEvents.ALARM_RANG,
             alarmId = alarmId,
         )
+        // 다음에 앱을 열면 한 번 묻는다('어땠어요?') — 디스크에 한 줄만 적는다.
+        com.alarmtalk.app.data.RingFeedbackStore(applicationContext).markRang()
     }
 
     private fun startRingingAudio(alarm: AlarmEntity?, voiceUriOverride: String? = null) {
@@ -416,7 +417,8 @@ class RingingService : Service() {
             if (forced) {
                 val percent = forcedTonePercent(alarm)
                 Log.w(TAG, "Forcing an audible alarm tone volume=$percent id=${alarm?.id}")
-                setVolume(percent / 100f, percent / 100f)
+                val gain = volumeGain(percent)
+                setVolume(gain, gain)
             } else {
                 applyAlarmVolume(alarm)
             }
@@ -478,7 +480,7 @@ class RingingService : Service() {
             if (!voiceLoopActive || mediaPlayer !== player) return@launch
             val alarmId = alarm?.id
             if (alarmId != null && currentAlarm?.id != alarmId) return@launch
-            val targetVolume = VoiceVolumeRamp.targetVolume(alarm?.voiceVolumePercent ?: 100)
+            val targetVolume = volumeGain(alarm?.voiceVolumePercent ?: 100)
             runCatching {
                 Log.i(TAG, "Repeating voice playback on existing player volume=$targetVolume")
                 player.setVolume(targetVolume, targetVolume)
@@ -499,10 +501,7 @@ class RingingService : Service() {
 
     /** 알람음 플레이어 — 끌 때까지 반복한다. */
     private fun createAlarmTonePlayer(alarm: AlarmEntity?): MediaPlayer? {
-        val alarmAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        val alarmAttributes = alarmToneAttributes()
         val alarmUris = buildList {
             alarm?.alarmSoundUri?.takeIf { it.isNotBlank() }?.let { add(Uri.parse(it)) }
             add(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
@@ -531,12 +530,7 @@ class RingingService : Service() {
         runCatching {
             MediaPlayer().apply {
                 setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                )
+                setAudioAttributes(alarmSpeechAttributes())
                 setDataSource(applicationContext, voiceUri)
                 prepare()
             }
@@ -545,17 +539,17 @@ class RingingService : Service() {
         }.getOrNull()
 
     private fun MediaPlayer.applyAlarmVolume(alarm: AlarmEntity?) {
-        val volume = ((alarm?.alarmVolumePercent ?: 100).coerceIn(0, 100)) / 100f
+        val volume = volumeGain(alarm?.alarmVolumePercent ?: 100)
         setVolume(volume, volume)
     }
 
     /**
-     * 목소리 게인을 **첫 샘플부터 target 으로** 건다. 램프 없음(VoiceVolumeRamp 주석 참조).
+     * 목소리 게인을 **첫 샘플부터 target 으로** 건다. 램프 없음(`volumeGain` 주석 참조).
      *
      * `start()` 보다 먼저 불려야 한다 — 그래야 첫 샘플부터 제 크기이고 진폭 점프가 없다.
      */
     private fun applyVoiceVolume(player: MediaPlayer, alarm: AlarmEntity?) {
-        val target = VoiceVolumeRamp.targetVolume(alarm?.voiceVolumePercent ?: 100)
+        val target = volumeGain(alarm?.voiceVolumePercent ?: 100)
         Log.i(TAG, "Applying voice volume target=$target")
         player.setVolume(target, target)
     }
@@ -566,10 +560,7 @@ class RingingService : Service() {
             return
         }
 
-        val alarmAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        val alarmAttributes = alarmToneAttributes()
 
         vibrator?.vibrate(VibrationPatternLibrary.effect(patternName, repeat = true), alarmAttributes)
     }
@@ -702,7 +693,7 @@ class RingingService : Service() {
      *   그 틈에 정합성 워커가 B(지난 스누즈 시각)를 다시 등록해 한 번 더 울린다(Codex #666 P2).
      *   모르면(null) 예전처럼 전부 거둔다 — 이유는 [releaseRingingMarkers] 참고.
      */
-    private fun stopRingingOutputs(completedAlarmId: String? = ringingAlarmId) = synchronized(ringingStateLock) {
+    private fun stopRingingOutputs(completedAlarmId: String? = ringingAlarmId) : Unit = synchronized(ringingStateLock) {
         // **이 서비스가 이미 다른 알람으로 넘어갔으면 정리에서 빠진다.**
         //
         // A 의 끝맺음 목소리가 끝나고 마무리가 도는 사이 B 가 시작될 수 있다. 그때 아래를
@@ -751,10 +742,7 @@ class RingingService : Service() {
 
     private fun requestAlarmAudioFocus() {
         val manager = audioManager ?: return
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        val attributes = alarmToneAttributes()
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
             .setAudioAttributes(attributes)
             .setWillPauseWhenDucked(false)
@@ -896,8 +884,6 @@ class RingingService : Service() {
         // 들어온 것이고 결과도 같은 종류다: 사용자가 맞춘 음량이 첫 회만 지켜지고 그 뒤로 더
         // 크게 울린다. 공동 공간에 맞춰 작게 둔 알람이 두 번째 문장부터 커지면 그건 '작게' 가
         // 아니다. 소리는 **첫 샘플부터 끝까지 같은 크기**다.
-        /** 스트림은 중립(가득)으로 올린다 — 크기는 플레이어 게인 한 곳에서만 정한다. */
-        private const val NEUTRAL_STREAM_PERCENT = 100
         private const val VOICE_REPEAT_GAP_MS = 900L
 
         /** 울림 화면이 떴는지 확인하기까지 기다리는 시간. 창 애니메이션·콜드 스타트 여유. */

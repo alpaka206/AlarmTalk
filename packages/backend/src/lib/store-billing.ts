@@ -16,7 +16,7 @@ import {
   syncPaidVoiceRetention,
   resolvePlanAfterSuspend,
 } from './billing-cancel';
-import { planTypeToUserPlan } from '../routes/billing-helpers';
+import { planTypeToUserPlan } from './billing-helpers';
 
 // 'apple' 은 마이그레이션 #96 이 store_transactions.provider CHECK 에 되돌린 값이다.
 // applyStoreEntitlement 자체는 원래부터 provider-agnostic 이라 로직 변경이 없다.
@@ -33,7 +33,7 @@ type StoreProvider = 'google' | 'apple';
  */
 export const APPLE_MANAGE_SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
 
-export interface StorePlan {
+interface StorePlan {
   id: string;
   key: string;
   name: string;
@@ -42,7 +42,7 @@ export interface StorePlan {
   price_krw: number;
 }
 
-export interface StoreEntitlementInput {
+interface StoreEntitlementInput {
   userPk: string;
   provider: StoreProvider;
   /** provider 별 고유 트랜잭션 식별자 (Google purchaseToken). */
@@ -81,7 +81,7 @@ export interface StoreEntitlementInput {
   purchaserVerified?: boolean;
 }
 
-export type StoreEntitlementResult =
+type StoreEntitlementResult =
   | {
       ok: true;
       subscription: {

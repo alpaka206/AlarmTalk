@@ -25,7 +25,7 @@ import {
   SYNTHESIS_PCM_SAMPLE_RATE as SR,
   type VoicePitch,
 } from '../src/lib/voice-pitch';
-import { createSynthesisAttempts } from '../src/lib/voice-provider';
+import { createSynthesisAttempt } from '../src/lib/voice-provider';
 import { looksLikeMp3, tonePcm } from './support/provider-pcm';
 
 const BOOST_GAIN = Math.pow(10, TTS_LOUDNESS_BOOST_DB / 20);
@@ -100,21 +100,21 @@ describe('올리는 셈(bakeVoiceSamples)', () => {
   });
 });
 
-describe('합성 갈래 — 모든 합성이 PCM 을 받아 굽는다(createSynthesisAttempts)', () => {
+describe('합성 갈래 — 모든 합성이 PCM 을 받아 굽는다(createSynthesisAttempt)', () => {
   beforeEach(() => {
     mockTextToSpeech.mockReset();
   });
 
   function attemptWith(pitch: VoicePitch | null) {
-    const attempts = createSynthesisAttempts({
+    const attempt = createSynthesisAttempt({
       env: { ELEVENLABS_API_KEY: 'k' } as never,
       profile: { elevenlabs_voice_id: 'el-1' },
       text: '일어날 시간이야',
       language: 'ko',
       pitch,
     });
-    expect(attempts).toHaveLength(1);
-    return attempts[0]!;
+    expect(attempt).not.toBeNull();
+    return attempt!;
   }
 
   // 예전에는 높이 없는 목소리가 output_format 을 빼고 제공자 MP3 를 그대로 받았다 — 그 소리는 올릴 수 없다.
@@ -197,12 +197,12 @@ describe('캐시 키 — 올린 음량은 따로 들어간다', () => {
   });
 
   it('합성 갈래가 실은 값으로 만든 키는 지금 음량을 담는다', async () => {
-    const attempt = createSynthesisAttempts({
+    const attempt = createSynthesisAttempt({
       env: { ELEVENLABS_API_KEY: 'k' } as never,
       profile: { elevenlabs_voice_id: 'el-1' },
       text: base.text,
       language: 'ko',
-    })[0]!;
+    })!;
     const fromAttempt = await computeTtsCacheKey({
       ...base,
       provider: attempt.provider,

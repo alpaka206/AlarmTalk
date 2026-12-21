@@ -18,12 +18,13 @@
  * Workers free plan 의 invocation 당 subrequest 상한(~50)을 고려해 배치 크기를
  * 보수적으로 제한한다 (cron 5분 주기라 누적 처리량은 충분).
  */
+import { inPlaceholders } from './caller-ids';
 import type { Client, InStatement } from '@libsql/client/web';
 import type { Env } from '../types';
 import type { DbExecutor } from './transactions';
 import { ElevenLabsClient } from './elevenlabs';
 import { logStructured } from './logger';
-import { PAID_USER_PLANS } from '@alarmtalk/shared';
+import { paidUserPlanSql } from './billing-helpers';
 
 const VOICE_UPLOAD_TTL_DAYS = 7;
 const GENERATED_TTS_TTL_DAYS = 30;
@@ -47,7 +48,7 @@ const TTL_BATCH_SIZE = 10;
  */
 const REFRESH_RESERVATION_ON_CONFLICT = 'ON CONFLICT(kind, ref) DO UPDATE SET id = excluded.id';
 
-export type ExternalDeletionKind = 'elevenlabs_voice' | 'r2_object';
+type ExternalDeletionKind = 'elevenlabs_voice' | 'r2_object';
 
 /**
  * 큐 일괄 적재 — ref 하나당 INSERT 를 날리면 자산이 많은 목소리 삭제(사전렌더 21클립×언어
@@ -145,7 +146,7 @@ export async function enqueueUserVoiceArtifacts(
   ownerIds: string[],
 ): Promise<void> {
   if (ownerIds.length === 0) return;
-  const ph = ownerIds.map(() => '?').join(',');
+  const ph = inPlaceholders(ownerIds);
 
   const voices = await tx.execute({
     sql: `SELECT elevenlabs_voice_id FROM voice_profiles
@@ -351,7 +352,7 @@ export async function cleanupStaleDraftVoices(db: Client, now: Date): Promise<vo
   const paidCutoff = new Date(
     now.getTime() - PAID_DRAFT_VOICE_TTL_HOURS * 60 * 60 * 1000,
   ).toISOString();
-  const paidPlans = [...PAID_USER_PLANS];
+  const ownerPaid = paidUserPlanSql('u.plan');
   // 고르는 조건과 쓰는 조건은 **같은 조각**이다 — 쓰기 문장이 다시 본다(아래).
   const staleDraft = {
     sql: `COALESCE(is_draft, 0) = 1
@@ -362,10 +363,10 @@ export async function cleanupStaleDraftVoices(db: Client, now: Date): Promise<vo
             OR NOT EXISTS (
               SELECT 1 FROM users u
                WHERE (u.id = voice_profiles.user_id OR u.google_id = voice_profiles.user_id)
-                 AND u.plan IN (${paidPlans.map(() => '?').join(', ')})
+                 AND ${ownerPaid.sql}
             )
           )`,
-    args: [cutoff, paidCutoff, ...paidPlans],
+    args: [cutoff, paidCutoff, ...ownerPaid.args],
   };
   const stale = await db.execute({
     sql: `SELECT id FROM voice_profiles
@@ -376,7 +377,7 @@ export async function cleanupStaleDraftVoices(db: Client, now: Date): Promise<vo
   });
   const ids = stale.rows.map((row) => String(row.id));
   if (ids.length === 0) return;
-  const ph = ids.map(() => '?').join(', ');
+  const ph = inPlaceholders(ids);
   // 이 회차가 지우는 초안 — 고른 id 로 묶되 **고를 때와 같은 조건을 다시 건다**.
   const claimedDrafts = {
     sql: `SELECT id FROM voice_profiles WHERE id IN (${ph}) AND ${staleDraft.sql}`,
@@ -497,7 +498,7 @@ export async function cleanupExpiredAudio(db: Client, now: Date): Promise<void> 
   let expiredUploads = 0;
   const uploadIds = uploads.rows.map((row) => String(row.id));
   if (uploadIds.length > 0) {
-    const ph = uploadIds.map(() => '?').join(', ');
+    const ph = inPlaceholders(uploadIds);
     const [, deleted] = await db.batch(
       [
         externalDeletionsFromSelectStatement('r2_object', {
@@ -549,7 +550,7 @@ export async function cleanupExpiredAudio(db: Client, now: Date): Promise<void> 
   let expiredGeneratedCount = 0;
   const generatedIds = generated.rows.map((row) => String(row.id));
   if (generatedIds.length > 0) {
-    const ph = generatedIds.map(() => '?').join(', ');
+    const ph = inPlaceholders(generatedIds);
     // 고른 id 중 **지금도** 만료 조건에 맞는 원장 행. 세 문장이 같은 조각을 쓴다 — 포인터를 비워도
     // 조건의 참·거짓은 바뀌지 않는다(직접 입력 가드는 '그 키를 가리키는 직접 입력 문구가 없다' 이고, 비우는 것은 그 조건에
     // 맞아 고른 행의 포인터뿐이다).

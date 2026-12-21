@@ -23,12 +23,14 @@
 import { WeatherRegions, type WeatherCountryCode, type WeatherRegion } from '@alarmtalk/shared';
 import type { InStatement } from '@libsql/client';
 import { inPlaceholders } from './caller-ids';
-import { logStructured } from './logger';
+import { errorName, logStructured } from './logger';
 import type { DbExecutor } from './transactions';
 import { isSubrequestLimitError, WEATHER_SOURCE_CACHE_TTL_SECONDS, type WeatherSourceKind } from './weather-fetch';
-import { resolvePrerenderWeatherIndex, TARGET_DATE_RE, type WeatherSignalInput } from './weather-signal';
+import { resolvePrerenderWeatherIndex, type WeatherSignalInput } from './weather-signal';
+import { DATE_RE } from './validate';
 import {
   addDaysToDate,
+  HOUR_MS,
   fetchRegionSourceDays,
   finalizeSourceDay,
   fixedFetchBudget,
@@ -40,7 +42,6 @@ import {
   type StoredExtremes,
 } from './weather-source';
 
-const HOUR_MS = 60 * 60 * 1000;
 
 /**
  * 읽기 경로가 믿는 행의 나이. 슬롯 두 번(저녁·아침)이 연달아 실패해도 버티게 36시간 — 저녁 슬롯에 계산한
@@ -50,9 +51,9 @@ export const WEATHER_REGION_READ_STALE_MS = 36 * HOUR_MS;
 /** 지역의 오늘부터 며칠 뒤까지 계산하나(오늘 ~ +3 = 4일). 원천 셋 모두 이 범위를 시간 단위로 덮는다. */
 export const WEATHER_REGION_HORIZON_DAYS = 3;
 /** 슬롯 — 현지 시각의 그 시간(00~59분) 동안 열린다. */
-export const WEATHER_SLOT_HOURS = { evening: 21, morning: 6 } as const;
+const WEATHER_SLOT_HOURS = { evening: 21, morning: 6 } as const;
 /** 이 분 이후의 틱이 그 슬롯의 마지막 틱이다(5분 틱이라 55분). 판정·경보는 여기서만 한다. */
-export const WEATHER_SLOT_LAST_TICK_MINUTE = 55;
+const WEATHER_SLOT_LAST_TICK_MINUTE = 55;
 /** 한 틱이 원천에 보내는 fetch 상한. */
 export const WEATHER_TICK_FETCH_BUDGET = 12;
 /**
@@ -61,9 +62,9 @@ export const WEATHER_TICK_FETCH_BUDGET = 12;
  * 에서 KMA가 각 3페이지여도 총 120회라 재시도 여유가 24 남는다.
  */
 export const WEATHER_SOURCE_FETCH_CAPS: Readonly<Record<WeatherSourceKind, number>> = { kma: 6, jma: 8, nws: 4 };
-export const WEATHER_FETCH_CONCURRENCY = 4;
+const WEATHER_FETCH_CONCURRENCY = 4;
 /** 즉석 계산 한 번의 fetch 상한 — KMA 의 '한 회차 물러서기'까지. */
-export const WEATHER_READ_FETCH_BUDGET = 2;
+const WEATHER_READ_FETCH_BUDGET = 2;
 /**
  * 즉석 계산 한 번의 **원천 호출 전체** 마감 — fetch 가 둘이어도(KMA 물러서기·다음 페이지) 합쳐서 이 안이다.
  * 앱이 저장에서 8초만 기다리므로(`WEATHER_RESOLVE_TIMEOUT_MILLIS` · `WeatherVariantSaveLookup.timeoutSeconds`)
@@ -72,7 +73,7 @@ export const WEATHER_READ_FETCH_BUDGET = 2;
  */
 export const WEATHER_READ_DEADLINE_MS = 5_000;
 
-export type WeatherSlotKind = keyof typeof WEATHER_SLOT_HOURS;
+type WeatherSlotKind = keyof typeof WEATHER_SLOT_HOURS;
 
 // 원천 값(`weather_code`·`precip_*`)은 읽는 곳이 없지만 남긴다 — 분류 결과(`variant_index`)를 낸 근거라 잘못 고른 날을 조사할 수
 // 있다. 먼지(`dust_level`)는 원천을 쓰지 않아 늘 NULL 이었으므로 #152 에서 지웠다.
@@ -121,10 +122,6 @@ function isMissingTableError(err: unknown): boolean {
   return String(err instanceof Error ? err.message : err).toLowerCase().includes('no such table');
 }
 
-function errorName(err: unknown): string {
-  return err instanceof Error ? err.name : typeof err;
-}
-
 function numberOrNull(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   const n = Number(value);
@@ -148,7 +145,7 @@ export async function resolveRegionVariantIndex(
   const now = options.now ?? new Date();
   const today = WeatherRegions.localDate(region, now);
   const targetDate =
-    typeof rawTargetDate === 'string' && TARGET_DATE_RE.test(rawTargetDate) ? rawTargetDate : today;
+    typeof rawTargetDate === 'string' && DATE_RE.test(rawTargetDate) ? rawTargetDate : today;
 
   // 표를 못 읽으면 적지도 않는다(아래).
   let db: DbExecutor | null;
@@ -249,7 +246,7 @@ function isStorableDate(today: string, targetDate: string): boolean {
 
 // ── cron(미리 계산) ───────────────────────────────────────────────────────────────────────
 
-export type OpenWeatherSlot = {
+type OpenWeatherSlot = {
   region: WeatherRegion;
   slot: WeatherSlotKind;
   /** 슬롯이 열린 순간(현지 21:00 또는 06:00). 이보다 먼저 계산한 행은 이번 슬롯의 것이 아니다. */
@@ -326,14 +323,14 @@ export type WeatherSlotAlert = {
   total: number;
 };
 
-export type WeatherRegionFailure = {
+type WeatherRegionFailure = {
   regionKey: string;
   source: WeatherSourceKind;
   failure: SourceFailureKind;
   reason: string;
 };
 
-export type WeatherRegionRefreshResult = {
+type WeatherRegionRefreshResult = {
   /** 슬롯이 열린 지역 수. 0 이면 DB·네트워크를 부르지 않았다. */
   open: number;
   /** 그 가운데 due 인 지역 수. */

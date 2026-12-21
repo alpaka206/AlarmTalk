@@ -1384,7 +1384,7 @@ describe('#730 즉시 해지 중 새 결제의 보관 유예', () => {
   function cancel() {
     const app = new Hono<AppEnv>();
     app.use('*', async (c, next) => {
-      c.set('userId', 'owner');
+      c.set('userId', 'owner'); c.set('userIdPK', 'owner');
       await next();
     });
     app.route('/billing', billingMutation);
@@ -1520,7 +1520,7 @@ describe('결제 전 HTTP 응답', () => {
   function app() {
     const app = new Hono<AppEnv>();
     app.use('*', async (c, next) => {
-      c.set('userId', 'owner');
+      c.set('userId', 'owner'); c.set('userIdPK', 'owner');
       await next();
     });
     app.route('/billing', billingQuery);

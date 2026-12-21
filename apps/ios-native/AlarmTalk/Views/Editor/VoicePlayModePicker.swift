@@ -73,7 +73,7 @@ struct VoicePlayModePicker: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 10)
-                .padding(.vertical, theme.spacing.sm)
+                .padding(.vertical, 12)
                 .overlay(alignment: .topTrailing) {
                     if locked && !selected {
                         // 잠금 표시는 **공용 배지 하나**로 그린다 — 생 `lock.fill` 을 손으로
@@ -172,7 +172,7 @@ struct AppSegmentedPicker<Value: Hashable>: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 10)
-                .padding(.vertical, theme.spacing.sm)
+                .padding(.vertical, 12)
                 .background {
                     if selected {
                         segmentShape

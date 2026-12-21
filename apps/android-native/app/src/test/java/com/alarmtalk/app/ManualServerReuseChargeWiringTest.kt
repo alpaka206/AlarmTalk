@@ -15,12 +15,12 @@ class ManualServerReuseChargeWiringTest {
             withoutLineComments(readSource("data/UsageSignals.kt")),
             "internal fun recordManualGenerationResult(",
         )
-        val start = body.indexOf("if (response.cacheHit == true) {")
-        assertTrue("서버 재사용 갈래를 못 찾았다", start >= 0)
-        val reuse = body.substring(start, body.indexOf("return", start))
-        assertTrue(reuse.contains("reuseLocation = UsageEventProps.REUSE_SERVER"))
-        assertTrue(reuse.contains("chargedSource = response.chargedSource"))
-        assertTrue(reuse.contains("usageMonth = response.usageMonth"))
-        assertTrue(reuse.contains("AdRewardAttempts.spent(context, requestId)"))
+        // 재사용과 새 제작은 한 번의 기록이다 — 이름과 표시 칸만 다르고 정산 수단·사용월·보상 사용은 같이 싣는다.
+        assertTrue(body.contains("val reused = response.cacheHit == true"))
+        assertTrue(body.contains("if (reused) UsageEvents.MANUAL_RESULT_REUSED else UsageEvents.GENERATION_OUTCOME"))
+        assertTrue(body.contains("reuseLocation = UsageEventProps.REUSE_SERVER.takeIf { reused }"))
+        assertTrue(body.contains("chargedSource = response.chargedSource"))
+        assertTrue(body.contains("usageMonth = response.usageMonth"))
+        assertTrue(body.contains("if (response.chargedSource == UsageEventProps.CHARGED_AD) AdRewardAttempts.spent(context, requestId)"))
     }
 }

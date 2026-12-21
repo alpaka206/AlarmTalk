@@ -1,3 +1,4 @@
+import { kstDay } from './kst';
 import type { DbExecutor } from './transactions';
 
 /**
@@ -26,9 +27,9 @@ export const TTS_USAGE_KINDS = [
   'clone_reregister',
 ] as const;
 export type TtsUsageKind = (typeof TTS_USAGE_KINDS)[number];
-export type TtsUsageOutcome = 'success' | 'failure';
+type TtsUsageOutcome = 'success' | 'failure';
 
-export interface TtsUsageEntry {
+interface TtsUsageEntry {
   kind: TtsUsageKind;
   outcome: TtsUsageOutcome;
   /** 제공자에게 보낸 글자 수(`speechCharacters`). 실패는 보냈다고 본 글자다 — 과금 여부는 제공자 기준이다. */
@@ -43,10 +44,6 @@ export function speechCharacters(text: string): number {
   return Array.from(text).length;
 }
 
-/** KST 날짜(YYYY-MM-DD). 직접 입력 월 한도와 같은 달력이다. */
-export function kstDay(now: Date): string {
-  return new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
 
 export async function recordTtsUsage(db: DbExecutor, entry: TtsUsageEntry, now: Date = new Date()): Promise<void> {
   const latency = Math.max(0, Math.round(entry.latencyMs));
@@ -90,7 +87,7 @@ export async function measureSynthesis<T>(
   }
 }
 
-export interface TtsUsageRow {
+interface TtsUsageRow {
   day: string;
   kind: string;
   outcome: string;

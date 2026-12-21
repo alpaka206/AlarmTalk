@@ -17,8 +17,7 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
-import java.security.MessageDigest
-import java.util.Locale
+import com.alarmtalk.app.core.sha256Hex
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -304,6 +303,20 @@ class PlayBillingManager(
         return true
     }
 
+    /** 스토어가 아는 구독 구매 목록. 답이 OK 가 아니면 [label] 로 남기고 null — 호출부가 저마다의 '모른다' 로 끝낸다. */
+    private suspend fun querySubscriptionPurchases(label: String = "queryPurchasesAsync"): List<Purchase>? {
+        val result = billingClient.queryPurchasesAsync(
+            QueryPurchasesParams.newBuilder()
+                .setProductType(BillingClient.ProductType.SUBS)
+                .build(),
+        )
+        if (result.billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
+            Log.w(TAG, "$label failed code=${result.billingResult.responseCode}")
+            return null
+        }
+        return result.purchasesList
+    }
+
     /**
      * **이 계정의 살아 있는 구독 구매** — 스토어가 답하는 권위 신호.
      *
@@ -324,16 +337,8 @@ class PlayBillingManager(
     suspend fun queryActiveSubscriptions(accountHash: String?): ActiveSubscriptionQuery? {
         if (accountHash == null) return null
         if (!ensureConnected()) return null
-        val result = billingClient.queryPurchasesAsync(
-            QueryPurchasesParams.newBuilder()
-                .setProductType(BillingClient.ProductType.SUBS)
-                .build(),
-        )
-        if (result.billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
-            Log.w(TAG, "queryPurchasesAsync failed code=${result.billingResult.responseCode}")
-            return null
-        }
-        val purchased = result.purchasesList.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        val purchases = querySubscriptionPurchases() ?: return null
+        val purchased = purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
         return ActiveSubscriptionQuery(
             mine = purchased.filter { it.accountIdentifiers?.obfuscatedAccountId == accountHash },
             unattributed = purchased.filter { it.accountIdentifiers?.obfuscatedAccountId == null },
@@ -359,12 +364,6 @@ class PlayBillingManager(
     fun accountHashFor(userId: String?): String? =
         userId?.takeIf { it.isNotBlank() }?.let { sha256Hex(it) }
 
-    /** 계정 바인딩 계약(서버와 공유): SHA-256 hex 소문자 64자. */
-    private fun sha256Hex(value: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(Locale.ROOT, it) }
-
     /**
      * 앱 시작 시 호출: 결제는 됐지만 아직 서버 검증(acknowledge)이 끝나지 않은 구매를
      * 다시 [Listener.onPurchaseReady] 로 흘려 재전송한다. (결제 직후 앱 종료/네트워크 실패 대비)
@@ -379,17 +378,9 @@ class PlayBillingManager(
         // 구매 갈래(`onPurchaseReady`)를 타므로 **앱을 켤 때마다** 결제 확인 실패 문구와 오류 보고가
         // 쌓인다. 승인되지 않은 그 구매는 Play 가 3일 뒤 자동 환불한다.
         // (예전에는 선물 소비 재시도 때문에 INAPP 도 봤다 — 2026-08-18 Codex #697 P1.)
-        val result = billingClient.queryPurchasesAsync(
-            QueryPurchasesParams.newBuilder()
-                .setProductType(BillingClient.ProductType.SUBS)
-                .build(),
-        )
-        if (result.billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
-            Log.w(TAG, "queryPurchasesAsync failed code=${result.billingResult.responseCode}")
-            return 0
-        }
+        val purchases = querySubscriptionPurchases() ?: return 0
         var resent = 0
-        result.purchasesList
+        purchases
             .filter { it.purchaseState == Purchase.PurchaseState.PURCHASED && !it.isAcknowledged }
             .forEach { purchase ->
                 val productId = purchase.products.firstOrNull() ?: return@forEach
@@ -417,17 +408,9 @@ class PlayBillingManager(
      */
     suspend fun restorePurchases(userInitiated: Boolean = false, ownerUserId: String? = null): Int? {
         if (!ensureConnected()) return null
-        val result = billingClient.queryPurchasesAsync(
-            QueryPurchasesParams.newBuilder()
-                .setProductType(BillingClient.ProductType.SUBS)
-                .build(),
-        )
-        if (result.billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
-            Log.w(TAG, "restorePurchases query failed code=${result.billingResult.responseCode}")
-            return null
-        }
+        val purchases = querySubscriptionPurchases("restorePurchases query") ?: return null
         var sent = 0
-        result.purchasesList
+        purchases
             .filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
             .forEach { purchase ->
                 val productId = purchase.products.firstOrNull() ?: return@forEach

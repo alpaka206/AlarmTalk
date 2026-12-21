@@ -1,10 +1,8 @@
 package com.alarmtalk.app
 
 import com.alarmtalk.app.data.AlarmEntity
-import com.alarmtalk.app.data.AlarmOrigins
 import com.alarmtalk.app.data.AlarmPlayModes
 import com.alarmtalk.app.data.AlarmStates
-import com.alarmtalk.app.data.AlarmSyncStates
 import com.alarmtalk.app.data.DefaultAlarmSounds
 import com.alarmtalk.app.data.SnoozeRepeatLimits
 import com.alarmtalk.app.data.VibrationPatterns
@@ -66,10 +64,6 @@ class WeatherVariantRefreshTest {
         voiceRepeat = true,
         voiceVolumePercent = 100,
         ttsMessageId = null,
-        remoteAlarmId = null,
-        lastSyncedAtMillis = null,
-        syncState = AlarmSyncStates.LOCAL_ONLY,
-        origin = AlarmOrigins.LOCAL_OWNED,
         bucketId = "weather",
         contextVariantIndex = index,
         contextResolvedAtMillis = resolvedAgoMillis?.let { now - it },

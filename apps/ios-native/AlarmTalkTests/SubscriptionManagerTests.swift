@@ -11,7 +11,6 @@ import XCTest
 ///   - 각 productID 가 백엔드 plan key 와 1:1 매핑된다.
 ///   - PlanTier ↔ SubscriptionProduct round-trip 이 안전하다.
 ///   - `SubscriptionProduct.make(tier:)` 가 free 에 대해 nil 을 돌려준다.
-///   - `PlanTier.tierOrder` 가 단조 증가한다.
 final class SubscriptionManagerTests: XCTestCase {
 
     // MARK: - Product enum
@@ -113,17 +112,6 @@ final class SubscriptionManagerTests: XCTestCase {
 
     func testMakeReturnsNilForFreeTier() {
         XCTAssertNil(SubscriptionProduct.make(tier: .free))
-    }
-
-    // MARK: - PlanTier ordering
-
-    func testPlanTierOrderingIsMonotonic() {
-        XCTAssertLessThan(PlanTier.free.tierOrder, PlanTier.personal.tierOrder)
-    }
-
-    func testPlanTierOrderingIsStable() {
-        XCTAssertEqual(PlanTier.free.tierOrder,     0)
-        XCTAssertEqual(PlanTier.personal.tierOrder, 1)
     }
 
     // MARK: - PurchaseResult

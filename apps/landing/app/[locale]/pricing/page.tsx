@@ -1,53 +1,14 @@
-import type { Metadata } from "next";
-import { getTranslations, setRequestLocale } from "next-intl/server";
-import { hasLocale, useTranslations } from "next-intl";
-import { routing, type Locale } from "@/i18n/routing";
+import { setRequestLocale } from "next-intl/server";
+import { useTranslations } from "next-intl";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/sections/site-footer";
-import { StoreBadges } from "@/components/store-badges";
 import { PricingTable } from "@/components/pricing-table";
+import { FinalCta } from "@/components/sections/final-cta";
 import { Reveal } from "@/components/motion/reveal";
 import { RevealGroup, RevealItem } from "@/components/motion/reveal-group";
-import { SITE_NAME, localeUrl, localePath, languageAlternates, OG_IMAGES } from "@/lib/site";
+import { translatedPageMetadata } from "@/lib/page-metadata";
 
-export function generateStaticParams() {
-  return routing.locales.map((locale) => ({ locale }));
-}
-
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}): Promise<Metadata> {
-  const { locale } = await params;
-  if (!hasLocale(routing.locales, locale)) return {};
-
-  const t = await getTranslations({ locale, namespace: "pricing.meta" });
-  const title = t("title");
-  const description = t("description");
-  const ogLocale = ({ ko: "ko_KR", en: "en_US", ja: "ja_JP" } as const)[
-    locale as Locale
-  ];
-
-  return {
-    title,
-    description,
-    alternates: {
-      canonical: localePath(locale, "pricing"),
-      languages: languageAlternates("pricing"),
-    },
-    openGraph: {
-      type: "website",
-      locale: ogLocale,
-      url: localeUrl(locale, "pricing"),
-      siteName: SITE_NAME,
-      title,
-      description,
-      images: OG_IMAGES,
-    },
-    twitter: { card: "summary_large_image", title, description, images: OG_IMAGES },
-  };
-}
+export const generateMetadata = translatedPageMetadata("pricing");
 
 /**
  * 요금 페이지 — 홈에서 떼어 낸 자리(2026-09-15 지시). 홈은 "무엇인가" 만 말하고, 얼마인지는
@@ -72,7 +33,7 @@ export default async function PricingPage({
             <PricingNotes />
           </div>
         </section>
-        <PricingCta />
+        <FinalCta namespace="pricing.cta" />
       </main>
       <SiteFooter />
     </>
@@ -111,22 +72,5 @@ function PricingNotes() {
         </li>
       ))}
     </Reveal>
-  );
-}
-
-function PricingCta() {
-  const t = useTranslations("pricing.cta");
-  return (
-    <section className="bg-bg-alt">
-      <div className="section-pad mx-auto max-w-site px-5 md:px-8">
-        <Reveal className="mx-auto flex max-w-155 flex-col items-center text-center">
-          <h2 className="t-h1 text-text">{t("headline")}</h2>
-          <p className="t-lead mt-5 text-text-body">{t("body")}</p>
-          <div className="mt-9">
-            <StoreBadges />
-          </div>
-        </Reveal>
-      </div>
-    </section>
   );
 }

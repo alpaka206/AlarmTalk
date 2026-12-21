@@ -160,8 +160,8 @@ class DynamicPromptPreferenceStore(context: Context) {
      *    고친 사주를 지우지 않는다.
      */
     fun adoptAccountSettings(userId: String?, server: DynamicPromptSettings): AccountSettingsAdoption {
-        val weatherPendingKey = scopedKey(KEY_WEATHER_SYNC_PENDING, userId) ?: return AccountSettingsAdoption.Accepted
-        val fortunePendingKey = scopedKey(KEY_FORTUNE_SYNC_PENDING, userId) ?: return AccountSettingsAdoption.Accepted
+        val weatherPendingKey = accountScopedKey(KEY_WEATHER_SYNC_PENDING, userId) ?: return AccountSettingsAdoption.Accepted
+        val fortunePendingKey = accountScopedKey(KEY_FORTUNE_SYNC_PENDING, userId) ?: return AccountSettingsAdoption.Accepted
         val local = read(userId)
         val remote = server.toPromptPreferences()
         val editor = prefs.edit()
@@ -215,8 +215,8 @@ class DynamicPromptPreferenceStore(context: Context) {
      * 표시를 내린다 — 올리는 사이에 또 고쳤으면 그 새 값은 아직 안 올라갔다.
      */
     fun markPushed(userId: String?, pushed: DynamicPromptSettings) {
-        val weatherPendingKey = scopedKey(KEY_WEATHER_SYNC_PENDING, userId) ?: return
-        val fortunePendingKey = scopedKey(KEY_FORTUNE_SYNC_PENDING, userId) ?: return
+        val weatherPendingKey = accountScopedKey(KEY_WEATHER_SYNC_PENDING, userId) ?: return
+        val fortunePendingKey = accountScopedKey(KEY_FORTUNE_SYNC_PENDING, userId) ?: return
         // 올린 값은 이 기기 값에서 만든 것이다(`toDynamicPromptSettings`) — 같은 모양으로 묶음마다 비교한다.
         val local = read(userId).toDynamicPromptSettings()
         val editor = prefs.edit()
@@ -237,18 +237,18 @@ class DynamicPromptPreferenceStore(context: Context) {
 
     /** 이 기기에 아직 서버로 안 올라간 지역·사주 변경이 있는가(어느 묶음이든). */
     fun hasUnsyncedChange(userId: String?): Boolean {
-        val weatherPendingKey = scopedKey(KEY_WEATHER_SYNC_PENDING, userId) ?: return false
-        val fortunePendingKey = scopedKey(KEY_FORTUNE_SYNC_PENDING, userId) ?: return false
+        val weatherPendingKey = accountScopedKey(KEY_WEATHER_SYNC_PENDING, userId) ?: return false
+        val fortunePendingKey = accountScopedKey(KEY_FORTUNE_SYNC_PENDING, userId) ?: return false
         return prefs.getBoolean(weatherPendingKey, false) || prefs.getBoolean(fortunePendingKey, false)
     }
 
     private fun markUnsynced(userId: String?, bundleKey: String) {
-        val pendingKey = scopedKey(bundleKey, userId) ?: return
+        val pendingKey = accountScopedKey(bundleKey, userId) ?: return
         prefs.edit().putBoolean(pendingKey, true).apply()
     }
 
     private fun putScoped(editor: android.content.SharedPreferences.Editor, key: String, userId: String?, value: String) {
-        val scoped = scopedKey(key, userId) ?: return
+        val scoped = accountScopedKey(key, userId) ?: return
         editor.putString(scoped, value.trim())
     }
 
@@ -272,7 +272,7 @@ class DynamicPromptPreferenceStore(context: Context) {
         if (legacyKeys.none { prefs.contains(it) }) return
         val editor = prefs.edit()
         for (key in legacyKeys) {
-            val scoped = scopedKey(key, userId) ?: continue
+            val scoped = accountScopedKey(key, userId) ?: continue
             val legacy = prefs.getString(key, null)?.trim().orEmpty()
             // 이미 이 계정 값이 있으면 옛 전역 값으로 덮지 않는다.
             if (legacy.isNotEmpty() && prefs.getString(scoped, null).isNullOrBlank()) {
@@ -322,7 +322,7 @@ class DynamicPromptPreferenceStore(context: Context) {
      * 의미가 사라진다(옛 키는 원래 누구 것인지 모르는 값이다).
      */
     private fun claimLegacyLastMessageContext(userId: String?): String? {
-        val scoped = scopedKey(KEY_LAST_MESSAGE_CONTEXT, userId) ?: return null
+        val scoped = accountScopedKey(KEY_LAST_MESSAGE_CONTEXT, userId) ?: return null
         val legacy = prefs.getString(KEY_LAST_MESSAGE_CONTEXT, null)?.trim()?.ifEmpty { null }
             ?: return null
         prefs.edit().putString(scoped, legacy).remove(KEY_LAST_MESSAGE_CONTEXT).apply()
@@ -336,7 +336,7 @@ class DynamicPromptPreferenceStore(context: Context) {
      */
     fun saveLastMessageContext(userId: String?, context: String) {
         saveScoped(KEY_LAST_MESSAGE_CONTEXT, userId, context)
-        scopedKey(KEY_LAST_MANUAL_TEXT, userId)?.let { prefs.edit().remove(it).apply() }
+        accountScopedKey(KEY_LAST_MANUAL_TEXT, userId)?.let { prefs.edit().remove(it).apply() }
     }
 
     /**
@@ -352,11 +352,11 @@ class DynamicPromptPreferenceStore(context: Context) {
 
     /** 명시적 로그아웃·탈퇴에서만 부른다(자동 401 에서 지우면 같은 사람이 다시 로그인할 때 잃는다). */
     fun clearLastSelections(userId: String?) {
-        val message = scopedKey(KEY_LAST_MESSAGE_CONTEXT, userId) ?: return
-        val bucket = scopedKey(KEY_LAST_FREE_BUCKET, userId) ?: return
+        val message = accountScopedKey(KEY_LAST_MESSAGE_CONTEXT, userId) ?: return
+        val bucket = accountScopedKey(KEY_LAST_FREE_BUCKET, userId) ?: return
         // 직접 입력 문구는 **사용자가 친 글**이라 특히 남기면 안 된다 — 다음 계정의 새 알람에
         // 앞 사람이 쓴 문구가 그대로 얹힌다.
-        val manual = scopedKey(KEY_LAST_MANUAL_TEXT, userId) ?: return
+        val manual = accountScopedKey(KEY_LAST_MANUAL_TEXT, userId) ?: return
         // 옛 전역 키도 함께 지운다 — 아직 아무도 넘겨받지 않은 채 남아 있으면, 로그아웃 뒤
         // 로그인하는 다음 계정이 그걸 물려받는다.
         val editor = prefs.edit()
@@ -374,23 +374,23 @@ class DynamicPromptPreferenceStore(context: Context) {
             KEY_FORTUNE_BIRTH_DATE,
             KEY_FORTUNE_BIRTH_TIME,
         )) {
-            scopedKey(key, userId)?.let { editor.remove(it) }
+            accountScopedKey(key, userId)?.let { editor.remove(it) }
             editor.remove(key) // 아직 아무도 안 넘겨받은 옛 전역 값
         }
         // 값을 지웠으니 '안 올라간 변경' 도 없다 — 남기면 다시 로그인했을 때 빈 로컬이 서버를
         // 이겨 계정 값을 받아 오지 못한다.
-        scopedKey(KEY_WEATHER_SYNC_PENDING, userId)?.let { editor.remove(it) }
-        scopedKey(KEY_FORTUNE_SYNC_PENDING, userId)?.let { editor.remove(it) }
+        accountScopedKey(KEY_WEATHER_SYNC_PENDING, userId)?.let { editor.remove(it) }
+        accountScopedKey(KEY_FORTUNE_SYNC_PENDING, userId)?.let { editor.remove(it) }
         editor.apply()
     }
 
     private fun readScoped(key: String, userId: String?): String? {
-        val scoped = scopedKey(key, userId) ?: return null
+        val scoped = accountScopedKey(key, userId) ?: return null
         return prefs.getString(scoped, null)?.trim()?.ifEmpty { null }
     }
 
     private fun saveScoped(key: String, userId: String?, value: String) {
-        val scoped = scopedKey(key, userId) ?: return
+        val scoped = accountScopedKey(key, userId) ?: return
         prefs.edit().putString(scoped, value.trim()).apply()
     }
 
@@ -401,19 +401,14 @@ class DynamicPromptPreferenceStore(context: Context) {
         private const val KEY_FORTUNE_GENDER = "fortune_gender"
         private const val KEY_FORTUNE_BIRTH_DATE = "fortune_birth_date"
         private const val KEY_FORTUNE_BIRTH_TIME = "fortune_birth_time"
+        // 마지막 선택·미동기 표식은 계정별로 나눈다(`accountScopedKey`) — 날씨/사주와 달리 이건 '그 사람이 쓰던 것'이라
+        // 기기 전역으로 두면 계정을 바꿨을 때 앞 사람 선택으로 첫 알람이 열린다.
+        // (마지막에 쓴 목소리 `default_voice_<userId>` 와 같은 규약. 로그인 전이면 저장하지 않는다.)
         private const val KEY_LAST_MESSAGE_CONTEXT = "last_message_context"
         private const val KEY_LAST_FREE_BUCKET = "last_free_bucket"
         private const val KEY_LAST_MANUAL_TEXT = "last_manual_text"
         // 이 기기에서 고친 지역·사주가 아직 서버로 안 올라갔다([adoptAccountSettings]) — 묶음마다.
         private const val KEY_WEATHER_SYNC_PENDING = "account_weather_unsynced"
         private const val KEY_FORTUNE_SYNC_PENDING = "account_fortune_unsynced"
-
-        // 마지막 선택은 계정별로 나눈다 — 날씨/사주와 달리 이건 '그 사람이 쓰던 것'이라
-        // 기기 전역으로 두면 계정을 바꿨을 때 앞 사람 선택으로 첫 알람이 열린다.
-        // (마지막에 쓴 목소리 `default_voice_<userId>` 와 같은 규약. 로그인 전이면 저장하지 않는다.)
-        private fun scopedKey(key: String, userId: String?): String? {
-            val id = userId?.trim().orEmpty()
-            return if (id.isEmpty()) null else "${key}_$id"
-        }
     }
 }

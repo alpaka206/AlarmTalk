@@ -8,6 +8,7 @@
 // `applyStoreEntitlement` 뿐이고, 그건 이미 provider-agnostic 하게 짜여 있었다.
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
+import { jsonError } from '../lib/api-error';
 import { getDB } from '../lib/db';
 import {
   cancelSubscriptionImmediate,
@@ -32,7 +33,6 @@ import {
   AppleTransactionNotFoundError,
   type AppleTransactionInfo,
 } from '../lib/apple-storekit';
-import { resolveUserPk } from './billing-helpers';
 
 const billingApple = new Hono<AppEnv>();
 
@@ -56,25 +56,22 @@ billingApple.post('/apple/confirm', async (c) => {
   // 물어보지 못한 채로 통과시키면 클라 주장을 그대로 믿는 것이 된다.
   const config = appleStoreKitConfigFromEnv(c.env);
   if (!config) {
-    return c.json(
-      {
-        error: 'Apple billing is not configured on the server',
-        error_code: 'APPLE_BILLING_UNCONFIGURED',
-      },
+    return jsonError(
+      c,
       503,
+      'APPLE_BILLING_UNCONFIGURED',
+      'Apple billing is not configured on the server',
     );
   }
 
   const body = await c.req.json().catch(() => null);
   const parsed = parseConfirmRequest(body);
   if ('error' in parsed) {
-    return c.json({ error: parsed.error, error_code: 'INVALID_REQUEST' }, 400);
+    return jsonError(c, 400, 'INVALID_REQUEST', parsed.error);
   }
 
-  const userPk = await resolveUserPk(c);
-  if (!userPk) {
-    return c.json({ error: 'User not found', error_code: 'USER_NOT_FOUND' }, 404);
-  }
+  // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
+  const userPk = c.get('userIdPK');
 
   // 애플에 직접 조회한다. 클라가 보낸 것은 transaction id 문자열 하나뿐이고,
   // 상품·만료·소유 여부는 전부 이 응답이 권위다.
@@ -83,30 +80,24 @@ billingApple.post('/apple/confirm', async (c) => {
     info = await fetchAppleTransaction(parsed.transaction_id, config);
   } catch (err) {
     if (err instanceof AppleTransactionNotFoundError) {
-      return c.json({ error: 'Transaction not found', error_code: 'TRANSACTION_NOT_FOUND' }, 404);
+      return jsonError(c, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found');
     }
     logStructured('error', {
       at: 'billing.apple.confirm',
       step: 'lookup',
       error: String(err),
     });
-    return c.json(
-      { error: 'Apple verification failed', error_code: 'APPLE_VERIFICATION_FAILED' },
-      502,
-    );
+    return jsonError(c, 502, 'APPLE_VERIFICATION_FAILED', 'Apple verification failed');
   }
 
   // ⚠ **선물 상품(소모성 `com.alarmtalk.app.personal_gift_1m`)은 2026-10-14 에 없앴다 — 되살리지
-  //   말 것**(App Store 심사 지침 3.1.1, 두 번째 반려 — `routes/code.ts` 머리말). 상품 목록에서
+  //   말 것**(App Store 심사 지침 3.1.1, 두 번째 반려 — `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 상품 목록에서
   //   빠졌으므로 그 결제는 **여기서** 모르는 상품으로 끝난다 — 아래 환불 회수·체인 조회·계정 바인딩·
   //   발급 어디에도 닿지 않는다. 예전 선물 갈래(코드 발급·결제 연결·환불 회수)는 통째로 지웠다.
   //   할인·무료 이용은 스토어 오퍼 코드로 준다.
   const planKey = applePlanKeyFromProductId(info.productId);
   if (!planKey) {
-    return c.json(
-      { error: `Unknown Apple product id: ${info.productId}`, error_code: 'UNKNOWN_PRODUCT' },
-      400,
-    );
+    return jsonError(c, 400, 'UNKNOWN_PRODUCT', `Unknown Apple product id: ${info.productId}`);
   }
 
   const db0 = getDB(c.env);
@@ -131,21 +122,17 @@ billingApple.post('/apple/confirm', async (c) => {
       //   **최종 판정**으로 읽어 환불 큐에서 지우고 트랜잭션을 끝낸다 — 그러면 다시 올릴
       //   경로가 사라지고, 정작 회수는 하지 않은 채다. 재시도 가능한 502 로 돌려준다
       //   (`adjudicatedStatuses` 에 없으므로 앱이 큐에 남긴다).
-      return c.json(
-        { error: 'Apple verification failed', error_code: 'APPLE_VERIFICATION_FAILED' },
-        502,
-      );
+      return jsonError(c, 502, 'APPLE_VERIFICATION_FAILED', 'Apple verification failed');
     }
     if (outcome === 'changed') {
-      return c.json(
-        {
-          error: 'Subscription changed during verification',
-          error_code: 'APPLE_VERIFICATION_FAILED',
-        },
+      return jsonError(
+        c,
         502,
+        'APPLE_VERIFICATION_FAILED',
+        'Subscription changed during verification',
       );
     }
-    return c.json({ error: 'Transaction was revoked', error_code: 'TRANSACTION_REVOKED' }, 400);
+    return jsonError(c, 400, 'TRANSACTION_REVOKED', 'Transaction was revoked');
   }
 
   // ⚠ **자동갱신 구독은 앱이 보낸 트랜잭션이 아니라 _체인의 현재 상태_ 로 판정한다**
@@ -172,20 +159,14 @@ billingApple.post('/apple/confirm', async (c) => {
         step: 'chain_status',
         error: String(err),
       });
-      return c.json(
-        { error: 'Apple verification failed', error_code: 'APPLE_VERIFICATION_FAILED' },
-        502,
-      );
+      return jsonError(c, 502, 'APPLE_VERIFICATION_FAILED', 'Apple verification failed');
     }
     // 체인을 못 찾았다(방금 조회된 트랜잭션인데 상태 API 에만 없다) — 보낸 트랜잭션으로
     // 판정한다. 예전 동작 그대로라 잃는 것이 없다.
   }
   const subscriptionPlanKey = applePlanKeyFromProductId(effective.productId);
   if (!subscriptionPlanKey) {
-    return c.json(
-      { error: `Unknown Apple product id: ${effective.productId}`, error_code: 'UNKNOWN_PRODUCT' },
-      400,
-    );
+    return jsonError(c, 400, 'UNKNOWN_PRODUCT', `Unknown Apple product id: ${effective.productId}`);
   }
 
   // ⚠ **이 결제가 이 계정 것인지 확인한다**(2026-08-18 Codex #697 P1).
@@ -229,12 +210,11 @@ billingApple.post('/apple/confirm', async (c) => {
           step: 'account_binding',
           error: 'appAccountToken mismatch',
         });
-        return c.json(
-          {
-            error: 'Purchase is bound to another account',
-            error_code: 'TRANSACTION_ACCOUNT_MISMATCH',
-          },
+        return jsonError(
+          c,
           403,
+          'TRANSACTION_ACCOUNT_MISMATCH',
+          'Purchase is bound to another account',
         );
       }
       // 주인 없는 표식이다 — 지금 계정이 이어받는다. 추적할 수 있게 기록은 남긴다.
@@ -261,12 +241,11 @@ billingApple.post('/apple/confirm', async (c) => {
         step: 'account_binding',
         error: 'appAccountToken missing on first claim',
       });
-      return c.json(
-        {
-          error: 'Purchase is missing the account identifier',
-          error_code: 'TRANSACTION_ACCOUNT_UNVERIFIED',
-        },
+      return jsonError(
+        c,
         403,
+        'TRANSACTION_ACCOUNT_UNVERIFIED',
+        'Purchase is missing the account identifier',
       );
     }
   }
@@ -274,10 +253,7 @@ billingApple.post('/apple/confirm', async (c) => {
   // 자동 갱신 구독은 expiresDate 가 반드시 있다. 없으면 우리가 파는 상품이 아니다
   // (소모품·비소모품). 만료를 모르면 언제까지 권한을 줄지도 모르므로 거절한다.
   if (!effective.expiresDate) {
-    return c.json(
-      { error: 'Transaction has no expiry', error_code: 'TRANSACTION_NOT_SUBSCRIPTION' },
-      400,
-    );
+    return jsonError(c, 400, 'TRANSACTION_NOT_SUBSCRIPTION', 'Transaction has no expiry');
   }
   // 권한의 끝 — 유예 중이면 결제된 기간의 끝이 아니라 **유예의 끝**이다(재조회와 같은 규칙).
   const expiresAt = new Date(
@@ -301,10 +277,7 @@ billingApple.post('/apple/confirm', async (c) => {
       step: 'chain_status',
       error: `unknown Apple subscription status ${String(chainStatus)}`,
     });
-    return c.json(
-      { error: 'Apple verification failed', error_code: 'APPLE_VERIFICATION_FAILED' },
-      502,
-    );
+    return jsonError(c, 502, 'APPLE_VERIFICATION_FAILED', 'Apple verification failed');
   }
   if (chainStatus !== null && entitledByStore) {
     if (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
@@ -315,10 +288,7 @@ billingApple.post('/apple/confirm', async (c) => {
         error: 'entitled status without a future expiry',
         status: chainStatus,
       });
-      return c.json(
-        { error: 'Apple verification failed', error_code: 'APPLE_VERIFICATION_FAILED' },
-        502,
-      );
+      return jsonError(c, 502, 'APPLE_VERIFICATION_FAILED', 'Apple verification failed');
     }
   }
   if (endedByStore || expiresAt.getTime() <= Date.now()) {
@@ -336,10 +306,7 @@ billingApple.post('/apple/confirm', async (c) => {
       apple_status: chainStatus,
       expires_at: Number.isFinite(expiresAt.getTime()) ? expiresAt.toISOString() : null,
     });
-    return c.json(
-      { error: 'Subscription already expired', error_code: 'SUBSCRIPTION_EXPIRED' },
-      400,
-    );
+    return jsonError(c, 400, 'SUBSCRIPTION_EXPIRED', 'Subscription already expired');
   }
 
   const db = getDB(c.env);
@@ -371,18 +338,17 @@ billingApple.post('/apple/confirm', async (c) => {
       step: 'cross_store_renewal',
       userPk,
     });
-    return c.json(
-      {
-        error: 'A Google Play subscription is still renewing for this account',
-        error_code: 'CROSS_STORE_RENEWAL_ACTIVE',
-      },
+    return jsonError(
+      c,
       409,
+      'CROSS_STORE_RENEWAL_ACTIVE',
+      'A Google Play subscription is still renewing for this account',
     );
   }
 
   const plan = await loadPlanByKey(db, subscriptionPlanKey);
   if (!plan) {
-    return c.json({ error: 'Plan not found', error_code: 'PLAN_NOT_FOUND' }, 400);
+    return jsonError(c, 400, 'PLAN_NOT_FOUND', 'Plan not found');
   }
 
   const result = await withWriteTransaction(db, (txDb) =>
@@ -411,10 +377,7 @@ billingApple.post('/apple/confirm', async (c) => {
   );
 
   if (!result.ok) {
-    return c.json(
-      { error: 'Purchase belongs to another account', error_code: result.errorCode },
-      result.status,
-    );
+    return jsonError(c, result.status, result.errorCode, 'Purchase belongs to another account');
   }
 
   // 체인을 넘겨준 앞 주인처럼 이 결제로 등급이 바뀐 사람에게 알린다.
@@ -428,7 +391,7 @@ billingApple.post('/apple/confirm', async (c) => {
   });
 });
 
-export type AppleRefundOutcome = 'revoked' | 'chain_live' | 'unknown' | 'changed';
+type AppleRefundOutcome = 'revoked' | 'chain_live' | 'unknown' | 'changed';
 
 /**
  * **환불·회수 통보 하나를 처리한다** — 확정 라우트(앱이 `Transaction.updates` 로 물어다 준 환불)와 서버 알림

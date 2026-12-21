@@ -2,11 +2,9 @@ package com.alarmtalk.app.sync
 
 import com.alarmtalk.app.data.DowngradeNoticeStore
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -287,33 +285,21 @@ class VoiceAccessSyncWorker(
                 Result.success()
             }
         }.getOrElse { error ->
-            when (syncWorkerOutcome(error)) {
-                SyncWorkerOutcome.RETHROW -> throw error
-                SyncWorkerOutcome.SESSION_EXPIRED -> {
-                    // 목록을 못 받았으니 **강등도 확정도 하지 않았다**(위 주석 —
-                    // 오강등이 미강등보다 나쁘다). 폐기된 토큰으로 재시도해 봐야 같은 401
-                    // 이므로 세션을 끊는다. 다시 로그인하면 하루 주기 폴백과 앱 시작의
-                    // 목소리 목록 새로고침이 같은 대조를 다시 한다.
-                    endWorkerSession(
-                        error = error,
-                        context = applicationContext,
-                        sessionStore = sessionStore,
-                        expectedGeneration = startGeneration,
-                        usedToken = session.token,
-                        userId = session.user.id,
-                        workerName = "Voice access sync worker",
-                    )
-                    Result.success()
-                }
-                SyncWorkerOutcome.CONSENT_PENDING -> {
-                    Log.i(TAG, "Voice access sync deferred: consent not settled yet")
-                    Result.success()
-                }
-                SyncWorkerOutcome.RETRY -> {
-                    AlarmTalkLog.reportError("voice_access_revoked handling failed", error)
-                    Result.retry()
-                }
-            }
+            // 세션이 끝났으면(401 등): 목록을 못 받았으니 **강등도 확정도 하지 않았다**(위 주석 —
+            // 오강등이 미강등보다 나쁘다). 폐기된 토큰으로 재시도해 봐야 같은 401
+            // 이므로 세션을 끊는다. 다시 로그인하면 하루 주기 폴백과 앱 시작의
+            // 목소리 목록 새로고침이 같은 대조를 다시 한다.
+            finishSyncWorkerFailure(
+                error = error,
+                context = applicationContext,
+                sessionStore = sessionStore,
+                expectedGeneration = startGeneration,
+                usedToken = session.token,
+                userId = session.user.id,
+                workerName = "Voice access sync worker",
+                failureReport = "voice_access_revoked handling failed",
+                deferredLog = "Voice access sync deferred: consent not settled yet",
+            )
         }
     }
 
@@ -331,9 +317,6 @@ class VoiceAccessSyncWorker(
         /** 그 교체의 세대(푸시 payload 의 `invalidatedAt`). 이미 반영했으면 건너뛰는 기준. */
         const val INPUT_REPLACED_GENERATION = "replaced_voice_generation"
 
-        private val networkConstraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
 
         /**
          * voice_access_revoked 푸시 수신 시 호출. 프로세스가 죽어도 살아남게 WorkManager 로 큐잉.

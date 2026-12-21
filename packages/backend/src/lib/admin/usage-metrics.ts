@@ -15,7 +15,7 @@
  */
 import { ENTITLEMENT_SOURCES, type EntitlementSource } from '@alarmtalk/shared';
 import type { Client } from '@libsql/client/web';
-import { parseRange, type RangeDays } from './metrics';
+import { num, parseRange, type RangeDays } from './metrics';
 
 export interface UsageFilter {
   range: RangeDays;
@@ -69,7 +69,7 @@ export function percentiles(sorted: number[]): Percentiles {
   return { count: sorted.length, p50: at(0.5), p90: at(0.9) };
 }
 
-export interface FunnelStep {
+interface FunnelStep {
   key: string;
   label: string;
   users: number;
@@ -78,7 +78,7 @@ export interface FunnelStep {
   previousUsers: number | null;
 }
 
-export interface PreparationRow {
+interface PreparationRow {
   scope: string;
   started: number;
   ready: number;
@@ -138,10 +138,6 @@ const FUNNEL: Array<{ key: string; label: string; col: string }> = [
 
 const PREP_TYPES = `('voice_preparation_started', 'voice_preparation_ready', 'voice_preparation_failed')`;
 
-function num(value: unknown): number {
-  const n = Number(value ?? 0);
-  return Number.isFinite(n) ? n : 0;
-}
 function maybeNum(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   const n = Number(value);

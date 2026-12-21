@@ -1,4 +1,7 @@
+import { base64UrlEncode } from '../lib/jose';
+import { timingSafeEqualStr } from '../lib/timing-safe-equal';
 import { Hono, type Context } from 'hono';
+import { getCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../types';
 import { getDB } from '../lib/db';
 import {
@@ -48,13 +51,6 @@ const admin = new Hono<AppEnv>();
 const SESSION_COOKIE = 'admin_session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 로그인 세션 12시간
 
-function safeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
 function refererOrigin(referer: string | undefined): string | null {
   if (!referer) return null;
   try {
@@ -62,22 +58,6 @@ function refererOrigin(referer: string | undefined): string | null {
   } catch {
     return null;
   }
-}
-
-function readCookie(header: string | undefined, name: string): string | null {
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx === -1) continue;
-    if (part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
-  }
-  return null;
-}
-
-function toBase64Url(bytes: Uint8Array): string {
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 // ADMIN_SECRET 를 키로 한 HMAC-SHA256 서명 — 세션 쿠키 위조를 막는다(키 없이는 서명 불가).
@@ -91,7 +71,7 @@ async function hmacSign(message: string, secret: string): Promise<string> {
     ['sign'],
   );
   const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message));
-  return toBase64Url(new Uint8Array(sig));
+  return base64UrlEncode(new Uint8Array(sig));
 }
 
 // 세션 토큰 = `v1.<만료epoch>.<HMAC(v1.만료epoch)>`. 만료시각을 서명에 포함해 위·변조와
@@ -108,7 +88,7 @@ async function isValidSessionToken(token: string, secret: string, nowMs: number)
   if (ver !== 'v1' || !expStr || !sig) return false;
   const exp = Number(expStr);
   if (!Number.isFinite(exp) || exp < nowMs) return false;
-  return safeEqual(sig, await hmacSign(`${ver}.${expStr}`, secret));
+  return timingSafeEqualStr(sig, await hmacSign(`${ver}.${expStr}`, secret));
 }
 
 // 비밀번호를 맞춰 보는 IP 의 통 — IP 를 그대로 적지 않는다. 위조할 수 없는 `cf-connecting-ip` 만 믿는다(`middleware/rateLimit.ts`).
@@ -116,19 +96,21 @@ function adminPasswordKey(c: Context<AppEnv>, secret: string): Promise<string> {
   return hmacSign(`admin-password:${c.req.header('cf-connecting-ip') || 'unknown'}`, secret);
 }
 
-function sessionCookieHeader(token: string): string {
-  const maxAge = Math.floor(SESSION_TTL_MS / 1000);
-  return `${SESSION_COOKIE}=${token}; Max-Age=${maxAge}; Path=/admin; HttpOnly; Secure; SameSite=Strict`;
-}
-
-function clearedCookieHeader(): string {
-  return `${SESSION_COOKIE}=; Max-Age=0; Path=/admin; HttpOnly; Secure; SameSite=Strict`;
+/** 세션 쿠키를 싣는다(`token` 이 비면 지운다 — Max-Age=0). 속성은 `<이름>=<값>; Max-Age; Path=/admin; HttpOnly; Secure; SameSite=Strict`. */
+function setSessionCookie(c: Context<AppEnv>, token: string): void {
+  setCookie(c, SESSION_COOKIE, token, {
+    maxAge: token ? Math.floor(SESSION_TTL_MS / 1000) : 0,
+    path: '/admin',
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Strict',
+  });
 }
 
 // 1) 설정 게이트 — ADMIN_SECRET 미설정이면 로그인 포함 모든 /admin/* 이 503.
 admin.use('*', async (c, next) => {
   if (!c.env.ADMIN_SECRET) {
-    return c.json({ error: 'Admin console is not configured', error_code: 'ADMIN_UNCONFIGURED' }, 503);
+    return jsonError(c, 503, 'ADMIN_UNCONFIGURED', 'Admin console is not configured');
   }
   return next();
 });
@@ -150,7 +132,7 @@ admin.use('*', async (c, next) => {
 
 admin.get('/login', async (c) => {
   const secret = c.env.ADMIN_SECRET!;
-  const cookie = readCookie(c.req.header('Cookie'), SESSION_COOKIE);
+  const cookie = getCookie(c, SESSION_COOKIE);
   if (cookie && (await isValidSessionToken(cookie, secret, Date.now()))) {
     return c.redirect('/admin', 302);
   }
@@ -174,22 +156,17 @@ admin.post('/login', async (c) => {
   }
   const form = await c.req.parseBody();
   const password = String(form.password ?? '');
-  if (!safeEqual(password, secret)) {
+  if (!timingSafeEqualStr(password, secret)) {
     return c.redirect('/admin/login?err=1', 303);
   }
   await clearAdminPasswordAttempts(db, attemptKey);
-  const token = await makeSessionToken(secret, Date.now());
-  return new Response(null, {
-    status: 303,
-    headers: { Location: '/admin', 'Set-Cookie': sessionCookieHeader(token) },
-  });
+  setSessionCookie(c, await makeSessionToken(secret, Date.now()));
+  return c.redirect('/admin', 303);
 });
 
-admin.post('/logout', async () => {
-  return new Response(null, {
-    status: 303,
-    headers: { Location: '/admin/login', 'Set-Cookie': clearedCookieHeader() },
-  });
+admin.post('/logout', async (c) => {
+  setSessionCookie(c, '');
+  return c.redirect('/admin/login', 303);
 });
 
 // 3) 인증 게이트 — 세션 쿠키 또는 Basic(스크립트용) 중 하나면 통과. 둘 다 아니면 로그인
@@ -197,7 +174,7 @@ admin.post('/logout', async () => {
 //    창(=이메일 입력칸)이 뜨지 않는다.
 admin.use('*', async (c, next) => {
   const secret = c.env.ADMIN_SECRET!;
-  const cookie = readCookie(c.req.header('Cookie'), SESSION_COOKIE);
+  const cookie = getCookie(c, SESSION_COOKIE);
   if (cookie && (await isValidSessionToken(cookie, secret, Date.now()))) {
     return next();
   }
@@ -214,7 +191,7 @@ admin.use('*', async (c, next) => {
     let passwordMatches = false;
     try {
       const decoded = atob(header.slice(6));
-      passwordMatches = safeEqual(decoded.slice(decoded.indexOf(':') + 1), secret);
+      passwordMatches = timingSafeEqualStr(decoded.slice(decoded.indexOf(':') + 1), secret);
     } catch {
       /* 잘못된 Basic 헤더 → 아래 로그인 리다이렉트로 폴백 */
     }
@@ -286,7 +263,7 @@ admin.get('/tts/render-backlog', async (c) => {
     return jsonError(c, 400, 'INVALID_REQUEST', 'kind must be one of system_stock, clone_prerender, manual, other.');
   }
   try {
-    const body = await loadRenderBacklog(getDB(c.env), c.env, {
+    const body = await loadRenderBacklog(getDB(c.env), {
       kind: kind ?? null,
       includeLegacy: c.req.query('legacy') === '1',
       limit: Number(c.req.query('limit') ?? 50),

@@ -10,46 +10,17 @@
  *   옵션: --days <n> (기본 30), --env-file <파일> (기본 .dev.vars.dev)
  */
 
-import { createClient } from '@libsql/client';
-import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { argValue } from './env-file.ts';
+import { openTursoFromEnvFile } from './turso-env.ts';
+import { PERSONAL_PLAN_ID } from './plan-seeds.ts';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const BACKEND_DIR = resolve(SCRIPT_DIR, '..');
 
-function argValue(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    if (arg === name) return argv[i + 1];
-    if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
-  }
-  return undefined;
-}
-
 const DEV_VARS = resolve(BACKEND_DIR, argValue('--env-file') ?? '.dev.vars.dev');
 
-function loadDevVars(): Record<string, string> {
-  const text = readFileSync(DEV_VARS, 'utf-8');
-  const out: Record<string, string> = {};
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq < 0) continue;
-    const k = line.slice(0, eq).trim();
-    let v = line.slice(eq + 1).trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-      v = v.slice(1, -1);
-    }
-    out[k] = v;
-  }
-  return out;
-}
-
-// migrations.ts 의 고정 plan UUID(개인).
-const PERSONAL_PLAN_ID = '70000000-0000-4000-8000-000000000002';
 // billing-helpers.planTypeToUserPlan 과 동일 (personal → plus).
 const PERSONAL_USER_PLAN = 'plus';
 
@@ -58,13 +29,7 @@ async function main(): Promise<void> {
   if (!email) throw new Error('--email 이 필요합니다.');
   const days = Number(argValue('--days') ?? '30');
 
-  const vars = loadDevVars();
-  const url = vars.TURSO_DATABASE_URL;
-  const authToken = vars.TURSO_AUTH_TOKEN;
-  if (!url || !authToken) {
-    throw new Error(`TURSO_DATABASE_URL / TURSO_AUTH_TOKEN 이 ${DEV_VARS} 에 없음`);
-  }
-  const db = createClient({ url, authToken });
+  const { db } = openTursoFromEnvFile(DEV_VARS);
 
   const userRes = await db.execute({
     sql: 'SELECT id, email, plan FROM users WHERE email = ? LIMIT 1',

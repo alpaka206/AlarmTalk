@@ -726,10 +726,11 @@ describe('POST /auth/email-code/verify', () => {
 });
 
 /**
- * 계정 응답의 `user` 칸 — 이게 전부다. 기간 한정 개인 플랜·관리자 기간 지급의 칸은 2026-11-23 에 뺐다(옛 앱(1.2.16)은 그
- * 칸이 없으면 넘긴다). 칸을 더하거나 빼면 두 앱의 디코더와 함께 본다.
+ * 계정 응답의 `user` 칸 — 이게 전부다. 기간 한정 개인 플랜·관리자 기간 지급의 칸은 2026-11-23 에, 옛 앱이 읽던 빈 `name` 은
+ * 1.3 강제 업데이트 뒤 뺐다(1.3.0 안드로이드는 없는 `name` 을 `normalizeUser` 에서 빈 문자열로 채우고, iOS 는 읽지 않는다).
+ * 칸을 더하거나 빼면 두 앱의 디코더와 함께 본다.
  */
-const SIGN_IN_USER_KEYS = ['dynamic_prompt_settings', 'email', 'id', 'name', 'plan'];
+const SIGN_IN_USER_KEYS = ['dynamic_prompt_settings', 'email', 'id', 'plan'];
 
 describe('POST /auth/register', () => {
   it('신규 가입 성공 → 201 + 토큰 반환', async () => {
@@ -754,9 +755,9 @@ describe('POST /auth/register', () => {
     expect(insertCall?.args[0]).toBe(body.user.id);
   });
 
-  // 2026-10-29 닉네임 삭제 — `users.name` 칸째 없다(#146). 옛 앱이 읽는 칸이라 응답에는 빈 문자열로 싣는다(빠지면 옛
-  //   안드로이드가 로그인 직후 멈춘다). 옛 앱이 보낸 이름은 받기만 하고 버린다.
-  it('이름 없이 가입한다 — 이름은 저장하지 않고 응답에는 빈 문자열로 싣는다', async () => {
+  // 2026-10-29 닉네임 삭제 — `users.name` 칸째 없다(#146). 응답의 빈 `name` 도 1.3 강제 업데이트 뒤 뺐다. 옛 앱이 보낸 이름은
+  //   모르는 키라 버려진다.
+  it('이름 없이 가입한다 — 이름은 저장하지 않고 응답에도 싣지 않는다', async () => {
     await pushValidEmailVerification('noname@test.com');
     mockDB.pushResult([]);
     mockDB.pushResult([], 1);
@@ -766,7 +767,7 @@ describe('POST /auth/register', () => {
     const res = await buildApp().request(jsonReq('POST', '/auth/register', withoutName), undefined, ENV);
 
     expect(res.status).toBe(201);
-    expect((await res.json()).user.name).toBe('');
+    expect((await res.json()).user).not.toHaveProperty('name');
     const insertCall = mockDB.calls.find((call) => call.sql.includes('INSERT INTO users'));
     expect(insertCall?.sql).not.toMatch(/\bname\b/);
   });
@@ -780,7 +781,7 @@ describe('POST /auth/register', () => {
     const res = await buildApp().request(jsonReq('POST', '/auth/register', registerBody('legacy@test.com')), undefined, ENV);
 
     expect(res.status).toBe(201);
-    expect((await res.json()).user.name).toBe('');
+    expect((await res.json()).user).not.toHaveProperty('name');
     const insertCall = mockDB.calls.find((call) => call.sql.includes('INSERT INTO users'));
     expect(insertCall?.sql).not.toMatch(/\bname\b/);
     expect(insertCall?.args).toHaveLength(3);
@@ -1014,10 +1015,9 @@ describe('POST /auth/google', () => {
     const body = await res.json();
     expect(body.token).toMatch(/^[^.]+\.[^.]+\.[^.]+$/);
     // users.id 는 서버 생성 UUID 다 — 더 이상 구글 sub 을 PK 로 쓰지 않는다.
-    // 구글이 준 이름은 받지 않는다(2026-10-29 닉네임 삭제) — 옛 앱이 읽는 칸이라 빈 문자열로 싣는다.
+    // 구글이 준 이름은 받지 않는다(2026-10-29 닉네임 삭제).
     expect(body.user).toMatchObject({
       email: 'user@gmail.com',
-      name: '',
       plan: 'free',
     });
     expect(body.user.id).toMatch(/^[0-9a-f-]{36}$/);
@@ -1066,11 +1066,10 @@ describe('POST /auth/google', () => {
 
     expect(res.status).toBe(200);
     const body = await res.json();
-    // 이름은 읽지도 쓰지도 않는다(2026-10-29 닉네임 삭제) — 응답은 옛 앱이 읽는 빈 문자열이다.
+    // 이름은 읽지도 쓰지도 않는다(2026-10-29 닉네임 삭제).
     expect(body.user).toMatchObject({
       id: 'existing-user-id',
       email: 'linked@gmail.com',
-      name: '',
       plan: 'plus',
     });
     expect(mockDB.calls[0]?.sql).not.toMatch(/\bname\b/);
@@ -1097,7 +1096,7 @@ describe('POST /auth/google', () => {
     const res = await buildApp().request(jsonReq('POST', '/auth/google', { id_token: 'google-id-token' }), undefined, ENV);
 
     expect(res.status).toBe(200);
-    expect((await res.json()).user.name).toBe('');
+    expect((await res.json()).user).not.toHaveProperty('name');
     const insertCall = mockDB.calls.find((call) => call.sql.includes('INSERT INTO users'));
     expect(insertCall?.sql).not.toMatch(/\bname\b/);
     expect(insertCall?.args).not.toContain('Google Name');
@@ -1131,7 +1130,7 @@ describe('POST /auth/google', () => {
 
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.user.name).toBe('');
+    expect(body.user).not.toHaveProperty('name');
   });
 
   it('Google 검증 실패 시 401을 반환한다', async () => {
@@ -1234,7 +1233,7 @@ describe('GET /auth/me', () => {
     // 같은 초에 발급되면 exp 가 같을 수 있으므로 '뒤로 밀리지 않았다'만 요구한다.
     expect(decodeExp(meBody.token)).toBeGreaterThanOrEqual(decodeExp(token));
 
-    // sub 은 users.id 다 — sub 이 google_id 인 구 토큰을 들고 와도 여기서 정규화된다.
+    // sub 은 users.id 다.
     const decodeSub = (jwt: string) =>
       JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).sub as string;
     expect(decodeSub(meBody.token)).toBe(reg.user.id);
@@ -1242,41 +1241,6 @@ describe('GET /auth/me', () => {
 
   // 폐기된 토큰(전 기기 로그아웃·비밀번호 재설정)은 갱신 대상이 아니다. 여기서 새 토큰을
   // 내주면 token_epoch 로 끊는 수단이 무력화된다.
-  // 정규화가 **실제로 일어나는** 경우: 구 토큰의 sub 이 google_id 라 users.id 와 다르다.
-  // 기존 테스트는 둘이 같은 계정만 써서, 구현을 payload.sub 로 되돌려도 통과했다.
-  it('sub 이 google_id 인 구 토큰을 굴리면 users.id 로 정규화된다', async () => {
-    const { signAppJwt } = await import('../src/lib/jwt');
-    const legacyToken = await signAppJwt(
-      { sub: 'google-oauth-id-999', email: 'legacy@test.com', epoch: 0 },
-      ENV.JWT_SECRET,
-    );
-
-    // users 행은 id 와 google_id 가 다르다(계정 연동으로 갈라진 계정).
-    mockDB.pushResult([
-      {
-        id: 'users-uuid-111',
-        email: 'legacy@test.com',
-        name: '김규원',
-        plan: 'free',
-        token_epoch: 0,
-      },
-    ]);
-
-    const app = buildApp();
-    const meRes = await app.request(
-      new Request('http://localhost/auth/me', {
-        headers: { Authorization: `Bearer ${legacyToken}` },
-      }),
-      undefined,
-      ENV,
-    );
-    expect(meRes.status).toBe(200);
-    const rolled = (await meRes.json()).token as string;
-    const sub = JSON.parse(Buffer.from(rolled.split('.')[1]!, 'base64url').toString()).sub;
-    expect(sub).toBe('users-uuid-111');
-    expect(sub).not.toBe('google-oauth-id-999');
-  });
-
   // TTL 은 이 PR 의 본체다 — 상수를 되돌리면 이 테스트가 잡는다.
   it('발급 토큰의 수명은 365일이다', async () => {
     await pushValidEmailVerification('ttl@test.com');
@@ -1473,7 +1437,7 @@ describe('GET /auth/me', () => {
     );
     expect(meRes.status).toBe(200);
     const meBody = await meRes.json();
-    expect(meBody.user.name).toBe('');
+    expect(meBody.user).not.toHaveProperty('name');
     expect(meBody.user.plan).toBe('free');
   });
 });
@@ -1703,7 +1667,7 @@ describe('POST /auth/login — 엣지 케이스', () => {
     );
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.user.name).toBe('');
+    expect(body.user).not.toHaveProperty('name');
     expect(body.user.plan).toBe('free');
   });
 

@@ -13,6 +13,8 @@
  * - 화면에 보이는 글자에 줄표(—)를 쓰지 않는다(오너가 AI 티로 본다).
  */
 
+import { base64Encode } from '../jose';
+
 export function escapeHtml(value: unknown): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -28,7 +30,7 @@ export function fmtNum(n: number): string {
 }
 
 /** DB 시각 → Date. `2026-10-22 01:10:26` 처럼 시간대가 없는 값은 UTC 다(SQLite `datetime('now')`). */
-export function parseDbTime(value: string | null | undefined): Date | null {
+function parseDbTime(value: string | null | undefined): Date | null {
   if (!value) return null;
   const v = value.trim();
   const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(v) ? `${v.replace(' ', 'T')}Z` : v;
@@ -58,7 +60,7 @@ export function fmtDate(value: string | null | undefined): string {
 }
 
 /** 한국 날짜 문자열(YYYY-MM-DD) → "10. 3." */
-export function fmtDay(day: string): string {
+function fmtDay(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
   return Number.isNaN(d.getTime()) ? day : DAY_SHORT.format(d);
 }
@@ -78,7 +80,7 @@ export function fmtAgo(value: string | null | undefined, nowMs: number): string 
   return fmtDate(value);
 }
 
-export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
+type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 
 export function badge(label: string, tone: Tone = 'neutral'): string {
   return `<span class="badge badge-${tone}">${escapeHtml(label)}</span>`;
@@ -206,7 +208,7 @@ export function emptyState(title: string, body: string, action?: string): string
 
 // ── 레이아웃 ───────────────────────────────────────────────────────────────────
 
-export type NavKey = 'overview' | 'usage' | 'users' | 'push';
+type NavKey = 'overview' | 'usage' | 'users' | 'push';
 
 const NAV: Array<{ key: NavKey; href: string; label: string }> = [
   { key: 'overview', href: '/admin', label: '개요' },
@@ -218,9 +220,7 @@ const NAV: Array<{ key: NavKey; href: string; label: string }> = [
 export function newNonce(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
+  return base64Encode(bytes);
 }
 
 /** 콘솔 응답 헤더 — 캐시 금지·프레임 금지·nonce 스크립트만. */

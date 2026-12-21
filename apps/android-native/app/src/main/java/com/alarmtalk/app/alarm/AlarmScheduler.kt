@@ -4,7 +4,6 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 import androidx.core.content.getSystemService
 import com.alarmtalk.app.MainActivity
@@ -19,9 +18,6 @@ class AlarmScheduler(
     private val alarmManager: AlarmManager =
         requireNotNull(context.getSystemService<AlarmManager>()) { "AlarmManager is not available." }
 
-    fun canScheduleExactAlarms(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
-
     /**
      * 알람을 등록한다.
      * 정확 알람 권한이 없어도 throw 하지 않고 setAndAllowWhileIdle 폴백으로 항상 등록한다.
@@ -33,7 +29,7 @@ class AlarmScheduler(
         val pendingIntent = requireNotNull(pendingIntentFor(alarm.id, PendingIntent.FLAG_UPDATE_CURRENT)) {
             "Unable to create alarm PendingIntent."
         }
-        return if (canScheduleExactAlarms()) {
+        return if (context.exactAlarmsAllowed()) {
             alarmManager.setAlarmClock(
                 AlarmManager.AlarmClockInfo(alarm.fireAtMillis, showAlarmIntentFor(alarm.id)),
                 pendingIntent,

@@ -1074,7 +1074,13 @@ describe('POST /clone — 음성 클론 (voice-profile)', () => {
       return origExecute(q);
     };
     try {
-      const res = await req(buildApp(), cloneForm(new Uint8Array([1, 2, 3]), '엄마'));
+      const puts: string[] = [];
+      const bucket = { put: async (key: string) => void puts.push(key) } as unknown as R2Bucket;
+      const res = await buildApp().request(cloneForm(new Uint8Array([1, 2, 3]), '엄마'), undefined, {
+        ...ENV,
+        VOICE_BUCKET: bucket,
+      });
+      expect(puts).toHaveLength(1);
       // 원본 보관은 best-effort — 클론 자체는 성공(201).
       expect(res.status).toBe(201);
       const enqueueCall = mockDB.calls.find((call) =>
@@ -1082,7 +1088,7 @@ describe('POST /clone — 음성 클론 (voice-profile)', () => {
       );
       expect(enqueueCall).toBeDefined();
       expect(enqueueCall!.args[1]).toBe('r2_object'); // kind
-      expect(String(enqueueCall!.args[2] ?? '')).not.toBe(''); // 고아 objectKey
+      expect(enqueueCall!.args[2]).toBe(puts[0]); // 고아 objectKey
     } finally {
       mockDB.client.execute = origExecute;
     }
@@ -1132,7 +1138,7 @@ describe('DELETE /:id — 프로필 삭제 (voice-profile)', () => {
     expect(assetsDelete).toBeDefined();
     // 서버에는 알람 행이 없다(#147) — 그 목소리로 울던 알람은 주인 계정의 기기들이 접근권을 다시 확인해 내린다.
     // 서버가 찾아낸 강등 대상은 없고, 주인 계정은 언제나 깨운다.
-    expect(mockNotifyDowngradedAlarms).toHaveBeenCalledWith(mockDB.client, ENV, [], ['user-1']);
+    expect(mockNotifyDowngradedAlarms).toHaveBeenCalledWith(mockDB.client, ENV, ['user-1']);
     const messagesUpdate = mockDB.calls.find((c) =>
       c.sql.startsWith('UPDATE messages SET audio_url'),
     );
@@ -1399,9 +1405,7 @@ describe('PATCH /:id — 교체(replace_existing) 시 직접 입력 음원 처�
     expect(mockNotifyDowngradedAlarms).toHaveBeenCalledWith(
       mockDB.client,
       ENV,
-      // 서버가 찾아낸 강등 대상은 없다(알람 행이 없다). 주인 계정을 깨워야 등록 기기 말고 다른 기기가 지운 목소리로
-      // 울지 않는다.
-      [],
+      // 알람 행은 서버에 없다 — 주인 계정을 깨워야 등록 기기 말고 다른 기기가 지운 목소리로 울지 않는다.
       ['user-1'],
       // 교체는 프로필 id 가 살아 있어 '접근 가능 목록 대조' 로는 안 걸린다 — 무엇이 무효가 됐는지와 그 세대를
       // payload 로 알려야 클라가 그 교체의 custom 알람만 좁혀 정리한다(`voice_access_revoked`·`scope: custom_messages`).

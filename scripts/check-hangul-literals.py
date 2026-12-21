@@ -40,7 +40,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
-from localization_lexers import HANGUL, SwiftLexer, kotlin_literals
+from localization_lexers import HANGUL, SwiftLexer, blank_comments, kotlin_literals
 from localization_formats import android_format_mismatches, catalog_format_mismatches, catalog_values, line_breaks
 from localization_swift_types import SwiftTypes, innermost_delimiters
 
@@ -93,32 +93,6 @@ PLURAL_CATEGORIES = {"en": {"one", "other"}, "ja": {"other"}, "ko": {"other"}}
 
 def fingerprint(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()[:16]
-
-
-def blank_comments(source: str) -> str:
-    out = list(source)
-    i = 0
-    while i < len(source):
-        if source.startswith("//", i):
-            end = source.find("\n", i)
-            end = len(source) if end < 0 else end
-        elif source.startswith("/*", i):
-            depth, end = 1, i + 2
-            while end < len(source) and depth:
-                if source.startswith("/*", end):
-                    depth += 1
-                    end += 2
-                elif source.startswith("*/", end):
-                    depth -= 1
-                    end += 2
-                else:
-                    end += 1
-        else:
-            i += 1
-            continue
-        out[i:end] = ["\n" if c == "\n" else " " for c in source[i:end]]
-        i = end
-    return "".join(out)
 
 
 def code_only(source: str, literals: list[dict]) -> str:

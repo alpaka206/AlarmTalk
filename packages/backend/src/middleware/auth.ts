@@ -15,12 +15,14 @@
 import type { Context, Next } from 'hono';
 import type { ErrorCode } from '@alarmtalk/shared';
 import type { AppEnv } from '../types';
+import { jsonError } from '../lib/api-error';
 import { verifyAppJwt } from '../lib/jwt';
+import { getDB } from '../lib/db';
+import { logStructured } from '../lib/logger';
 
 interface TokenPayload {
   sub: string;
   email?: string;
-  name?: string;
   iss: string;
   aud: string;
   exp: number;
@@ -33,24 +35,18 @@ interface TokenPayload {
 export async function authMiddleware(c: Context<AppEnv>, next: Next) {
   const authHeader = c.req.header('Authorization');
   if (!authHeader) {
-    return c.json({ error: 'Authorization header required', error_code: 'AUTH_MISSING' }, 401);
+    return jsonError(c, 401, 'AUTH_MISSING', 'Authorization header required');
   }
   if (!authHeader.startsWith('Bearer ')) {
-    return c.json(
-      { error: 'Authorization header must use Bearer scheme', error_code: 'AUTH_INVALID_SCHEME' },
-      401,
-    );
+    return jsonError(c, 401, 'AUTH_INVALID_SCHEME', 'Authorization header must use Bearer scheme');
   }
 
   const token = authHeader.slice(7);
   if (!token) {
-    return c.json({ error: 'Token is empty', error_code: 'AUTH_EMPTY_TOKEN' }, 401);
+    return jsonError(c, 401, 'AUTH_EMPTY_TOKEN', 'Token is empty');
   }
   if (!c.env?.JWT_SECRET) {
-    return c.json(
-      { error: 'Authentication is temporarily unavailable', error_code: 'INTERNAL_ERROR' },
-      503,
-    );
+    return jsonError(c, 503, 'INTERNAL_ERROR', 'Authentication is temporarily unavailable');
   }
 
   try {
@@ -61,7 +57,6 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
     const verified: TokenPayload = {
       sub: app.sub,
       email: app.email,
-      name: app.name,
       iss: app.iss,
       aud: app.aud,
       exp: app.exp,
@@ -72,21 +67,17 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
     // 덮어쓰므로, 레거시 행 보조 매칭이 필요한 곳은 이 값을 쓴다.
     c.set('userLoginId', verified.sub);
     c.set('userId', verified.sub);
-    c.set('userEmail', verified.email || '');
-    c.set('userName', verified.name || '');
 
     // `userId`(JWT sub)와 `userIdPK`(users.id)는 이제 같은 값이다 — sub 이 users.id 로
     // 통일됐다(auth.ts). FK 참조(voice_profiles.user_id, messages.user_id, ...)에는
     // `userIdPK` 를 쓴다.
     try {
-      const { getDB } = await import('../lib/db');
       const db = getDB(c.env);
-      // sub 은 이제 항상 users.id 다. `OR google_id = ?` 는 이 변경 전에 발급돼 아직
-      // 만료되지 않은 토큰(sub = google_id)을 위한 한시적 폴백이며, 토큰 만료 주기가
-      // 한 번 지나면 제거할 수 있다.
+      // sub 은 언제나 users.id 다(2026-07-28 b05c6c195). 그 전에 sub = google_id 로 발급된 토큰을 받던 폴백
+      // (`OR google_id = ?`)은 2026-12-18 에 걷었다 — 그 토큰들은 수명이 7일이던 때 발급돼 2026-08-05 에 모두 끝났다.
       const found = await db.execute({
-        sql: 'SELECT id, google_id, deletion_status, token_epoch FROM users WHERE google_id = ? OR id = ?',
-        args: [verified.sub, verified.sub],
+        sql: 'SELECT id, google_id, deletion_status, token_epoch FROM users WHERE id = ?',
+        args: [verified.sub],
       });
       let pk: string;
       let googleId: string | null = null;
@@ -103,7 +94,7 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
         // (a) 계정이 파기됐거나 (b) 토큰이 우리 DB 와 무관하다는 뜻이다. 자동 생성은
         // 탈퇴한 계정을 남은 토큰으로 되살리고, google_id = id = sub 인 행을 만들어
         // 식별자 규약(google_id 는 구글 계정 식별자 전용)을 다시 깨뜨렸다.
-        return c.json({ error: 'User not found', error_code: 'AUTH_USER_NOT_FOUND' }, 401);
+        return jsonError(c, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
       }
       c.set('userIdPK', pk);
       // 호환 식별자는 토큰의 sub 이 아니라 DB 의 google_id 다. sub 은 이제 항상 users.id 라,
@@ -111,10 +102,6 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
       // user_id 에 google_id 가 저장된 과거 알람·메시지·목소리를 영영 못 찾고, 계정 삭제도
       // 그 행들을 남긴다. 구글 계정이 아니면(google_id 없음) sub 을 그대로 쓴다.
       if (googleId && googleId.trim() !== '') c.set('userLoginId', googleId);
-      // sub 이 google_id 인 구 토큰(이 브랜치 배포 전 발급분)이면 여기서 users.id 로
-      // 맞춘다. 정규화하지 않으면 users.id 로만 조회하는 하류 경로에서 자기 데이터를
-      // 못 찾는다 — 유료 구독이 null 로 보여 무료로 취급된다(그 결과 음성 알람이
-      // sound-only 로 강등된다).
       c.set('userId', pk);
 
       // 탈퇴 유예(pending_deletion) 계정은 **모든** 인증 API 사용을 차단한다(개인정보보호법 제21조, migrations #41 주석).
@@ -128,34 +115,24 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
       //   만료는 같은 사람이 다시 로그인할 것으로 보고 알람 예약을 남기므로, 로그인 화면 뒤에서 보이지도 끌 수도 없는
       //   알람이 운다. 유예 코드를 받아야 그 기기도 알람까지 정리하고 떠난다.
       if (deletionStatus === 'pending_deletion') {
-        return c.json(
-          {
-            error: 'Account is scheduled for deletion',
-            error_code: 'ACCOUNT_PENDING_DELETION',
-          },
-          403,
-        );
+        return jsonError(c, 403, 'ACCOUNT_PENDING_DELETION', 'Account is scheduled for deletion');
       }
 
       // 토큰 폐기 검사(B5): JWT epoch 가 현재 users.token_epoch 보다 낮으면, 로그아웃
       // (전 기기) 또는 비밀번호 재설정으로 무효화된 구(舊) 토큰이다. 만료 전이라도 거부.
       if (verified.epoch < tokenEpoch) {
-        return c.json({ error: 'Token has been revoked', error_code: 'TOKEN_REVOKED' }, 401);
+        return jsonError(c, 401, 'TOKEN_REVOKED', 'Token has been revoked');
       }
       c.set('tokenEpoch', verified.epoch);
     } catch (err) {
       // 사용자 행 해석에 실패하면 탈퇴 유예(pending_deletion) 여부를 확인할 수 없다.
       // 이때 요청을 계속 처리(fail-open)하면 유예 계정이 차단을 우회할 수 있으므로,
       // 상태 확인 불가 시에는 요청을 거부한다(fail-closed). PII 는 로그에 남기지 않는다.
-      const { logStructured } = await import('../lib/logger');
       logStructured('error', {
         at: 'auth.user_resolve',
         error: err instanceof Error ? err.message : String(err),
       });
-      return c.json(
-        { error: 'Unable to verify account status', error_code: 'ACCOUNT_STATUS_UNVERIFIED' },
-        503,
-      );
+      return jsonError(c, 503, 'ACCOUNT_STATUS_UNVERIFIED', 'Unable to verify account status');
     }
 
     await next();
@@ -172,8 +149,7 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
             : 'AUTH_VERIFICATION_FAILED';
     // 검증 실패 상세(토큰 발급자/audience)·구성 단서(GOOGLE_CLIENT_ID 설정 여부)를
     // 평문 콘솔에 남기면 토큰 위조 탐색에 악용될 수 있어, 코드만 구조화 로그로 남긴다.
-    const { logStructured } = await import('../lib/logger');
     logStructured('warn', { at: 'auth.verify_failed', code });
-    return c.json({ error: message, error_code: code }, 401);
+    return jsonError(c, 401, code, message);
   }
 }

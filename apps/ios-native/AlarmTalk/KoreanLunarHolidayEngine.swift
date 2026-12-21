@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 // MARK: - KoreanLunarHolidayEngine
 //
@@ -26,7 +27,7 @@ import Foundation
 //       음력 월의 경계는 ICU 가 그 역법의 기준 자오선(중국 120°E)으로 계산한다. 실제로
 //       2027 설날(2/6 vs 2/7)·2028 설날(1/26 vs 1/27)에서 KASI 와 갈렸다.
 //   (b) 모든 양력 민용일 버킷팅/컴포넌트 추출은 Asia/Seoul 고정 캘린더로 수행한다
-//       (디바이스 로컬 금지). HolidaySeedData.ymd 와 같은 시계라 epochDay 가 정확히 일치한다.
+//       (디바이스 로컬 금지). 시드(`HolidaySeedData.ymd`)는 같은 날 산술(`SajuFortune.epochDay`)이라 epochDay 가 정확히 일치한다.
 //   (c) 그래도 엔진은 체인 3순위(서버 캐시·KASI 검증 시드 아래)에 둔다 — 미래 연도에서
 //       ICU 와 KASI 가 갈리면 server_sync 또는 시드가 보정한다. (그래서 엔진 안에 연도별
 //       핀 표를 따로 두지 않는다 — 한때 비어 있는 `kasiOverrides` 가 있었다.)
@@ -75,23 +76,13 @@ enum KoreanLunarHolidayEngine {
 
     // MARK: epochDay (1970-01-01 = 0), 항상 Asia/Seoul 기준
 
-    /// LocalDate.toEpochDay 동등. HolidaySeedData.ymd 와 같은 Asia/Seoul 시계라 값이 정확히 일치.
+    /// LocalDate.toEpochDay 동등. 날은 Asia/Seoul 시계로 읽는다 — 시드(`HolidaySeedData.ymd`)와 같은 날 산술이라 값이 정확히 일치.
+    /// (양력 y/m/d) → epochDay 셈은 `SajuFortune.epochDay(year:month:day:)` 하나다 — 시간대를 타지 않는 산술이다.
     static func epochDay(of date: Date) -> Int {
         let cal = seoulGregorian
         let comps = cal.dateComponents([.year, .month, .day], from: date)
         guard let y = comps.year, let m = comps.month, let d = comps.day else { return 0 }
-        return epochDay(year: y, month: m, day: d)
-    }
-
-    /// (양력 y/m/d) → epochDay. Asia/Seoul 자정 기준.
-    static func epochDay(year: Int, month: Int, day: Int) -> Int {
-        let cal = seoulGregorian
-        let epochStart = cal.date(from: DateComponents(year: 1970, month: 1, day: 1))
-            ?? Date(timeIntervalSince1970: 0)
-        guard let target = cal.date(from: DateComponents(year: year, month: month, day: day)) else {
-            return 0
-        }
-        return cal.dateComponents([.day], from: epochStart, to: target).day ?? 0
+        return SajuFortune.epochDay(year: y, month: m, day: d)
     }
 
     // MARK: 캐시 (per-gregorian-year). 공유 정적 상태이므로 lock 으로 보호.
@@ -104,18 +95,16 @@ enum KoreanLunarHolidayEngine {
         let substitute: Set<Int>
     }
 
-    // 공유 정적 캐시. NSLock 으로 직렬화하므로 Swift 6 strict concurrency 하에서 nonisolated(unsafe) 로 표시.
-    // (모든 접근은 sets(forYear:) 의 lock/unlock 사이에서만 일어난다.)
-    private static let cacheLock = NSLock()
-    private nonisolated(unsafe) static var cache: [Int: YearHolidaySets] = [:]
+    // 공유 정적 캐시 — Mutex 가 직렬화한다(계산도 잠금 안에서 한다 — 같은 해를 두 번 계산하지 않는다).
+    private static let cache = Mutex<[Int: YearHolidaySets]>([:])
 
     private static func sets(forYear year: Int) -> YearHolidaySets {
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        if let cached = cache[year] { return cached }
-        let computed = computeSets(forYear: year)
-        cache[year] = computed
-        return computed
+        cache.withLock { cache in
+            if let cached = cache[year] { return cached }
+            let computed = computeSets(forYear: year)
+            cache[year] = computed
+            return computed
+        }
     }
 
     // MARK: 공개 멤버십 테스트
@@ -250,7 +239,7 @@ enum KoreanLunarHolidayEngine {
         if let c = chuseokDay15 { basePublic.formUnion([c - 1, c, c + 1]) }
         if let b = buddhaDay { basePublic.insert(b) }
         for (m, d) in fixedSolarMonthDays {
-            basePublic.insert(epochDay(year: year, month: m, day: d))
+            basePublic.insert(SajuFortune.epochDay(year: year, month: m, day: d))
         }
         // 인접 연도 음력 + 고정양력도 겹침 판정/배치 cascade 정확도를 위해 합친다.
         for adj in [year - 1, year + 1] {
@@ -259,7 +248,7 @@ enum KoreanLunarHolidayEngine {
             if let c = a.chuseok { basePublic.formUnion([c - 1, c, c + 1]) }
             if let b = a.buddha { basePublic.insert(b) }
             for (m, d) in fixedSolarMonthDays {
-                basePublic.insert(epochDay(year: adj, month: m, day: d))
+                basePublic.insert(SajuFortune.epochDay(year: adj, month: m, day: d))
             }
         }
 
@@ -289,7 +278,7 @@ enum KoreanLunarHolidayEngine {
         }
         // SET B — 삼일절/광복절/개천절/한글날/어린이날/기독탄신일 (토/일/겹침) + 부처님오신날(음력)
         for (m, d) in setBFixedMonthDays {
-            mark(day: epochDay(year: year, month: m, day: d), isSetB: true)
+            mark(day: SajuFortune.epochDay(year: year, month: m, day: d), isSetB: true)
         }
         if let b = buddhaDay {
             mark(day: b, isSetB: true)
@@ -352,7 +341,7 @@ enum KoreanLunarHolidayEngine {
         if let b = buddhaDay, b == day { hits += 1 }
         // 고정양력 전체(대체 대상 아님 포함: 신정/현충일도 "겹침 상대"로는 공휴일이다)
         for (m, d) in fixedSolarMonthDays {
-            if epochDay(year: year, month: m, day: d) == day { hits += 1 }
+            if SajuFortune.epochDay(year: year, month: m, day: d) == day { hits += 1 }
         }
         return hits >= 2
     }

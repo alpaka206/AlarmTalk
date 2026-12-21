@@ -101,26 +101,6 @@ final class RecordingQualityAnalyzerTests: XCTestCase {
         }
     }
 
-    private struct FixedDetector: VoiceActivityDetecting {
-        let millis: Int?
-        func speechMillis(samples: [Float], sampleRate: Int) -> Int? { millis }
-    }
-
-    func test_aPluggedDetectorDecidesSpeechTimeAndIsNamed() {
-        let samples = recording(seconds: 20, speechDbfs: -22)
-        let verdict = RecordingQualityAnalyzer.analyze(
-            samples: samples, minDurationMillis: minimum, voiceActivityDetector: FixedDetector(millis: 1_000)
-        )
-        guard case .advisory(let advisories, let metrics) = verdict else { return XCTFail("\(verdict)") }
-        XCTAssertEqual(metrics.method, .vad)
-        XCTAssertEqual(advisories, [.littleSpeech])
-        // 검출기가 이 기기에서 돌지 못하면(nil) 기본 신호 검사다 — 'VAD' 로 꾸미지 않는다.
-        let fallback = RecordingQualityAnalyzer.analyze(
-            samples: samples, minDurationMillis: minimum, voiceActivityDetector: FixedDetector(millis: nil)
-        )
-        XCTAssertEqual(fallback.metrics?.method, .basicSignal)
-    }
-
     func test_diagnosticsCarryOnlyNumbersAndCodes() {
         let verdict = RecordingQualityAnalyzer.analyze(
             samples: recording(seconds: 20, speechDbfs: -47, noiseDbfs: -72),

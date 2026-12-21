@@ -66,7 +66,6 @@ struct SettingsView: View {
                         note: weatherLegacyNote,
                         action: { weatherDialogOpen = true }
                     )
-                    // 카드 안쪽 여백까지 닿는 선 — 안드로이드 `SettingsScreen` 의 문구 정보 카드(`HorizontalDivider()` 기본값)와 같다.
                     SettingsDivider()
                     SettingsValueButton(
                         label: "운세 정보",
@@ -108,8 +107,6 @@ struct SettingsView: View {
                         legalDestination = .consentHistory
                     }
                     SettingsDivider()
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
                     SettingsValueButton(label: "오픈소스 라이선스") {
                         legalDestination = .ossLicenses
                     }
@@ -329,7 +326,7 @@ struct SettingsView: View {
 }
 
 /// 라벨 + (선택) 값 + chevron 행. 설정·더보기 두 화면이 함께 쓴다.
-/// Android `SettingsRow`(`ui/settings/SettingsScreenComponents.kt`)·`MenuTabRow`(`ui/home/HomeComponents.kt`)와 같은 값이다 —
+/// Android `SettingsRow`(`ui/settings/SettingsScreenComponents.kt` — 설정·더보기 공용)와 같은 값이다 —
 /// 최소 높이 52, 좌우 12(카드 안쪽 여백 8 과 합쳐 글자가 카드 끝에서 20), 이름 bodyLarge SemiBold, 값 bodyMedium SemiBold
 /// primary, 꺾쇠 칸 20, 사이 12. 선행 아이콘은 두지 않는다.
 struct SettingsValueButton: View {
@@ -339,7 +336,7 @@ struct SettingsValueButton: View {
     var value: String? = nil
     /// 행 아래 작은 안내(예: 되짚지 못한 옛 지역의 "목록에서 다시 골라 주세요"). 없으면 안 그린다.
     var note: String? = nil
-    /// 행의 위아래 여백 — 설정 행 6(`SettingsRow`), 더보기 행 8(`MenuTabRow`). 한 줄 행은 최소 높이 52 가 정한다.
+    /// 행의 위아래 여백 — 설정 행 6, 더보기 행 8(둘 다 안드로이드 `SettingsRow` 의 `verticalPadding`). 한 줄 행은 최소 높이 52 가 정한다.
     var verticalPadding: CGFloat = 6
     /// 이 행이 시작한 일이 도는 중이면 꺾쇠 자리에 진행 표시를 그린다(더보기의 회원 탈퇴 신청).
     var showsProgress: Bool = false
@@ -416,12 +413,17 @@ struct SettingsChevron: View {
     }
 }
 
-/// 설정 카드 안의 구분선 — `outlineVariant`(안드로이드 `HorizontalDivider` 의 기본 색). 들임은 부르는 쪽이 정한다.
+/// 설정 카드의 행 사이 선 — 옅은 선(`rowDivider`)을 행의 글자 시작선(좌우 12)에 맞추고 위아래 4 를 둔다.
+/// 안드로이드 `SettingsRowDivider` 와 같다. 설정·더보기·계정 카드가 함께 쓴다.
 struct SettingsDivider: View {
     @Environment(\.voiceAlarmTheme) private var theme
 
     var body: some View {
-        Divider().overlay(theme.palette.outlineVariant)
+        Rectangle()
+            .fill(theme.palette.rowDivider)
+            .frame(height: 1)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
     }
 }
 

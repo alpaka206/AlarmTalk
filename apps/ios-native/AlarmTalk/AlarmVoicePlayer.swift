@@ -21,7 +21,7 @@ import AVFoundation
 //   그 폴백 상황에서 앱이 떠 있으면 아래 AVAudioPlayer 가 같은 게인으로 목소리를
 //   대신 재생한다. `alarmVolumePercent == 0` 이면 그 재생을 건너뛴다.
 //   ⚠ 페이드인은 **없다** — 게인은 재생 전에 한 번 정해진다(안드로이드도 같다,
-//   `VoiceVolumeRamp` 주석 참조).
+//   `volumeGain` 주석 참조).
 //
 // 동작 패턴:
 //   - Pattern A (앱 활성): 알람 fire 직후 ContentView 가 ringing 상태로 진입할 때

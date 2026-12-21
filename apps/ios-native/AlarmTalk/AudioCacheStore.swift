@@ -1,6 +1,7 @@
 import AVFoundation
 import CryptoKit
 import Foundation
+import Synchronization
 
 // MARK: - CachedVoiceAudio (legacy compat)
 
@@ -96,23 +97,16 @@ enum AudioCacheError: LocalizedError {
 /// 그래서 관측자는 [current] 하나이고 **`@TaskLocal`** 이다 — 재는 쪽의 작업 범위 안에서
 /// 일어난 스캔만 센다. `Task.detached` 는 태스크 로컬을 **물려받지 않으므로** 그 청소는
 /// 여기 새지 않는다. 아무도 재고 있지 않으면 `nil` 이라 증가 비용도 없다.
-final class AudioCacheScanCounter: @unchecked Sendable {
+final class AudioCacheScanCounter: Sendable {
     /// 지금 재고 있는 관측자. 재는 쪽이 [measuringScans] 로 묶는 동안에만 채워진다.
     @TaskLocal static var current: AudioCacheScanCounter?
 
-    private let lock = NSLock()
-    private var value = 0
+    private let value = Mutex(0)
 
-    var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
+    var count: Int { value.withLock { $0 } }
 
     fileprivate func increment() {
-        lock.lock()
-        value += 1
-        lock.unlock()
+        value.withLock { $0 += 1 }
     }
 
     /// `body` 를 돌리고, **그 안에서 일어난** 전량 스캔 횟수를 함께 돌려준다.
@@ -492,7 +486,7 @@ final class AudioCacheStore {
             source: source,
             mimeType: mimeType,
             durationMs: durationMs,
-            createdAtMillis: Int64(Date().timeIntervalSince1970 * 1000),
+            createdAtMillis: Date().epochMillis,
             messageId: messageId,
             rawAudioUri: rawAudioUri
         )
@@ -647,7 +641,7 @@ final class AudioCacheStore {
               let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         else { return nil }
         let date = (attributes[.creationDate] as? Date) ?? (attributes[.modificationDate] as? Date)
-        return date.map { Int64($0.timeIntervalSince1970 * 1000) }
+        return date.map { $0.epochMillis }
     }
 
     /// ⚠ **디렉터리 순서에 기대지 말 것.** 한 키에 본체가 둘 남아 있을 수 있다(확장자가
@@ -749,7 +743,7 @@ final class AudioCacheStore {
             source: "tts_input_alias",
             mimeType: "",
             durationMs: nil,
-            createdAtMillis: Int64(Date().timeIntervalSince1970 * 1000),
+            createdAtMillis: Date().epochMillis,
             messageId: nil,
             rawAudioUri: nil,
             aliasOf: serverCacheKey,
@@ -930,7 +924,7 @@ final class AudioCacheStore {
 
     nonisolated func sweepStaleCache(
         activeCacheKeys: Set<String>,
-        nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        nowMillis: Int64 = Date().epochMillis
     ) {
         guard let directory = try? Self.audioDirectory() else { return }
         let fileManager = FileManager.default
@@ -1007,7 +1001,7 @@ final class AudioCacheStore {
         let attributes = try? FileManager.default.attributesOfItem(atPath: audioURL.path)
         let date = (attributes?[.creationDate] as? Date) ?? (attributes?[.modificationDate] as? Date)
         guard let date else { return nil }
-        return Int64(date.timeIntervalSince1970 * 1000)
+        return date.epochMillis
     }
 
     // MARK: Helpers
@@ -1118,14 +1112,24 @@ final class AudioCacheStore {
         return lowered.isEmpty ? "mp3" : lowered
     }
 
-    nonisolated static func mimeType(forFormat format: String) -> String {
-        switch format.lowercased() {
+    /// 확장자 → MIME — 캐시 메타와 업로드(`AlarmTalkAPI` 의 multipart 파일)가 함께 쓰는 **하나뿐인 표**.
+    /// m4a 는 `audio/mp4` 다(안드로이드 `data/AlarmAudioStore.kt` 의 `UPLOAD_AUDIO_MIME_BY_EXTENSION` 과 같다).
+    /// 표에 없으면 nil — 캐시는 `audio/<확장자>`, 업로드는 `application/octet-stream` 으로 받는다.
+    nonisolated static func knownMimeType(forExtension ext: String) -> String? {
+        switch ext.lowercased() {
         case "mp3": return "audio/mpeg"
-        case "m4a", "aac": return "audio/aac"
+        case "m4a": return "audio/mp4"
+        case "aac": return "audio/aac"
         case "wav": return "audio/wav"
         case "ogg": return "audio/ogg"
-        default: return "audio/\(format)"
+        case "caf": return "audio/x-caf"
+        case "webm": return "audio/webm"
+        default: return nil
         }
+    }
+
+    nonisolated static func mimeType(forFormat format: String) -> String {
+        knownMimeType(forExtension: format) ?? "audio/\(format)"
     }
 
     nonisolated static func fileExtension(forMimeType mimeType: String) -> String {
@@ -1134,6 +1138,7 @@ final class AudioCacheStore {
         case "audio/aac", "audio/mp4": return "m4a"
         case "audio/wav", "audio/x-wav": return "wav"
         case "audio/ogg": return "ogg"
+        case "audio/x-caf": return "caf"
         default:
             if let slash = mimeType.firstIndex(of: "/") {
                 return String(mimeType[mimeType.index(after: slash)...])
@@ -1195,7 +1200,7 @@ final class AudioCacheStore {
         guard let data = try? Data(contentsOf: trimmed) else { return }
 
         // 트림 결과를 같은 cacheKey 자리에 덮어쓴다. 확장자가 바뀔 수 있으므로(.m4a)
-        // 기존 음원 파일을 먼저 지우고, audio/aac(m4a) 로 다시 캐싱한다. 메타의
+        // 기존 음원 파일을 먼저 지우고, m4a 로 다시 캐싱한다. 메타의
         // durationMs 는 실제 트림 길이(<=30s)로 다시 기록된다.
         let trimmedDuration = await Self.loadDurationMillis(url: trimmed) ?? AlarmAudioLimits.maxDurationMillis
         // ⚠ **세대 표식(`rawAudioUri`)을 지우지 말 것.** 낡음 판정은 그 값 하나로 하는데,
@@ -1217,7 +1222,7 @@ final class AudioCacheStore {
             _ = try? cacheBytes(
                 data,
                 cacheKey: cacheKey,
-                mimeType: "audio/aac",
+                mimeType: Self.mimeType(forFormat: "m4a"),
                 source: previous?.source ?? "raw_audio",
                 messageId: previous?.messageId,
                 rawAudioUri: previous?.rawAudioUri,

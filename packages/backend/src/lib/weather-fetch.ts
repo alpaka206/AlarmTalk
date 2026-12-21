@@ -10,7 +10,7 @@
  * - ⚠ **URL·본문은 로그에 싣지 않는다.** KMA 의 URL 에는 서비스 키가 들어 있다(`serviceKey=`). 오류 메시지도
  *   URL 을 담을 수 있어 이름만 남긴다.
  */
-import { logStructured } from './logger';
+import { errorName, logStructured } from './logger';
 
 /**
  * fetch **하나**의 상한 — cron 은 fetch 마다 이 값을 쓴다.
@@ -24,7 +24,7 @@ import { logStructured } from './logger';
  * 다시 받는다(Android `DynamicVoiceRefreshWorker`, iOS `WeatherVariantRefreshService.refreshDue`). cron 은 같은
  * 슬롯의 다음 틱이 다시 한다. 정상 응답은 1초 안팎(KMA 1.3초)이라 오래 기다려 얻을 게 없다.
  */
-export const WEATHER_FETCH_TIMEOUT_MS = 5_000;
+const WEATHER_FETCH_TIMEOUT_MS = 5_000;
 
 /**
  * 즉석 계산(읽기 경로)의 엣지 캐시 TTL — JMA·NWS 만. 같은 지역의 같은 응답을 짧은 사이에 여러 사람이
@@ -133,11 +133,4 @@ export function isTimeoutError(err: unknown): boolean {
  */
 export function isSubrequestLimitError(err: unknown): boolean {
   return /too many subrequests/i.test(err instanceof Error ? err.message : String(err));
-}
-
-function errorName(err: unknown): string {
-  if (typeof err === 'object' && err !== null && 'name' in err) {
-    return String((err as { name: unknown }).name);
-  }
-  return typeof err;
 }

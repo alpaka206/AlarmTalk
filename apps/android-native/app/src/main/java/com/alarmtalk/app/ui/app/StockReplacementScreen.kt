@@ -77,7 +77,7 @@ internal fun StockReplacementScreen(
         progress?.takeIf { (_, total) -> total > 0 }?.let { (done, total) ->
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "${(done.coerceIn(0, total) * 100 / total).coerceAtMost(99)}%",
+                text = "${com.alarmtalk.app.data.ClipReadiness.percent(done, total)}%",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,

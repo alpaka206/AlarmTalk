@@ -1,6 +1,8 @@
 package com.alarmtalk.app.data
 
 import android.content.Context
+import androidx.annotation.RawRes
+import androidx.annotation.StringRes
 import com.alarmtalk.app.R
 import com.alarmtalk.app.network.StockClip
 import com.alarmtalk.app.network.VoiceProfile
@@ -25,11 +27,74 @@ const val SYSTEM_VOICE_ID_PREFIX = "70000000-0000-4000-9000-"
  * 개인 목소리는 절대 넣지 않는다. 서버 `GET /voice` 성공 응답이 오면 이 목록은
  * 전체 응답으로 교체된다. 백엔드 system-stock-voices 시드를 바꾸면 이 목록도 함께 맞춘다.
  */
-fun bundledSystemVoiceProfiles(): List<VoiceProfile> = listOf(
-    VoiceProfile(id = SYSTEM_VOICE_ID_PREFIX + "000000000101", name = "시우", status = "ready", isSystem = true),
-    VoiceProfile(id = SYSTEM_VOICE_ID_PREFIX + "000000000102", name = "미나", status = "ready", isSystem = true),
-    VoiceProfile(id = SYSTEM_VOICE_ID_PREFIX + "000000000103", name = "도현", status = "ready", isSystem = true),
-    VoiceProfile(id = SYSTEM_VOICE_ID_PREFIX + "000000000104", name = "애니", status = "ready", isSystem = true),
+fun bundledSystemVoiceProfiles(): List<VoiceProfile> =
+    BundledSystemVoices.map { VoiceProfile(id = it.id, name = it.seedName, status = "ready", isSystem = true) }
+
+/**
+ * 기본(시스템) 목소리 한 칸 — 앱에 내장한 것의 **유일한 표**. 카탈로그([bundledSystemVoiceProfiles])·화면 이름
+ * ([systemVoiceDisplayName])·내장 인사말([bundledSystemGreetingRes])·랜딩 미리듣기(`LandingScreen`)가 모두 이걸 읽는다.
+ * 예전에는 네 id 를 세 함수와 랜딩이 각자 적었다.
+ *
+ * @property seedName 서버 시드의 저장 이름(한국어) — 첫 응답 전 카탈로그에 그대로 싣는다. 화면에는 [nameRes] 를 쓴다.
+ * @property greetingKo 내장 인사말(res/raw) — 언어별 셋.
+ * @property landingPreviewClip 랜딩 미리듣기의 한마디(`res/raw/landing_preview_<목소리>.mp3`).
+ */
+internal data class BundledSystemVoice(
+    val id: String,
+    val seedName: String,
+    @StringRes val nameRes: Int,
+    @RawRes val greetingKo: Int,
+    @RawRes val greetingEn: Int,
+    @RawRes val greetingJa: Int,
+    @RawRes val landingPreviewClip: Int,
+) {
+    @RawRes
+    fun greetingRes(appLanguage: String): Int = when (appVoiceLanguageOf(appLanguage)) {
+        "en" -> greetingEn
+        "ja" -> greetingJa
+        else -> greetingKo
+    }
+}
+
+/** 순서는 시우·미나·도현·애니 — 카탈로그·랜딩이 이 순서로 그린다. 백엔드 system-stock-voices 시드와 맞춘다. */
+internal val BundledSystemVoices: List<BundledSystemVoice> = listOf(
+    BundledSystemVoice(
+        id = SYSTEM_VOICE_ID_PREFIX + "000000000101",
+        seedName = "시우",
+        nameRes = R.string.system_voice_name_siwoo,
+        greetingKo = R.raw.voice_greeting_siwoo_ko,
+        greetingEn = R.raw.voice_greeting_siwoo_en,
+        greetingJa = R.raw.voice_greeting_siwoo_ja,
+        landingPreviewClip = R.raw.landing_preview_siwoo,
+    ),
+    BundledSystemVoice(
+        id = SYSTEM_VOICE_ID_PREFIX + "000000000102",
+        seedName = "미나",
+        nameRes = R.string.system_voice_name_mina,
+        greetingKo = R.raw.voice_greeting_mina_ko,
+        greetingEn = R.raw.voice_greeting_mina_en,
+        greetingJa = R.raw.voice_greeting_mina_ja,
+        landingPreviewClip = R.raw.landing_preview_mina,
+    ),
+    BundledSystemVoice(
+        id = SYSTEM_VOICE_ID_PREFIX + "000000000103",
+        seedName = "도현",
+        nameRes = R.string.system_voice_name_dohyun,
+        greetingKo = R.raw.voice_greeting_dohyun_ko,
+        greetingEn = R.raw.voice_greeting_dohyun_en,
+        greetingJa = R.raw.voice_greeting_dohyun_ja,
+        landingPreviewClip = R.raw.landing_preview_dohyun,
+    ),
+    // 표시 이름 '애니' · 파일명 `narin` — 위 주석 참조.
+    BundledSystemVoice(
+        id = SYSTEM_VOICE_ID_PREFIX + "000000000104",
+        seedName = "애니",
+        nameRes = R.string.system_voice_name_aeni,
+        greetingKo = R.raw.voice_greeting_narin_ko,
+        greetingEn = R.raw.voice_greeting_narin_en,
+        greetingJa = R.raw.voice_greeting_narin_ja,
+        landingPreviewClip = R.raw.landing_preview_narin,
+    ),
 )
 
 /** 시스템 제공(스톡) 보이스 id 인지 — 무료 플랜에서도 사용할 수 있다. */
@@ -103,9 +168,8 @@ private fun usesFreeSystemVoiceAlarm(
     // '녹음' 으로 오인하면 안 된다.
     if (voiceSource == VoiceSources.LOCAL_AUDIO) return !localAudioUri.isNullOrBlank()
     // **기본(시스템) 목소리 알람은 무엇을 말하든 무료다**(2026-10-26, `docs/spec/voice-and-message.md` §8). 무료도 기본 목소리
-    // 직접 입력을 월 3회 만들고, 이미 만든 기본 목소리 결과는 등급이 바뀌어도 계속 쓴다. 서버도 같다 — 알람 저장은 시스템
-    // 목소리를 무료로 받고(`alarm-mutation.ts` 의 `usesOnlySystemStockVoice`), 오디오 라우트는 시스템 목소리 문구를 누구에게나
-    // 준다. 예전에는 스톡 클립·프리셋만 무료로 보고 직접 입력 결과는 유료로 읽어, 무료가 만든 직접 입력 알람이 저장에서 막히고
+    // 직접 입력을 월 3회 만들고, 이미 만든 기본 목소리 결과는 등급이 바뀌어도 계속 쓴다. 서버도 같다 — 오디오 라우트
+    // (`GET /tts/messages/:id/audio`)는 시스템 목소리 문구를 누구에게나 준다. 예전에는 스톡 클립·프리셋만 무료로 보고 직접 입력 결과는 유료로 읽어, 무료가 만든 직접 입력 알람이 저장에서 막히고
     // 울릴 때 강등됐다. 유료 판정은 **등록(클론) 목소리**에만 남는다.
     return isSystemVoiceId(voiceProfileId)
 }
@@ -116,6 +180,10 @@ private fun usesFreeSystemVoiceAlarm(
  */
 const val STOCK_GREETING_CATEGORY = "greeting"
 
+/** 앱에 내장한 raw 리소스의 재생 주소(`android.resource://패키지/id`) — 파일 주소처럼 `MediaPlayer`·알람 행에 넘긴다. */
+internal fun android.content.Context.rawResUri(@androidx.annotation.RawRes resId: Int): String =
+    "android.resource://$packageName/$resId"
+
 /**
  * 기본(시스템) 목소리 인사말 샘플은 앱에 내장한다(res/raw, 4보이스 × ko/en/ja) —
  * 온보딩·기본 목소리 선택 미리듣기가 스톡 매니페스트 로딩/네트워크에 의존해
@@ -123,38 +191,8 @@ const val STOCK_GREETING_CATEGORY = "greeting"
  * 스톡 greeting(2026-07-19 확정 대사)과 동일 발화. 새 시스템 보이스가 추가되면
  * null 을 돌려 호출자가 기존 스톡 클립 다운로드 경로로 폴백한다.
  */
-fun bundledSystemGreetingRes(voiceProfileId: String?, appLanguage: String): Int? {
-    val voice = when (voiceProfileId) {
-        SYSTEM_VOICE_ID_PREFIX + "000000000101" -> "siwoo"
-        SYSTEM_VOICE_ID_PREFIX + "000000000102" -> "mina"
-        SYSTEM_VOICE_ID_PREFIX + "000000000103" -> "dohyun"
-        SYSTEM_VOICE_ID_PREFIX + "000000000104" -> "narin"
-        else -> return null
-    }
-    val language = appVoiceLanguageOf(appLanguage)
-    return when (voice) {
-        "siwoo" -> when (language) {
-            "en" -> com.alarmtalk.app.R.raw.voice_greeting_siwoo_en
-            "ja" -> com.alarmtalk.app.R.raw.voice_greeting_siwoo_ja
-            else -> com.alarmtalk.app.R.raw.voice_greeting_siwoo_ko
-        }
-        "mina" -> when (language) {
-            "en" -> com.alarmtalk.app.R.raw.voice_greeting_mina_en
-            "ja" -> com.alarmtalk.app.R.raw.voice_greeting_mina_ja
-            else -> com.alarmtalk.app.R.raw.voice_greeting_mina_ko
-        }
-        "dohyun" -> when (language) {
-            "en" -> com.alarmtalk.app.R.raw.voice_greeting_dohyun_en
-            "ja" -> com.alarmtalk.app.R.raw.voice_greeting_dohyun_ja
-            else -> com.alarmtalk.app.R.raw.voice_greeting_dohyun_ko
-        }
-        else -> when (language) {
-            "en" -> com.alarmtalk.app.R.raw.voice_greeting_narin_en
-            "ja" -> com.alarmtalk.app.R.raw.voice_greeting_narin_ja
-            else -> com.alarmtalk.app.R.raw.voice_greeting_narin_ko
-        }
-    }
-}
+fun bundledSystemGreetingRes(voiceProfileId: String?, appLanguage: String): Int? =
+    BundledSystemVoices.firstOrNull { it.id == voiceProfileId }?.greetingRes(appLanguage)
 
 /**
  * 미리듣기용 greeting 스톡 클립 선택의 단일 출처. greeting 은 보이스당 3개 언어(ko/en/ja)가
@@ -177,10 +215,5 @@ fun greetingStockClipFor(
 }
 
 /** 저장 이름을 바꾸지 않고 기본 목소리 id에 맞는 화면 이름만 고른다. */
-fun systemVoiceDisplayName(context: Context, id: String?, fallback: String): String = when (id) {
-    SYSTEM_VOICE_ID_PREFIX + "000000000101" -> context.getString(R.string.system_voice_name_siwoo)
-    SYSTEM_VOICE_ID_PREFIX + "000000000102" -> context.getString(R.string.system_voice_name_mina)
-    SYSTEM_VOICE_ID_PREFIX + "000000000103" -> context.getString(R.string.system_voice_name_dohyun)
-    SYSTEM_VOICE_ID_PREFIX + "000000000104" -> context.getString(R.string.system_voice_name_aeni)
-    else -> fallback
-}
+fun systemVoiceDisplayName(context: Context, id: String?, fallback: String): String =
+    BundledSystemVoices.firstOrNull { it.id == id }?.let { context.getString(it.nameRes) } ?: fallback

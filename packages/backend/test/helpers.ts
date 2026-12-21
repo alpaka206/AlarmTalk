@@ -160,22 +160,6 @@ export function createMockDB() {
       if (/SELECT COUNT\(\*\) AS n FROM voice_profiles/i.test(query.sql)) {
         return { rows: [{ n: 0 }], rowsAffected: 0 };
       }
-      // #106(교체 표식) 전후 호환 판정은 최신 스키마를 기본으로 한다. 실제 구 스키마는 별도
-      // real-libSQL 테스트로 고정하고, 일반 route mock 은 기존 FIFO 결과를 소비하지 않는다.
-      // ⚠ calls 에 넣지 않는다 — 목록 라우트마다 도는 부수 쿼리라, 넣으면 기존 테스트의
-      // calls 인덱스 단언이 통째로 밀린다(user_consents 격리와 같은 이유).
-      if (/PRAGMA table_info\('voice_profiles'\)/i.test(query.sql)) {
-        return { rows: [{ name: 'custom_audio_invalidated_at' }], rowsAffected: 0 };
-      }
-      // #110(은퇴 표식)·#101(교체 회차) 전후 호환 판정도 같은 규약이다 — 최신 스키마를
-      // 기본으로 돌려주고 큐를 소비하지 않는다. 구 스키마 쪽 동작은 프로브를 직접 부르는
-      // 테스트가 고정한다(`stock-clips-retired-column`·`prerender-status-deploy-window`).
-      if (/PRAGMA table_info\('messages'\)/i.test(query.sql)) {
-        return { rows: [{ name: 'retired_at' }], rowsAffected: 0 };
-      }
-      if (/PRAGMA table_info\('voice_prerender_queue'\)/i.test(query.sql)) {
-        return { rows: [{ name: 'refresh_existing' }], rowsAffected: 0 };
-      }
       // #139 합성 사용량 장부·직접 입력 논리 결과(조회·채우기)도 같은 규약이다 — 합성·캐시 경로마다 도는 부수 쿼리라
       // 큐를 소비하지 않고 빈 결과를 돌려준다(논리 결과 없음 = 예전처럼 센다). 확인할 테스트는 `sideCalls` 를 보거나,
       // `pushResultFor` 로 짝을 지어 둔다(짝은 위에서 먼저 쓰인다).
@@ -261,8 +245,6 @@ export function fakeAuthMiddleware(
     c.set('userId', userId);
     c.set('userIdPK', userId);
     c.set('userLoginId', loginId);
-    c.set('userEmail', email);
-    c.set('userName', 'Test User');
     await next();
   };
 }

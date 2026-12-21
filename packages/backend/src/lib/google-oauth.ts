@@ -7,8 +7,10 @@
  * 토큰은 scope 별로 모듈 레벨에 캐싱한다. Workers isolate 가 살아있는 동안만
  * 유지되는 best-effort 캐시이며, 만료 60초 전에 갱신한다.
  */
+import { base64UrlEncode } from './jose';
+import { pemToPkcs8 } from './pem';
 
-export interface GoogleServiceAccount {
+interface GoogleServiceAccount {
   client_email: string;
   private_key: string;
 }
@@ -33,25 +35,11 @@ export function parseServiceAccountJson(raw: string | undefined): GoogleServiceA
   }
 }
 
-function base64UrlEncode(data: Uint8Array | string): string {
-  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 /** PEM PKCS8 개인키 → CryptoKey (RS256 서명용). */
-async function importPkcs8Key(pem: string): Promise<CryptoKey> {
-  const body = pem
-    .replace(/-----BEGIN PRIVATE KEY-----/, '')
-    .replace(/-----END PRIVATE KEY-----/, '')
-    .replace(/\s+/g, '');
-  const binary = atob(body);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+function importPkcs8Key(pem: string): Promise<CryptoKey> {
   return crypto.subtle.importKey(
     'pkcs8',
-    bytes.buffer as ArrayBuffer,
+    pemToPkcs8(pem) as BufferSource,
     { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
     false,
     ['sign'],

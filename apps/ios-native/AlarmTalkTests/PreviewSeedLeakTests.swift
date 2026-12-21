@@ -23,7 +23,7 @@ final class PreviewSeedLeakTests: XCTestCase {
         let url = tempURL()
         defer { try? FileManager.default.removeItem(at: url) }
 
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var mine = LocalAlarmRecord(
             id: UUID().uuidString,
             label: "내 알람",

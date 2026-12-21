@@ -42,10 +42,6 @@ enum AlarmTalkThemeMode: String, CaseIterable, Identifiable {
         case .dark: return .dark
         }
     }
-
-    static func normalized(_ rawValue: String) -> AlarmTalkThemeMode {
-        AlarmTalkThemeMode(rawValue: rawValue) ?? .system
-    }
 }
 
 /// Aggregated design-token bundle exposed via `@Environment(\.voiceAlarmTheme)`.
@@ -60,14 +56,12 @@ struct AlarmTalkThemeValues: Equatable {
     let homeGradient: LinearGradient
     let typography: AlarmTalkTypography
     let shapes: AlarmTalkShapes
-    let spacing: AlarmTalkSpacing
 
     static func == (lhs: AlarmTalkThemeValues, rhs: AlarmTalkThemeValues) -> Bool {
         lhs.palette == rhs.palette &&
-        lhs.shapes == rhs.shapes &&
-        lhs.spacing == rhs.spacing
+        lhs.shapes == rhs.shapes
         // `typography` intentionally omitted: `SwiftUI.Font` does not conform to
-        // Equatable. Palette/shape/spacing changes are sufficient signals for
+        // Equatable. Palette/shape changes are sufficient signals for
         // SwiftUI invalidation.
     }
 }
@@ -78,8 +72,7 @@ extension AlarmTalkThemeValues {
             palette: colorScheme == .dark ? .dark : .light,
             homeGradient: AlarmTalkGradient.home(for: colorScheme),
             typography: .default,
-            shapes: .default,
-            spacing: .default
+            shapes: .default
         )
     }
 
@@ -88,8 +81,7 @@ extension AlarmTalkThemeValues {
         palette: .dynamic,
         homeGradient: AlarmTalkGradient.dynamic,
         typography: .default,
-        shapes: .default,
-        spacing: .default
+        shapes: .default
     )
 }
 
@@ -139,6 +131,40 @@ struct AlarmTalkThemeProvider<Content: View>: View {
 extension View {
     func homeGradientBackground() -> some View {
         modifier(HomeGradientBackground())
+    }
+
+    /// 카드 표면 — `surface` 채움 + 반경 `radius` + 1pt 선(기본 `cardBorder` — 안드로이드 `wakerCardBorder()`).
+    /// 손으로 짜던 같은 세 줄을 한 곳에 모았다 — 반경은 토큰(`theme.shapes.*`)을 넘긴다.
+    /// - Parameter clipsContent: 내용까지 그 모양으로 자른다(눌림 강조·행 배경이 모서리 밖으로 나가지 않게).
+    /// - Parameter border: 선 색(팔레트 안의 자리). 설정 카드는 `outlineVariant` 를 쓴다(`settingsSurface`).
+    func wakerCardSurface(
+        radius: CGFloat,
+        clipsContent: Bool = false,
+        border: KeyPath<AlarmTalkPalette, Color> = \.cardBorder
+    ) -> some View {
+        modifier(WakerCardSurface(radius: radius, clipsContent: clipsContent, border: border))
+    }
+}
+
+private struct WakerCardSurface: ViewModifier {
+    @Environment(\.voiceAlarmTheme) private var theme
+    let radius: CGFloat
+    let clipsContent: Bool
+    let border: KeyPath<AlarmTalkPalette, Color>
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if clipsContent {
+            content
+                .background(theme.palette.surface, in: shape)
+                .clipShape(shape)
+                .overlay(shape.stroke(theme.palette[keyPath: border], lineWidth: 1))
+        } else {
+            content
+                .background(theme.palette.surface, in: shape)
+                .overlay(shape.stroke(theme.palette[keyPath: border], lineWidth: 1))
+        }
     }
 }
 

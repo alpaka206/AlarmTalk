@@ -2,7 +2,7 @@
  * ElevenLabs `pcm_44100` 이 주는 모양의 가짜 소리 — 16-bit 리틀엔디언 모노, 44.1 kHz, 160 Hz 와 그 배음(320 Hz).
  * 봉우리는 [scale] 의 약 1.3배다(기본 0.4 → ≈0.52).
  *
- * 음량을 올리는 동안(`TTS_LOUDNESS_BOOST_DB` > 0)은 **모든 합성**이 PCM 을 받아 굽는다(`createSynthesisAttempts`) —
+ * 음량을 올리는 동안(`TTS_LOUDNESS_BOOST_DB` > 0)은 **모든 합성**이 PCM 을 받아 굽는다(`createSynthesisAttempt`) —
  * 합성을 지나는 테스트의 가짜 응답은 이 모양이어야 한다. 1바이트 같은 값은 홀수 길이라 굽기가 던진다.
  */
 export function tonePcm(seconds = 1, scale = 0.4): Uint8Array {

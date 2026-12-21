@@ -1,13 +1,21 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
+import { jsonError } from '../lib/api-error';
 import { getDB } from '../lib/db';
 import { withWriteTransaction } from '../lib/transactions';
 import { logStructured } from '../lib/logger';
 import { getGoogleAccessToken, parseServiceAccountJson } from '../lib/google-oauth';
 import {
+  ANDROID_PUBLISHER_SCOPE,
+  ENTITLED_STATES,
+  fetchPlaySubscriptionV2,
   getPlaySubscriptionV2,
   googlePaymentAnchor,
+  googlePlanKeyFromProductId,
+  isRecoverablePlayState,
+  playApiBase,
   selectAuthoritativeLineItem,
+  type SubscriptionV2Response,
 } from '../lib/play-subscriptions';
 import { applyStoreEntitlement, loadPlanByKey } from '../lib/store-billing';
 import { purchaseBelongsToUser } from '../lib/purchase-account-binding';
@@ -21,14 +29,7 @@ import {
   reconcileStoreSubscription,
 } from '../lib/billing-reconciliation';
 import { timingSafeEqualStr } from '../lib/timing-safe-equal';
-import {
-  acknowledgeGoogleSubscription,
-  ANDROID_PUBLISHER_SCOPE,
-  ENTITLED_STATES,
-  googlePlanKeyFromProductId,
-  isRecoverablePlayState,
-  type SubscriptionV2Response,
-} from './billing-google';
+import { acknowledgeGoogleSubscription } from './billing-google';
 
 // MARK: - POST /api/billing/google/rtdn  (공개 라우트, 사용자 인증 없음)
 //
@@ -84,7 +85,7 @@ export function parseDeveloperNotification(body: unknown): DeveloperNotification
   }
 }
 
-export type SubscriptionAction = 'entitle' | 'cancel_at_period_end' | 'deactivate';
+type SubscriptionAction = 'entitle' | 'cancel_at_period_end' | 'deactivate';
 
 /**
  * 재조회한 권위 상태(subscriptionState)와 만료시각으로 동기화 액션을 결정한다.
@@ -107,8 +108,6 @@ export function decideSubscriptionAction(
   return 'deactivate';
 }
 
-export { selectAuthoritativeLineItem };
-
 const billingGoogleRtdn = new Hono<AppEnv>();
 
 billingGoogleRtdn.post('/rtdn', async (c) => {
@@ -116,11 +115,11 @@ billingGoogleRtdn.post('/rtdn', async (c) => {
   const expectedPackage = c.env.ANDROID_PACKAGE_NAME;
   const verifyToken = c.env.GOOGLE_RTDN_VERIFICATION_TOKEN;
   if (!account || !expectedPackage || !verifyToken) {
-    return c.json({ error: 'RTDN is not configured', error_code: 'RTDN_UNCONFIGURED' }, 503);
+    return jsonError(c, 503, 'RTDN_UNCONFIGURED', 'RTDN is not configured');
   }
   // 위조 방지 — Play→Pub/Sub push URL 에 박아둔 비밀 토큰만 허용. 상수시간 비교로 타이밍 오라클 차단.
   if (!timingSafeEqualStr(c.req.query('token') ?? '', verifyToken)) {
-    return c.json({ error: 'Forbidden', error_code: 'RTDN_BAD_TOKEN' }, 403);
+    return jsonError(c, 403, 'RTDN_BAD_TOKEN', 'Forbidden');
   }
 
   const body = await c.req.json().catch(() => null);
@@ -235,14 +234,11 @@ billingGoogleRtdn.post('/rtdn', async (c) => {
   } catch (err) {
     logStructured('error', { at: 'billing.google.rtdn', step: 'oauth', error: String(err) });
     // 일시 장애 — non-2xx 로 두면 Pub/Sub 가 재시도한다.
-    return c.json({ error: 'verification failed', error_code: 'GOOGLE_VERIFICATION_FAILED' }, 502);
+    return jsonError(c, 502, 'GOOGLE_VERIFICATION_FAILED', 'verification failed');
   }
 
-  const baseUrl = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(expectedPackage)}`;
-  const lookupRes = await fetch(
-    `${baseUrl}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`,
-    { headers: { Authorization: `Bearer ${accessToken}` } },
-  );
+  const baseUrl = playApiBase(expectedPackage);
+  const lookupRes = await fetchPlaySubscriptionV2(accessToken, expectedPackage, purchaseToken);
   if (!lookupRes.ok) {
     const detail = (await lookupRes.text()).slice(0, 300);
     logStructured('warn', {
@@ -255,7 +251,7 @@ billingGoogleRtdn.post('/rtdn', async (c) => {
       // 토큰이 만료·삭제되어 더 조회 불가 — 재시도해도 동일하므로 ack.
       return c.json({ success: true, ignored: 'token_gone' });
     }
-    return c.json({ error: 'verification failed', error_code: 'GOOGLE_VERIFICATION_FAILED' }, 502);
+    return jsonError(c, 502, 'GOOGLE_VERIFICATION_FAILED', 'verification failed');
   }
 
   const subscription = (await lookupRes.json()) as SubscriptionV2Response;
@@ -439,7 +435,7 @@ billingGoogleRtdn.post('/rtdn', async (c) => {
     await reconcileStoreSubscription(db, c.env, mappedSubscriptionId);
   } catch (error) {
     if (!(error instanceof BillingStateUnavailableError)) throw error;
-    return c.json({ error: 'verification failed', error_code: 'GOOGLE_VERIFICATION_FAILED' }, 502);
+    return jsonError(c, 502, 'GOOGLE_VERIFICATION_FAILED', 'verification failed');
   }
   return c.json({
     success: true,

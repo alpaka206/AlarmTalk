@@ -99,7 +99,7 @@ struct EntitlementWriter {
      * 콜백 안에서 `write` 를 부르면 **같은 `NSLock` 을 두 번 잡아 데드락**이다
      * (`NSLock` 은 재진입이 아니다). 그래서 조합을 문 안쪽으로 올렸다.
      *
-     * **plan 만 갈아 끼운다** — 프로필 전체를 덮으면 그 사이 바꾼 닉네임이 되돌아간다.
+     * **plan 만 갈아 끼운다** — 프로필 전체를 덮으면 그 사이 바꾼 계정 설정(지역·사주)이 되돌아간다.
      */
     @discardableResult
     func renewSession(

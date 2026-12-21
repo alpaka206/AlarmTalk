@@ -51,7 +51,7 @@ struct VoiceCloneUploadFlow: View {
     @State private var profileName: String = ""
     /// 이름 상한을 넘겨 쳤다(`InputSanitizer.boundedVoiceName`) — 이름 칸 아래에 이유를 띄운다.
     @State private var profileNameTooLong = false
-    @State private var previewLanguage: String = VoiceStudioViewModel.appVoiceLanguage()
+    @State private var previewLanguage: String = AppLanguage.current
     @State private var submitted: Bool = false
     @State private var fileImporterPresented: Bool = false
     @State private var selectedFileURL: URL?
@@ -236,7 +236,7 @@ struct VoiceCloneUploadFlow: View {
                 Task { await importAudioFile(source) }
             case .failure(let error):
                 // 안드로이드 `voices_selected_audio_unusable` 과 같은 말.
-                localError = AudioUserFacingError.message(for: error, fallback: String(localized: "선택한 오디오를 사용할 수 없어요."))
+                localError = userFacingErrorMessage(error, fallback: String(localized: "선택한 오디오를 사용할 수 없어요."))
             }
         }
         // ⚠ **이 시트에서 동의했으면 등록을 이어서 한다**(Codex #703 P2). 시트의 '확인' 이 동의만 기록하고 끝나면 사용자가
@@ -257,10 +257,7 @@ struct VoiceCloneUploadFlow: View {
         }
         .alert(
             String(localized: "녹음을 확인해 주세요"),
-            isPresented: Binding(
-                get: { recordingReview != nil },
-                set: { if !$0 { recordingReview = nil } }
-            ),
+            isPresented: Binding(presenting: $recordingReview),
             presenting: recordingReview
         ) { _ in
             Button(String(localized: "다시 녹음")) {
@@ -534,7 +531,7 @@ struct VoiceCloneUploadFlow: View {
     }
 
     private var recordingScript: String {
-        switch VoiceStudioViewModel.appVoiceLanguage() {
+        switch AppLanguage.current {
         case "en":
             return """
             Hello! Let's create your voice for AlarmTalk together.
@@ -656,8 +653,7 @@ struct VoiceCloneUploadFlow: View {
     }
 
     private var fileSection: some View {
-        let uploadShape = RoundedRectangle(cornerRadius: theme.shapes.vocaCard, style: .continuous)
-        return VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
             // 업로드 영역 — 고르기 전에는 가운데 정렬 드롭존(아이콘 28 위에 글자), 고른 뒤에는 '재업로드' 한 줄(아이콘 18 + 글자)로
             // 줄인다. 아이콘은 두 상태 모두 흐린 글자색이다. 모서리 22 · 카드 테두리색. 안드로이드 `VoiceFileControls` 와 같다.
             Button { fileImporterPresented = true } label: {
@@ -693,9 +689,7 @@ struct VoiceCloneUploadFlow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .background(theme.palette.surface, in: uploadShape)
-            .clipShape(uploadShape)
-            .overlay(uploadShape.stroke(theme.palette.cardBorder, lineWidth: 1))
+            .wakerCardSurface(radius: theme.shapes.vocaCard, clipsContent: true)
 
             if let url = selectedFileURL, let durationMs = selectedFileDurationMs {
                 Text(String(localized: "12초 이상 2분 이하 구간을 선택해 주세요."))
@@ -888,7 +882,7 @@ struct VoiceCloneUploadFlow: View {
                     language: previewLanguage
                 )
             } catch {
-                let message = AudioUserFacingError.message(for: error, fallback: String(localized: "선택한 음성을 준비하지 못했어요."))
+                let message = userFacingErrorMessage(error, fallback: String(localized: "선택한 음성을 준비하지 못했어요."))
                 localError = message
                 voice.statusMessage = message
                 registrationStep = .details
@@ -1075,7 +1069,7 @@ struct VoiceCloneUploadFlow: View {
         do {
             importedURL = try copyImportedAudio(source)
         } catch {
-            localError = AudioUserFacingError.message(for: error, fallback: String(localized: "선택한 오디오를 사용할 수 없어요."))
+            localError = userFacingErrorMessage(error, fallback: String(localized: "선택한 오디오를 사용할 수 없어요."))
             return
         }
         guard let durationMs = try? await readAudioDurationMs(importedURL) else {

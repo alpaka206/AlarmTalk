@@ -61,8 +61,7 @@ describe('POST /user/consents — 민감 동의 철회', () => {
 
     expect(res.status).toBe(200);
     expect(notifyDowngradedAlarms).toHaveBeenCalledTimes(1);
-    expect(notifyDowngradedAlarms.mock.calls[0]![2]).toEqual([]);
-    expect(notifyDowngradedAlarms.mock.calls[0]![3]).toEqual(['user-1']);
+    expect(notifyDowngradedAlarms.mock.calls[0]![2]).toEqual(['user-1']);
     expect(mockDB.calls.some((call) => /\balarms\b/i.test(call.sql))).toBe(false);
   });
 
@@ -88,7 +87,7 @@ describe('POST /user/consents — 민감 동의 철회', () => {
 
     expect(res.status).toBe(200);
     // 최종값이 동의이므로 삭제도 신호도 없어야 한다.
-    expect(notifyDowngradedAlarms.mock.calls[0]![3]).toEqual([]);
+    expect(notifyDowngradedAlarms.mock.calls[0]![2]).toEqual([]);
     const deletedProfiles = mockDB.calls.some((call) =>
       /DELETE FROM voice_profiles/.test(call.sql),
     );
@@ -108,12 +107,7 @@ describe('POST /user/consents — 민감 동의 철회', () => {
     );
 
     expect(res.status).toBe(200);
-    expect(notifyDowngradedAlarms).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      [],
-      [],
-    );
+    expect(notifyDowngradedAlarms).toHaveBeenCalledWith(expect.anything(), expect.anything(), []);
   });
 });
 
@@ -149,10 +143,8 @@ describe('POST /user/consents — 재동의 대상은 철회로 읽지 않는다
     );
 
     expect(res.status).toBe(200);
-    // 파기가 없어야 한다. notify 는 항상 불리므로 **인자**로 확인한다 —
-    // 강등된 알람 0개, 접근권 상실을 알릴 계정 0개.
+    // 파기가 없어야 한다. notify 는 항상 불리므로 **인자**로 확인한다 — 접근권 상실을 알릴 계정 0개.
     expect(notifyDowngradedAlarms.mock.calls[0]![2]).toEqual([]);
-    expect(notifyDowngradedAlarms.mock.calls[0]![3]).toEqual([]);
   });
 
   /**
@@ -183,6 +175,6 @@ describe('POST /user/consents — 재동의 대상은 철회로 읽지 않는다
 
     expect(res.status).toBe(200);
     expect(notifyDowngradedAlarms).toHaveBeenCalledTimes(1);
-    expect(notifyDowngradedAlarms.mock.calls[0]![3]).toEqual(['user-1']);
+    expect(notifyDowngradedAlarms.mock.calls[0]![2]).toEqual(['user-1']);
   });
 });

@@ -81,30 +81,18 @@ class RemoteAlarmSyncWorker(
             } else {
                 syncWorkerOutcome(error)
             }
-            when (outcome) {
-                SyncWorkerOutcome.RETHROW -> throw error
-                SyncWorkerOutcome.SESSION_EXPIRED -> {
-                    // 재시도해 봐야 같은 토큰이 또 거절당한다 — 세션을 끊고 끝낸다.
-                    endWorkerSession(
-                        error = error,
-                        context = applicationContext,
-                        sessionStore = sessionStore,
-                        expectedGeneration = startGeneration,
-                        usedToken = usedToken,
-                        userId = session.user.id,
-                        workerName = "Account check worker",
-                    )
-                    Result.success()
-                }
-                SyncWorkerOutcome.CONSENT_PENDING -> {
-                    Log.i(TAG, "Account check worker deferred: consent not settled yet")
-                    Result.success()
-                }
-                SyncWorkerOutcome.RETRY -> {
-                    AlarmTalkLog.reportError("Account check worker failed", error)
-                    Result.retry()
-                }
-            }
+            // 세션이 끝났으면(401 등): 재시도해 봐야 같은 토큰이 또 거절당한다 — 세션을 끊고 끝낸다.
+            finishSyncWorkerFailure(
+                error = error,
+                context = applicationContext,
+                sessionStore = sessionStore,
+                expectedGeneration = startGeneration,
+                usedToken = usedToken,
+                userId = session.user.id,
+                workerName = "Account check worker",
+                failureReport = "Account check worker failed",
+                outcome = outcome,
+            )
         }
     }
 }

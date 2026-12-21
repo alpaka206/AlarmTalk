@@ -10,6 +10,7 @@ import UIKit
 ///   3. 온보딩 완료 → `MainTabsView()`.
 ///      iOS 권한은 홈/알람/목소리 기능 진입 시점에 요청한다.
 struct RootView: View {
+    @Environment(\.voiceAlarmTheme) private var theme
     @EnvironmentObject private var auth: AuthViewModel
     @EnvironmentObject private var versionGate: AppVersionGate
     /// 기본 목소리 교체가 아직 안 끝났는가 — 차단 화면 게이트.
@@ -128,7 +129,7 @@ struct RootView: View {
             } else if voiceSetupDone == nil {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(AlarmTalkTheme.background)
+                    .background(theme.palette.background)
             }
             // ⚠ **인트로 캐러셀(OnboardingView)을 되살리지 말 것.** 안드로이드에는 그런
             // 화면이 없다 — 로그인하면 곧바로 '기본 목소리 준비' 로 간다
@@ -166,11 +167,8 @@ struct RootView: View {
         }
         .alert(
             downgradeNoticeTitle(downgradeNotice?.cause),
-            isPresented: Binding(
-                get: { downgradeNotice != nil },
-                // ⚠ 바깥 탭·취소로 닫아도 **지우지 않는다** — 실수로 닫았을 수 있다.
-                set: { if !$0 { downgradeNotice = nil } }
-            ),
+            // ⚠ 바깥 탭·취소로 닫아도 **대기표는 지우지 않는다** — 실수로 닫았을 수 있다(지우는 건 '확인' 뿐).
+            isPresented: Binding(presenting: $downgradeNotice),
             presenting: downgradeNotice
         ) { notice in
             // 주행동 = 기본 액션(파란 채움) — 안드로이드 `AlarmTalkApp` 의 `emphasized = true` 짝(스펙 alarm-editor §4).

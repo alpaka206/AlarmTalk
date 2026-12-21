@@ -90,10 +90,10 @@ internal fun VoiceProfileEditDialog(
         IosAlertField(
             value = name,
             onValueChange = onNameChange,
-            placeholder = stringResource(R.string.voicesr_voice_name_label),
+            placeholder = stringResource(R.string.voices_name_label),
         )
         val nameErrorText = when {
-            nameError -> stringResource(R.string.voicesr_required_field)
+            nameError -> stringResource(R.string.voices_required_field)
             nameTooLong -> stringResource(R.string.voices_name_too_long, VoiceNameMaxLength)
             else -> null
         }

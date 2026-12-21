@@ -171,7 +171,7 @@ final class LocalHolidayCalendarLunarTests: XCTestCase {
 
         // 설날(2026-02-17) 한국 정오 instant 하나를 고정한다.
         let instant = noonInstant(2026, 2, 17, tzId: "Asia/Seoul")
-        let expectedEpoch = KoreanLunarHolidayEngine.epochDay(year: 2026, month: 2, day: 17)
+        let expectedEpoch = SajuFortune.epochDay(year: 2026, month: 2, day: 17)
 
         for tzId in ["Asia/Seoul", "UTC", "America/New_York", "Pacific/Kiritimati", "Pacific/Pago_Pago"] {
             NSTimeZone.default = TimeZone(identifier: tzId)!
@@ -202,7 +202,7 @@ final class LocalHolidayCalendarLunarTests: XCTestCase {
     /// 엔진이 Pago 정오를 2/18 로 보는 것은 **옳다.** 사모아에서 정오일 때 한국은 이미
     /// 다음 날 아침이고, 한국 공휴일 판정은 한국 달력을 따른다.
     func test_engine_differentInstantsMayMapToDifferentSeoulDays() {
-        let seoulEpoch = KoreanLunarHolidayEngine.epochDay(year: 2026, month: 2, day: 17)
+        let seoulEpoch = SajuFortune.epochDay(year: 2026, month: 2, day: 17)
 
         let kiritimatiNoon = noonInstant(2026, 2, 17, tzId: "Pacific/Kiritimati")
         XCTAssertEqual(KoreanLunarHolidayEngine.epochDay(of: kiritimatiNoon), seoulEpoch,
@@ -218,11 +218,30 @@ final class LocalHolidayCalendarLunarTests: XCTestCase {
 
     // MARK: - epochDay 가 시드의 ymd 와 정확히 일치 (시계 정렬)
 
-    @MainActor
     func test_epochDay_matchesSeedYmdClock() {
-        // HolidayStore.epochDay(of:) 와 엔진 epochDay 가 동일해야 cache/seed/engine 레이어가 정렬됨.
         let d = seoulDate(2026, 2, 17)
-        XCTAssertEqual(HolidayStore.epochDay(of: d),
-                       KoreanLunarHolidayEngine.epochDay(year: 2026, month: 2, day: 17))
+        XCTAssertEqual(KoreanLunarHolidayEngine.epochDay(of: d),
+                       SajuFortune.epochDay(year: 2026, month: 2, day: 17))
+    }
+
+    /// 공휴일 엔진이 쓰던 달력 셈(Asia/Seoul 자정끼리의 날 수)과 산술 셈이 1900~2100 모든 날에 같다 —
+    /// 엔진이 `SajuFortune.epochDay` 로 옮겨도 공휴일 캐시 키가 바뀌지 않는다.
+    func test_epochDay_arithmeticMatchesSeoulCalendarDayCount() {
+        let cal = KoreanLunarHolidayEngine.seoulGregorian
+        let epochStart = cal.date(from: DateComponents(year: 1970, month: 1, day: 1))!
+        var day = cal.date(from: DateComponents(year: 1900, month: 1, day: 1))!
+        let end = cal.date(from: DateComponents(year: 2101, month: 1, day: 1))!
+        var checked = 0
+        while day < end {
+            let c = cal.dateComponents([.year, .month, .day], from: day)
+            let target = cal.date(from: DateComponents(year: c.year, month: c.month, day: c.day))!
+            let calendarCount = cal.dateComponents([.day], from: epochStart, to: target).day!
+            XCTAssertEqual(SajuFortune.epochDay(year: c.year!, month: c.month!, day: c.day!), calendarCount, "\(c)")
+            XCTAssertEqual(KoreanLunarHolidayEngine.epochDay(of: day), calendarCount, "\(c)")
+            if SajuFortune.epochDay(year: c.year!, month: c.month!, day: c.day!) != calendarCount { break }
+            day = cal.date(byAdding: .day, value: 1, to: day)!
+            checked += 1
+        }
+        XCTAssertEqual(checked, 73_414)
     }
 }

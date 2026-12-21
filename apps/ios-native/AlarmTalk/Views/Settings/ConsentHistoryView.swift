@@ -89,11 +89,11 @@ struct ConsentHistoryView: View {
     private var requiredSection: some View {
         ConsentSectionCard(title: String(localized: "필수 동의 내용")) {
             ConsentRow(label: "서비스 이용약관", record: records["terms"], onOpen: onOpenTerms)
-            Divider().overlay(theme.palette.outlineVariant)
+            Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.horizontal, 12)
             ConsentRow(label: "개인정보 처리방침", record: records["privacy"], onOpen: onOpenPrivacy)
-            Divider().overlay(theme.palette.outlineVariant)
+            Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.horizontal, 12)
             ConsentRow(label: "만 14세 이상 확인", record: records["age14"], onOpen: nil)
-            Divider().overlay(theme.palette.outlineVariant)
+            Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.horizontal, 12)
             // 국외 이전은 서비스 이용에 필수라 철회 액션을 두지 않는다. 철회하면 등록
             // 데이터가 지워지는 데다 다음 실행에 동의 게이트로 앱이 잠긴다 — 30일 유예로
             // 되돌릴 수 있는 회원 탈퇴가 더 안전하고 정직한 경로라 그쪽으로 안내한다.
@@ -137,7 +137,7 @@ struct ConsentHistoryView: View {
                 onWithdraw: withdrawBusy ? nil : { withdrawConfirmOpen = true }
             )
             if let message = auth.actionErrorMessage(for: .withdrawal) { inlineError(message) }
-            Divider().overlay(theme.palette.outlineVariant)
+            Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.horizontal, 12)
             // 읽기 전용 이력이 아니라 실제로 켜고 끄는 토글 — 설정에 있던 마케팅 카드를
             // 이 법적 정보 화면으로 통합했다(안드로이드와 같은 위치).
             ConsentToggleRow(
@@ -309,13 +309,7 @@ private struct ConsentRow: View {
 
     /// "2026-07-06 04:12:33"(UTC) → "26. 07. 06." (KST 보정, 안드로이드와 같은 표기)
     static func formatConsentDate(_ value: String?) -> String? {
-        guard let value, !value.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        let normalized = String(value.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "T").prefix(19))
-        let parser = DateFormatter()
-        parser.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        parser.timeZone = TimeZone(identifier: "UTC")
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        guard let date = parser.date(from: normalized) else { return nil }
+        guard let date = ServerTimestamp.parse(value) else { return nil }
         let out = DateFormatter()
         out.dateFormat = "yy. MM. dd."
         out.timeZone = TimeZone(identifier: "Asia/Seoul")

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Reveal } from "../motion/reveal";
 import { GroupCard, GroupHeader, INK_SCREEN, PillButton } from "../app-mini/primitives";
+import { PREVIEW_VOICES } from "@/lib/voices";
 
 /**
  * 챕터 1. 어떤 목소리로 일어날 수 있는가. (2026-09-15 시안 3개 중 오너 선택: 앱 목소리 탭 실물)
@@ -68,7 +69,7 @@ export function WhoseVoice() {
         <GroupHeader title={tMini("systemVoices")} />
         {/* 기본 목소리에는 부가설명이 없다. 묶음 이름이 이미 '기본 목소리' 라고 말한다(앱 주석). */}
         <GroupCard
-          rows={(["siwoo", "mina", "dohyun", "aeni"] as const).map((voice) => ({
+          rows={PREVIEW_VOICES.map((voice) => ({
             name: tVoices(`voices.${voice}`),
           }))}
         />

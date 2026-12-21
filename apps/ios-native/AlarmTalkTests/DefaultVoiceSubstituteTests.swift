@@ -16,7 +16,7 @@ final class DefaultVoiceSubstituteTests: XCTestCase {
     private let secondSystemVoice = bundledSystemVoiceProfiles()[1].id
 
     private func rehearsalAlarm() -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var record = LocalAlarmRecord(
             id: "rehearsal-1",
             label: "리허설",

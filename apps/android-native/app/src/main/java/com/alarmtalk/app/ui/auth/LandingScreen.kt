@@ -190,37 +190,33 @@ internal fun LandingScreen(
  */
 private data class LandingVoice(@StringRes val name: Int, @RawRes val clip: Int, val levels: List<Float>)
 
-/** 순서는 앱의 기본 목소리 순서(시우·미나·도현·애니 — `data/SystemVoices.kt`). iOS `LandingPreviewVoice.all` 과 같다. */
-private val LandingVoices = listOf(
-    LandingVoice(
-        R.string.system_voice_name_siwoo, R.raw.landing_preview_siwoo,
-        listOf(
-            0.80f, 0.68f, 0.67f, 0.17f, 0.12f, 0.49f, 0.77f, 0.67f, 0.51f, 0.50f, 0.71f, 0.65f, 0.64f, 0.52f, 0.30f,
-            0.13f, 0.12f, 0.43f, 0.63f, 0.50f, 0.72f, 0.35f, 0.46f, 0.61f, 0.70f, 0.34f, 0.12f, 0.65f, 0.71f, 0.20f,
-        ),
+/**
+ * 목소리마다의 파형 — 기본 목소리 표(`data/SystemVoices.kt` 의 `BundledSystemVoices`)와 **같은 순서**(시우·미나·도현·애니)다.
+ * 이름·클립은 그 표에서 읽는다. iOS `LandingPreviewVoice.all` 과 같다.
+ */
+private val LandingVoiceLevels: List<List<Float>> = listOf(
+    listOf(
+        0.80f, 0.68f, 0.67f, 0.17f, 0.12f, 0.49f, 0.77f, 0.67f, 0.51f, 0.50f, 0.71f, 0.65f, 0.64f, 0.52f, 0.30f,
+        0.13f, 0.12f, 0.43f, 0.63f, 0.50f, 0.72f, 0.35f, 0.46f, 0.61f, 0.70f, 0.34f, 0.12f, 0.65f, 0.71f, 0.20f,
     ),
-    LandingVoice(
-        R.string.system_voice_name_mina, R.raw.landing_preview_mina,
-        listOf(
-            0.40f, 0.64f, 0.38f, 0.51f, 0.80f, 0.45f, 0.53f, 0.39f, 0.13f, 0.56f, 0.72f, 0.61f, 0.53f, 0.67f, 0.42f,
-            0.15f, 0.14f, 0.53f, 0.42f, 0.39f, 0.44f, 0.61f, 0.21f, 0.57f, 0.55f, 0.40f, 0.49f, 0.54f, 0.39f, 0.21f,
-        ),
+    listOf(
+        0.40f, 0.64f, 0.38f, 0.51f, 0.80f, 0.45f, 0.53f, 0.39f, 0.13f, 0.56f, 0.72f, 0.61f, 0.53f, 0.67f, 0.42f,
+        0.15f, 0.14f, 0.53f, 0.42f, 0.39f, 0.44f, 0.61f, 0.21f, 0.57f, 0.55f, 0.40f, 0.49f, 0.54f, 0.39f, 0.21f,
     ),
-    LandingVoice(
-        R.string.system_voice_name_dohyun, R.raw.landing_preview_dohyun,
-        listOf(
-            0.52f, 0.55f, 0.57f, 0.40f, 0.12f, 0.12f, 0.67f, 0.65f, 0.52f, 0.61f, 0.52f, 0.39f, 0.45f, 0.53f, 0.49f,
-            0.23f, 0.12f, 0.51f, 0.60f, 0.63f, 0.53f, 0.47f, 0.43f, 0.12f, 0.17f, 0.80f, 0.71f, 0.70f, 0.57f, 0.13f,
-        ),
+    listOf(
+        0.52f, 0.55f, 0.57f, 0.40f, 0.12f, 0.12f, 0.67f, 0.65f, 0.52f, 0.61f, 0.52f, 0.39f, 0.45f, 0.53f, 0.49f,
+        0.23f, 0.12f, 0.51f, 0.60f, 0.63f, 0.53f, 0.47f, 0.43f, 0.12f, 0.17f, 0.80f, 0.71f, 0.70f, 0.57f, 0.13f,
     ),
-    LandingVoice(
-        R.string.system_voice_name_aeni, R.raw.landing_preview_narin,
-        listOf(
-            0.43f, 0.75f, 0.79f, 0.23f, 0.35f, 0.75f, 0.80f, 0.24f, 0.13f, 0.32f, 0.57f, 0.44f, 0.31f, 0.61f, 0.29f,
-            0.26f, 0.12f, 0.12f, 0.28f, 0.39f, 0.43f, 0.21f, 0.23f, 0.56f, 0.30f, 0.17f, 0.12f, 0.33f, 0.37f, 0.21f,
-        ),
+    listOf(
+        0.43f, 0.75f, 0.79f, 0.23f, 0.35f, 0.75f, 0.80f, 0.24f, 0.13f, 0.32f, 0.57f, 0.44f, 0.31f, 0.61f, 0.29f,
+        0.26f, 0.12f, 0.12f, 0.28f, 0.39f, 0.43f, 0.21f, 0.23f, 0.56f, 0.30f, 0.17f, 0.12f, 0.33f, 0.37f, 0.21f,
     ),
 )
+
+private val LandingVoices: List<LandingVoice> =
+    com.alarmtalk.app.data.BundledSystemVoices.zip(LandingVoiceLevels) { voice, levels ->
+        LandingVoice(voice.nameRes, voice.landingPreviewClip, levels)
+    }
 
 /** 한 번에 하나만 튼다. 같은 클립을 멈춰 둔 것이면 이어서, 다른 클립이면 앞의 것을 버리고 처음부터. */
 private class LandingPreviewPlayer {

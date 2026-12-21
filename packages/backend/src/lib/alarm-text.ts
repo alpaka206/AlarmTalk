@@ -14,7 +14,7 @@ import { typedLaughterToTags } from './typed-laughter';
 /// `[low, controlled]`·`[measured, deliberate]` 같은 두 마디 지시가 흔하다. 쉼표가 빠져
 /// 있던 동안 그 형태는 **태그로 인식조차 되지 않아** 그냥 글자로 낭독되거나 뒤 검사에서
 /// 통째로 폐기됐다(2026-08-13 실측).
-export const TAG_BODY_PATTERN = '[a-z][a-z ,-]{1,48}';
+const TAG_BODY_PATTERN = '[a-z][a-z ,-]{1,48}';
 const TAG_RE = new RegExp(`\\[${TAG_BODY_PATTERN}\\]`, 'i');
 const TAG_RE_GLOBAL = new RegExp(`\\[${TAG_BODY_PATTERN}\\]`, 'gi');
 /// 태그 하나를 **양옆 공백까지** 잡는다 — 지운 자리를 메울 때 공백을 한 번에 본다(`tagGapFill`).
@@ -58,7 +58,7 @@ function tagGapFill(piece: string, offset: number, whole: string): string {
  * 글자 웃음을 대괄호에 넣은 것(`[haha]`·`[lol]`·`[www]`)도, 거기에 꾸밈말을 붙인 것(`[haha loudly]`·`[lol nervously]`)도
  * 웃음이다(Codex #830) — `[laughs nervously]` 를 웃음으로 보는 것과 같다.
  */
-export function isLaughterTag(tag: string): boolean {
+function isLaughterTag(tag: string): boolean {
   const normalized = normalizeTag(tag);
   if (!normalized) return false;
   if (['laugh', 'giggl', 'chuckl'].some((word) => normalized.includes(word))) return true;
@@ -104,7 +104,7 @@ export function speakTypedLaughter(text: string): string {
  */
 export const MIN_SPEECH_TRANSCRIPT_CHARS = 20;
 
-/** 전사 속 소리 표시 — 괄호·대괄호(전각 포함) 한 겹. 등록 대본(`voice-enrollment-script.json`)에는 이 글자가 없다. */
+/** 전사 속 소리 표시 — 괄호·대괄호(전각 포함) 한 겹. 등록 대본(`packages/shared/src/voice-enrollment-script.json`)에는 이 글자가 없다. */
 const TRANSCRIPT_SOUND_TAG = /\([^()]*\)|\[[^[\]]*\]|（[^（）]*）|［[^［］]*］/g;
 
 /**

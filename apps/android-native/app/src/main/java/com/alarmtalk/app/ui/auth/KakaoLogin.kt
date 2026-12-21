@@ -1,27 +1,12 @@
 package com.alarmtalk.app
 
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kakao.sdk.auth.model.OAuthToken
 import com.kakao.sdk.common.model.ClientError
 import com.kakao.sdk.common.model.ClientErrorCause
@@ -51,44 +36,24 @@ internal fun KakaoLoginButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val contentAlpha = if (enabled) 1f else 0.38f
-    Surface(
-        onClick = onClick,
+    // 다른 인증 버튼과 같은 높이([AuthControlHeight]) — 카카오 가이드: 다른 로그인 버튼을 이보다 눈에 띄게 두지 않는다.
+    // 심볼은 글자 **바로 앞**, 둘을 한 덩어리로 가운데 둔다(2026-11-22 오너 "애플만 아이콘이 붙어 있는 게 맞아?"). iOS 의
+    // Apple 버튼은 시스템 버튼이라 로고가 글자 옆에 붙는 모양만 있어 나머지를 그쪽에 맞췄다. 카카오 가이드: "심볼은 좌측
+    // 정렬하거나, 레이블과 함께 가운데 정렬할 수 있습니다." 고르기 화면의 세 버튼이 같은 짜임이다([AuthMethodButton]).
+    AuthMethodButton(
         enabled = enabled,
-        // 다른 인증 버튼과 같은 높이([AuthControlHeight]) — 카카오 가이드: 다른 로그인 버튼을 이보다 눈에 띄게 두지 않는다.
-        modifier = modifier.height(AuthControlHeight),
-        shape = WakerTileShape,
-        color = KakaoContainer,
+        onClick = onClick,
+        label = stringResource(R.string.auth_kakao_login),
+        containerColor = KakaoContainer,
         contentColor = KakaoLabel,
-    ) {
-        // 심볼은 글자 **바로 앞**, 둘을 한 덩어리로 가운데 둔다(2026-11-22 오너 "애플만 아이콘이 붙어 있는 게 맞아?"). iOS 의
-        // Apple 버튼은 시스템 버튼이라 로고가 글자 옆에 붙는 모양만 있어 나머지를 그쪽에 맞췄다. 카카오 가이드: "심볼은 좌측
-        // 정렬하거나, 레이블과 함께 가운데 정렬할 수 있습니다." 고르기 화면의 세 버튼이 같은 짜임이다(`AuthSignInIconGap`).
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_kakao_symbol),
-                contentDescription = null,
-                tint = KakaoSymbol.copy(alpha = contentAlpha),
-                modifier = Modifier.size(21.dp),
-            )
-            Spacer(Modifier.width(AuthSignInIconGap))
-            Text(
-                text = stringResource(R.string.auth_kakao_login),
-                color = KakaoLabel.copy(alpha = KakaoLabel.alpha * contentAlpha),
-                // 가이드: 글꼴은 OS 기본. 구글 버튼과 같은 크기·굵기라 두 버튼이 한 묶음으로 읽힌다.
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Medium,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
-                maxLines = 1,
-            )
-        }
+        modifier = modifier,
+    ) { iconModifier, contentAlpha ->
+        Icon(
+            painter = painterResource(R.drawable.ic_kakao_symbol),
+            contentDescription = null,
+            tint = KakaoSymbol.copy(alpha = contentAlpha),
+            modifier = iconModifier,
+        )
     }
 }
 

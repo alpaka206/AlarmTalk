@@ -234,7 +234,7 @@ private fun MainViewModel.refreshBillingData(showMessage: Boolean) {
         return
     }
     if (billingBusy) return
-    val authorization = bearerOrMessage(getApplication<android.app.Application>().getString(R.string.msg_gb_login_required_billing_info)) ?: return
+    val authorization = bearerOrMessage(str(R.string.msg_gb_login_required_billing_info)) ?: return
     // ⚠ **표는 요청 전에**(2026-09-02). 예전에는 이 경로에 소유자 가드가 아예 없어,
     // 조회 중 계정이 바뀌면 A 의 구독이 B 의 화면·스냅샷에 실렸다.
     val ticket = accessTicket() ?: return
@@ -248,7 +248,7 @@ private fun MainViewModel.refreshBillingData(showMessage: Boolean) {
                 applySubscriptionResponse(ticket, subscription, answerSeq)
             }.onFailure { error ->
                 AlarmTalkLog.reportError("Failed to load billing", error)
-                if (showMessage) message = userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_gb_billing_info_load_failed))
+                if (showMessage) message = userFacingError(error, str(R.string.msg_gb_billing_info_load_failed))
             }
         } finally {
             billingRefreshing = false
@@ -313,15 +313,15 @@ private suspend fun MainViewModel.refreshBillingAfterMutation(
  * 결제 확인·해지가 거절됐을 때의 문구 — **이 화면의 표 → 공용 표(`apiErrorMessage`) → [fallback]** 차례로 고른다(층 규칙은
  * `network/ApiErrorMessages.kt` 머리말). 2026-11-22 두 앱 통일 전에는 공용 표를 건너뛰어, 문구가 정해진 코드
  * (`CROSS_STORE_RENEWAL_ACTIVE`·`RATE_LIMITED` 등)도 기본 문구로 뭉개졌다. iOS `SubscriptionManager` 와 같은 차례다.
+ *
+ * 부르는 자리는 둘이다 — 결제 확인(`POST /billing/google/confirm`)과 해지(`POST /billing/cancel`). 표에는 그 둘이 실제로
+ * 돌려주는 코드만 둔다: `PLAN_NOT_FOUND`(확인)·`NO_ACTIVE_SUBSCRIPTION`(해지)·영수증 주인 둘(확인). 결제 시작(checkout)
+ * 전용 코드(`PLAN_INACTIVE`·`FREE_NOT_BILLABLE`)와 서버가 내지 않는 `SAME_PLAN`·`USER_NOT_FOUND` 갈래는 2026-12-17 에 지웠다.
  */
 internal fun billingFailureMessage(context: android.content.Context, errorCode: String?, fallback: String): String =
     when (errorCode) {
-        "SAME_PLAN" -> context.getString(R.string.msg2_billing_fail_same_plan)
         "NO_ACTIVE_SUBSCRIPTION" -> context.getString(R.string.msg2_billing_fail_no_active_subscription)
         "PLAN_NOT_FOUND" -> context.getString(R.string.msg2_billing_fail_plan_not_found)
-        "PLAN_INACTIVE" -> context.getString(R.string.msg2_billing_fail_plan_inactive)
-        "FREE_NOT_BILLABLE" -> context.getString(R.string.msg2_billing_fail_free_not_billable)
-        "USER_NOT_FOUND" -> context.getString(R.string.msg2_billing_fail_user_not_found)
         // 같은 영수증이 다른 계정에 이미 묶인 경우다(`lib/store-billing.ts` 의 409).
         // 재설치·계정 갈아타기에서 실제로 나오고, 사용자가 할 수 있는 일이 있으므로
         // 기본 문구로 흘리지 않는다 — 그 계정으로 로그인하면 된다.
@@ -414,7 +414,7 @@ internal fun MainViewModel.startPlayPurchase(activity: android.app.Activity, pro
             if (blocked == R.string.msg_cross_store_renewal_active) {
                 billingCrossStoreBlockOpen = true
             } else {
-                message = getApplication<android.app.Application>().getString(blocked)
+                message = str(blocked)
             }
             billingBusy = false
             return@launch
@@ -441,13 +441,13 @@ internal fun MainViewModel.startPlayPurchase(activity: android.app.Activity, pro
             }
         }.onSuccess { launched ->
             if (!launched) {
-                message = getApplication<android.app.Application>().getString(R.string.msg_gb_google_play_start_failed)
+                message = str(R.string.msg_gb_google_play_start_failed)
                 billingBusy = false
             }
             // launched=true 면 busy 해제는 결제 결과 콜백(onPurchaseReady/Pending/Failed)에서 처리.
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to launch Play purchase productId=$productId", error)
-            message = getApplication<android.app.Application>().getString(R.string.msg_gb_google_play_start_failed)
+            message = str(R.string.msg_gb_google_play_start_failed)
             billingBusy = false
         }
     }
@@ -502,7 +502,7 @@ internal fun MainViewModel.confirmGooglePurchase(
 ) {
     val showsResult = origin != PurchaseConfirmOrigin.AutoReconcile
     val ownsBusy = origin == PurchaseConfirmOrigin.UserPurchase
-    val authorization = bearerOrMessage(getApplication<android.app.Application>().getString(R.string.msg_gb_login_required_apply_plan)) ?: run {
+    val authorization = bearerOrMessage(str(R.string.msg_gb_login_required_apply_plan)) ?: run {
         if (ownsBusy) billingBusy = false
         return
     }
@@ -551,13 +551,13 @@ internal fun MainViewModel.confirmGooglePurchase(
             )
             if (response.success) {
                 if (showsResult) {
-                    message = getApplication<android.app.Application>().getString(R.string.msg_gb_plan_applied)
+                    message = str(R.string.msg_gb_plan_applied)
                 }
                 refreshBillingAfterMutation(authorization, "google play confirm", ownerTicket)
                 refreshAppSession(rollToken = purchaseConfirmRollsToken(origin))
             } else if (showsResult) {
                 // 결제는 스토어가 받았다 — 서버가 아직 확인하지 못한 것이다. 다시 붙일 길(복원)을 말한다(iOS 와 같은 문장).
-                message = getApplication<android.app.Application>().getString(R.string.msg_gb_payment_confirm_failed_retry)
+                message = str(R.string.msg_gb_payment_confirm_failed_retry)
             }
         }.onFailure { error ->
             AlarmTalkLog.reportError("Failed to confirm Play purchase productId=$productId", error)
@@ -575,7 +575,7 @@ internal fun MainViewModel.confirmGooglePurchase(
                 message = billingFailureMessage(
                     getApplication<android.app.Application>(),
                     apiErrorCode(error),
-                    userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_gb_payment_confirm_failed_retry)),
+                    userFacingError(error, str(R.string.msg_gb_payment_confirm_failed_retry)),
                 )
             }
         }
@@ -618,7 +618,7 @@ private val PLAY_MANAGE_REQUIRED_CODES = setOf(
 )
 
 internal fun MainViewModel.cancelSubscription(atPeriodEnd: Boolean) {
-    val authorization = bearerOrMessage(getApplication<android.app.Application>().getString(R.string.msg_gb_login_required_generic)) ?: return
+    val authorization = bearerOrMessage(str(R.string.msg_login_required_to_use)) ?: return
     val mode = if (atPeriodEnd) "at_period_end" else "immediate"
     val ownerUserId = authSession?.user?.id
     val ownerTicket = accessTicket()
@@ -637,9 +637,9 @@ internal fun MainViewModel.cancelSubscription(atPeriodEnd: Boolean) {
             // 정책 변경: 해지해도 만든 목소리는 삭제하지 않고 잠근다 — 다시 이용권을 등록하면
             // 그대로 다시 쓸 수 있다(보관 후 삭제 안내 문구 제거).
             message = if (atPeriodEnd) {
-                getApplication<android.app.Application>().getString(R.string.msg_gb_subscription_cancel_at_period_end)
+                str(R.string.msg_gb_subscription_cancel_at_period_end)
             } else {
-                getApplication<android.app.Application>().getString(R.string.msg_gb_subscription_canceled_voice_locked)
+                str(R.string.msg_gb_subscription_canceled_voice_locked)
             }
             refreshBillingAfterMutation(authorization, "subscription cancellation", ownerTicket)
             refreshAppSession()
@@ -658,7 +658,7 @@ internal fun MainViewModel.cancelSubscription(atPeriodEnd: Boolean) {
                 billingPlayManageUrl = apiFailure.manageUrl
                     ?: playSubscriptionManageUrl(subscriptionResponse?.plan?.key)
             } else {
-                message = billingFailureMessage(getApplication<android.app.Application>(), apiFailure.code, userFacingError(error, getApplication<android.app.Application>().getString(R.string.msg_gb_subscription_cancel_failed)))
+                message = billingFailureMessage(getApplication<android.app.Application>(), apiFailure.code, userFacingError(error, str(R.string.msg_gb_subscription_cancel_failed)))
             }
         }
         billingBusy = false

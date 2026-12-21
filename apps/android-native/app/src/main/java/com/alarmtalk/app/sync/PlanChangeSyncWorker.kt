@@ -1,10 +1,8 @@
 package com.alarmtalk.app.sync
 
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -192,46 +190,28 @@ class PlanChangeSyncWorker(
             }
             Result.success()
         }.getOrElse { error ->
-            when (syncWorkerOutcome(error)) {
-                SyncWorkerOutcome.RETHROW -> throw error
-                SyncWorkerOutcome.SESSION_EXPIRED -> {
-                    // 폐기된 토큰으로는 구독·플랜을 확인할 수 없다. 확인 못 한 채로는
-                    // **아무것도 변환하지 않는다**(위 `genuinelyFree` 게이트) — 재시도만
-                    // 영원히 도는 대신 세션을 끊고, 다시 로그인하면 전경 조회와
-                    // 주기 폴백이 강등을 마저 맞춘다.
-                    endWorkerSession(
-                        error = error,
-                        context = applicationContext,
-                        sessionStore = sessionStore,
-                        expectedGeneration = startGeneration,
-                        // 시작 토큰이 아니라 **이 요청이 실제로 보낸** 토큰이다([tokenAfterRoll]).
-                        usedToken = usedToken,
-                        userId = session.user.id,
-                        workerName = "Plan change sync worker",
-                    )
-                    Result.success()
-                }
-                SyncWorkerOutcome.CONSENT_PENDING -> {
-                    android.util.Log.i(
-                        "PlanChangeSyncWorker",
-                        "Plan change sync deferred: consent not settled yet",
-                    )
-                    Result.success()
-                }
-                SyncWorkerOutcome.RETRY -> {
-                    AlarmTalkLog.reportError("plan_changed conversion worker failed", error)
-                    Result.retry()
-                }
-            }
+            // 세션이 끝났으면(401 등): 폐기된 토큰으로는 구독·플랜을 확인할 수 없다. 확인 못 한 채로는
+            // **아무것도 변환하지 않는다**(위 `genuinelyFree` 게이트) — 재시도만
+            // 영원히 도는 대신 세션을 끊고, 다시 로그인하면 전경 조회와
+            // 주기 폴백이 강등을 마저 맞춘다.
+            finishSyncWorkerFailure(
+                error = error,
+                context = applicationContext,
+                sessionStore = sessionStore,
+                expectedGeneration = startGeneration,
+                // 시작 토큰이 아니라 **이 요청이 실제로 보낸** 토큰이다([tokenAfterRoll]).
+                usedToken = usedToken,
+                userId = session.user.id,
+                workerName = "Plan change sync worker",
+                failureReport = "plan_changed conversion worker failed",
+                deferredLog = "Plan change sync deferred: consent not settled yet",
+            )
         }
     }
 
     companion object {
         private const val WORK_NAME = "plan_changed_conversion"
 
-        private val networkConstraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
 
         /** plan_changed 푸시 수신 시 호출. 프로세스가 죽어도 살아남는 1회성 WorkManager 작업으로 큐잉. */
         fun runOnce(context: Context) {

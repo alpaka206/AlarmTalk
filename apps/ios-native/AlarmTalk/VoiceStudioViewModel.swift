@@ -103,7 +103,7 @@ final class VoiceStudioViewModel: ObservableObject {
         cloneName = ""
         // 알리지 못한 채 남은 지난 거절이 새 등록의 창 닫힘에 딸려 나오지 않게 한다.
         monthlyLimitRejected = false
-        // 목소리 탭에 남은 안내(말투 분석 다시 시도 실패 등)를 새 창으로 들고 들어가지 않는다 — 창의 안내 줄
+        // 목소리 탭에 남은 안내(이름 변경·삭제 실패 같은 지난 작업의 문구)를 새 창으로 들고 들어가지 않는다 — 창의 안내 줄
         // (`VoiceCloneUploadFlow.statusSection`)은 이 등록의 이야기만 한다. 남겨 두면 아직 아무것도 녹음하지 않은
         // 음원 준비 단계에 지난 문장이 먼저 떠 있다.
         statusMessage = nil
@@ -156,7 +156,7 @@ final class VoiceStudioViewModel: ObservableObject {
     @Published var isBusy = false
 
     /// **자동 새로고침 전용**(화면 진입·전경 복귀·푸시). 버튼을 잠그지 않는다.
-    /// 이유는 `SocialFeatureViewModel.isRefreshing` 주석 참조 —
+    /// 이유는 `BillingViewModel.isRefreshing` 주석 참조 —
     /// 하나로 합치면 목록을 불러오는 사이에 누른 버튼이 조용히 무시된다.
     @Published private(set) var isRefreshing = false
 
@@ -218,7 +218,7 @@ final class VoiceStudioViewModel: ObservableObject {
     /// ⚠ 이 뷰모델의 목록 갱신에는 세대 가드가 없어서(`force` 는 진행 중인 갱신과 겹쳐 돈다),
     ///   앞서 받아들인 진입 갱신이 뒤에 시작한 `force` 갱신보다 늦게 끝날 수 있다. 그 `force` 가
     ///   실패·반쪽이면 창은 닫혀 있어야 하는데, 늦게 끝난 앞 갱신이 창을 다시 열면 다음 진입이
-    ///   재시도를 건너뛴다. `SocialFeatureViewModel` 은 `refreshGeneration` 으로 같은 일을 막는다.
+    ///   재시도를 건너뛴다. `BillingViewModel` 은 `refreshGeneration` 으로 같은 일을 막는다.
     private var entryFreshnessGeneration = 0
     /// 목록 응답의 순번 — 먼저 떠난 갱신의 답이 늦게 와 새 목록을 덮지 않게 한다(`ListAnswerSequence`).
     private var profileListAnswers = ListAnswerSequence()
@@ -253,11 +253,6 @@ final class VoiceStudioViewModel: ObservableObject {
     /// (등록은 생성+다운로드가 끝나야 끝난 것이다).
     var ownedVoiceProfileIDs: Set<String> {
         Set(profiles.filter { !isSystemVoice($0) }.map { $0.id })
-    }
-
-    var selectedProfile: VoiceProfile? {
-        guard let selectedProfileID else { return nil }
-        return profiles.first { $0.id == selectedProfileID }
     }
 
     func clearUserScopedRemoteState(preservingManifestFor ownerUserID: String? = nil) {
@@ -324,23 +319,12 @@ final class VoiceStudioViewModel: ObservableObject {
         defaultVoiceStore.lastUsedVoiceId(userID: activeUserID)
     }
 
-    /// 앱 언어 → 스톡 클립 언어(en/ja 외엔 ko). Android `data.appVoiceLanguageOf` 미러.
-    nonisolated static func appVoiceLanguage() -> String {
-        let code = Locale.preferredLanguages.first
-            .flatMap { Locale(identifier: $0).language.languageCode?.identifier }
-        switch code {
-        case "en": return "en"
-        case "ja": return "ja"
-        default: return "ko"
-        }
-    }
-
     /// 미리듣기용 greeting 스톡 클립 선택의 단일 출처. greeting 은 보이스당 3개 언어(ko/en/ja)가
     /// 있고 서버 /tts/stock-clips 는 language ASC 정렬이라, 무필터 first 는 항상 영어(en)를 잡는다.
     /// 앱 언어 → ko → 아무 greeting → 그 보이스의 아무 클립 순. Android `greetingStockClipFor` 미러.
     func greetingClip(voiceId: String) -> StockClip? {
         let greetings = stockClips.filter { $0.voiceProfileId == voiceId && $0.category == "greeting" }
-        let appLanguage = Self.appVoiceLanguage()
+        let appLanguage = AppLanguage.current
         return greetings.first { ($0.language ?? "ko") == appLanguage }
             ?? greetings.first { ($0.language ?? "ko") == "ko" }
             ?? greetings.first
@@ -383,7 +367,7 @@ final class VoiceStudioViewModel: ObservableObject {
         // (안드로이드 `playGreeting` 의 `bundledSystemGreetingRes` 분기와 같은 순서.)
         if let resource = bundledSystemGreetingResource(
             voiceProfileId: voiceId,
-            appLanguage: Self.appVoiceLanguage()
+            appLanguage: AppLanguage.current
         ), let url = Bundle.main.url(forResource: resource, withExtension: "mp3") {
             greetingPreviewRequestId += 1
             previewPlayer.stop()
@@ -392,13 +376,7 @@ final class VoiceStudioViewModel: ObservableObject {
                     if self?.previewingGreetingVoiceId == voiceId { self?.previewingGreetingVoiceId = nil }
                 }
             }
-            let started: Bool = {
-                if let volumePercent {
-                    return (try? previewPlayer.play(url: url, volumePercent: volumePercent)) != nil
-                }
-                return (try? previewPlayer.play(url: url)) != nil
-            }()
-            guard started else {
+            guard (try? previewPlayer.play(url: url, volumePercent: volumePercent)) != nil else {
                 statusMessage = String(localized: "미리듣기를 재생하지 못했어요.")
                 return
             }
@@ -476,8 +454,7 @@ final class VoiceStudioViewModel: ObservableObject {
                     voiceProfileId: draft.id,
                     text: "",
                     category: "morning",
-                    language: Self.appVoiceLanguage(),
-                    translate: false,
+                    language: AppLanguage.current,
                     random: true,
                     draftPreview: true
                 ),
@@ -529,14 +506,15 @@ final class VoiceStudioViewModel: ObservableObject {
         return nil
     }
 
+    /// 날씨 지역이 정해졌는가 — 설정 화면과 같은 판정(`DynamicPromptPreferences.weatherReady`)이다.
     var hasWeatherInfo: Bool {
-        (weatherCountry).nilIfBlank != nil && (weatherCity).nilIfBlank != nil
+        DynamicPromptPreferences.weatherReady(country: weatherCountry, city: weatherCity)
     }
 
+    /// 운세 정보가 다 찼는가 — 문구 화면·설정과 **같은 판정**(`FortunePromptInputFormat.isComplete`)이다.
+    /// 비어 있지 않은지만 보면 형식이 틀린 값으로 편집기가 생성을 시도해 서버에서 거절당한다.
     var hasFortuneInfo: Bool {
-        (fortuneGender).nilIfBlank != nil &&
-            (fortuneBirthDate).nilIfBlank != nil &&
-            (fortuneBirthTime).nilIfBlank != nil
+        FortunePromptInputFormat.isComplete(gender: fortuneGender, birthDate: fortuneBirthDate, birthTime: fortuneBirthTime)
     }
 
     /// 편집기가 **기본 목소리처럼**(무료·테마 클립·기본 개수표) 다루는 목소리인가 — 기본 목소리 4종.
@@ -587,7 +565,7 @@ final class VoiceStudioViewModel: ObservableObject {
         guard force || !isRefreshing else { return }
         // 신선도 창은 이 갱신이 끝까지 성공해야 다시 열린다 — 실패하면 다음 진입이 받는다.
         let freshnessGeneration = closeEntryFreshness()
-        // 창에 적을 진입·시각은 보내기 전에 잡는다(코덱스 #823 — `SocialFeatureViewModel.refreshAll` 과 같다).
+        // 창에 적을 진입·시각은 보내기 전에 잡는다(코덱스 #823 — `BillingViewModel.refreshAll` 과 같다).
         let admitted = entryRefreshClock()
         let shouldManageBusy = !isRefreshing
         if shouldManageBusy {
@@ -668,9 +646,8 @@ final class VoiceStudioViewModel: ObservableObject {
                 let preferredLastUsed = lastUsedID.flatMap { id in
                     profiles.first(where: { $0.id == id })?.id
                 }
-                // ⚠ **`defaultVoiceId`(온보딩 기본 목소리)는 보지 않는다.**
-                //   `setDefaultVoiceId` 를 부르는 화면이 없어 실기기에서는 늘 nil 이라 죽은
-                //   갈래였다. 안드로이드는 그 개념을 없애고 `default_voice_<uid>` 를
+                // ⚠ **온보딩 기본 목소리(`default_voice_<uid>`)는 보지 않는다.**
+                //   그 값을 쓰는 화면이 없어 실기기에서는 늘 비어 있는 죽은 갈래였다(접근자도 지웠다). 안드로이드는 그 개념을 없애고 `default_voice_<uid>` 를
                 //   last-used 로 재사용한다(`data/DefaultVoicePreferenceStore.kt`).
                 selectedProfileID = preferredLastUsed ??
                     profiles.first(where: { $0.status == "ready" })?.id ??
@@ -1066,7 +1043,7 @@ final class VoiceStudioViewModel: ObservableObject {
     @discardableResult
     func uploadRecordingForClone(
         session: AuthSession?,
-        language: String = VoiceStudioViewModel.appVoiceLanguage()
+        language: String = AppLanguage.current
     ) async -> VoiceProfile? {
         // 지난 등록의 말소리 거절을 이번 등록에 들고 가지 않는다([noSpeechRejected]) — 아래에서 일찍 돌아가도.
         noSpeechRejected = false
@@ -1099,7 +1076,7 @@ final class VoiceStudioViewModel: ObservableObject {
         durationMs: Int,
         session: AuthSession?,
         uploadFileName: String? = nil,
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         tooShortMessage: String = String(localized: "12초 이상 2분 이하 구간을 선택해 주세요.")
     ) async -> VoiceProfile? {
         // 지난 등록의 말소리 거절을 이번 등록에 들고 가지 않는다([noSpeechRejected]) — 아래에서 일찍 돌아가도.
@@ -1163,17 +1140,13 @@ final class VoiceStudioViewModel: ObservableObject {
         }
     }
 
-    /// - Parameter triggerSuccessHaptic: 생성 성공 시 `.success` 햅틱을 울릴지 여부.
-    ///   저장 흐름(AlarmEditorSheet)에서 인라인 생성으로 호출될 때는 false 를 넘긴다 —
-    ///   이어지는 finishScheduling 이 동일한 `.success` 햅틱을 울려 두 번 진동하기 때문.
-    ///   단독 생성(음성 탭 미리듣기 등) 호출은 기본값(true)을 유지한다.
+    /// 직접 입력 문구로 음성을 만든다. 부르는 곳은 편집기 저장 흐름(`AlarmEditorSheet`) 하나이고, 그 흐름은 문구 종류(랜덤)
+    /// 알람을 여기 오기 전에 막는다 — 라이브 랜덤 생성은 서버가 거절한다(`RANDOM_TTS_RETIRED`). 그래서 언제나 직접 입력이다.
+    /// 성공 햅틱은 울리지 않는다 — 이어지는 `finishScheduling` 이 같은 `.success` 햅틱을 울린다(두 번 진동하지 않게).
     func generateTTS(
         session: AuthSession?,
-        alarmHour: Int? = nil,
-        alarmMinute: Int? = nil,
         listenerTitleOverride: String? = nil,
-        useListenerTitleOverride: Bool = false,
-        triggerSuccessHaptic: Bool = true
+        useListenerTitleOverride: Bool = false
     ) async -> PreparedAlarmTalk? {
         guard let token = session?.token else {
             statusMessage = String(localized: "로그인이 필요해요.")
@@ -1183,17 +1156,8 @@ final class VoiceStudioViewModel: ObservableObject {
             statusMessage = String(localized: "사용할 목소리를 선택해 주세요.")
             return nil
         }
-        guard randomPrompt || !ttsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard !ttsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             statusMessage = String(localized: "알람 문구를 입력하거나 문구 종류를 골라 주세요.")
-            return nil
-        }
-        let promptContext = RandomPromptContext.normalized(randomContext)
-        if randomPrompt && promptContext.usesWeather && !hasWeatherInfo {
-            statusMessage = String(localized: "날씨가 들어간 문구는 지역을 골라 주세요.")
-            return nil
-        }
-        if randomPrompt && promptContext.usesFortune && !hasFortuneInfo {
-            statusMessage = String(localized: "운세가 들어간 문구는 성별, 생년월일, 태어난 시간을 입력해 주세요.")
             return nil
         }
         guard !isBusy else { return nil }
@@ -1204,57 +1168,40 @@ final class VoiceStudioViewModel: ObservableObject {
         // 서버 답을 이미 적었는가 — 그 뒤(받은 소리를 폰에 두다가) 실패하면 생성 실패로 다시 적지 않는다(코덱스 #958).
         var answerRecorded = false
         do {
-            // ⚠ **번역은 없앴다**(2026-08-12). 직접 입력한 문구는 **그대로** 읽는다 —
-            // 예전에는 앱 언어가 ko 가 아니면 서버가 옮겨 읽어서, 친 글자와 들리는 말이
-            // 갈라졌다. 안드로이드 `shouldTranslateVoiceText` 도 같이 껐다.
+            // ⚠ **번역은 없앴다**(2026-08-12). 직접 입력한 문구는 **그대로** 읽는다 — 언어는 언제나 ko 다.
+            // 예전에는 앱 언어가 ko 가 아니면 서버가 옮겨 읽어서, 친 글자와 들리는 말이 갈라졌다.
             // (스톡 클립을 고르는 언어 축은 그대로다 — 그건 번역이 아니다.)
-            let shouldTranslate = false
-            let activeLanguage = randomPrompt || shouldTranslate ? ttsLanguage : "ko"
-            let activeCategory = randomPrompt ? promptContext.ttsCategory : "custom"
-            // 고정 문구는 trim 한 채로 전송한다. canReuseExistingTtsAudio(AlarmEditDraft:214)
-            // 와 위 검증 가드(681)가 trim 한 문구로 비교하므로, 여기서도 같은 문구를 보내야
-            // 로컬 ttsCacheKey 가 재사용 검사와 어긋나 불필요한 재생성을 유발하지 않는다.
-            // Android 는 editor.ttsTextForSave() 로 trim 한다.
+            let activeLanguage = "ko"
+            let activeCategory = "custom"
+            // 고정 문구는 trim 한 채로 전송한다. `AlarmEditDraft.canReuseExistingTtsAudio` 와 위 검증 가드가 trim 한
+            // 문구로 비교하므로, 여기서도 같은 문구를 보내야 로컬 ttsCacheKey 가 재사용 검사와 어긋나 불필요한 재생성을
+            // 유발하지 않는다. Android 는 editor.ttsTextForSave() 로 trim 한다.
             let trimmedText = ttsText.trimmingCharacters(in: .whitespacesAndNewlines)
             let requestListenerTitle = useListenerTitleOverride
                 ? (listenerTitleOverride).nilIfBlank
                 : selectedListenerTitle
+            let requestID = manualRequestIDFor(profileID: profileID, language: activeLanguage, text: trimmedText)
             // 직접 입력 제작 기록(`docs/spec/usage-events.md` §7.1) — 요청 id 와 글자 수만. 원문은 싣지 않는다.
-            if !randomPrompt {
-                manualGenerationTrack = ManualGenerationTrack(
-                    requestID: manualRequestIDFor(profileID: profileID, language: activeLanguage, text: trimmedText),
-                    voiceProfileID: profileID,
-                    charCount: trimmedText.count,
-                    ownerUserID: session?.user.id ?? KeychainStore.readSession()?.user.id
-                )
-            }
+            manualGenerationTrack = ManualGenerationTrack(
+                requestID: requestID,
+                voiceProfileID: profileID,
+                charCount: trimmedText.count,
+                ownerUserID: session?.user.id ?? KeychainStore.readSession()?.user.id
+            )
             let response = try await api.generateTTS(
                 TtsGenerateRequest(
                     voiceProfileId: profileID,
-                    text: randomPrompt ? "" : trimmedText,
+                    text: trimmedText,
                     category: activeCategory,
                     language: activeLanguage,
-                    translate: shouldTranslate,
-                    random: randomPrompt,
-                    randomContext: randomPrompt ? promptContext.rawValue : nil,
-                    alarmHour: randomPrompt ? alarmHour : nil,
-                    alarmMinute: randomPrompt ? alarmMinute : nil,
-                    weatherCountry: randomPrompt && promptContext.usesWeather ? (weatherCountry).nilIfBlank : nil,
-                    weatherCity: randomPrompt && promptContext.usesWeather ? (weatherCity).nilIfBlank : nil,
-                    fortuneGender: randomPrompt && promptContext.usesFortune ? (fortuneGender).nilIfBlank : nil,
-                    fortuneBirthDate: randomPrompt && promptContext.usesFortune ? (fortuneBirthDate).nilIfBlank : nil,
-                    fortuneBirthTime: randomPrompt && promptContext.usesFortune ? (fortuneBirthTime).nilIfBlank : nil,
+                    random: false,
                     listenerTitle: requestListenerTitle,
-                    requestId: randomPrompt
-                        ? nil
-                        : manualRequestIDFor(profileID: profileID, language: activeLanguage, text: trimmedText)
+                    requestId: requestID
                 ),
                 token: token
             )
-            if !randomPrompt {
-                manualRequestKey = nil
-                manualRequestID = nil
-            }
+            manualRequestKey = nil
+            manualRequestID = nil
             recordManualGenerationAnswer(response)
             answerRecorded = true
             let cacheKey = AudioCacheStore.ttsCacheKey(
@@ -1277,14 +1224,11 @@ final class VoiceStudioViewModel: ObservableObject {
             )
             preparedAlarm = prepared
             statusMessage = response.cacheHit == true ? String(localized: "캐시된 음성을 준비했어요.") : String(localized: "새 음성을 생성하고 로컬에 저장했어요.")
-            if triggerSuccessHaptic {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-            }
             await refresh(session: session, force: true)
             return prepared
         } catch {
             if !answerRecorded { recordManualGenerationFailure(error) }
-            lastGenerateErrorCode = serverErrorCode(of: error)
+            lastGenerateErrorCode = (error as? APIError)?.serverErrorCode
             statusMessage = mapVoiceError(error, fallback: String(localized: "음성 생성에 실패했어요."))
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return nil
@@ -1310,37 +1254,18 @@ final class VoiceStudioViewModel: ObservableObject {
     private func recordManualGenerationAnswer(_ response: TtsGenerateResponse) {
         guard let track = manualGenerationTrack else { return }
         manualGenerationTrack = nil
-        if response.cacheHit == true {
-            UsageEventQueue.shared.record(
-                .manualResultReused,
-                voiceProfileID: track.voiceProfileID,
-                messageID: response.messageId,
-                attemptID: track.attemptID,
-                featureVersion: "manual-1",
-                props: UsageEventProps(
-                    reuseLocation: .server,
-                    chargedSource: response.chargedSource.flatMap(UsageEventProps.ChargedSource.init(rawValue:)),
-                    usageMonth: response.usageMonth,
-                    resultID: response.messageId,
-                    requestID: track.requestID,
-                    charCount: track.charCount
-                ),
-                userID: track.ownerUserID
-            )
-            if response.chargedSource == UsageEventProps.ChargedSource.ad.rawValue {
-                AdRewardAttempts.spent(requestID: track.requestID, userID: track.ownerUserID)
-            }
-            return
-        }
+        // 두 갈래가 다른 것은 이벤트 종류와 앞 칸뿐이다 — 서버 재사용은 어디서 재사용했는지(server), 새 제작은 걸린 시간·성공.
+        let reusedOnServer = response.cacheHit == true
         UsageEventQueue.shared.record(
-            .generationOutcome,
+            reusedOnServer ? .manualResultReused : .generationOutcome,
             voiceProfileID: track.voiceProfileID,
             messageID: response.messageId,
             attemptID: track.attemptID,
             featureVersion: "manual-1",
             props: UsageEventProps(
-                durationMs: UsageEventContract.elapsedMs(since: track.startedAt),
-                outcome: .success,
+                durationMs: reusedOnServer ? nil : UsageEventContract.elapsedMs(since: track.startedAt),
+                outcome: reusedOnServer ? nil : .success,
+                reuseLocation: reusedOnServer ? .server : nil,
                 chargedSource: response.chargedSource.flatMap(UsageEventProps.ChargedSource.init(rawValue:)),
                 usageMonth: response.usageMonth,
                 resultID: response.messageId,
@@ -1405,11 +1330,7 @@ final class VoiceStudioViewModel: ObservableObject {
         let target = player ?? previewPlayer
         do {
             let url = try AudioCacheStore.url(for: preparedAlarm.localAudioFileName)
-            if let volumePercent {
-                try target.play(url: url, volumePercent: volumePercent)
-            } else {
-                try target.play(url: url)
-            }
+            try target.play(url: url, volumePercent: volumePercent)
         } catch {
             statusMessage = userFacingErrorMessage(error, fallback: String(localized: "미리듣기를 재생하지 못했어요."))
         }
@@ -1751,7 +1672,7 @@ final class VoiceStudioViewModel: ObservableObject {
     ) {
         let locked = alarmStore.alarms.filter { $0.preLockVoice != nil && originalVoiceIsGone($0) }
         guard !locked.isEmpty else { return }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         // ⚠ **보관본이 붙든 오디오는 대표 클립 하나가 아니라 전부다**(Codex #820). 테마 알람의 보관본은
         // 클립 세트 전체를 가리키는데, 대표 키만 지우면 나머지 — 지워진 목소리의 생성 음성과 그 구운
         // 사본 — 가 캐시 정리 때까지 남는다. 안드로이드 `AlarmRepository.deleteAudioNoAlarmUses` 와 같은 규칙.
@@ -1796,9 +1717,9 @@ final class VoiceStudioViewModel: ObservableObject {
 
         // 잃은 목소리가 붙든 오디오 — 대표 클립과 클립 세트 전부(잠금 확정과 같은 규칙).
         var releasedKeys: Set<String> = []
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         let loadedManifest = StockClipManifestStore.load()
-        let deviceLanguage = Self.appVoiceLanguage()
+        let deviceLanguage = AppLanguage.current
         for record in affected {
             releasedKeys.formUnion([record.audioCacheKey?.nilIfBlank].compactMap { $0 })
             releasedKeys.formUnion((record.bucketClipKeys ?? []).compactMap(\.nilIfBlank))
@@ -1817,7 +1738,6 @@ final class VoiceStudioViewModel: ObservableObject {
                 binding: binding,
                 nowMillis: now
             )
-            updated.syncState = AlarmSyncState.dirty.rawValue
             _ = alarmStore.upsert(updated)
         }
 

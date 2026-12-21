@@ -33,7 +33,7 @@ const ABSOLUTE_GATE_LUFS = -70.0;
 type Coefficients = readonly [number, number, number, number, number];
 
 /** 10 ms 간격 F0 트랙(Hz, 무성 0)과 첫 프레임 중심 시각(초). */
-export interface PitchTrack {
+interface PitchTrack {
   f0: Float64Array;
   firstFrameSeconds: number;
 }
@@ -50,7 +50,7 @@ export function shiftVoicePitch(samples: Float32Array, sampleRate: number, semit
 }
 
 /** [y] 를 [targetLufs] 에 맞춘다(제자리). 봉우리가 [PEAK_LIMIT] 를 넘지 않게 게인을 줄인다. */
-export function matchLoudness(y: Float32Array, sampleRate: number, targetLufs: number | null): Float32Array {
+function matchLoudness(y: Float32Array, sampleRate: number, targetLufs: number | null): Float32Array {
   let peak = 0;
   for (let i = 0; i < y.length; i++) peak = Math.max(peak, Math.abs(y[i]!));
   if (peak <= 0) return y;

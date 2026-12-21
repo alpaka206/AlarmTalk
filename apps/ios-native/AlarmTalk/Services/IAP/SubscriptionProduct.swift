@@ -38,20 +38,3 @@ enum SubscriptionProduct: String, CaseIterable {
         }
     }
 }
-
-// MARK: - PlanTier tier ordering bridge
-//
-// `PlanTier`(PlanTier.swift)는 `meetsOrExceeds(_:)` 비교용 private
-// `tierOrder` 만 가지고 있다. SubscriptionManager 는 "구매된 productID 중 가장
-// 높은 티어" 를 계산해야 하므로 동일한 순서 매핑이 필요해 public 한 `tierOrder`
-// 를 extension 으로 노출한다. private 상수는 그대로 두어 캡슐화를 유지.
-
-extension PlanTier {
-    /// free=0, personal=1. 큰 값이 더 높은 권한.
-    var tierOrder: Int {
-        switch self {
-        case .free:     return 0
-        case .personal: return 1
-        }
-    }
-}

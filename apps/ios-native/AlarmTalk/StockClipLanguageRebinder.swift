@@ -65,7 +65,7 @@ struct StockClipLanguageRebinder {
     func rebindIfLanguageChanged(
         session: AuthSession?,
         clips: [StockClip],
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         expectedVariants: ExpectedVariantCounts? = nil,
         /// `GET /tts/stock-clips` 의 `legacy_bucket_hints` — messageId → 테마.
         legacyHints: [String: String] = [:],
@@ -112,7 +112,7 @@ struct StockClipLanguageRebinder {
             // ⚠ **조건을 여기서 채운다.** 새로고침 서비스를 부르는 것만으로는 안 된다 —
             //   그게 읽는 것이 이 필드들이고, 조건이 빈 행은 그대로 비어 있다.
             bound = Self.withRecipientConditions(bound, bucket: bucket, prefs: conditionInputs)
-            _ = store.upsertPreservingServerSyncFields(bound)
+            _ = store.upsertExcludingFromPromotion(bound)
             changedIds.insert(bound.id)
             rebound += 1
         }
@@ -134,7 +134,7 @@ struct StockClipLanguageRebinder {
     func requestMissingSajuFortuneSupplements(
         session: AuthSession?,
         clips: [StockClip],
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         callerUserId: String?
     ) async -> Int {
         guard let token = session?.token else { return 0 }
@@ -429,7 +429,7 @@ struct StockClipLanguageRebinder {
     ///   명시한다. 안드로이드 짝과 같은 이름이다.
     func hasPendingReplacement(
         clips: [StockClip],
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         manifestFetched: Bool,
         legacyHints: [String: String] = [:],
         /// 지금 로그인한 계정. 남의 알람 때문에 이 계정을 가두지 않는다.
@@ -453,7 +453,7 @@ struct StockClipLanguageRebinder {
     @discardableResult
     func pruneReplacedStockAudio(
         clips: [StockClip],
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         expectedVariants: ExpectedVariantCounts? = nil,
         /// ⚠ **재바인딩과 같은 힌트를 넘길 것.** 여기만 힌트 없이 물으면 [needsRebind] 가
         /// 버킷 없는 옛 행을 false 로 돌려줘, **아직 갈아타지 않은 알람을 두고 파일을 지운다.**
@@ -565,7 +565,7 @@ struct StockClipLanguageRebinder {
     func rebindLiveGenerationRows(
         session: AuthSession?,
         clips: [StockClip],
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         expectedVariants: ExpectedVariantCounts? = nil,
         /// 지금 로그인한 계정. 남의 알람을 건드리지 않기 위해 반드시 넘긴다.
         callerUserId: String? = nil
@@ -610,7 +610,7 @@ struct StockClipLanguageRebinder {
             // (`voiceRandomContext`)는 그대로 둔다 — 편집기가 열 때 무엇을 골랐었는지
             // 되짚는 값이다(CLAUDE.md 「일곱 자리」).
             bound.voiceRandomPrompt = false
-            _ = store.upsertPreservingServerSyncFields(bound)
+            _ = store.upsertExcludingFromPromotion(bound)
             changedIds.insert(bound.id)
             rebound += 1
         }
@@ -622,8 +622,8 @@ struct StockClipLanguageRebinder {
     ///
     /// 이 경로는 알람을 스냅샷으로 읽고 나서 **여러 번 await 하며**(클립 N개 다운로드)
     /// 돌아온다. 그 사이 사용자가 시각을 바꾸거나 알람을 끄면, 스냅샷을 통째로 쓰는 순간
-    /// 그 편집이 사라진다 — `upsertPreservingServerSyncFields` 는 **서버 발급 필드만**
-    /// 보존하므로 시각·요일·on/off 는 지켜 주지 않는다. iOS 는 그 뒤 곧바로 AlarmKit 예약을
+    /// 그 편집이 사라진다 — `upsertExcludingFromPromotion` 은 받은 행을 **그대로** 쓰므로
+    /// 시각·요일·on/off 는 지켜 주지 않는다. iOS 는 그 뒤 곧바로 AlarmKit 예약을
     /// 재조정하므로, 덮어쓴 옛 시각이 **그 자리에서 OS 예약에까지 반영된다.**
     ///
     /// 그래서 쓰기 직전에 **행을 다시 읽고, 클립에 관한 값만** 얹는다.

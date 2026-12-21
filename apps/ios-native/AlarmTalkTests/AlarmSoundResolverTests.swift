@@ -19,7 +19,7 @@ final class AlarmSoundResolverTests: XCTestCase {
             label: "test",
             hour: 7,
             minute: 0,
-            fireAtMillis: Int64(Date().timeIntervalSince1970 * 1000) + 60_000,
+            fireAtMillis: Date().epochMillis + 60_000,
             playMode: playMode.rawValue,
             audioCacheKey: audioCacheKey,
             alarmSoundUri: alarmSoundUri

@@ -318,7 +318,9 @@ describe('publish-stock-clips — 올린 사본을 올리고, 올리기 전 게�
   it('DB 에 손대기 전에 게시본 사본을 전부 만들고, 업로드는 시청본이 아니라 그 사본이다', () => {
     const staged = script.indexOf('await stageBoostedClips(targets)');
     expect(staged).toBeGreaterThan(0);
-    expect(staged).toBeLessThan(script.indexOf('createClient('));
+    const dbOpened = script.indexOf('const db = openDb(');
+    expect(dbOpened).toBeGreaterThan(0);
+    expect(staged).toBeLessThan(dbOpened);
     expect(script).not.toMatch(/uploadToR2\(bucket, objectKey, target\.filePath/);
     expect(script.match(/uploadToR2\(bucket, objectKey, target\.stagedPath/g)).toHaveLength(2);
     expect(script).toMatch(/boostMp3\(readFileSync\(target\.filePath\)/);

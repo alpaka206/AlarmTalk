@@ -1,6 +1,6 @@
 import type { DbExecutor } from './transactions';
 import type { Env } from '../types';
-import { hasPersonalVoiceAccess } from '../routes/billing-helpers';
+import { hasPersonalVoiceAccess } from './billing-helpers';
 import { nextManualQuotaResetAt } from './manual-tts-quota';
 import { UUID_RE } from './validate';
 import {
@@ -75,7 +75,7 @@ function capacitySql(
   };
 }
 
-export interface AdRewardStatus {
+interface AdRewardStatus {
   /** 지금 쓸 수 있는(받고 아직 안 쓴) 보상 횟수. 플랫폼과 무관하게 계정 하나에 한 잔액이다. */
   credits: number;
   /** 이번 달 광고로 더 받을 수 있는 횟수 — 적립과 **열린 예약**을 함께 뺀다. */
@@ -132,7 +132,7 @@ export async function readAdRewardStatus(
   };
 }
 
-export type AdRewardUnavailableReason = 'disabled' | 'monthly_limit' | 'session_open';
+type AdRewardUnavailableReason = 'disabled' | 'monthly_limit' | 'session_open';
 
 /**
  * 앱이 받는 `ad_reward`(`GET /tts/manual-quota`·429 본문). 지금 새 광고를 볼 수 있는지(`can_watch`)와 못 보면 왜인지,
@@ -165,7 +165,7 @@ export function adRewardView(
   };
 }
 
-export interface AdRewardSessionRow {
+interface AdRewardSessionRow {
   id: string;
   user_id: string;
   platform: string;
@@ -248,7 +248,7 @@ function sweepStatements(userPk: string, nowMs: number) {
   ];
 }
 
-export type PrepareResult =
+type PrepareResult =
   | { ok: true; session: AdRewardSessionRow }
   | { ok: false; reason: 'session_open' | 'monthly_limit' };
 
@@ -308,7 +308,7 @@ export async function prepareAdRewardSession(
   return { ok: true, session };
 }
 
-export type StartResult =
+type StartResult =
   | { ok: true; session: AdRewardSessionRow }
   | { ok: false; reason: 'not_found' | 'expired' | 'state' | 'monthly_limit' };
 
@@ -415,7 +415,7 @@ export async function closeAdRewardSession(
 
 // MARK: - SSV 정산
 
-export interface VerifiedRewardCallback {
+interface VerifiedRewardCallback {
   transactionId: string;
   userId: string;
   adUnit: string;
@@ -459,7 +459,7 @@ export async function recordAdRewardCallback(
 }
 
 /** 정산 결과 — `granted` 만 적립이다. 나머지는 이유(관리자 대조·로그용). */
-export type SettleOutcome =
+type SettleOutcome =
   | 'granted'
   | 'duplicate'
   | 'monthly_limit'

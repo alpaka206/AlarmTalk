@@ -35,6 +35,8 @@ import re
 import sys
 from pathlib import Path
 
+from localization_lexers import blank_comments
+
 ROOT = Path(__file__).resolve().parents[1]
 
 SYNC_DIR = ROOT / "apps/android-native/app/src/main/java/com/alarmtalk/app/sync"
@@ -54,51 +56,7 @@ def strip_noise(text: str) -> str:
       - 규칙을 **설명하는** 주석(`Result.retry()` 를 인용한 KDoc)이 위반으로 잡히지 않는다.
       - 문자열 안의 중괄호·`${...}` 가 블록 균형을 망치지 않는다.
     """
-    out = list(text)
-    n = len(text)
-
-    def blank(start: int, end: int) -> None:
-        for k in range(start, end):
-            if out[k] != "\n":
-                out[k] = " "
-
-    def scan_quoted(start: int, quote: str) -> int:
-        j = start + 1
-        while j < n:
-            if text[j] == "\\":
-                j += 2
-                continue
-            if text[j] == quote:
-                return j + 1
-            if text[j] == "\n":
-                return j
-            j += 1
-        return n
-
-    i = 0
-    while i < n:
-        if text.startswith("//", i):
-            j = text.find("\n", i)
-            j = n if j < 0 else j
-            blank(i, j)
-            i = j
-        elif text.startswith("/*", i):
-            j = text.find("*/", i + 2)
-            j = n if j < 0 else j + 2
-            blank(i, j)
-            i = j
-        elif text.startswith('"""', i):
-            j = text.find('"""', i + 3)
-            j = n if j < 0 else j + 3
-            blank(i, j)
-            i = j
-        elif text[i] in ('"', "'"):
-            j = scan_quoted(i, text[i])
-            blank(i, j)
-            i = j
-        else:
-            i += 1
-    return "".join(out)
+    return blank_comments(text, nested=False, quotes="\"'", blank_strings=True)
 
 
 def _block_end(text: str, open_brace: int) -> int:

@@ -22,7 +22,7 @@ final class InaccessibleVoiceReconcileTests: XCTestCase {
         voiceProfileId: String?,
         owner: String? = "owner-1"
     ) -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var record = LocalAlarmRecord(
             id: id,
             label: "아침",
@@ -120,7 +120,6 @@ final class InaccessibleVoiceReconcileTests: XCTestCase {
         XCTAssertEqual(mine?.voiceProfileId, substituteSystemVoiceID)
         XCTAssertNil(mine?.preLockPlayMode, "되돌릴 목소리가 없으니 표시도 남기지 않는다")
         XCTAssertNil(mine?.preLockVoice)
-        XCTAssertEqual(mine?.syncState, AlarmSyncState.dirty.rawValue)
     }
 
     /// **추가 음성팩을 없앤 뒤의 옛 팩 목소리 알람**(내부 시험 기기에만 있다) — 그 목소리 id 는 `GET /voice` 에 없는
@@ -216,14 +215,14 @@ final class LocalAlarmStoreLoadWaitTests: XCTestCase {
         // ⚠ 저장소를 거쳐 쓰지 않는다 — `persist()` 가 비동기라 파일이 언제 내려갔는지
         // 알 수 없어 테스트가 경주한다(처음에 그렇게 썼다가 실제로 깨졌다).
         // 여기서 검증하려는 건 **읽는 쪽의 대기**이므로 파일은 직접 만든다.
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var record = LocalAlarmRecord(
             id: "persisted",
             label: "아침",
             hour: 7,
             minute: 0,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now,
             updatedAtMillis: now
         )
@@ -271,11 +270,11 @@ final class LeaveAccountAlarmTests: XCTestCase {
     }
 
     private func alarm(id: String, enabled: Bool, kitID: String?) -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: id, label: "아침", hour: 7, minute: 0,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = enabled
@@ -380,11 +379,11 @@ final class LeaveAccountScopeTests: XCTestCase {
     }
 
     private func alarm(id: String, owner: String?) -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: id, label: "아침", hour: 7, minute: 0,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = true
@@ -437,11 +436,11 @@ final class ConflictScopeTests: XCTestCase {
     }
 
     private func alarm(id: String, owner: String?, hour: Int, minute: Int) -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: id, label: "\(id) 라벨", hour: hour, minute: minute,
             fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue,
+            origin: AlarmOrigin.localOwned,
             createdAtMillis: now, updatedAtMillis: now
         )
         r.ownerUserId = owner
@@ -532,10 +531,10 @@ final class ScheduleHandleRetentionTests: XCTestCase {
                 .appendingPathComponent("handle-\(UUID().uuidString).json"),
             loadFromDisk: false
         )
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: "a", label: "아침", hour: 7, minute: 0, fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue, createdAtMillis: now, updatedAtMillis: now
+            origin: AlarmOrigin.localOwned, createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = true
         r.alarmKitID = "KIT-1"
@@ -557,10 +556,10 @@ final class ScheduleHandleRetentionTests: XCTestCase {
                 .appendingPathComponent("handle2-\(UUID().uuidString).json"),
             loadFromDisk: false
         )
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: "b", label: "아침", hour: 7, minute: 0, fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue, createdAtMillis: now, updatedAtMillis: now
+            origin: AlarmOrigin.localOwned, createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = true
         r.alarmKitID = "KIT-2"
@@ -591,7 +590,7 @@ final class SchedulingSnapshotTests: XCTestCase {
         let now: Int64 = 1_700_000_000_000
         var r = LocalAlarmRecord(
             id: "a", label: "아침", hour: 7, minute: 0, fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue, createdAtMillis: now, updatedAtMillis: now
+            origin: AlarmOrigin.localOwned, createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = enabled
         return r
@@ -798,10 +797,10 @@ final class AccountEpochTests: XCTestCase {
     // MARK: - 소유자 게이트 (세대가 못 잡는 절반)
 
     private func alarm(id: String, owner: String?) -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: id, label: "아침", hour: 7, minute: 0, fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue, createdAtMillis: now, updatedAtMillis: now
+            origin: AlarmOrigin.localOwned, createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = true
         r.ownerUserId = owner
@@ -905,10 +904,10 @@ final class ClaimUnownedAlarmsTests: XCTestCase {
     }
 
     private func alarm(id: String, owner: String?) -> LocalAlarmRecord {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Date().epochMillis
         var r = LocalAlarmRecord(
             id: id, label: "아침", hour: 7, minute: 0, fireAtMillis: now + 60_000,
-            origin: AlarmOrigin.localOwned.rawValue, createdAtMillis: now, updatedAtMillis: now
+            origin: AlarmOrigin.localOwned, createdAtMillis: now, updatedAtMillis: now
         )
         r.enabled = true
         r.ownerUserId = owner

@@ -21,7 +21,7 @@
 const PRODUCTION_HOST = 'https://api.push.apple.com';
 const SANDBOX_HOST = 'https://api.sandbox.push.apple.com';
 
-import { pemToPkcs8 } from './pem';
+import { signEs256Jwt } from './jose';
 
 export interface ApnsConfig {
   keyId: string;
@@ -61,14 +61,6 @@ export interface ApnsSendResult {
   reason?: string;
 }
 
-function b64url(bytes: Uint8Array | ArrayBuffer): string {
-  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  let bin = '';
-  for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]!);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
-
 /**
  * APNs provider JWT(ES256).
  *
@@ -85,22 +77,7 @@ export async function signApnsJwt(config: ApnsConfig, nowMs: number = Date.now()
   const now = Math.floor(nowMs / 1000);
   const header = { alg: 'ES256', kid: config.keyId };
   const payload = { iss: config.teamId, iat: now };
-  const data = `${b64url(new TextEncoder().encode(JSON.stringify(header)))}.${b64url(
-    new TextEncoder().encode(JSON.stringify(payload)),
-  )}`;
-  const key = await crypto.subtle.importKey(
-    'pkcs8',
-    pemToPkcs8(config.privateKeyPem),
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    false,
-    ['sign'],
-  );
-  const sig = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    key,
-    new TextEncoder().encode(data),
-  );
-  return `${data}.${b64url(sig)}`;
+  return signEs256Jwt(header, payload, config.privateKeyPem);
 }
 
 /** 애플 권장 재사용 창(20~60분)의 아래쪽. 짧게 잡아 만료 위험을 피한다. */

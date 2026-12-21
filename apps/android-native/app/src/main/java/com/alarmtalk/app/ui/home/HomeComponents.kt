@@ -9,10 +9,6 @@ import android.content.Context
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +20,6 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,13 +38,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import com.alarmtalk.app.network.AuthSession
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alarmtalk.app.data.AlarmEntity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 
 // 알람 탭 헤더 — '알람' 제목 대신 상태 한 줄(다음 알람/꺼짐/없음)을 헤드라인으로 승격한다.
 @Composable
@@ -165,7 +161,7 @@ internal fun MenuTabPanel(
             onClick = onOpenSettings,
             shape = WakerPanelShape,
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = wakerCardBorder(),
         ) {
             Row(
                 modifier = Modifier
@@ -204,7 +200,8 @@ internal fun MenuTabPanel(
         }
         // 화면·언어 — 토스의 '언어/화면 테마' 행처럼 전체 탭에서 바로 관리한다.
         SettingsCard(title = null) {
-            MenuTabRow(
+            SettingsRow(
+                verticalPadding = 8.dp,
                 label = stringResource(R.string.hs_settings_theme),
                 value = themeModeLabel(context, themeMode),
                 onClick = { themeSheetVisible = true },
@@ -221,29 +218,27 @@ internal fun MenuTabPanel(
                 val languageLocale = java.util.Locale.forLanguageTag(appLanguage)
                 val languageValue = languageLocale.getDisplayLanguage(languageLocale)
                     .replaceFirstChar { it.uppercase(languageLocale) }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                MenuTabRow(
+                SettingsRowDivider()
+                SettingsRow(
+                    verticalPadding = 8.dp,
                     label = stringResource(R.string.menu_language_label),
                     value = languageValue,
                     onClick = {
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings.ACTION_APP_LOCALE_SETTINGS,
-                                    android.net.Uri.fromParts("package", context.packageName, null),
-                                ),
-                            )
-                        }
+                        context.startSettingsActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APP_LOCALE_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null),
+                            ),
+                        )
                     },
                 )
             }
         }
         SettingsCard(title = null) {
-            MenuTabRow(
+            SettingsRow(
+                verticalPadding = 8.dp,
                 label = stringResource(R.string.hs_profile_menu_pass),
+                value = null,
                 onClick = onOpenBilling,
             )
         }
@@ -276,10 +271,8 @@ internal fun MenuTabPanel(
                     // 앱이 넘겨짚는 문장**이다(늘 어둡게 쓰는 사람이 많다).
                     // 아이콘·제목 구성은 iOS 와 계속 같다 — 거기서도 함께 지웠다.
                     WakerSheetOptionRow(
-                        icon = themeModeIcon(mode),
                         // iOS 와 같이 **맨몸 아이콘 + 끝까지 가는 구분선**이다(배지 없음).
-                        iconBadged = false,
-                        dividerInset = false,
+                        icon = themeModeIcon(mode),
                         title = themeModeShortLabel(context, mode),
                         selected = themeMode == mode,
                         onClick = {
@@ -293,57 +286,6 @@ internal fun MenuTabPanel(
         }
     }
 }
-
-@Composable
-private fun MenuTabRow(
-    label: String,
-    onClick: () -> Unit,
-    value: String? = null,
-) {
-    // 토스처럼 텍스트+값+셰브론만 — 행마다 아이콘을 붙이지 않는다.
-    // ⚠ **높이는 최소치이고, 접히는 쪽은 값이다.** 설정 화면의 같은 모양 행
-    // (`ui/settings/SettingsScreenComponents.kt` 의 `SettingsRow`)이 이미 그 규칙을
-    // 주석으로 못박아 뒀는데 여기만 반대였다 — 높이가 `height(52.dp)` 고정이라 큰
-    // 글꼴에서 글자가 잘리고, `weight` 가 **라벨**에 붙어 있어 긴 **항목 이름**이
-    // 줄어들었다. 이름이 줄면 무엇을 누르는지 알 수 없다.
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (value != null) {
-            Text(
-                text = value,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
 
 enum class ThemeMode { System, Light, Dark }
 
@@ -408,6 +350,38 @@ internal fun DeleteAccountConfirmDialog(
  * 뒤로가기 줄에 붙어 보였다. 화면마다 본문 위에 여백을 따로 더하지 말 것 — 다시 화면마다 달라진다.
  */
 internal val WakerTopBarBottomGap = 24.dp
+
+/** 편집기 하위 pane(목소리 출력·문구·알람음·진동)의 상단바 위 여백 — iOS `PaneScaffold` 와 맞춘 값. */
+internal val EditorPaneTopPadding = 24.dp
+
+/** 설정 하위 화면(설정·동의 내역·오픈소스·법무 문서)의 상단바 위 여백. */
+internal val SettingsSubScreenTopPadding = 12.dp
+
+/**
+ * 하위 전체화면의 뼈대 — 탭과 같은 홈 그라데이션 바탕(진입 때 배경 톤이 튀지 않게) + [WakerTopBar] + 그 아래 본문.
+ *
+ * ⚠ **상단바는 본문(목록) 밖에 고정한다.** 목록 안에 두면 스크롤과 함께 사라져 뒤로가기에 닿으려면 맨 위로 돌아와야 한다
+ * (iOS 는 네비게이션 바라 늘 남는다). 상단바에는 배경을 깔지 않는다 — 그라데이션이 그대로 비쳐야 한다.
+ * [contentPadding] 은 바탕을 칠한 **뒤에** 건다 — 바탕은 시스템 바 뒤까지 깔리고 상단바·본문만 안쪽으로 들어온다.
+ */
+@Composable
+internal fun GradientSubScreen(
+    title: String,
+    onBack: () -> Unit,
+    topPadding: androidx.compose.ui.unit.Dp,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(homeGradientBrush())
+            .padding(contentPadding),
+    ) {
+        WakerTopBar(title = title, onBack = onBack, modifier = Modifier.padding(top = topPadding))
+        content()
+    }
+}
 
 /**
  * 하위 화면의 **상단바** — 좌측 뒤로가기 + **가운데 제목**.

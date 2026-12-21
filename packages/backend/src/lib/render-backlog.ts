@@ -1,4 +1,5 @@
 import type { DbExecutor } from './transactions';
+import { clampPage } from './validate';
 
 /**
  * **다시 구울 목록 — 무엇이 지금 세대가 아닌가, 몇 글자인가**(`docs/spec/tts-render-and-budget.md` §5).
@@ -18,10 +19,10 @@ import type { DbExecutor } from './transactions';
  *  - `other` — 동적 문구·등록 미리듣기. 다시 굽지 않는다(요청마다 새로 만든다).
  */
 
-export const RERENDER_KINDS = ['system_stock', 'clone_prerender', 'manual', 'other'] as const;
+const RERENDER_KINDS = ['system_stock', 'clone_prerender', 'manual', 'other'] as const;
 export type RerenderKind = (typeof RERENDER_KINDS)[number];
 
-export const RERENDER_ACTION: Record<RerenderKind, 'publish_stock' | 'prerender_queue' | 'lazy_no_charge' | 'none'> = {
+const RERENDER_ACTION: Record<RerenderKind, 'publish_stock' | 'prerender_queue' | 'lazy_no_charge' | 'none'> = {
   system_stock: 'publish_stock',
   clone_prerender: 'prerender_queue',
   manual: 'lazy_no_charge',
@@ -49,7 +50,7 @@ const PUBLISHED_FROM_SQL = `FROM generated_audio_assets ga
   WHERE m.retired_at IS NULL
     AND (ga.render_revision IS NULL OR ga.render_revision <> ?)`;
 
-export interface RerenderBacklogRow {
+interface RerenderBacklogRow {
   kind: RerenderKind;
   /** `legacy` = 지문 이전(설정 미상), `stale` = 다른 세대. */
   state: 'legacy' | 'stale';
@@ -84,7 +85,7 @@ export async function readRerenderBacklog(db: DbExecutor, currentRevision: strin
     });
 }
 
-export interface RerenderTarget {
+interface RerenderTarget {
   messageId: string;
   voiceProfileId: string;
   language: string;
@@ -102,8 +103,7 @@ export async function listRerenderTargets(
   currentRevision: string,
   options: { kind: RerenderKind; includeLegacy: boolean; limit: number; offset: number },
 ): Promise<RerenderTarget[]> {
-  const limit = Math.min(Math.max(Math.trunc(options.limit) || 0, 1), 100);
-  const offset = Math.max(Math.trunc(options.offset) || 0, 0);
+  const { limit, offset } = clampPage(options.limit, options.offset, 1);
   const res = await db.execute({
     sql: `SELECT message_id, voice_profile_id, language, chars, render_revision, created_at FROM (
             SELECT ${KIND_SQL} AS kind, ga.message_id, ga.voice_profile_id, ga.language,

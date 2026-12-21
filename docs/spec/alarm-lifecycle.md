@@ -142,33 +142,25 @@ Room/로컬 JSON의 첫 방출을 실제 데이터와 구분하는 규칙이다.
   **감추기만 할 뿐** 예약은 그대로다 — A 의 알람이 울리는데 B 는 볼 수도 끌 수도 없다.
   행(`enabled`)은 건드리지 않는다: A 의 의도는 A 것이고, A 가 돌아오면 되살아나야 한다.
 
-### 서버에는 알람이 없다 — 옛 앱의 올리기는 저장 없이 되돌려 준다 (2026-10-29)
+### 서버에는 알람이 없다 — 옛 앱의 올리기 경로도 지웠다 (2026-10-29 · 2026-12-18)
 
 마이그레이션 #147(`drop-alarms`)이 서버 알람 표를 지웠다(`DROP TABLE IF EXISTS alarms` — 그 표를 가리키는 외래 키·트리거는
 없다). 1.3 두 앱은 알람을 올리지 않는다 — 안드로이드 `syncNow`·`AlarmSyncService`·`RemoteAlarmApi`·`RemoteAlarmMapper`, iOS
 `RemoteAlarmSyncViewModel`·`RemoteAlarmPushSync`·`RemoteAlarmMapper`·알람 API 메서드를 지웠다. 알람 탭에 들어오면 두 앱 모두
-**이용권만** 다시 받는다(안드로이드 `refreshBilling`, iOS `socialFeatures.refreshOnEntry` — [plan-gates.md](plan-gates.md) §4).
+**이용권만** 다시 받는다(안드로이드 `refreshBilling`, iOS `billing.refreshOnEntry` — [plan-gates.md](plan-gates.md) §4).
 
-**옛 앱(1.2.16)은 그대로 올린다** — 알람을 저장·켜고 끄고·지울 때마다 `POST/PATCH/DELETE /alarm`. 서버
-(`routes/alarm-mutation.ts`)는 **형식만 예전처럼 보고 아무것도 저장하지 않는다** — DB 를 부르지 않는다.
+**옛 앱(1.2.x)의 올리기 경로(`POST/PATCH/DELETE /alarm`)도 지웠다**(2026-12-18). 2026-10-29 부터 그 경로는 형식만 보고
+저장 없이 되돌려 주는 호환 응답이었고(`routes/alarm-mutation.ts`), 1.3 강제 업데이트(`lib/app-version.ts` 의 `minSupported` —
+안드로이드 39·iOS 15) 뒤 부를 앱이 남지 않아 파일째 지웠다. 지금은 다른 없는 경로와 같은 404 `NOT_FOUND` 다(회귀
+`test/old-app-compat.test.ts` 「강제 업데이트 뒤 지운 호환 응답」). 그 경로만 내던 형식 코드(`INVALID_ALARM_ID`·
+`REQUIRED_FIELDS_MISSING`·칸 검사의 `INVALID_*`·`NOT_CONNECTED`)는 목록에 남겼다([error-codes.md](error-codes.md) §2).
 
-| 요청 | 답 |
-| --- | --- |
-| `POST /alarm` | `time` 이 없으면 400 `REQUIRED_FIELDS_MISSING`, `client_alarm_id` 가 UUID 가 아니면 400 `INVALID_ALARM_ID`, 칸 검사(`validateAlarmFields` — `INVALID_CHEER_SETTING`·`INVALID_BUCKET_ID` 등)에 걸리면 그 400, `target_user_id` 가 호출자가 아닌 계정이면 403 `NOT_CONNECTED`. 통과하면 201 `{ alarm }` — 받은 값 그대로에 서버 id 를 얹는다(`target_user_id` 는 싣지 않는다) |
-| `PATCH /alarm/:id` | id 형식이 틀리면 400 `INVALID_ALARM_ID`, 칸 검사의 400. 통과하면 200 `{ success, alarm: { …받은 값, id } }` |
-| `DELETE /alarm/:id` | id 형식이 틀리면 400 `INVALID_ALARM_ID`. 통과하면 200 `{ success: true }` |
-
-- 서버 id 는 예전 사본의 규칙 그대로다 — `client_alarm_id` 가 있으면 계정 PK 와 함께 정한 같은 id(`ownAlarmIdentity` — 옛 앱이
-  다시 보내도 갈라지지 않고, 계정이 다르면 다른 id 다)와 `creation_replayed: false`, 없으면 무작위 id.
-- ⚠ **라우트를 지우지 말 것.** 404 를 주면 옛 앱은 올리기를 실패로 보고 계속 다시 보낸다. 그 앱이 응답에서 반드시 읽는 것은
-  `alarm.id` 하나다(나머지는 선택값으로 읽는다). **1.3 강제 업데이트(`lib/app-version.ts` 의 `minSupported`) 뒤에 파일째 지운다.**
-- DB 를 보지 않으므로 배포 → 마이그레이션 창에도 그대로다 — 새 코드에 지운 표를 부르는 문장이 없다(`CLAUDE.md` 「배포가
-  마이그레이션보다 먼저 돈다」).
 - 저장하지 않으니 **볼 것도 없다.** 알람 쓰기의 소유권 게이트(`messageBelongsToCaller`·`voiceProfileBelongsToCaller` — 이제
   오디오 라우트 `GET /tts/messages/:id/audio` 가 유일한 판정이다), 유료 목소리 403, 시스템 목소리 + `greeting` 400, 응원 보충
   신호, `ALARM_NOT_FOUND`·`ALARM_DELETE_FAILED`·`NO_UPDATE_FIELDS`([error-codes.md](error-codes.md) §2)가 함께 없어졌다.
-- 앱의 동기 칸(안드로이드 `AlarmEntity.syncState`·`remoteAlarmId`·`lastSyncedAtMillis` — `AlarmSyncStates`, iOS
-  `LocalAlarmRecord` 의 같은 칸)은 디스크 형식을 그대로 두려고 남겼다. **아무도 읽지 않는다** — 저장 경로가 적는 값은 뜻이 없다.
+- 앱의 동기 칸: 안드로이드는 Room 31→32(`AlarmDatabase.MIGRATION_31_32`, 2026-12-18)가 `syncState`·`remoteAlarmId`·
+  `lastSyncedAtMillis`(와 늘 `local_owned` 인 `origin`)를 표에서 지웠다. iOS `LocalAlarmRecord` 의 같은 칸은 디스크 형식을 그대로
+  두려고 남겼다 — **아무도 읽지 않는다.**
 
 사본을 읽던 자리는 이렇게 옮겼다:
 
@@ -364,9 +356,8 @@ v1.3 W10(#955)이 반복 요일 자리에 '날짜 지정' 스위치를 두어, �
 지웠다("날짜 지정은 또 뭐야, 삭제해"). 어느 스토어에도 나간 적이 없다(1.2.16 에는 없다). 두 앱의 편집기·목록·예약·계산,
 서버·shared, 사용 기록, 문구 세 언어, 법무 8판에서 걷어 냈다. 남은 것은 아래뿐이다.
 
-- **안드로이드 Room 칸** `targetDate`·`targetTimezone`(`MIGRATION_30_31`)은 엔티티에 남되 어떤 코드도 읽거나 쓰지 않는다.
-  칸 정리는 Room 버전을 올리는 정리 작업이 한다. 개발 빌드에서 만든 날짜 알람은 요일 없는 1회성 알람으로 남는다(날짜는 더
-  보지 않는다).
+- **안드로이드 Room 칸** `targetDate`·`targetTimezone`(`MIGRATION_30_31`)은 31→32(`MIGRATION_31_32`)가 지웠다. 개발 빌드에서
+  만든 날짜 알람은 요일 없는 1회성 알람으로 남는다(날짜는 더 보지 않는다).
 - **iOS 저장 JSON** 에 남은 `targetDate`·`targetTimezone` 키는 디코딩이 모르는 칸으로 무시하고, 다시 쓸 때 빠진다 — 한 행이
   던지면 알람 전부를 버리므로 테스트로 고정했다(`LocalAlarmRecordCodableTests` 의 `test_legacyDatedAlarmJSON_decodesAndDropsDateFields`).
 - **서버**: `alarms.target_date`(#140)는 #147 이 표와 함께 지웠다(#140 항목은 append-only 라 그대로 둔다). 옛 앱의 올리기는
@@ -478,16 +469,15 @@ v1.3 W06(#950)이 홈 알람 목록 위에 다음 알람의 상태 카드(권한
 
 | 규칙 | 백엔드 | 안드로이드 | iOS |
 | --- | --- | --- | --- |
-| 서버에는 알람이 없다 — 표 삭제 · 지운 표를 부르는 SQL 없음(2026-10-29) | `lib/migrations.ts` #147 `drop-alarms` · 회귀 `test/insert-columns-exist.test.ts` 「소스의 SQL 이 마이그레이션이 지운 표를 부르지 않는다」 | 올리기 경로 없음 — 회귀 `ServerCopyRemovalTest`(「알람을 서버로 올리는 길이 없다」) · 동기 칸 `data/AlarmConstants.kt` 의 `AlarmSyncStates`(읽는 곳 없음) | 올리기 경로 없음 · 동기 칸 `LocalAlarmStore.nextLocalSyncState`(읽는 곳 없음) |
-| 옛 앱의 올리기 — 저장 없이 되돌려 준다(형식 400 · 같은 기기 id 면 같은 서버 id · DB 를 부르지 않는다) | `routes/alarm-mutation.ts`(`POST /`·`PATCH /:id`·`DELETE /:id`) · `lib/alarm-identity.ts` 의 `ownAlarmIdentity` · 칸 검사 `routes/alarm-helpers.ts` 의 `validateAlarmFields` — 회귀 `test/alarm-compat.test.ts` | 보내지 않는다(1.3) | 보내지 않는다(1.3) |
-| 남을 가리키는 `target_user_id` 는 403 `NOT_CONNECTED`, 그 밖은 무시 | `routes/alarm-mutation.ts` 의 `POST /` | 보내지 않는다 | 보내지 않는다 |
-| 알람 탭 진입 = 이용권만 다시 받기(알람 올리기 없음) | — | `ui/app/AlarmTalkApp.kt` 의 탭 효과 `NativeTab.Alarms` → `refreshBilling` | `MainTabsView.refreshForSelectedTab` 의 `.alarms` → `socialFeatures.refreshOnEntry` |
+| 서버에는 알람이 없다 — 표 삭제 · 지운 표를 부르는 SQL 없음(2026-10-29) | `lib/migrations.ts` #147 `drop-alarms` · 회귀 `test/insert-columns-exist.test.ts` 「소스의 SQL 이 마이그레이션이 지운 표를 부르지 않는다」 | 올리기 경로 없음 — 회귀 `ServerCopyRemovalTest`(「알람을 서버로 올리는 길이 없다」) · 동기 칸은 Room 31→32 가 지웠다(`AlarmDatabase.MIGRATION_31_32` — 회귀 `AlarmColumnCleanupMigrationTest`) | 올리기 경로 없음 · 동기 칸 `LocalAlarmRecord.syncState`(디스크 형식만 — 받은 그대로 둔다, 읽는 곳 없음) |
+| 옛 앱의 올리기 경로 없음 — 404(1.3 강제 업데이트 뒤 지웠다) | `src/index.ts` 에 `/alarm` 마운트 없음 — 회귀 `test/old-app-compat.test.ts` | 보내지 않는다(1.3) | 보내지 않는다(1.3) |
+| 알람 탭 진입 = 이용권만 다시 받기(알람 올리기 없음) | — | `ui/app/AlarmTalkApp.kt` 의 탭 효과 `NativeTab.Alarms` → `refreshBilling` | `MainTabsView.refreshForSelectedTab` 의 `.alarms` → `billing.refreshOnEntry` |
 | 한국 음력 공휴일 폴백 | 서버 공휴일 동기화는 기존 경로 유지 | `IcuLunarConverter`의 ICU dangi | `KoreanLunarHolidayEngine.seoulLunar`의 ICU dangi |
 | 공휴일 국가 = 지역의 나라(설정의 '공휴일 달력' 행 없음) | — | 고를 때 `WeatherRegionHolidaySync.onRegionSaved`(설정 `SettingsScreen`·편집기 `AlarmEditorScreen`), 받을 때 `adoptAccountPromptSettings` → `WeatherRegionHolidaySync.onAccountRegionReceived`(`data/WeatherRegionSettings.kt`) ← `MainViewModel.onAccountPromptSettingsReceived` ← `AlarmTalkApp` 의 `LaunchedEffect` — 회귀 `WeatherRegionPickerTest`·`AccountPromptSettingsAdoptionTest` | 고를 때 `HolidayStore.adoptCountry(ofWeatherRegion:)` ← `SettingsView`·`AlarmEditorSheet.syncOwnPromptPreferences`, 받을 때 `DynamicPromptPreferences.adoptAccount` 가 `.accepted` 면 `HolidayStore.adoptCountry(ofAccountWeatherRegion:userID:)`(판정 `countryForAccountRegion`) ← `AlarmTalkApp` 의 계정 설정 관찰 — 회귀 `WeatherRegionCatalogTests`·`AccountPromptSettingsAdoptionTests`·`EditorPromptPreferenceUpdateTests` |
 | 나라(달력)가 바뀌면 공휴일off 반복 알람 다시 잡기(멱등 · 앱 시작마다 한 번 · 스누즈·울림·일회성 제외 · 수정 시각 그대로) | — | `HolidayCountryPreferenceStore.countryCode` 수집(`MainViewModel` init) → `AlarmRepository.refreshHolidayOffAlarms`(`ensureHolidaysSynced` 먼저, `reschedulePendingAlarmsLocked` 의 `recomputeHolidayOff`) — 회귀 `HolidayCountryRescheduleTest` | 달력 표지 `HolidayStore.holidayCalendarMarker`(`:pending`) → `HolidayOffRescheduler.runIfNeeded` → `AlarmKitViewModel.recoverScheduledAlarms(forceHolidayOffRecompute: true)` → `LocalAlarmStore.recomputeHolidayOffFireTime`(바뀐 게 없거나 스누즈·울림이면 건너뜀, 수정 시각 그대로) ← `AlarmTalkApp` 의 `holidayOffRescheduleKey` — 회귀 `HolidayOffReschedulerTests` |
 | 1-1 계정 떠날 때 끄기 | — | `data/AlarmRepository.detachAlarmsOnSignOut` | `AlarmKitViewModel.stopAllScheduledAlarms(store:ownerUserId:)` ← `AuthViewModel.onLeaveAccountStopAlarms` |
 | 1-1 탈퇴가 지울 서버 알람 행이 없다(#147 — 예전 `DELETE FROM alarms` 를 지웠다) | `lib/account-deletion.ts` 의 `purgeUserAccount` | — | — |
-| 1-1 목소리가 사라질 때 걷어내기 — 서버는 깨울 계정만(목소리 주인 + 그 목소리로 만든 문구의 주인, 떠나는 계정 제외), 알람은 기기가 내린다 | `lib/voice-revocation.ts` 의 `revokeDeletedVoices`(탈퇴·목소리 삭제·플랜 강등 공용 — `downgradedAlarms` 는 언제나 빈 목록) → `lib/fcm.ts` 의 `notifyDowngradedAlarms`(계정 단위 `voice_access_revoked`) · 회귀 `test/account-purge-residue.test.ts` 「철회 신호는 A 의 목소리로 문구를 만든 B 가 받고…」 | `VoiceAccessSyncWorker` | `PushNotificationCoordinator.onAuthoritativeRefresh` |
+| 1-1 목소리가 사라질 때 걷어내기 — 서버는 깨울 계정만(목소리 주인 + 그 목소리로 만든 문구의 주인, 떠나는 계정 제외), 알람은 기기가 내린다 | `lib/voice-revocation.ts` 의 `revokeDeletedVoices`(탈퇴·목소리 삭제·플랜 강등 공용 — 계정 목록만 돌려준다) → `lib/fcm.ts` 의 `notifyDowngradedAlarms`(계정 단위 `voice_access_revoked`) · 회귀 `test/account-purge-residue.test.ts` 「철회 신호는 A 의 목소리로 문구를 만든 B 가 받고…」 | `VoiceAccessSyncWorker` | `PushNotificationCoordinator.onAuthoritativeRefresh` |
 | 1-1 자동 401 은 제외 | — | `AuthSessionStore` 주석의 자동/명시 구분 | `signOut(revokeOnServer:)` 는 훅을 부르지 않음 |
 | 1-2 목록 소유자 필터 | — | `data/AlarmDao` 의 `(ownerUserId IS NULL OR ownerUserId = :callerUserId)` | `LocalAlarmStore.alarms(visibleTo:)` |
 | 1-2 서버 전송 소유자 필터 — **없다**(2026-10-29, 알람을 올리지 않는다. 레거시 귀속 `settlePendingAlarmOwnership` 은 로그인·로그아웃 정리와 예약 직전에 그대로 돈다) | — | — | — |
@@ -507,7 +497,7 @@ v1.3 W06(#950)이 홈 알람 목록 위에 다음 알람의 상태 카드(권한
 | 1-6 행 경고 문구 | — | `ui/components/ControlsAndPermissions.alarmRowNotice` | `Views/Alarms/AlarmRow.rowNotice` |
 | 1-7 업데이트 뒤 재예약 | — | `AlarmRepository.reschedulePendingAlarms` | `AlarmKitViewModel.recoverScheduledAlarms` |
 | 1-8 변경 저장은 새 예약 먼저 · 실패면 옛 예약 | — | `AlarmRepository.updateAlarm` 의 `scheduleKeepingPrevious` | 원래의 교체 흐름(`AlarmEditorSheet.finishScheduling` — 실패면 기존 행 복원, 옛 손잡이는 성공 뒤 취소) |
-| 4 날짜 지정 알람 — 없앴다(남은 칸) | `lib/migrations.ts` #140(append-only — 표는 #147 이 지웠다) | `AlarmEntity.targetDate`·`targetTimezone`(쓰지 않는다, `MIGRATION_30_31`) | 옛 JSON 키는 무시 — 회귀 `LocalAlarmRecordCodableTests` |
+| 4 날짜 지정 알람 — 없앴다(남은 칸) | `lib/migrations.ts` #140(append-only — 표는 #147 이 지웠다) | Room 칸은 31→32 가 지웠다(`MIGRATION_31_32` — 회귀 `AlarmColumnCleanupMigrationTest`) | 옛 JSON 키는 무시 — 회귀 `LocalAlarmRecordCodableTests` |
 | 1-3 못 끊은 예약 회수 | — | (해당 없음 — `AlarmManager.cancel` 은 실패를 알리지 않는다) | `AlarmKitViewModel.retryPendingCancellations` + `PendingAlarmCancellationStore` |
 | 1-4 예약 중 계정 변경 | — | (해당 없음 — 발화 시 Room 을 다시 읽는다) | `AlarmKitViewModel.accountEpoch` |
 | iOS 소리 지문 | — | (해당 없음) | `AlarmScheduleReconciler.scheduledFingerprint` |

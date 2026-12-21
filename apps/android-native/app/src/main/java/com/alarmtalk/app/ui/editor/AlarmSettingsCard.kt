@@ -1,5 +1,7 @@
 package com.alarmtalk.app
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -136,7 +137,7 @@ internal fun AlarmSettingsCard(
                         },
                     )
                     // 세부 설정 카드는 카드 자체 패딩이 있어 인셋 없이 행 텍스트 시작선에 맞는다.
-                    HorizontalDivider()
+                    WakerRowDivider()
                 }
                 }
                 AlarmSettingRow(
@@ -178,49 +179,6 @@ private fun alarmSoundSummary(
     }
 
 @Composable
-private fun AlarmSoundActionRow(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        color = Color.Transparent,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 11.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
 internal fun AlarmSoundSettingsPane(
     alarmVolumePercent: Int,
     alarmSoundLabel: String?,
@@ -230,22 +188,16 @@ internal fun AlarmSoundSettingsPane(
 ) {
     val context = LocalContext.current
     Surface(
-        // 편집기와 같은 밤하늘 그라데이션이다(CLAUDE.md 디자인 토큰 — 하위 전체화면 포함, iOS 편집기 pane 과 같다).
-        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션도 불투명하다. 2026-11-15 전까지 단색 `background`.
-        modifier = Modifier.fillMaxSize().background(homeGradientBrush()),
+        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션 바탕도 불투명하다(2026-11-15 전까지 단색 `background`).
+        modifier = Modifier.fillMaxSize(),
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
+        GradientSubScreen(
+            title = stringResource(R.string.editor_alarm_sound_title),
+            onBack = onDismiss,
+            topPadding = EditorPaneTopPadding,
         ) {
-            // 상단바는 공용 `WakerTopBar` 하나다 — 화면마다 손으로 그리지 말 것
-            // (알람 목록·설정·문구 pane 이 모두 이걸 쓴다).
-            WakerTopBar(
-                title = stringResource(R.string.editor_alarm_sound_title),
-                onBack = onDismiss,
-                modifier = Modifier.padding(top = 24.dp),
-            )
 
             // 켜고 끄는 사용/무음 토글은 두지 않는다 — 알람음 여부는 '재생 방식'이 정하고,
             // 여기선 어떤 소리를 얼마나 크게 울릴지만 고른다(볼륨 0 = 무음).
@@ -257,10 +209,14 @@ internal fun AlarmSoundSettingsPane(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 SnoozeOptionSection(title = stringResource(R.string.editor_alarm_sound_title)) {
-                    AlarmSoundActionRow(
+                    // 목소리 카드 행과 같은 짜임에 이 자리 값(여백 16·11, 제목 bodyMedium, 모서리 없음)을 넘긴다.
+                    EditorChevronRow(
                         title = stringResource(R.string.editor_alarm_sound_title),
-                        subtitle = alarmSoundLabel ?: rememberDefaultAlarmSoundTitle(),
+                        value = alarmSoundLabel ?: rememberDefaultAlarmSoundTitle(),
                         onClick = onPickAlarmSound,
+                        titleStyle = MaterialTheme.typography.bodyMedium,
+                        shape = RectangleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
                     )
                 }
 
@@ -319,22 +275,16 @@ internal fun VibrationSettingsPane(
     val selectedPattern = if (vibrationEnabled) vibrationPattern else VibrationPatterns.DEFAULT
 
     Surface(
-        // 편집기와 같은 밤하늘 그라데이션이다(CLAUDE.md 디자인 토큰 — 하위 전체화면 포함, iOS 편집기 pane 과 같다).
-        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션도 불투명하다. 2026-11-15 전까지 단색 `background`.
-        modifier = Modifier.fillMaxSize().background(homeGradientBrush()),
+        // 편집기 위로 밀려 들어오므로 불투명해야 하는데 그라데이션 바탕도 불투명하다(2026-11-15 전까지 단색 `background`).
+        modifier = Modifier.fillMaxSize(),
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
+        GradientSubScreen(
+            title = stringResource(R.string.editor_vibration_title),
+            onBack = onDismiss,
+            topPadding = EditorPaneTopPadding,
         ) {
-            // 상단바는 공용 `WakerTopBar` 하나다 — 화면마다 손으로 그리지 말 것
-            // (알람 목록·설정·문구 pane 이 모두 이걸 쓴다).
-            WakerTopBar(
-                title = stringResource(R.string.editor_vibration_title),
-                onBack = onDismiss,
-                modifier = Modifier.padding(top = 24.dp),
-            )
 
             Column(
                 modifier = Modifier

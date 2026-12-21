@@ -1,3 +1,5 @@
+import { inPlaceholders } from './caller-ids';
+import { KST_MONTH_SQL, KST_OFFSET_MS, kstWallClock } from './kst';
 import { MANUAL_TTS_MONTHLY_LIMIT } from '@alarmtalk/shared';
 import type { DbExecutor } from './transactions';
 
@@ -24,15 +26,9 @@ const USER_PLAN_TO_KEY: Record<string, string> = {
   free: 'free',
 };
 
-export function manualTtsLimitForUserPlan(userPlan: string | null | undefined): number {
-  const key = userPlan ? USER_PLAN_TO_KEY[userPlan] : undefined;
-  return manualTtsMonthlyLimit(key ?? null);
-}
+// 월 경계는 KST(UTC+9) 기준(`KST_MONTH_SQL`). voice_profile_change_ledger 와 동일 규약.
 
-// 월 경계는 KST(UTC+9) 기준. voice_profile_change_ledger 와 동일 규약.
-const KST_MONTH_SQL = "strftime('%Y-%m', 'now', '+9 hours')";
-
-export interface ManualTtsPool {
+interface ManualTtsPool {
   // 풀 식별자 — 본인 PK.
   poolKey: string;
   // 판정된 플랜 key(personal) 또는 null.
@@ -57,7 +53,7 @@ export async function resolveManualTtsPool(
   fallbackPoolKey: string,
   fallbackUserPlan: string | null | undefined,
 ): Promise<ManualTtsPool> {
-  const ph = ownerIds.map(() => '?').join(',');
+  const ph = inPlaceholders(ownerIds);
 
   // 1) 개인 활성 구독. 보류(ON_HOLD·PAUSED)된 행은 권한이 아니다 — 행은 남고 users.plan 만 회수된다.
   //    'unverified'(스토어 재검증 대기)는 여전히 결제 중일 수 있어 빼지 않는다.
@@ -103,7 +99,7 @@ export async function readManualTtsUsage(db: DbExecutor, poolKey: string): Promi
   return res.rows.length > 0 ? Number(res.rows[0]!.used_count ?? 0) : 0;
 }
 
-export interface ManualTtsReservation {
+interface ManualTtsReservation {
   ok: boolean;
   used: number;
   limit: number;
@@ -166,7 +162,7 @@ export async function refundManualTtsQuota(
 
 /** 다음 월 기본분이 생기는 순간 = 다음 달 1일 0시 KST(배타). 화면의 '다음 제공일' 용 — 초 단위 UTC ISO. */
 export function nextManualQuotaResetAt(now: Date = new Date()): string {
-  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  const next = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() + 1, 1) - 9 * 60 * 60 * 1000;
+  const kst = kstWallClock(now);
+  const next = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() + 1, 1) - KST_OFFSET_MS;
   return new Date(next).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }

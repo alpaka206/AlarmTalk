@@ -10,7 +10,7 @@ final class AudioUserFacingErrorTests: XCTestCase {
 
     func test_audioErrorUsesAppMessagesInEnglishAndJapanese() {
         for message in ["Could not open the audio file.", "音声ファイルを開けません。"] {
-            XCTAssertEqual(AudioUserFacingError.message(for: AppMessage(errorDescription: message), fallback: "fallback"), message)
+            XCTAssertEqual(userFacingErrorMessage(AppMessage(errorDescription: message), fallback: "fallback"), message)
         }
     }
 
@@ -22,7 +22,7 @@ final class AudioUserFacingErrorTests: XCTestCase {
         )
 
         XCTAssertEqual(
-            AudioUserFacingError.message(for: error, fallback: "fallback"),
+            userFacingErrorMessage(error, fallback: "fallback"),
             "fallback"
         )
     }
@@ -35,7 +35,7 @@ final class AudioUserFacingErrorTests: XCTestCase {
         )
 
         XCTAssertEqual(
-            AudioUserFacingError.message(for: error, fallback: "선택한 음성을 준비하지 못했어요."),
+            userFacingErrorMessage(error, fallback: "선택한 음성을 준비하지 못했어요."),
             "선택한 음성을 준비하지 못했어요."
         )
     }

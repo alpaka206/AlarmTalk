@@ -6,7 +6,7 @@ import Foundation
 /// 끝났을 때만 적는다). 계정 기록은 **알람별 기록이 없는 옛 예약**(이 기능 이전)의 언어를
 /// 대신할 뿐이다.
 enum AlarmPresentationLanguage {
-    static var current: String { Bundle.main.preferredLocalizations.first ?? "ko" }
+    static var current: String { AppLanguage.current }
     private static func ownerKey(_ owner: String) -> String { "alarm.presentation.owner.\(owner)" }
     private static func alarmKey(_ id: String) -> String { "alarm.presentation.record.\(id)" }
 

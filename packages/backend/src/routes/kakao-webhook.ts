@@ -28,7 +28,12 @@ const KAKAO_USER_ID = /^\d{1,20}$/;
 const REFERRER_TYPE = /^[A-Z_]{1,40}$/;
 
 async function readParams(c: Context<AppEnv>): Promise<Record<string, string>> {
-  if (c.req.method === 'GET') return c.req.query();
+  if (c.req.method === 'GET') {
+    const query = c.req.query();
+    return Object.fromEntries(
+      Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+    );
+  }
   const body = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(body)) {

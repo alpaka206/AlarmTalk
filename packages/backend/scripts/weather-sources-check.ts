@@ -23,7 +23,6 @@
  * (요청 URL 에 실리므로 URL 도 출력하지 않는다). NWS 는 운영과 같은 User-Agent 로, 호출 사이에 쉰다.
  * ⚠ `node --experimental-strip-types` 로는 못 돌린다 — `check:weather` 가 esbuild 로 먼저 번들한다.
  */
-import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { WeatherRegions, type WeatherCountryCode } from '@alarmtalk/shared';
@@ -31,13 +30,10 @@ import { NWS_USER_AGENT } from '../src/lib/weather-nws.ts';
 import { CLONE_WEATHER_CONDITIONS } from '../src/lib/stock-clips.ts';
 import { fetchRegionSourceDays, fixedFetchBudget } from '../src/lib/weather-source.ts';
 import { dryRunVariants } from './weather-sources-dry-run.ts';
+import { argValue, readEnvVar } from './env-file.ts';
 
 // ---------------------------------------------------------------- 인자·키
 
-function argValue(name: string): string | undefined {
-  const i = process.argv.indexOf(name);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 const SKIP_POINTS = process.argv.includes('--skip-points');
 const COUNTRIES = new Set(
   (argValue('--countries') ?? 'KR,JP,US').split(',').map((c) => c.trim().toUpperCase()) as WeatherCountryCode[],
@@ -46,12 +42,7 @@ const ENV_FILE = resolve(process.cwd(), argValue('--env-file') ?? '.dev.vars.dev
 
 function readKmaKey(): string | undefined {
   if (process.env.KMA_SERVICE_KEY?.trim()) return process.env.KMA_SERVICE_KEY.trim();
-  if (!existsSync(ENV_FILE)) return undefined;
-  for (const line of readFileSync(ENV_FILE, 'utf8').split('\n')) {
-    const m = /^KMA_SERVICE_KEY=(.*)$/.exec(line.trim());
-    if (m) return m[1]!.trim().replace(/^['"]|['"]$/g, '') || undefined;
-  }
-  return undefined;
+  return readEnvVar(ENV_FILE, 'KMA_SERVICE_KEY');
 }
 
 // 어댑터의 구조화 로그(`weather.fetch` …)는 감춘다 — 이 스크립트의 출력만 남긴다.

@@ -82,7 +82,7 @@ final class AlarmAppContextTests: XCTestCase {
 
         let updated = try XCTUnwrap(store.record(id: record.id))
         XCTAssertEqual(updated.state, AlarmRuntimeState.snoozed.rawValue)
-        let expectedFire = Int64(fixedNow.timeIntervalSince1970 * 1000) + 7 * 60_000
+        let expectedFire = fixedNow.epochMillis + 7 * 60_000
         XCTAssertEqual(updated.fireAtMillis, expectedFire)
     }
 
@@ -98,7 +98,7 @@ final class AlarmAppContextTests: XCTestCase {
         await ctx.handleAlarmSnoozed(alarmKitIDString: kitID)
 
         let updated = try XCTUnwrap(store.record(id: record.id))
-        let expectedFire = Int64(fixedNow.timeIntervalSince1970 * 1000) + 12 * 60_000
+        let expectedFire = fixedNow.epochMillis + 12 * 60_000
         XCTAssertEqual(updated.fireAtMillis, expectedFire)
     }
 
@@ -143,7 +143,7 @@ final class AlarmAppContextTests: XCTestCase {
     // MARK: - Helpers
 
     private func makeArmedRecord(alarmKitID: String) -> LocalAlarmRecord {
-        let now = Int64(fixedNow.timeIntervalSince1970 * 1000)
+        let now = fixedNow.epochMillis
         return LocalAlarmRecord(
             label: "test",
             hour: 7,

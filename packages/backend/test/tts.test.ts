@@ -1928,7 +1928,6 @@ describe('POST /tts/generate — 렌더 지문과 서비스 재렌더', () => {
         voiceProfileId: V1,
         voiceGeneration: '',
         language: 'ko',
-        translate: false,
         text: TEXT,
       }),
     ]);
@@ -1981,6 +1980,35 @@ describe('POST /tts/generate — 렌더 지문과 서비스 재렌더', () => {
     expect(lookup?.sql).toContain('EXISTS');
     expect(lookup?.sql).not.toContain('LIMIT');
     expect(lookup?.args.at(-1)).toBe(await currentFingerprint());
+  });
+
+  it('옛 앱의 translate:true 도 같은 논리 결과 키다 — 번역이 없으니 한 번 더 세지 않는다', async () => {
+    const r2 = createMockR2Bucket();
+    mockTextToSpeech.mockResolvedValue(providerPcm());
+    paidVoiceRequest();
+    mockDB.pushResultFor('FROM subscriptions s', []);
+    mockDB.pushResultFor('INSERT INTO manual_tts_usage', [{ used_count: 2, usage_month: '2026-10' }], 1);
+    pushPublicationVoice();
+
+    const res = await buildApp().request(
+      jsonReq('POST', '/tts/generate', { voice_profile_id: V1, text: TEXT, translate: true }),
+      undefined,
+      { ...ENV, VOICE_BUCKET: r2.bucket },
+    );
+
+    expect(res.status).toBe(201);
+    const { manualResultLogicalKey } = await import('../src/lib/render-fingerprint');
+    const expected = await manualResultLogicalKey({
+      userPk: 'user-1',
+      voiceProfileId: V1,
+      voiceGeneration: '',
+      language: 'ko',
+      text: TEXT,
+    });
+    const lookup = mockDB.sideCalls.find((c) => c.sql.includes('AND logical_key = ?'));
+    expect(lookup?.args).toContain(expected);
+    const ledger = mockDB.calls.find((c) => c.sql.includes('INSERT OR IGNORE INTO generated_audio_assets'));
+    expect(ledger?.args.at(-1)).toBe(expected);
   });
 
   it('캐시 히트한 옛 행에 논리 결과 키를 채운다 — 나중에 설정이 바뀌어도 알아보게', async () => {

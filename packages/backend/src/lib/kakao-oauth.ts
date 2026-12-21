@@ -15,7 +15,7 @@
 const KAKAO_API = 'https://kapi.kakao.com';
 const REQUEST_TIMEOUT_MS = 10_000;
 
-export interface KakaoUser {
+interface KakaoUser {
   /** 카카오 회원번호(앱마다 고정). 숫자지만 문자열로 다룬다 — 자릿수가 JS 정수 한계에 가까워질 수 있다. */
   kakaoId: string;
   /** 카카오가 인증한 이메일(소문자·공백 제거). 없거나 인증되지 않았으면 null. */

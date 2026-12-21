@@ -20,7 +20,7 @@ const PRODUCTION_BASE = 'https://api.storekit.itunes.apple.com/inApps/v1';
 const SANDBOX_BASE = 'https://api.storekit-sandbox.itunes.apple.com/inApps/v1';
 const AUDIENCE = 'appstoreconnect-v1';
 
-import { pemToPkcs8 } from './pem';
+import { base64UrlDecode, signEs256Jwt } from './jose';
 
 export interface AppleStoreKitConfig {
   issuerId: string;
@@ -47,24 +47,6 @@ export interface AppleTransactionInfo {
   appAccountToken?: string;
 }
 
-function b64url(bytes: Uint8Array | ArrayBuffer): string {
-  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  let bin = '';
-  for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]!);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
-function b64urlDecode(s: string): Uint8Array {
-  const pad = s.length % 4 === 0 ? '' : '='.repeat(4 - (s.length % 4));
-  const b64 = (s + pad).replace(/-/g, '+').replace(/_/g, '/');
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-/** PEM(.p8) → PKCS#8 DER 바이트. */
-
 /**
  * App Store Server API 호출용 JWT(ES256) 를 만든다.
  * 애플 규격: alg=ES256, kid=<Key ID>, iss=<Issuer ID>, aud='appstoreconnect-v1',
@@ -83,23 +65,7 @@ export async function signAppStoreServerJwt(
     aud: AUDIENCE,
     bid: config.bundleId,
   };
-  const data = `${b64url(new TextEncoder().encode(JSON.stringify(header)))}.${b64url(
-    new TextEncoder().encode(JSON.stringify(payload)),
-  )}`;
-
-  const key = await crypto.subtle.importKey(
-    'pkcs8',
-    pemToPkcs8(config.privateKeyPem),
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    false,
-    ['sign'],
-  );
-  const sig = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    key,
-    new TextEncoder().encode(data),
-  );
-  return `${data}.${b64url(sig)}`;
+  return signEs256Jwt(header, payload, config.privateKeyPem);
 }
 
 /**
@@ -112,7 +78,7 @@ export async function signAppStoreServerJwt(
 function decodeAppleJws<T>(jws: string): T {
   const parts = jws.split('.');
   if (parts.length !== 3) throw new Error('Malformed Apple JWS');
-  return JSON.parse(new TextDecoder().decode(b64urlDecode(parts[1]!))) as T;
+  return JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[1]!))) as T;
 }
 
 export class AppleTransactionNotFoundError extends Error {
@@ -213,7 +179,7 @@ export const APPLE_SUBSCRIPTION_STATUS = {
   REVOKED: 5,
 } as const;
 
-export interface AppleSubscriptionStatus {
+interface AppleSubscriptionStatus {
   /** `APPLE_SUBSCRIPTION_STATUS` 중 하나. */
   status: number;
   /** 가장 최근 갱신 트랜잭션의 만료 시각(ms). 없으면 조회 실패로 본다. */
@@ -335,7 +301,7 @@ const APPLE_PRODUCT_TO_PLAN_KEY: Record<string, 'personal'> = {
   // ⚠ **커플·가족(`com.alarmtalk.app.couple_monthly`·`family_monthly`)은 2026-10-20 에 없앴다**(이용권
   //   폐지 — 운영 배포 전에 App Store Connect 에서 판매를 내린다). 선물 상품(소모성
   //   `com.alarmtalk.app.personal_gift_1m`)도 2026-10-14 에 없앴다 — 되살리지 말 것(App Store 심사 지침
-  //   3.1.1, `routes/code.ts` 머리말). 목록에 없는 결제는 확정 라우트가 모르는 상품(400
+  //   3.1.1, `docs/spec/plan-gates.md` 「선물 코드 — 폐지」). 목록에 없는 결제는 확정 라우트가 모르는 상품(400
   //   `UNKNOWN_PRODUCT`)으로 돌려준다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
 };
 

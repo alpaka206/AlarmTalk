@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { createMockDB } from './helpers';
 import {
   MANUAL_TTS_MONTHLY_LIMITS,
-  manualTtsLimitForUserPlan,
   manualTtsMonthlyLimit,
   readManualTtsUsage,
   refundManualTtsQuota,
@@ -33,14 +32,20 @@ describe('manualTtsMonthlyLimit', () => {
   });
 });
 
-describe('manualTtsLimitForUserPlan', () => {
-  it('users.plan(plus) 을 폴백 한도로 매핑한다', () => {
-    expect(manualTtsLimitForUserPlan('plus')).toBe(30); // personal
+describe('resolveManualTtsPool — 구독을 못 찾으면 users.plan 으로 폴백한다', () => {
+  async function fallbackLimit(userPlan: string | null | undefined): Promise<number> {
+    const db = createMockDB();
+    db.pushResult([]); // 개인 활성 구독 없음
+    return (await resolveManualTtsPool(db.client, ['user-1', 'user-1'], 'user-1', userPlan)).limit;
+  }
+
+  it('users.plan(plus) 을 폴백 한도로 매핑한다', async () => {
+    expect(await fallbackLimit('plus')).toBe(30); // personal
     // 옛 그룹 등급 'family' 는 유료가 아니다(CHECK 글자만 남았다 — #131 이 그 계정을 다시 매겼다).
-    expect(manualTtsLimitForUserPlan('family')).toBe(0);
-    expect(manualTtsLimitForUserPlan('free')).toBe(3);
-    expect(manualTtsLimitForUserPlan(null)).toBe(0);
-    expect(manualTtsLimitForUserPlan(undefined)).toBe(0);
+    expect(await fallbackLimit('family')).toBe(0);
+    expect(await fallbackLimit('free')).toBe(3);
+    expect(await fallbackLimit(null)).toBe(0);
+    expect(await fallbackLimit(undefined)).toBe(0);
   });
 });
 

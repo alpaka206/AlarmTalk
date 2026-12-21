@@ -1,8 +1,5 @@
 package com.alarmtalk.app
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -185,7 +182,7 @@ private fun AppSystemBars(isDark: Boolean) {
     // 씬 오버라이드는 항상 어두운 배경(밝은 아이콘·어두운 스크림), 아니면 테마 명암을 따른다.
     val barsDark = override != null || isDark
     SideEffect {
-        val window = view.context.findActivity()?.window ?: return@SideEffect
+        val window = view.context.findHostActivity()?.window ?: return@SideEffect
         // 시스템 바 배경색은 더 이상 window.statusBarColor/navigationBarColor 로 칠하지 않는다
         // (Android 15/SDK 35 에서 지원중단·엣지투엣지 강제). MainActivity 의 enableEdgeToEdge()
         // 로 바가 투명해지고, 그 뒤로 콘텐츠가 그려진다 — 일반 화면은 Scaffold 배경(=background)이,
@@ -201,10 +198,4 @@ private fun AppSystemBars(isDark: Boolean) {
             window.navigationBarColor = if (barsDark) NavBarScrimDark else NavBarScrimLight
         }
     }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

@@ -60,13 +60,9 @@ enum AdRewardGate {
 
     /// 다음 광고 보상이 생기는 날(서버의 `next_grant_at`)을 KST 날짜로 — 서버의 월 경계가 KST 다. 못 읽으면 nil.
     static func formattedNextGrantDate(_ iso: String?, locale: Locale = .current) -> String? {
-        guard let iso, let date = ISO8601DateFormatter().date(from: iso) else { return nil }
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = TimeZone(identifier: "Asia/Seoul")
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        return formatter.string(from: date)
+        guard let date = ServerTimestamp.parse(iso) else { return nil }
+        let seoul = TimeZone(identifier: "Asia/Seoul") ?? .autoupdatingCurrent
+        return date.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: locale, calendar: locale.calendar, timeZone: seoul))
     }
 }
 

@@ -243,21 +243,13 @@ class FormerReceivedPromotionTest {
             listOf(7, 0, 0b0111110, "알람", AlarmPlayModes.VOICE_ONLY),
             listOf(promoted.hour, promoted.minute, promoted.repeatDaysMask, promoted.label, promoted.playMode),
         )
-        // 아직 서버에 없으면 새 알람으로, 이미 올라갔으면 바뀐 알람으로 올라간다.
-        assertEquals(AlarmSyncStates.LOCAL_ONLY, promoted.syncState)
-        assertEquals(
-            AlarmSyncStates.DIRTY,
-            converted().copy(remoteAlarmId = "server-1", syncState = AlarmSyncStates.SYNCED)
-                .promotedToCloneGreeting(greeting, nowMillis = 42L).syncState,
-        )
     }
 
     // ── 저장소 — 락 안에서 행을 다시 읽어 판정하고 쓴다(`AlarmRepository.settleFormerReceivedAlarm`) ──────────
 
     @Test
-    fun `저장소는 판정대로 올리고 서버가 준 칸은 지킨다`() = withRepository(currentUser = "user-1") { repository, dao ->
-        // 1단계 뒤 이미 서버에 올라간 행 — 올리면 바뀐 알람(DIRTY)으로 다시 올라가야 한다.
-        val uploaded = converted().copy(remoteAlarmId = "server-1", lastSyncedAtMillis = 9L, syncState = AlarmSyncStates.SYNCED)
+    fun `저장소는 판정대로 올린다`() = withRepository(currentUser = "user-1") { repository, dao ->
+        val uploaded = converted()
         dao.upsert(uploaded)
         val greeting = greeting("clone-a")
 
@@ -270,9 +262,6 @@ class FormerReceivedPromotionTest {
         assertEquals("clone-a", stored.voiceProfileId)
         assertEquals(STOCK_GREETING_CATEGORY, stored.bucketId)
         assertEquals(greeting.clips.map { it.cacheKey }, decodeBucketClipKeys(stored.bucketClipKeysJson))
-        assertEquals("server-1", stored.remoteAlarmId)
-        assertEquals(9L, stored.lastSyncedAtMillis)
-        assertEquals(AlarmSyncStates.DIRTY, stored.syncState)
     }
 
     @Test
@@ -383,10 +372,6 @@ class FormerReceivedPromotionTest {
         voiceRepeat = true,
         voiceVolumePercent = 100,
         ttsMessageId = null,
-        remoteAlarmId = null,
-        lastSyncedAtMillis = null,
-        syncState = AlarmSyncStates.LOCAL_ONLY,
-        origin = AlarmOrigins.LOCAL_OWNED,
         alarmVolumePercent = 100,
         alarmSoundUri = null,
         alarmSoundLabel = null,

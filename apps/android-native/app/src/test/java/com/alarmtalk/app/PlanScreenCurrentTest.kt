@@ -9,7 +9,7 @@ import org.junit.Test
  * 이용권 화면의 **'현재 이용권' 카드**(`planScreenCurrentOf`) — 현재 카드는 산 이용권(구독 응답의 `plan.key`)이고, 결제 버튼은
  * 무료 카드와 산 현재 카드에는 없다. 플러스를 무료로 쓰는 길은 스토어 무료 체험 하나이고, 체험도 스토어 구독이라 구독 응답에 실린다.
  *
- * iOS `PlanScreenCurrent.resolve` 가 같은 표를 본다.
+ * iOS 는 `BillingPanel` 안에서 같은 판정(산 등급 == 이 카드의 등급)을 바로 한다.
  */
 class PlanScreenCurrentTest {
 

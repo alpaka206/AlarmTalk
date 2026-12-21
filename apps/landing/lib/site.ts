@@ -1,4 +1,5 @@
-import { routing } from "@/i18n/routing";
+import type { Metadata } from "next";
+import { routing, type Locale } from "@/i18n/routing";
 
 const DEFAULT_SITE_URL = "https://alarm-talk.com";
 
@@ -49,20 +50,24 @@ export function localeUrl(locale: string, page = ""): string {
  * 사이트맵과 hreflang 에도 넣지 않는다 — noindex 페이지를 사이트맵·hreflang 으로 내밀면 Search Console 이
  * '제출했는데 noindex' 로 보고한다(2026-10-16).
  */
-export const KO_ONLY_PAGES: ReadonlySet<string> = new Set(["privacy", "terms"]);
+const KO_ONLY_PAGES: ReadonlySet<string> = new Set(["privacy", "terms"]);
 
 /** 그 페이지가 실제로 색인을 받는 로케일들. */
 export function indexedLocales(page = ""): readonly string[] {
   return KO_ONLY_PAGES.has(page) ? [routing.defaultLocale] : routing.locales;
 }
 
-/** hreflang(alternates.languages) 맵 — 색인하는 로케일 + x-default(ko). */
-export function languageAlternates(page = ""): Record<string, string> {
+/**
+ * hreflang(alternates.languages) 맵 — 색인하는 로케일 + x-default(ko).
+ * 메타데이터는 경로(`localePath`, 기본값), 사이트맵은 절대 URL(`localeUrl`)을 넘긴다.
+ */
+export function languageAlternates(
+  page = "",
+  toHref: (locale: string, page: string) => string = localePath,
+): Record<string, string> {
   return {
-    ...Object.fromEntries(
-      indexedLocales(page).map((l) => [l, localePath(l, page)]),
-    ),
-    "x-default": localePath(routing.defaultLocale, page),
+    ...Object.fromEntries(indexedLocales(page).map((l) => [l, toHref(l, page)])),
+    "x-default": toHref(routing.defaultLocale, page),
   };
 }
 
@@ -91,7 +96,8 @@ export const APP_STORE_LIVE = process.env.NEXT_PUBLIC_APP_STORE_LIVE !== "0";
  * OG·트위터 카드 이미지. `app/opengraph-image.png` 파일 규약은 `app/page.tsx` 한 곳에만 붙고
  * `[locale]`·`(ko)` 아래 라우트에는 상속되지 않는다(2026-09-15 빌드 산출물 실측: 그 페이지들에
  * og:image 가 0건). 그래서 메타데이터마다 명시한다. 파일 규약이 만드는 `/opengraph-image.png`
- * 라우트는 그대로 쓴다.
+ * 라우트는 그대로 쓴다. `alt` 는 `app/opengraph-image.alt.txt` 와 같은 문장이어야 한다(파일 규약이라
+ * 여기서 가져다 쓸 수 없다).
  */
 export const OG_IMAGES = [
   {
@@ -101,6 +107,49 @@ export const OG_IMAGES = [
     alt: "AlarmTalk: wake up to a voice you love",
   },
 ];
+
+/** og:locale 값. */
+export const OG_LOCALE: Record<Locale, string> = { ko: "ko_KR", en: "en_US", ja: "ja_JP" };
+
+/**
+ * 하위 페이지(요금·FAQ·문의·계정 삭제)의 메타데이터 — canonical·hreflang·OG·트위터 카드.
+ * 페이지 단위 `openGraph`·`twitter` 는 레이아웃 것을 통째로 갈아 끼우므로 매번 전부 싣는다.
+ * `twitter: false` 면 트위터 카드는 레이아웃 것을 그대로 물려받는다.
+ */
+export function pageMetadata({
+  locale,
+  page,
+  title,
+  description,
+  twitter = true,
+}: {
+  locale: Locale;
+  page: string;
+  title: string;
+  description: string;
+  twitter?: boolean;
+}): Metadata {
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: localePath(locale, page),
+      languages: languageAlternates(page),
+    },
+    openGraph: {
+      type: "website",
+      locale: OG_LOCALE[locale],
+      url: localeUrl(locale, page),
+      siteName: SITE_NAME,
+      title,
+      description,
+      images: OG_IMAGES,
+    },
+    ...(twitter
+      ? { twitter: { card: "summary_large_image" as const, title, description, images: OG_IMAGES } }
+      : {}),
+  };
+}
 
 export const ORGANIZATION = {
   name: "AlarmTalk",

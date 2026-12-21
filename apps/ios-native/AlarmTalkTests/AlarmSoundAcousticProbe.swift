@@ -153,7 +153,7 @@ final class AlarmSoundAcousticProbe: XCTestCase {
                 attributes: AlarmAttributes<AlarmTalkMetadata>(
                     presentation: AlarmPresentation(alert: alert),
                     metadata: AlarmTalkMetadata(label: "반복 확인"),
-                    tintColor: AlarmTalkTheme.primary
+                    tintColor: AlarmTalkPalette.dynamic.primary
                 ),
                 sound: .named(name)
             )
@@ -194,7 +194,7 @@ final class AlarmSoundAcousticProbe: XCTestCase {
         let attributes = AlarmAttributes<AlarmTalkMetadata>(
             presentation: AlarmPresentation(alert: alert),
             metadata: AlarmTalkMetadata(label: "음량 측정"),
-            tintColor: AlarmTalkTheme.primary
+            tintColor: AlarmTalkPalette.dynamic.primary
         )
         _ = try await AlarmManager.shared.schedule(
             id: id,

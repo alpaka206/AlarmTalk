@@ -232,7 +232,6 @@ enum UIPreviewSeed {
     static func markGatesPassed(userID: String) {
         let voiceStore = DefaultVoicePreferenceStore()
         voiceStore.markSkipped(userID: userID)
-        voiceStore.setDefaultVoiceId(userID: userID, voiceId: "preview-voice")
     }
 
     /// 화면을 채울 가짜 세션.
@@ -261,7 +260,7 @@ enum UIPreviewSeed {
     /// alert 이 뜨는가)이 흐려진다.
     static func makeRingSoonAlarm(
         inSeconds: Int,
-        nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        nowMillis: Int64 = Date().epochMillis
     ) -> LocalAlarmRecord {
         // ⚠ **다음 '분' 으로 올림한다.** AlarmKit 단발 알람은 `fireAtMillis` 가 아니라
         // **시:분** 으로 예약된다(`makeSchedule` 의 `.relative(.never)`). 지금과 같은 분에
@@ -290,7 +289,7 @@ enum UIPreviewSeed {
     }
 
     /// 알람 목록·헤드라인이 비어 보이지 않게 하는 표본 알람.
-    static func makeAlarms(nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> [LocalAlarmRecord] {
+    static func makeAlarms(nowMillis: Int64 = Date().epochMillis) -> [LocalAlarmRecord] {
         var morning = LocalAlarmRecord(
             id: LocalAlarmRecord.previewIDPrefix + "morning",
             label: "아침 알람",

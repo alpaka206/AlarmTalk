@@ -27,7 +27,7 @@ const CONSENT_TYPES = [
   'overseas_transfer',
 ] as const;
 
-export type ConsentType = (typeof CONSENT_TYPES)[number];
+type ConsentType = (typeof CONSENT_TYPES)[number];
 
 /** POST /user/consents 로 기록 가능한 유형 집합. */
 export const ALLOWED_CONSENT_TYPES = new Set<string>(CONSENT_TYPES);
@@ -198,7 +198,7 @@ export const CONSENT_MIN_POLICY_VERSION: Record<ConsentType, number> = {
   //   ⚠ 순서: 재동의를 낼 수 있는 앱은 문서 6 이상을 실은 앱뿐이다(`ACCEPTED_POLICY_VERSIONS`). 안드로이드는 34 미만을
   //   `minSupported` 로 막았고(#911). iOS 기기의 기록은 전부 5 이상이지만(첫 게재 2026-09-22) 기록 3·4 인 안드로이드
   //   계정이 옛 iOS 앱(문서 5)으로 로그인할 수는 있다 — 그래서 이 값은 iOS `minSupported` 를 문서 6 빌드(12)로 올린 뒤에
-  //   prod 에 낸다(`docs/qa/dev-test-handoff.md` 「다음 할 일」).
+  //   prod 에 냈다(2026-10-19, #918).
   privacy: 8,
   age14: 3,
   marketing: 3,
@@ -231,7 +231,7 @@ type LatestConsent = {
   /** [USAGE_EVENT_DETAIL_MIN_PRIVACY_VERSION] 이상 동의를 연속으로 충족하기 시작한 시각(그 유형 기준). */
   detailSinceMs: number | null;
 };
-export type LatestConsentMap = ReadonlyMap<string, LatestConsent>;
+type LatestConsentMap = ReadonlyMap<string, LatestConsent>;
 
 /** 정책 버전 문자열('1'…'4') → 정수. 파싱 불가/빈 값은 0 으로 떨어뜨려 재동의를 요구한다. */
 function parsePolicyVersion(raw: string): number {

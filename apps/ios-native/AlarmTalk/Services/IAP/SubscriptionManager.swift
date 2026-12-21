@@ -109,7 +109,7 @@ final class SubscriptionManager: ObservableObject {
     }
 
     /// 백엔드 confirm 이 `success: true` 로 응답한 직후 호출되는 훅.
-    /// AlarmTalkApp 이 기존 구독 fetch 경로(`SocialFeatureViewModel` 의
+    /// AlarmTalkApp 이 기존 구독 fetch 경로(`BillingViewModel` 의
     /// `GET /api/billing/subscription`)를 연결해 서버 구독 상태를 새로고침한다.
     var onServerEntitlementUpdated: (@MainActor () async -> Void)?
 
@@ -337,7 +337,7 @@ final class SubscriptionManager: ObservableObject {
         } catch {
             // 안드로이드 `r3misc_billing_purchase_failed` 와 같은 문장이다(스토어 이름만 다르다).
             return .failure(
-                reason: Self.userFacingPurchaseError(
+                reason: userFacingErrorMessage(
                     error,
                     fallback: String(localized: "App Store 결제에 실패했어요. 잠시 후 다시 시도해 주세요.")
                 )
@@ -408,7 +408,7 @@ final class SubscriptionManager: ObservableObject {
             }
             // 에러 메시지는 RestoreResult 로만 노출한다(호출자가 토스트로 안내).
             return .failure(
-                reason: Self.userFacingPurchaseError(
+                reason: userFacingErrorMessage(
                     error,
                     fallback: String(localized: "이전 구매를 복원하지 못했어요. 잠시 후 다시 시도해 주세요.")
                 )
@@ -518,14 +518,14 @@ final class SubscriptionManager: ObservableObject {
     /// 알람은 옛 스냅샷을 읽어 기본 톤으로 강등**된다. 예약 시점 게이트는 StoreKit 을
     /// 직접 못 보므로 이 캐시가 그 경로의 유일한 근거다.
     private func persistStoreEntitlement(until: Date?) {
-        let entitled = currentTier.meetsOrExceeds(.personal)
+        let entitled = currentTier.isPaid
         // 문이 계정·토큰 에폭을 본다 — 여기서 계정을 다시 읽지 않는다.
         // 결과를 **일부러 버린다**: 이 함수의 마지막 문장이고 뒤따르는 상태 발행이 없다.
         // 거절은 '그 사이 세션이 바뀌었다' 는 뜻이라 그대로 두는 것이 맞다.
         _ = EntitlementWriter().writeNow("storekit tier") {
             $0.storePlanKey = entitled ? currentTier.rawValue : nil
             $0.storeEntitlementUntilMillis =
-                entitled ? until.map { Int64($0.timeIntervalSince1970 * 1000) } : nil
+                entitled ? until.map { $0.epochMillis } : nil
         }
     }
 
@@ -608,7 +608,7 @@ final class SubscriptionManager: ObservableObject {
             if let expires = transaction.expirationDate, expires > (scan.latestExpiry ?? .distantPast) {
                 scan.latestExpiry = expires
             }
-            if plan.planTier.tierOrder > scan.tier.tierOrder { scan.tier = plan.planTier }
+            if plan.planTier.isPaid { scan.tier = .personal }
         }
         return scan
     }
@@ -631,12 +631,12 @@ final class SubscriptionManager: ObservableObject {
         guard order == persistGeneration else { return }
         // 임자 미상만 있으면 아무것도 확정하지 않는다(인스턴스 경로와 같은 규칙).
         if scan.productIDs.isEmpty && scan.hasUnattributed { return }
-        let entitled = scan.tier.meetsOrExceeds(.personal)
+        let entitled = scan.tier.isPaid
         // 위와 같은 이유로 결과를 **일부러 버린다** — 함수의 마지막 문장이다.
         _ = writer.write(accessTicket, "storekit revalidate") {
             $0.storePlanKey = entitled ? scan.tier.rawValue : nil
             $0.storeEntitlementUntilMillis =
-                entitled ? scan.latestExpiry.map { Int64($0.timeIntervalSince1970 * 1000) } : nil
+                entitled ? scan.latestExpiry.map { $0.epochMillis } : nil
         }
     }
 
@@ -823,10 +823,6 @@ final class SubscriptionManager: ObservableObject {
     //   지침 3.1.1 두 번째 반려로 서버·두 앱에서 없앴다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
     //   남은 상품은 전부 자동 갱신 구독이라 구매·리스너·재전송 세 경로 모두 확정 여부와 무관하게
     //   끝낸다 — 안 끝내면 스토어가 계속 되돌려 준다. 모르는 상품(옛 선물 트랜잭션)도 끝낸다.
-
-    nonisolated static func userFacingPurchaseError(_ error: Error, fallback: String) -> String {
-        userFacingErrorMessage(error, fallback: fallback)
-    }
 }
 
 /// `SubscriptionManager.purchase(_:)` 가 호출자에게 돌려주는 결과 종류.

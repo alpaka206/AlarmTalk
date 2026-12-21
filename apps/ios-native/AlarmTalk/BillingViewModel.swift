@@ -1,0 +1,734 @@
+import Foundation
+
+@MainActor
+final class BillingViewModel: ObservableObject {
+    @Published var subscription: BillingSubscriptionResponse?
+    /// **사용자가 시작한 쓰기**(해지) 전용.
+    /// 화면이 이 값으로 버튼을 잠근다.
+    @Published var isBusy = false
+
+    /// **자동 새로고침 전용**(화면 진입·전경 복귀·푸시). 버튼을 잠그지 않는다.
+    ///
+    /// ⚠ **`isBusy` 하나로 되돌리지 말 것.** 예전에는 읽기 새로고침도 `isBusy` 를 올렸고,
+    /// 쓰기 액션은 전부 `guard !isBusy else { return }` 로 **조용히** 물러섰다. 그래서
+    /// 패널에 들어가자마자 누른 버튼이 아무 일도 안 하는 것처럼 보였다(2026-08-10 사용자
+    /// 보고 "버튼 눌렀는데 바로바로 작동 안 될 때가 있다"). 특히 확인 알럿의 버튼은
+    /// `.disabled` 로 막을 수 없어 **알럿만 닫히고 끝났다.**
+    /// 안드로이드가 같은 문제를 먼저 겪고 갈라 두었다 —
+    /// `ui/main/MainViewModelBillingActions.kt` 의 `billingRefreshing` vs `billingBusy`.
+    @Published private(set) var isRefreshing = false
+
+    /// 마지막 이용권 새로고침(`refreshAll`)이 **실패했으면** 그 이유 — 이용권 화면이 들어올 때 위쪽 토스트로 띄운다
+    /// (안드로이드 `refreshBillingData(showMessage = true)` 의 `msg_gb_billing_info_load_failed` 와 같은 문장).
+    /// 갱신을 받아들일 때 비우고, 그 회차의 구독 조회가 실패하면 그 이유를 적는다. 밀려난 회차는 적지 않는다.
+    @Published private(set) var refreshFailureMessage: String?
+
+    /// 마지막 `refreshAll` 이 **권한 판단에 필요한 것을 모두** 받아왔는가
+    /// (구독 + `/auth/me` 의 plan). 하나라도 실패하면 false.
+    ///
+    /// ⚠ 왜 필요한가 — `refreshAll` 은 갈래마다 따로 실패를 삼킨다. 그래서 새 응답과
+    /// **옛 값**이 한 스냅샷에 섞일 수 있고, 그 상태로 강등을 돌리면 **지금 유료인 사용자의
+    /// 목소리 알람이 톤으로 바뀐다**(2026-08-18 Codex #697 P1). 파괴적 판단은 이 값이 true 일 때만.
+    ///
+    /// `@Published` 다 — 배너 광고 판정(`BannerAdGate.shows`)이 '이번 실행에 서버 답을 받았는가' 로 읽는다. `subscription` 은
+    /// 디스크에서 되살린 지난 답일 수 있어 그 신호가 못 된다.
+    @Published private(set) var entitlementSnapshotComplete = false
+
+    /// 해지 한 번의 결과 — 이용권 화면이 위쪽 토스트·알럿으로 그린다(안드로이드 `cancelSubscription` 의 `message`·
+    /// `billingPlayManageUrl`). 예전에는 결과를 `statusMessage`(2026-11-23 삭제)에만 적었는데 그 값을 그리는 화면이 없어, 해지가 됐는지
+    /// 안 됐는지 화면이 아무 말도 하지 않았다.
+    enum CancelOutcome: Equatable {
+        /// 서버가 해지했다 — 그 안내 문장.
+        case canceled(String)
+        /// 해지하지 못했다 — 그 이유.
+        case failed(String)
+        /// App Store 결제라 서버가 끊을 수 없다(`STORE_CANCEL_UNSUPPORTED`, 무변경) — 시스템 구독 관리 시트로 보낸다.
+        case appStoreManagementRequired
+        /// Google Play 해지 호출이 실패했다(`PLAY_CANCEL_FAILED`·`PLAY_REVOKE_FAILED`, 무변경) — Google Play 에서 직접 해지하게 한다.
+        case playManagementRequired
+        /// 다른 해지가 돌고 있어 이번 요청은 보내지 않았다.
+        case skipped
+    }
+
+    private let api: AlarmTalkAPI
+    private let accessSnapshotStore: AccessSnapshotStore
+    /// 권한 스냅샷에 쓰는 **유일한 문**.
+    private let entitlementWriter = EntitlementWriter()
+    private var activeUserID: String?
+    /**
+     * `/auth/me` 가 굴려 준 토큰을 세션 주인에게 건넨다(2026-09-01 리뷰).
+     *
+     * ⚠ 배경 `plan_changed` 경로는 `refreshAll` **하나만** 돈다. 여기서 새 토큰을 버리면
+     * 그 기기는 전경에서 `AuthViewModel.refreshUser` 를 돌 때까지 옛 토큰을 들고 있다가
+     * **수명이 다하는 날 조용히 만료된다** — 그 뒤 푸시 정합화는 401 만 받는다.
+     *
+     * **토큰만 넘긴다.** 프로필까지 넘기면 그 사이 전경에서 바꾼 계정 설정(지역·사주)을 옛 값으로
+     * 되돌린다(안드로이드 `PlanChangeSyncWorker` 가 같은 이유로 토큰만 쓴다).
+     * 계정이 바뀌었을 수 있으므로 **누구의 토큰인지**, 그리고 **어느 토큰에서 굴러왔는지**
+     * (`from`)를 함께 넘겨 받는 쪽이 대조한다. 같은 계정으로 로그아웃→재로그인하면 토큰
+     * 세대가 바뀌는데, 계정 id 만 보면 **그 사이 발급된 새 로그인 토큰을 옛 것으로 덮는다.**
+     */
+    var onRolledToken: ((_ userID: String, _ from: String, _ to: String) -> Void)?
+
+    /**
+     * `/auth/me` 가 준 **지금 plan** 을 세션 주인에게 건넨다(2026-09-01 리뷰).
+     *
+     * ⚠ 이 갱신은 plan 을 `AccessSnapshotStore` 에만 적었는데, 화면 게이트들은
+     * `auth.session.user.plan` 을 본다. 그래서 다른 기기에서 결제해 서버가 구독을 만들고
+     * `users.plan` 을 올려도, **세션은 free 그대로**라 판정기의
+     * '아는 free 우선' 규칙이 방금 받은 활성 구독을 덮어 목소리·편집기가 잠긴 채 남는다.
+     * (그 규칙 자체는 보류를 잡기 위해 필요하다 — 고칠 것은 **plan 의 신선도**다.)
+     *
+     * **plan 만 넘긴다.** 프로필 전체를 넘기면 전경에서 방금 바꾼 계정 설정(지역·사주)이 되돌아간다.
+     *
+     * 마지막 인자는 그 요청을 보내기 **직전에** `beginAccountRequest` 로 받은 표다 — 받는 쪽이
+     * 다른 계정 응답과 순번으로 갈라, 늦게 도착한 옛 답이 새 답을 덮지 않게 한다.
+     */
+    var onFreshPlan: ((
+        _ userID: String,
+        _ from: String,
+        _ plan: String,
+        _ request: AuthViewModel.AccountRequest?
+    ) -> Void)?
+
+    /// 세션 주인에게서 계정 요청 표(순번)를 받는다 — `/auth/me`·결제 전 조회를 보내기
+    /// **직전에** 부른다(`AuthViewModel.beginAccountRequest`). 없으면(테스트) 표 없이 넘긴다.
+    var beginAccountRequest: (() -> AuthViewModel.AccountRequest?)?
+
+    /// 이 표의 plan 답을 권한 스냅샷에 써도 되는가(`AuthViewModel.isPlanAnswerCurrent`) — 세션이 옛 답으로
+    /// 거절한 plan 을 스냅샷에만 남기지 않게(Codex #803). 없으면(테스트) 쓴다.
+    var isPlanAnswerCurrent: ((AuthViewModel.AccountRequest?) -> Bool)?
+
+    // `isCurrentSessionToken` 은 없앴다 — `EntitlementWriter` 가 그 판단을 갖는다(2026-09-02).
+    /// 갱신 세대. **같은 계정 안에서도 나중에 시작한 갱신이 이긴다**(2026-09-01 리뷰).
+    ///
+    /// ⚠ `force: true`(plan_changed) 는 `isRefreshing` 을 건너뛰므로 평소 갱신과 **동시에**
+    /// 돈다. 계정 가드만으로는 둘 다 통과하니, 먼저 시작해 옛 유료 plan 을 들고 있던 쪽이
+    /// 늦게 끝나면 방금 쓴 `free` 를 덮고 스냅샷을 '확정' 으로까지 표시한다 — 강등 정합화가
+    /// 그 한 번의 경합으로 무효가 된다.
+    private var refreshGeneration = 0
+    /// 성공한 구매 전 조회보다 먼저 시작한 구독 읽기는 plan/구독을 되돌릴 수 없다.
+    /// 전체 갱신의 세대와 분리해 isRefreshing의 완료 소유권을 빼앗지 않는다.
+    private var billingPreflightRevision = 0
+    /// 화면 진입 갱신(`refreshOnEntry`)의 신선도 창 — 규칙은 `EntryRefreshFreshness`.
+    private var entryFreshness = EntryRefreshFreshness()
+    /// 신선도 창이 보는 지금(진입 번호·시각). 테스트가 바꿔 끼운다.
+    var entryRefreshClock: EntryRefreshClock = { (AppEntrySignal.shared.counter.entry, Date()) }
+
+    init(
+        api: AlarmTalkAPI = .shared,
+        accessSnapshotStore: AccessSnapshotStore = AccessSnapshotStore()
+    ) {
+        self.api = api
+        self.accessSnapshotStore = accessSnapshotStore
+    }
+
+    func restoreAccessSnapshot(session: AuthSession?) {
+        guard let userID = session?.user.id.nilIfBlank else {
+            clearUserScopedRemoteState()
+            return
+        }
+        let snapshot = accessSnapshotStore.read(userID: userID)
+        clearUserScopedRemoteState()
+        activeUserID = userID
+        subscription = snapshot.subscriptionResponse
+    }
+
+    func clearUserScopedRemoteState() {
+        // 권한 스냅샷의 완결성도 함께 내린다 — 빈 상태를 근거로 강등하면 안 된다.
+        entitlementSnapshotComplete = false
+        entryFreshness.reset()
+        activeUserID = nil
+        subscription = nil
+        refreshFailureMessage = nil
+    }
+
+    /// **화면 진입 갱신** — 같은 계정의 완결된 갱신이 같은 앱 진입 안에서 60초 안에 있었으면
+    /// 다시 받지 않는다(`EntryRefreshFreshness`, 규칙은 `docs/spec/plan-gates.md` §4).
+    ///
+    /// ⚠ **쓰기 뒤·푸시에서는 부르지 말 것** — 방금 바뀐 것을 창이 가린다. 그 자리는
+    ///   `refreshAll(session:force: true)` 다.
+    func refreshOnEntry(session: AuthSession?) async {
+        if session?.token != nil, let userID = session?.user.id.nilIfBlank {
+            let clock = entryRefreshClock()
+            if entryFreshness.isFresh(userID: userID, entry: clock.entry, now: clock.now) { return }
+        }
+        await refreshAll(session: session)
+    }
+
+    func refreshAll(session: AuthSession?, force: Bool = false) async {
+        guard let token = session?.token,
+              let userID = session?.user.id.nilIfBlank else {
+            clearUserScopedRemoteState()
+            return
+        }
+        activeUserID = userID
+        // 읽기 전용이라 `isRefreshing` 만 본다 — 사용자의 쓰기 액션을 막지 않는다.
+        guard force || !isRefreshing else { return }
+        // ⚠ **세대는 통과한 뒤에 올린다**(2026-09-01 리뷰 2차 정정). 위 가드 **앞**에서
+        // 올리면, 곧바로 돌아갈 화면 갱신이 진행 중인 `force`(plan_changed) 갱신의 세대를
+        // 무효로 만들어 놓고 **대체를 시작하지도 않는다** — 강등 정합화가 통째로 사라지고
+        // `entitlementSnapshotComplete` 는 옛 true 로 남아 클론 오디오가 예약된 채 있는다.
+        refreshGeneration &+= 1
+        let generation = refreshGeneration
+        // ⚠ **새 갱신을 받아들이는 순간 '확정' 을 내린다**(2026-09-01 리뷰). 안 내리면 앞
+        // 세대가 남긴 true 가 그대로 서 있어, 밀려난 갱신을 기다리던 푸시 콜백이 그 값을
+        // 보고 **부분만 갱신된 스냅샷으로 AlarmKit 정합화를 돌린다.** 이 갱신이 끝나면
+        // 아래에서 다시 세운다.
+        entitlementSnapshotComplete = false
+        // 신선도 창도 같은 이유로 비운다 — 이 갱신이 끝까지 성공해야 다시 열린다.
+        entryFreshness.reset()
+        // ⚠ **창에 적을 진입·시각은 지금(보내기 전) 잡는다**(코덱스 #823). 응답이 백그라운드를
+        //   건너 다음 진입에 도착했을 때 완료 시점의 진입 번호를 적으면, 떠나 있는 동안 다른
+        //   기기에서 바뀐 것을 돌아와서 1분 동안 못 받는다.
+        let admitted = entryRefreshClock()
+        // 이 회차의 결과로 다시 적는다 — 앞 회차의 실패가 이번 진입의 안내로 남지 않게.
+        refreshFailureMessage = nil
+        if !isRefreshing { isRefreshing = true }
+        // ⚠ **내린는 것은 '지금 세대' 뿐이다**(2026-09-01 리뷰 3차 정정). 세운 사람이
+        // 내리게 하면, 밀려난 갱신이 세대 가드에서 돌아가면서 **진행 중인 `force` 갱신의
+        // 깃발을 대신 내린다** — 그 틈에 들어온 화면 갱신이 admission 을 통과해 세대를 또
+        // 올리고 `force` 를 무효로 만든다. 반대로 '세운 사람만' 으로 두면 이번엔 아무도
+        // 못 내려 깃발이 영영 켜진 채 남는다(밀려난 쪽은 소유자인데 내리지 않으므로).
+        // 그래서 **소유권을 세대로** 본다: 마지막에 시작한 갱신이 끝날 때 내린다.
+        defer {
+            if generation == refreshGeneration { isRefreshing = false }
+        }
+
+        /// 이용권 화면 안내(`refreshFailureMessage`)에 쓸 구독 조회 실패의 이유 — 라벨 없이 안드로이드와 같은 문장이다.
+        var firstFailure: String?
+        // 권한 스냅샷은 **문 하나로만** 쓴다. 표는 요청 전에 뜨고, rolling refresh 로 토큰이
+        // 굴러가면 **우리가 굴린 것**이므로 표도 함께 옮긴다(안 옮기면 그 뒤 쓰기가 전부 거절된다 —
+        // 30차에 실제로 그렇게 `entitlementSnapshotComplete` 가 영영 안 섰다).
+        guard var accessTicket = entitlementWriter.ticket(),
+              accessTicket.userID == userID, accessTicket.token == token else { return }
+
+        var entitlementOK = false
+        // ⚠ **두 조회(구독·`/auth/me`)를 한꺼번에 보낸다**(2026-09-29 효율 감사 M7). 서로의 결과를
+        //   입력으로 쓰지 않는데 예전에는 **차례로** 기다렸다 — 목소리 탭·이용권·`plan_changed` 가 모두
+        //   이 갱신을 기다린다.
+        //   **보내는 것만 한꺼번이고, 받은 것을 쓰는 순서와 가드는 그대로다**(구독 → plan·토큰). 그래서:
+        //   - 결제 전 조회 수위(`preflightRevision`)와 계정 요청 표(`accountRequest`)는 **보내기 전에**
+        //     뜬다 — 구독 읽기와 `/auth/me` 가 지금 출발하므로, 그 뒤에 성공한 결제 전 조회·뒤에 보낸
+        //     계정 요청의 답을 이 회차가 되돌리지 못한다.
+        //   - 앞 단계의 가드에서 물러나면 떠 있던 나머지는 취소되고 답은 쓰지 않는다.
+        //   - 구독 조회가 실패하면 `/auth/me` 의 답은 **세션의 plan 으로만** 쓴다(아래 `catch` — 나간
+        //     요청의 결과를 버리지 않는다). 권한 스냅샷에는 쓰지 않고(예전과 같다) 토큰도 굴리지 않는다
+        //     — 무상태 JWT 라 지금 토큰이 그대로 유효하다(`docs/spec/session-and-auth.md`).
+        let preflightRevision = billingPreflightRevision
+        let accountRequest = beginAccountRequest?()
+        async let subscriptionFetch = api.getSubscription(token: token)
+        async let meFetch = api.me(token: token)
+        do {
+            let resolvedSubscription = try await subscriptionFetch
+            guard activeUserID == userID, generation == refreshGeneration else { return }
+            // 남은 구독 행보다 먼저 보는 값이라 구독과 **같이** 적어 둔다(보류 판정의 근거).
+            //
+            // ⚠ **요청 전에 잡아 둔 세션의 plan 을 쓰지 말 것**(2026-08-31 리뷰).
+            // 배경 `onPlanChanged` 경로는 `refreshAll` 만 부르고 사용자를 다시 읽지 않는다 —
+            // 결제 보류에 들어가면 구독 행은 남는데, 여기에 **옛 유료 plan** 이 적히면
+            // 판정기가 유료라고 답해 클론 오디오가 계속 예약된다. 서버에서 지금 값을 받아 적는다.
+            //
+            // ⚠ **그러니 실패도 `try?` 로 삼키면 안 된다**(2026-09-01 리뷰). 삼키고 옛
+            // `session.user.plan` 로 때우면 보류 직전의 **유료** 값이 스냅샷에 다시 박히는데,
+            // 아래에서 `entitlementSnapshotComplete` 까지 true 가 되어 그 값이 '확정' 으로
+            // 읽힌다 — 정합화가 하필 그 한 번의 네트워크 실패 때문에 클론 오디오를 그대로
+            // 예약된 채 남긴다. 못 받았으면 **적지 않고**(마지막으로 확인된 값을 남긴다)
+            // 스냅샷을 미완으로 표시해 다음 갱신을 기다린다.
+            var freshPlan: String?
+            var planOK = false
+            var rolledToken: String?
+            // 표(`accountRequest`)는 위에서 **보내기 전에** 떴다 — 늦게 도착한 옛 답이 새 답을 덮지
+            // 않게(`onFreshPlan`).
+            do {
+                let me = try await meFetch
+                freshPlan = me.user.plan
+                planOK = true
+                rolledToken = me.token?.nilIfBlank
+            } catch {
+                // 이용권 화면의 안내(`refreshFailureMessage`)는 구독 조회가 실패했을 때만이다 — 구독은 받았으니 화면은 맞다
+                // (안드로이드 `refreshBillingData` 는 구독 하나만 받는다).
+            }
+            // ⚠ **await 뒤에는 다시 본다**(2026-08-31 리뷰 2차). 위 가드를 통과한 뒤 이
+            // 요청에서 멈춰 있는 사이 로그아웃·계정 전환이 일어날 수 있다 — 그대로 쓰면
+            // A 의 태스크가 **지워진 A 의 스냅샷을 되살리고** A 의 구독을 B 의 화면에
+            // 올린다(B 의 새로고침은 A 가 `isRefreshing` 을 쥐고 있어 일찍 반환했을 수도 있다).
+            guard activeUserID == userID, generation == refreshGeneration,
+                  preflightRevision == billingPreflightRevision else { return }
+            // rolling refresh — **세대 가드를 통과한 뒤에** 넘긴다(2026-09-01 리뷰).
+            // 앞에서 넘기면 밀려난 갱신이 굴린 토큰까지 세션에 박힌다.
+            // ⚠ **plan 을 토큰 회전보다 먼저 적용한다**(2026-09-01 리뷰). 둘 다 출처 토큰을
+            // 에폭 가드로 쓰는데, 토큰을 먼저 굴리면 그 뒤 `applyFreshPlan` 의
+            // `current.token == previous` 가 **항상 거짓**이 되어 plan 이 영영 반영되지 않는다
+            // (27차에 넣은 에폭 가드가 26차 수정을 통째로 무력화하고 있었다).
+            if let freshPlan { onFreshPlan?(userID, token, freshPlan, accountRequest) }
+            if let rolledToken, rolledToken != token {
+                onRolledToken?(userID, token, rolledToken)
+                // 우리가 굴렸으니 표도 옮긴다 — 안 옮기면 이후 쓰기가 전부 거절된다.
+                //
+                // ⚠ **계정 id 만 보고 받으면 안 된다**(2026-09-02 리뷰). `onRolledToken` 은
+                //   출처 토큰을 에폭으로 쓰는 CAS 라, 그 사이 **같은 계정으로 재로그인**하면
+                //   회전은 거절된다 — 그런데 id 는 같으므로 여기서 새 세션의 표를 덥석 받게
+                //   되고, 옛 요청이 그 표로 구독·plan 을 새 세션에 발행한다.
+                //   `isRefreshing` 때문에 새 세션의 갱신이 건너뛰어졌으면 그 옛 값이 그대로
+                //   남아, 무료면 되돌릴 수 없는 강등이·유료면 남은 접근이 된다.
+                //
+                //   받는 조건은 **우리가 굴린 바로 그 토큰**일 때 하나다. 아니면 회전이
+                //   우리 것이 아니었다는 뜻이므로 이 회차를 통째로 버린다.
+                guard let moved = entitlementWriter.ticket(),
+                      moved.userID == userID,
+                      moved.token == rolledToken
+                else { return }
+                accessTicket = moved
+            }
+            let subscriptionWrite = entitlementWriter.write(accessTicket, "subscription") {
+                $0.subscriptionResponse = resolvedSubscription
+            }
+            guard subscriptionWrite == .applied else { return }
+            subscription = resolvedSubscription
+            // ⚠ **세션이 옛 답으로 거절한 plan 은 스냅샷에도 쓰지 않는다**(Codex #803) — 더 나중에 보낸 계정
+            // 요청의 답이 이미 반영됐으면(`isPlanAnswerCurrent`) 이 plan 은 옛 것이다.
+            if let freshPlan, isPlanAnswerCurrent?(accountRequest) ?? true {
+                // ⚠ 위 두 쓰기와 **같은 규칙**이다 — 문이 거절하면 그 뒤도 전부 옛 세션의
+                // 것이므로 반영하지 않는다(2026-09-02 리뷰). 결과를 버리면 구독은 새 값인데
+                // plan 만 옛 값인 **반쪽 스냅샷**이 남는다.
+                let planWrite = entitlementWriter.write(accessTicket, "auth/me plan") {
+                    $0.userPlan = freshPlan
+                }
+                guard planWrite == .applied else { return }
+                // ⚠ **서버가 무료를 확정하면 캐시된 StoreKit 신호도 끊는다**(2026-09-01 리뷰,
+                // 안드로이드 `PlanChangeSyncWorker` 와 같은 규칙). 기간 중 환불·회수는
+                // `plan_changed` 로 오는데 배경 경로는 이 갱신 하나만 돈다 — 캐시에 남은
+                // **원래 만료 시각**이 판정 1단이라, 그걸 안 끊으면 그 시각까지 클론 오디오가
+                // 계속 예약된다. 판정은 **스토어 신호를 빼고**(빼지 않으면 지우려는 그
+                // 상황에서만 조건이 거짓이 된다) 서버가 준 값만으로 한다.
+                // ⚠ **여기서 스토어 캐시를 지우지 않는다**(2026-09-01 리뷰 3차 정정).
+                // 29차에는 무조건, 30차에는 `force` 일 때 지웠는데 **둘 다 틀렸다** —
+                // `force` 는 '서버가 강등을 확정했다' 가 아니다: 해지,
+                // 구매 성공·복원, 목소리 삭제가 전부 `force: true` 로 이 갱신을
+                // 부른다. 그때 StoreKit 은 갱신을 확인했는데 서버가 아직 옛 free 이면
+                // **살아 있는 신호를 지워 돈 내는 사용자를 강등한다.**
+                //
+                // 캐시가 낡았는지 아는 유일한 권위는 **StoreKit 자신**이다. 그래서 지우는 대신
+                // `plan_changed` 경로가 `refreshPurchasedProducts()` 를 다시 돌린다 —
+                // 환불·회수된 트랜잭션은 `currentEntitlements` 에서 빠지므로 그 재계산이
+                // 캐시를 정확히 끊고, 살아 있으면 그대로 둔다(`PushNotificationCoordinator`).
+            }
+            entitlementOK = planOK
+        } catch {
+            firstFailure = Self.refreshFailureText(error)
+            // ⚠ **`/auth/me` 는 이미 나갔다 — 그 답(plan)을 세션에 넘긴다**(코덱스 #827). 두 조회를
+            //   한꺼번에 보내므로 구독이 실패해도 계정 요청은 표와 함께 실제로 나갔다 — 나간 요청의 결과를
+            //   버리지 않는다(`onFreshPlan`). 구독을 못 받았으니 **권한 스냅샷에는 쓰지 않는다**(예전과 같다 —
+            //   반쪽 스냅샷 금지). 토큰도 굴리지 않는다 — 무상태 JWT 라 지금 토큰이 그대로 유효하다
+            //   (`docs/spec/session-and-auth.md`).
+            let answeredPlan = (try? await meFetch)?.user.plan
+            // 위 정상 갈래와 같은 가드 — 밀려난 갱신·바뀐 계정·그 뒤에 성공한 결제 전 조회면 적지 않는다.
+            if let answeredPlan, activeUserID == userID, generation == refreshGeneration,
+               preflightRevision == billingPreflightRevision {
+                onFreshPlan?(userID, token, answeredPlan, accountRequest)
+            }
+        }
+
+        guard activeUserID == userID, generation == refreshGeneration else { return }
+        entitlementSnapshotComplete = entitlementOK
+        if entitlementSnapshotComplete {
+            entryFreshness.record(.init(userID: userID, entry: admitted.entry, at: admitted.now))
+        }
+        // 취소된 회차(화면을 떠났다)는 실패가 아니다 — 안내하지 않는다.
+        refreshFailureMessage = Task.isCancelled ? nil : firstFailure
+    }
+
+    /// 이용권 새로고침 실패의 안내 문장 — 안드로이드 `refreshBillingData` 의 `userFacingError(…, msg_gb_billing_info_load_failed)` 와 같다.
+    nonisolated static func refreshFailureText(_ error: Error) -> String {
+        userFacingErrorMessage(error, fallback: String(localized: "이용권 정보를 불러오지 못했어요"))
+    }
+
+    /// 구독 정보만 조용히 재조회. Apple IAP confirm 이 `success: true` 로 끝난 직후
+    /// `SubscriptionManager.onServerEntitlementUpdated` 훅이 호출한다.
+    /// 기존 `refreshAll` 의 구독 fetch 경로(`GET /api/billing/subscription`) 를
+    /// 그대로 재사용하며, 실패는 조용히 무시 — 다음 refreshAll 에서 catch-up 된다.
+    /// - Returns: **응답을 실제로 받아 반영했는가.** 배경 갱신은 결과를 무시해도 된다.
+    ///   구매는 `refreshSubscriptionForPurchase`에서 응답 자체를 받아 판단한다.
+    /// - Parameter refreshStoreState: 서버가 **스토어에 직접 물어** 갱신 상태를 최신화할지.
+    ///   ⚠ **결제 직전 preflight 에서만 켠다** — 배경 갱신이 켜면 스토어가 느릴 때 DB 에
+    ///   이미 있는 답까지 같이 늦어지고, 그 사이 울림 게이트가 낡은 로컬 값으로 돈다.
+    @discardableResult
+    func refreshSubscriptionSilently(
+        session: AuthSession?,
+        refreshStoreState: Bool = false
+    ) async -> Bool {
+        await refreshAndPersistSubscription(session: session, refreshStoreState: refreshStoreState) != nil
+    }
+
+    /// 호출자가 공용 캐시를 다시 읽지 않고 이번 응답으로 구매를 판단하게 한다.
+    func refreshSubscriptionForPurchase(session: AuthSession?) async -> BillingSubscriptionResponse? {
+        await refreshAndPersistSubscription(session: session, refreshStoreState: true)
+    }
+
+    private func refreshAndPersistSubscription(
+        session: AuthSession?,
+        refreshStoreState: Bool
+    ) async -> BillingSubscriptionResponse? {
+        guard let token = session?.token,
+              let userID = session?.user.id.nilIfBlank else {
+            return nil
+        }
+        activeUserID = userID
+        // ⚠ **여기서는 세대를 올리지 않는다 — 잡아 두기만 한다.** 이 갱신은 구독 하나만
+        // 쓰는 좁은 경로라, 올리면 더 넓은 `refreshAll`(plan·확정 표시까지 쓴다)이
+        // 진행 중일 때 그걸 무효로 만든다. 나중에 시작한 전체 갱신은 이 결과를 버리게 한다.
+        // 성공한 preflight의 역방향 보호는 별도 billingPreflightRevision으로 처리한다.
+        let generation = refreshGeneration
+        let preflightRevision = billingPreflightRevision
+        guard let accessTicket = entitlementWriter.ticket(),
+              accessTicket.userID == userID, accessTicket.token == token else {
+            return nil
+        }
+        // 표는 보내기 전에 뜬다 — 이 응답의 `user_plan` 도 세션의 plan 을 바꾼다.
+        let accountRequest = beginAccountRequest?()
+        do {
+            let nextSubscription = try await api.getSubscription(
+                token: token,
+                refreshStoreState: refreshStoreState
+            )
+            // 구버전 서버·취소된 요청으로 반쪽 스냅샷을 남기거나 결제를 열지 않는다.
+            guard !Task.isCancelled,
+                  !refreshStoreState || (nextSubscription.userPlan != nil &&
+                    nextSubscription.storeRenewalProviders != nil) else { return nil }
+            // 여기도 같은 경합을 탄다 — 늦게 끝난 옛 응답이 방금 받은 것을 덮는다.
+            guard activeUserID == userID, generation == refreshGeneration,
+                  preflightRevision == billingPreflightRevision else { return nil }
+            // 더 나중에 보낸 계정 요청의 답이 이미 반영됐으면 이 plan 은 옛 것이다 — 구독만 쓴다(Codex #803).
+            let planCurrent = isPlanAnswerCurrent?(accountRequest) ?? true
+            let silentWrite = entitlementWriter.write(accessTicket, "silent subscription") {
+                $0.subscriptionResponse = nextSubscription
+                // plan 은 받아 온 회차에만 적는다(`user_plan` 은 결제 전 조회에서만 온다).
+                if let plan = nextSubscription.userPlan, planCurrent {
+                    $0.userPlan = plan
+                }
+            }
+            guard silentWrite == .applied else { return nil }
+            if refreshStoreState { billingPreflightRevision &+= 1 }
+            subscription = nextSubscription
+            if let plan = nextSubscription.userPlan {
+                onFreshPlan?(userID, token, plan, accountRequest)
+            }
+            return nextSubscription
+        } catch {
+            // 백그라운드 새로고침 실패는 사용자에게 노출하지 않는다.
+            return nil
+        }
+    }
+
+    /// **쓰기·푸시 뒤 이용권 + plan 을 받는다 — `/auth/me` 는 대개 한 번**(스펙 plan-gates §4).
+    ///
+    /// 끝까지 가면 `refreshAll` 의 `/auth/me` 가 plan·토큰을 이미 세션에 넣었다
+    /// (`onFreshPlan`·`onRolledToken`) — 옆에서 사용자 새로고침을 또 부르지 않는다. 못 갔으면
+    /// (구독 조회가 실패해 권한 스냅샷을 채우지 못했거나 — 그때 `/auth/me` 의 답은 세션의
+    /// plan 에만 들어간다 — 그 사이 토큰이 굴러 plan 을 버렸다) 그때만 사용자 새로고침을 한 번 더
+    /// 부른다. 그쪽은 토큰이 굴러도 plan 을 반영한다(`AuthViewModel.refreshUserApplyingToken`).
+    ///
+    /// ⚠ **"확정 성공이면 `onServerEntitlementUpdated` 가 이미 사용자를 읽었다" 에 기대지 말 것**
+    ///   (코덱스 #823 3차). 그 훅은 확정할 트랜잭션이 있을 때만 불린다 — 만료 뒤의 구독 관리 시트
+    ///   닫힘이나 '복원할 구매 없음' 에서는 안 불린다.
+    func refreshAllThenUserIfIncomplete(auth: AuthViewModel) async {
+        await refreshAll(session: auth.session, force: true)
+        if !entitlementSnapshotComplete {
+            await auth.refreshUser()
+        }
+    }
+
+    /// 이용권을 해지한다. 결과는 돌려주는 값으로 화면이 그린다(`CancelOutcome`) — 문장은 안드로이드
+    /// `MainViewModelBillingActions.cancelSubscription` 과 같다.
+    @discardableResult
+    func cancelSubscription(mode: CancellationMode = .atPeriodEnd, session: AuthSession?) async -> CancelOutcome {
+        guard let token = session?.token else {
+            return .failed(String(localized: "로그인 후 사용할 수 있어요"))
+        }
+        guard !isBusy else { return .skipped }
+        isBusy = true
+        defer { isBusy = false }
+
+        do {
+            _ = try await api.cancelSubscription(mode: mode, token: token)
+            // 해지해도 만든 목소리는 지우지 않는다 — 문장은 언제까지 쓰는지와 다음 결제가 없다는 것만 말한다(안드로이드와 같다).
+            let successMessage = mode == .immediate
+                ? String(localized: "이용권을 해지했어요")
+                : String(localized: "이번 이용 기간까지 그대로 쓸 수 있어요. 다음 결제는 없어요")
+            await refreshAll(session: session, force: true)
+            return .canceled(successMessage)
+        } catch {
+            switch (error as? APIError)?.serverErrorCode {
+            case "STORE_CANCEL_UNSUPPORTED":
+                // ⚠ **App Store 구독은 서버가 못 끊는다.** Apple 에는 Play 의
+                // `purchases.subscriptions.cancel` 에 해당하는 API 가 없어서, 사용자가 App Store
+                // 구독 관리 화면에서 직접 끊어야 한다. 서버가 이 코드로 거절하면(무변경)
+                // 그 화면으로 보낸다 — 안 보내면 "해지에 실패했어요" 만 남고 **해지할
+                // 길이 앱 어디에도 없다**(심사 거절 사유이기도 하다).
+                return .appStoreManagementRequired
+            case "PLAY_CANCEL_FAILED", "PLAY_REVOKE_FAILED":
+                // Google Play 호출이 실패했다 — 서버·앱 상태 모두 무변경이다. 안드로이드 `PlayStoreManageDialog` 처럼
+                // Google Play 에서 직접 해지하도록 안내한다(이용권 화면의 알럿).
+                return .playManagementRequired
+            default:
+                return .failed(Self.billingErrorMessage(error, fallback: String(localized: "해지에 실패했어요")))
+            }
+        }
+    }
+
+    /// 해지 실패의 문구 — 결제 문구 표 → 공용 표(`APIErrorMessages`) → 화면 폴백. 안드로이드 `billingFailureMessage` 의
+    /// `apiErrorMessage(context, errorCode) ?: fallback` 와 같은 층이다(2026-11-22 두 앱 통일 — 그전 iOS 는 공용 표를 건너뛰어,
+    /// 같은 `RATE_LIMITED` 가 안드로이드는 "요청이 너무 많아요…", iOS 는 "해지에 실패했어요" 였다).
+    static func billingErrorMessage(_ error: Error, fallback: String) -> String {
+        billingFailureMessage(
+            errorCode: (error as? APIError)?.serverErrorCode,
+            fallback: APIErrorMessages.message(for: error, fallback: fallback)
+        )
+    }
+
+    static func billingFailureMessage(errorCode: String?, fallback: String) -> String {
+        // iOS 에서 이 표를 부르는 곳은 해지(`POST /billing/cancel`) 하나다 — 해지가 내는 코드만 둔다. 결제 시작 전용 코드
+        // (`PLAN_NOT_FOUND`·`PLAN_INACTIVE`·`FREE_NOT_BILLABLE`), 서버가 더는 내지 않는 `SAME_PLAN`, 결제 라우트가 내지 않는
+        // `USER_NOT_FOUND`(로그인은 `AUTH_USER_NOT_FOUND` — 공용 표가 맡는다)는 이 경로에 오지 않는다.
+        // (애플 결제 확인은 `SubscriptionManager.syncWithBackend` 가 공용 표로 읽는다.)
+        // ⚠ `GIFT_PERSONAL_ONLY` 갈래를 되살리지 말 것(2026-10-14, App Store 지침 3.1.1 두 번째 반려 —
+        //   선물하기 폐지). 서버도 더는 내지 않는다. 할인·무료 이용은 스토어 오퍼 코드로 준다.
+        switch errorCode {
+        case "NO_ACTIVE_SUBSCRIPTION":
+            return String(localized: "현재 적용된 이용권이 없어 새 이용권으로 적용할게요")
+        default:
+            return fallback
+        }
+    }
+
+
+    // MARK: - 무료 전환 잠금·복원
+
+    /// 무료 전환 시 목소리 알람을 **기본 목소리 알람으로 잠근다**(안드로이드
+    /// `AlarmRepository.lockPaidAlarmTalks` 미러).
+    ///
+    /// ⚠ **지우지 않는다.** 예전 iOS 는 `alarmKit.cancel` 로 행과 음원을 함께 **영구
+    /// 삭제**했다 — 시각·반복·문구·목소리 선택이 전부 사라지고 재결제해도 돌아오지
+    /// 않았다. 알람 앱에서 "내일 아침 알람이 없어졌다" 는 가장 무거운 실패다.
+    ///
+    /// ⚠ **'알람' 모드로 내리지도 않는다**(2026-09-29 dev 리허설). 예전에는 `alarm_only` 로 내렸고,
+    /// 목록·편집기에서 그 알람이 **그냥 기본 알람**이 됐다(안드로이드는 그 모양이 무음으로 울렸다).
+    /// 이제 재생 방식은 그대로 두고 목소리만 기본 목소리로 바꾼다(`DefaultVoiceSubstitute.locked`).
+    /// 원래 재생 방식은 `preLockPlayMode`, 원래 목소리는 `preLockVoice` 에 보관해 다시 유료가 되면
+    /// 되살린다. 규칙: `docs/spec/billing-lifecycle.md` 「목소리를 못 쓰게 되면」.
+    ///
+    /// - Parameter expectedOwnerUserId: 이 계정 알람만 건드린다. 같은 기기에서 계정을
+    ///   바꿨을 때 앞 계정 알람까지 잠그지 않기 위한 가드(안드로이드와 동일).
+    @discardableResult
+    func applyFreePlanVoiceLock(
+        alarmStore: LocalAlarmStore,
+        alarmKit: AlarmKitViewModel,
+        voiceStudio: VoiceStudioViewModel,
+        expectedOwnerUserId: String? = nil
+    ) async -> Int {
+        // ⚠ **반환값은 '이번에 새로 잠근 개수' 다 — 대상 개수가 아니다.**
+        // 예전에는 이미 잠긴 알람까지 세서, 이 함수가 도는 **앱 시작·전경 복귀마다**
+        // 같은 수를 돌려줬다. 그 값이 `DowngradeNoticeStore` 대기표에 다시 찍혀
+        // **강등 모달이 매번 떴다**(2026-08-11 실기기 지적 "모달 계속 뜨네").
+        // 안드로이드 `lockPaidAlarmTalks` 는 `needsLock` 일 때만 센다.
+        let selection = FreePlanLockSelection(alarms: alarmStore.alarms, expectedOwnerUserId: expectedOwnerUserId)
+        let targets = selection.toLock
+        let releaseMillis = Date().epochMillis
+        for record in selection.toRelease {
+            if Task.isCancelled { return 0 }
+            let released = FreePlanLockSelection.released(record, nowMillis: releaseMillis)
+            _ = alarmStore.upsert(released)
+            await Self.rescheduleIfEnabled(released, replacing: record, alarmKit: alarmKit, store: alarmStore)
+        }
+        for record in selection.toUnlock {
+            // ⚠ **밀려났으면 즉시 멈춘다**(2026-09-01 리뷰 — 아래 잠금 루프의 주석과 같은 이유).
+            if Task.isCancelled { return 0 }
+            let restored = FreePlanLockSelection.unlocked(record)
+            _ = alarmStore.upsert(restored)
+            await Self.rescheduleIfEnabled(restored, replacing: record, alarmKit: alarmKit, store: alarmStore)
+        }
+
+        var locked = 0
+        let loadedManifest = StockClipManifestStore.load()
+        let manifest = loadedManifest?.clips
+        let expectedVariants = loadedManifest?.expectedVariants
+        let deviceLanguage = AppLanguage.current
+        let nowMillis = Date().epochMillis
+        for record in targets {
+            // ⚠ **밀려난 잠금은 여기서 멈춘다**(2026-09-01 리뷰). 이 함수는 `.task(id:)` 에서
+            // 도는데, 도는 도중 StoreKit 이 유료를 알려 오면 그 태스크가 **취소되고 복원
+            // 태스크가 시작된다.** 취소를 안 보면 옛 루프가 복원이 대상 목록을 읽은 **뒤에**
+            // 남은 알람들을 계속 잠근다 — 돈 내는 사용자의 알람이 알람음으로 남는다.
+            // `AlarmKitViewModel.schedule` 은 행을 이미 고친 **뒤에야** 취소를 알아챈다.
+            if Task.isCancelled { return locked }
+            // 처음 잠그는 행만 센다 — 옛 모양(`alarm_only` + `preLockPlayMode`)을 새 모양으로 옮기는 것은
+            // 이미 알린 알람이라 강등 안내 개수에 다시 넣지 않는다. 보관본은 처음 한 번만 적는다
+            // (`DefaultVoiceSubstitute.locked` 가 이미 있는 값을 덮지 않는다).
+            let needsLock = FreePlanLockSelection.isNewLock(record)
+            let voiceID = DefaultVoiceSubstitute.pickVoiceID(alarmVoiceID: record.voiceProfileId)
+            let binding = DefaultVoiceSubstitute.binding(
+                for: record,
+                voiceID: voiceID,
+                manifest: manifest,
+                expectedVariants: expectedVariants,
+                languages: DefaultVoiceSubstitute.languages(for: record, deviceLanguage: deviceLanguage),
+                cachedURL: { alarmKit.audioCache.cachedURL(for: $0) }
+            )
+            let updated = DefaultVoiceSubstitute.locked(record, voiceID: voiceID, binding: binding, nowMillis: nowMillis)
+            // ⚠ **쓰기 직전에 한 번 더 본다**(2026-09-01 리뷰). 위 검사와 이 쓰기 사이에
+            // StoreKit 이 유료를 알려 오면 반대 태스크가 시작돼 대상 목록을 잡는데, 그
+            // 뒤에 이 행을 고치면 `schedule` 이 취소를 알아채고 물러나도 **행은 이미 바뀐
+            // 채로 남는다** — 방금 결제한 사용자의 알람이 alarm_only 로 굳는다.
+            if Task.isCancelled { return locked }
+            _ = alarmStore.upsert(updated)
+            // 기본 목소리로 **다시 예약한다**(옛 모양을 옮긴 행도 소리가 바뀌므로 다시 건다).
+            // 재예약을 빠뜨리면 행과 실제 소리가 갈라진다. 켜진 알람만 — 꺼진 알람을 예약하면
+            // 다시 켜진다. 옛 핸들 취소도 거기서 한다(`rescheduleIfEnabled`).
+            await Self.rescheduleIfEnabled(updated, replacing: record, alarmKit: alarmKit, store: alarmStore)
+            if needsLock { locked += 1 }
+        }
+
+        voiceStudio.clearPaidVoiceState()
+        return locked
+    }
+
+    /// 유료로 돌아오면 잠가 둔 재생 방식을 되돌린다
+    /// (안드로이드 `AlarmRepository.unlockPaidAlarmTalks` 미러).
+    @discardableResult
+    func restorePaidVoiceAlarms(
+        alarmStore: LocalAlarmStore,
+        alarmKit: AlarmKitViewModel,
+        /// 지금 로그인한 계정. **반드시 넘긴다** — 아래 소유자 게이트의 근거다.
+        expectedOwnerUserId: String?
+    ) async -> Int {
+        // ⚠ **소유자를 반드시 본다.** 예전에는 `preLockPlayMode != nil` 만 보고 전부
+        // 복원했는데, 그러면 **한 기기에서 계정을 바꿨을 때 B(유료)가 A 의 잠긴 알람을
+        // 복원하고 스케줄까지 건다.** 안드로이드 `unlockPaidAlarmTalks` 는 처음부터
+        // `ownerUserId == currentUser` 를 엄격히 요구하고, 그 이유를 주석으로 적어 뒀다.
+        //
+        // ⚠ **소유자 미기록(레거시 null) 행은 복원하지 않는다.** 잠금 경로가 잠글 때
+        // 소유권을 새기므로(`applyFreePlanVoiceLock`), 여기서 null 을 관대하게 받으면
+        // 그 크로스계정 창이 그대로 열린다.
+        guard let owner = expectedOwnerUserId?.nilIfBlank else { return 0 }
+        let locked = alarmStore.alarms.filter { $0.preLockPlayMode != nil && $0.ownerUserId == owner }
+        var restored = 0
+        for record in locked {
+            // ⚠ **밀려난 복원도 멈춘다**(2026-09-01 리뷰). 반대 방향(잠금 → 복원)만 막으면
+            // 반쪽이다 — 복원 도중 `users.plan` 이 free 로 돌아오면 이 태스크가 취소되고
+            // 잠금이 시작되는데, 취소를 안 보면 옛 복원 루프가 잠금이 대상 목록을 잡은
+            // **뒤에** 남은 알람을 되살려 **무료 계정에 클론 오디오가 예약된 채로 남는다.**
+            if Task.isCancelled { return restored }
+            // 보관본이 있으면 원래 유료 목소리 필드까지 되돌린다(`DefaultVoiceSubstitute.restored`).
+            let updated = DefaultVoiceSubstitute.restored(record, nowMillis: Date().epochMillis)
+            // 위 잠금 루프와 같은 이유 — 쓰기 직전에 한 번 더 본다.
+            if Task.isCancelled { return restored }
+            _ = alarmStore.upsert(updated)
+            // 잠글 때 걸어 둔 톤 예약을 **취소하고** 목소리로 다시 건다. 안 그러면 둘 다
+            // 남아 한 알람이 두 번 운다(잠금 경로와 같은 이유).
+            await Self.rescheduleIfEnabled(updated, replacing: record, alarmKit: alarmKit, store: alarmStore)
+            restored += 1
+        }
+        return restored
+    }
+
+    /// 소리가 바뀐 행을 **켜져 있을 때만** 다시 예약하고, 새 예약이 서면 옛 핸들을 취소한다.
+    ///
+    /// ⚠ **꺼진 알람을 예약하지 말 것**(Codex #820). `AlarmKitViewModel.schedule` 은 끝에서
+    /// `LocalAlarmStore.markScheduled` 로 `enabled = true` 를 박으므로, 잠금·복원이 소리를 바꾸려고
+    /// 예약하면 사용자가 끈 알람이 **조용히 다시 켜진다.** 안드로이드 `lockPaidAlarmTalks`·
+    /// `unlockPaidAlarmTalks` 의 `if (updated.enabled) alarmScheduler.schedule(updated)` 와 같다.
+    /// 꺼진 행은 행만 고쳐 두면 켤 때 새 소리로 예약된다.
+    ///
+    /// ⚠ **옛 핸들을 반드시 취소한다.** 예전에는 schedule 만 불러서, 유료 목소리로 걸어 둔 예약이
+    /// OS 에 그대로 남았다 — 무료로 떨어진 사용자가 계속 클론 목소리를 듣고 같은 시각에 알람이 둘
+    /// 울렸다(복원이면 톤 예약과 목소리 예약이 둘 다 남는다).
+    private static func rescheduleIfEnabled(
+        _ updated: LocalAlarmRecord,
+        replacing previous: LocalAlarmRecord,
+        alarmKit: AlarmKitViewModel,
+        store: LocalAlarmStore
+    ) async {
+        guard FreePlanLockSelection.reschedules(updated) else { return }
+        if await alarmKit.schedule(record: updated, store: store), previous.alarmKitID != nil {
+            await alarmKit.cancelScheduledAlarm(record: previous)
+        }
+    }
+}
+
+/// 무료 잠금 한 번이 **건드릴 행**(순수) — `BillingViewModel.applyFreePlanVoiceLock` 이 이 결과대로만
+/// 움직인다. 안드로이드는 `AlarmRepository.lockPaidAlarmTalks` 의 한 루프 안에서 같은 갈래를 가른다.
+/// 규칙: `docs/spec/billing-lifecycle.md` 「목소리를 못 쓰게 되면」. 회귀 테스트 `FreePlanVoiceLockTests`.
+struct FreePlanLockSelection {
+    /// 기본 목소리로 잠글 행 — 본인 유료 목소리 알람(`LocalAlarmStore.paidAlarmTalks` 와 같은 술어)과
+    /// 옛 모양 잠금(`alarm_only` + `preLockPlayMode`, 클론 참조 그대로).
+    let toLock: [LocalAlarmRecord]
+    /// 자격을 잃은 옛 잠금 — 재생 방식만 되돌린다.
+    let toUnlock: [LocalAlarmRecord]
+    /// 보관본을 되돌리면 **지금 규칙으로 무료**인 잠금(기본 목소리로 만든 직접 입력 등) — 푼다(`released`).
+    /// 1.2.16 은 기본 목소리 직접 입력을 유료로 읽어 잠갔는데, 무료로 남는 동안은 복원(유료일 때만)이 없어 영영
+    /// 인사말로 울렸다(2026-11-09 iOS 출시 검토). **일회성 이전이 아니라 매 회차** 본다 — 기기는 어느 판에서든 올라온다.
+    /// 안드로이드 `lockPaidAlarmTalks` 의 같은 갈래와 짝이다.
+    let toRelease: [LocalAlarmRecord]
+
+    init(alarms: [LocalAlarmRecord], expectedOwnerUserId: String?) {
+        toLock = LocalAlarmStore.paidAlarmTalks(in: alarms).filter { record in
+            // 이미 새 모양(기본 목소리 + 보관본)으로 잠긴 행은 기본 목소리로 잘 울리고 있다.
+            // 판정상 무료라 보통 여기 오지 않지만, 안드로이드처럼 명시적으로 뺀다.
+            guard !record.hasLockedPaidVoice else { return false }
+            // 소유자가 안 적힌 옛 행은 이 계정 것으로 본다(안드로이드와 같은 관용).
+            guard let expectedOwnerUserId, let owner = record.ownerUserId else { return true }
+            return owner == expectedOwnerUserId
+        }
+        // ⚠ **자격을 잃은 잠금은 여기서 되돌린다**(안드로이드 `lockPaidAlarmTalks` 에는
+        // 처음부터 있던 갈래인데 iOS 에만 없었다). 판정이 고쳐지면 예전 기준으로 잠긴 행이
+        // 남는데, 그 행은 더 이상 잠글 축이 없어 **풀어 줄 다른 경로가 없다** — 복원
+        // (`restorePaidVoiceAlarms`)은 유료가 됐을 때만 돌기 때문이다. 그대로 두면 무료
+        // 사용자의 목소리 알람이 영영 알람음으로 남는다(2026-08-18 판정 수정과 한 쌍).
+        toUnlock = alarms.filter { record in
+            record.preLockPlayMode != nil
+                // ⚠ 새 모양(기본 목소리 + 보관본)으로 잠긴 행은 이제 무료 기본 목소리 알람이라
+                // `isPaidVoiceForDowngrade` 가 거짓이다 — 여기 걸리면 보관본을 버린 채 풀려 버린다.
+                && !record.hasLockedPaidVoice
+                && !record.isPaidVoiceForDowngrade
+                && (expectedOwnerUserId == nil || record.ownerUserId == nil
+                    || record.ownerUserId == expectedOwnerUserId)
+        }
+        toRelease = alarms.filter { record in
+            record.hasLockedPaidVoice
+                && PaidVoiceGate.usesFreeSystemVoice(DefaultVoiceSubstitute.restored(record, nowMillis: 0))
+                && (expectedOwnerUserId == nil || record.ownerUserId == nil
+                    || record.ownerUserId == expectedOwnerUserId)
+        }
+    }
+
+    /// 지금 규칙으로 무료인 잠금을 푼다(순수). 잠긴 뒤 사용자가 직접 입력을 **새로 만들어** 저장했으면(테마 없이 자기
+    /// 오디오가 있다) 그 편집이 이긴다 — 보관본만 버린다. 아니면 보관본을 되돌린다(원래 문구·음원).
+    static func released(_ record: LocalAlarmRecord, nowMillis: Int64) -> LocalAlarmRecord {
+        let editedSinceLock = record.bucketId?.nilIfBlank == nil
+            && record.audioCacheKey?.nilIfBlank != nil
+            && record.audioCacheKey != record.preLockVoice?.audioCacheKey
+        guard editedSinceLock else { return DefaultVoiceSubstitute.restored(record, nowMillis: nowMillis) }
+        var next = record
+        next.preLockVoice = nil
+        next.preLockPlayMode = nil
+        next.updatedAtMillis = nowMillis
+        return next
+    }
+
+    /// 자격을 잃은 옛 잠금을 푼 행 — 재생 방식만 되돌린다(옛 모양에는 보관본이 없다).
+    static func unlocked(_ record: LocalAlarmRecord) -> LocalAlarmRecord {
+        var restored = record
+        restored.playMode = record.preLockPlayMode ?? record.playMode
+        restored.preLockPlayMode = nil
+        return restored
+    }
+
+    /// 잠금·복원이 고친 행을 **다시 예약하는가** — 켜진 알람만(`BillingViewModel.rescheduleIfEnabled`).
+    /// 꺼진 알람을 예약하면 `markScheduled` 가 `enabled = true` 를 박아 사용자가 끈 알람이 되살아난다.
+    static func reschedules(_ record: LocalAlarmRecord) -> Bool { record.enabled }
+
+    /// **처음** 잠그는 행인가 — 강등 안내 개수는 이것만 센다. 옛 모양을 새 모양으로 옮기는 것은
+    /// 이미 알린 알람이라 다시 세지 않는다(세면 앱을 열 때마다 강등 모달이 뜬다 — 2026-08-11).
+    static func isNewLock(_ record: LocalAlarmRecord) -> Bool { record.preLockPlayMode == nil }
+}

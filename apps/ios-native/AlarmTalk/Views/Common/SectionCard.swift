@@ -14,8 +14,9 @@ extension View {
 
     /// 설정 카드의 **겉모양만**(표면·반경 18·테두리) — 안쪽 여백은 부르는 쪽이 정한다. 더보기의 프로필 카드처럼
     /// 카드 하나가 곧 행 하나인 자리가 쓴다(안드로이드 `MenuTabPanel` 의 프로필 `Surface` — 안쪽 여백 16).
+    /// 선은 `outlineVariant` 이다(다른 카드의 `cardBorder` 와 다르다).
     func settingsSurface() -> some View {
-        modifier(SettingsSurfaceModifier())
+        wakerCardSurface(radius: AlarmTalkShapes.default.medium, clipsContent: true, border: \.outlineVariant)
     }
 }
 
@@ -53,19 +54,5 @@ private struct SettingsCardModifier: ViewModifier {
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .settingsSurface()
-    }
-}
-
-private struct SettingsSurfaceModifier: ViewModifier {
-    @Environment(\.voiceAlarmTheme) private var theme
-
-    func body(content: Content) -> some View {
-        content
-            .background(theme.palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: theme.shapes.medium, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: theme.shapes.medium, style: .continuous)
-                    .stroke(theme.palette.outlineVariant, lineWidth: 1)
-            )
     }
 }

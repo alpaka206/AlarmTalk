@@ -226,7 +226,7 @@ final class StockClipPrefetcher: ObservableObject {
     ///   옛 목록으로 끝나면 부른 쪽이 다시 `start` 한다(준비 화면·클론 구동 모두 되부른다).
     func start(
         session: AuthSession?,
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         ownedVoiceProfileIDs: Set<String> = [],
         manifestDepartedAfter: Date? = nil
     ) {
@@ -318,7 +318,7 @@ final class StockClipPrefetcher: ObservableObject {
     @discardableResult
     func handOffToBackground(
         session: AuthSession?,
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         ownedVoiceProfileIDs: Set<String> = [],
         currentUserID: @escaping () -> String? = { KeychainStore.readSession()?.user.id },
         downloader: BackgroundClipDownloader = .shared
@@ -358,7 +358,7 @@ final class StockClipPrefetcher: ObservableObject {
     /// 셀 때마다 캐시 디렉터리를 **한 번** 읽는다(`missingClips`). 그래서 한 번의 판정에서 두 번 부르지 않는다 —
     /// 관문은 [defaultVoiceGate] 로 한 번 세고 그 값을 다시 쓴다.
     static func defaultVoiceProgress(
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         manifest: StockClipListResponse? = StockClipManifestStore.load()
     ) -> (done: Int, total: Int)? {
         guard let manifest else { return nil }
@@ -382,7 +382,7 @@ final class StockClipPrefetcher: ObservableObject {
     /// 두 번 읽는다(스펙 voice-and-message 「알람마다 필요한 목소리만 본다」 — 세는 값은 싸야 한다).
     /// 안드로이드도 탭 하나에 한 번 센다(`ui/app/DefaultVoiceGate.kt`).
     static func defaultVoiceGate(
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         manifest: StockClipListResponse? = StockClipManifestStore.load()
     ) -> (ready: Bool, progress: (done: Int, total: Int)?) {
         let progress = defaultVoiceProgress(language: language, manifest: manifest)
@@ -396,7 +396,7 @@ final class StockClipPrefetcher: ObservableObject {
     /// `StockClipPrefetchWorker.defaultVoiceProgress(context, userId, voiceId)` 짝.
     static func voiceProgress(
         voiceID: String,
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         manifest: StockClipListResponse? = StockClipManifestStore.load()
     ) -> (done: Int, total: Int)? {
         guard let manifest else { return nil }
@@ -411,7 +411,7 @@ final class StockClipPrefetcher: ObservableObject {
     /// (편집기의 `needsClipPreparation` 이 본다). 목소리를 모르면(nil) 예전처럼 기본 목소리 전부를 본다.
     static func voiceGate(
         voiceID: String?,
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         manifest: StockClipListResponse? = StockClipManifestStore.load()
     ) -> (ready: Bool, progress: (done: Int, total: Int)?) {
         guard let voiceID else { return defaultVoiceGate(language: language, manifest: manifest) }
@@ -442,7 +442,7 @@ final class StockClipPrefetcher: ObservableObject {
     /// 막지 않는다. 안드로이드 `systemVoiceStillDownloading` 짝.
     static func isStillDownloading(
         voiceID: String,
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         manifest: StockClipListResponse? = StockClipManifestStore.load()
     ) -> Bool {
         guard isSystemVoiceId(voiceID),
@@ -578,7 +578,7 @@ final class StockClipPrefetcher: ObservableObject {
     ///   (코덱스 #827 — `ClonePrerenderDrive`).
     static func progressOffMain(
         voiceProfileID: String? = nil,
-        language: String = VoiceStudioViewModel.appVoiceLanguage(),
+        language: String = AppLanguage.current,
         manifestDepartedAfter: Date? = nil
     ) async -> (done: Int, total: Int)? {
         let owner = KeychainStore.readSession()?.user.id
