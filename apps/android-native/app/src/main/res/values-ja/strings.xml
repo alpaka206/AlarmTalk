@@ -298,6 +298,12 @@
     <string name="voice_preview_card_title">自分の声を録音してみましょう</string>
     <string name="voice_preview_card_body">一文は支払いなしで聴けますが、アラームの保存にはプラスが必要です。</string>
     <string name="voice_preview_card_close">案内を閉じる</string>
+    <string name="ring_feedback_title">声のアラームはどうでしたか？</string>
+    <string name="ring_feedback_good">よかった</string>
+    <string name="ring_feedback_voice_awkward">声が不自然</string>
+    <string name="ring_feedback_not_waking">起きられない</string>
+    <string name="ring_feedback_hard_to_use">使いにくい</string>
+    <string name="ring_feedback_thanks">教えてくれてありがとうございます。</string>
     <string name="hs_status_inactive">すべてのアラームがオフです。</string>
     <string name="hs_status_no_alarm">まだアラームがありません。</string>
     <string name="hs_status_ring_in">%1$s後に鳴ります。</string>

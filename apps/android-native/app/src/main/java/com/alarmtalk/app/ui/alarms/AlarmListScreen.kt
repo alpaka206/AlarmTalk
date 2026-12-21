@@ -251,6 +251,10 @@ internal fun AlarmListScreen(
                 }
                 // 권한 안내 배너는 없앴다(2026-11-16 오너) — 알람 권한이 모자라면 앱에 들어오기 전에 권한 게이트가 막는다
                 // (`AlarmTalkApp` 의 진입 게이트). 그래서 이 목록이 그려질 때는 셋이 다 있다.
+                // 알람이 울린 뒤 한 번 묻는 한 줄 질문 — 목록 맨 위(끝에 두면 못 본다). 고르는 중에는 그리지 않는다.
+                if (alarmsLoaded && !selectionMode) {
+                    item(key = "ring_feedback") { RingFeedbackCard(accountId = firstRunAccountId, hasAnyAlarm = hasAnyAlarm) }
+                }
                 items(sortedAlarms, key = { it.id }) { alarm ->
                     // TTS 알람만 프로필 이름을 찾는다(녹음·파일 알람은 이름 없이 날짜만).
                     // 시스템이 '알람' 모드로 바꿔 둔 옛 잠금·강등 행은 더는 그 목소리로 울리지 않으므로

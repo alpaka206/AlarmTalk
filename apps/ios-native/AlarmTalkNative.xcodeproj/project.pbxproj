@@ -123,6 +123,7 @@
 		4C5565C2CE444AA557AC024A /* ConsentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B63D58A42E36FE6F60DC05E0 /* ConsentView.swift */; };
 		4CACD963D984B382D1613014 /* AudioCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F346F83B654542F502B5CBE1 /* AudioCacheStore.swift */; };
 		4CE5F30A54535517CEDDC44A /* WeatherVariantOwnerScopeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F184596631F66837EF36205A /* WeatherVariantOwnerScopeTests.swift */; };
+		4D1152881EB277915725022A /* RingFeedbackCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC5724361A2F4FAA6D25CE7B /* RingFeedbackCard.swift */; };
 		4DE2093EDCBD844B5C1329AB /* RingInNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E2009C53CC4E1F0114083D1 /* RingInNotice.swift */; };
 		4E4BF159153E15EFFCC3364D /* AlarmRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2066E213CEFC39ADF9763B43 /* AlarmRow.swift */; };
 		4E63E387440150425DC0B71C /* VoiceImportContentTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FB97FB9ECF9DE47DBCAEE83 /* VoiceImportContentTypes.swift */; };
@@ -153,6 +154,7 @@
 		5E6B21DDF250B3C5F29EB7FD /* AlarmAppContextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D03ECCB0C7064914B464A555 /* AlarmAppContextTests.swift */; };
 		5E83FA5CFC6F5759D2844033 /* ReceivedAlarmConversionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B5634E643FF9BE91B7DC7FE /* ReceivedAlarmConversionTests.swift */; };
 		5FFBDEEDEEE60E169DCEE577 /* AdRewardGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDEB4870AAB02927DB41C3B8 /* AdRewardGate.swift */; };
+		600DBFD6E77542808135F462 /* RingFeedbackGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0220BD3D7C14FC8F6E1DD517 /* RingFeedbackGateTests.swift */; };
 		613DAAC531F90DC43FB7819A /* AlarmIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DC77A311E60BF357633E18D /* AlarmIntents.swift */; };
 		617C9082C9278C6D6BAF85BC /* Connectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB4550D201D10C8EEFA653F6 /* Connectivity.swift */; };
 		62110A5820C9D14A05D9EC16 /* KakaoLoginButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F0C449766E1EFCB19E478B /* KakaoLoginButton.swift */; };
@@ -453,6 +455,7 @@
 		016766A53EE7B75A749F9D7F /* ManualServerReuseChargeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualServerReuseChargeTests.swift; sourceTree = "<group>"; };
 		0175911A2374269E498617FF /* EntitlementWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntitlementWriter.swift; sourceTree = "<group>"; };
 		01C2A27A65AD8383E3A92C54 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		0220BD3D7C14FC8F6E1DD517 /* RingFeedbackGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RingFeedbackGateTests.swift; sourceTree = "<group>"; };
 		0221058C929FB1DAA401AFD7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		02293324F4C4AB3487AF27E4 /* LocalAlarmRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAlarmRecord.swift; sourceTree = "<group>"; };
 		034A8047D121E7FF08703642 /* AppVersionGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionGate.swift; sourceTree = "<group>"; };
@@ -725,6 +728,7 @@
 		AA0B286412740802B493AEC9 /* UsageEventQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageEventQueueTests.swift; sourceTree = "<group>"; };
 		AAD5F56821B87C0A0466A321 /* AlarmTalkTypography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmTalkTypography.swift; sourceTree = "<group>"; };
 		AAE30B0BD35112A24BE31E28 /* AlarmPresentationLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmPresentationLanguage.swift; sourceTree = "<group>"; };
+		AC5724361A2F4FAA6D25CE7B /* RingFeedbackCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RingFeedbackCard.swift; sourceTree = "<group>"; };
 		AC8E6B3DC78145608078758B /* LandingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandingView.swift; sourceTree = "<group>"; };
 		ACD1A5C25E56DD57B17BE473 /* UpdateRequiredView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateRequiredView.swift; sourceTree = "<group>"; };
 		ACEE3EEBE69FC9A7DAA00561 /* FirstRunSignals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunSignals.swift; sourceTree = "<group>"; };
@@ -992,6 +996,7 @@
 				2066E213CEFC39ADF9763B43 /* AlarmRow.swift */,
 				4A7EBDD70C5FB802C400559B /* AlarmsListView.swift */,
 				50DB79BA5EE6921E448839E2 /* NextAlarmHeadline.swift */,
+				AC5724361A2F4FAA6D25CE7B /* RingFeedbackCard.swift */,
 				9E2009C53CC4E1F0114083D1 /* RingInNotice.swift */,
 				F4F778E7DE48EA6D77BED3B0 /* VoicePreviewEntryCard.swift */,
 			);
@@ -1246,6 +1251,7 @@
 				4577BE91287175736FEEC27C /* RecordingQualityAnalyzerTests.swift */,
 				431B4F1B68A4F2AD65B924D9 /* RememberChoicesGuardTests.swift */,
 				4D7C1A5E08BE3BE17EC987E2 /* RemoteAlarmSyncViewModelTests.swift */,
+				0220BD3D7C14FC8F6E1DD517 /* RingFeedbackGateTests.swift */,
 				DD34ECD65006D5E0A4BDF955 /* RingInNoticeTests.swift */,
 				84A5E627D05D75069924BEF0 /* SajuFortuneTests.swift */,
 				23AE48BE6B56229D39895A9D /* SentryInitializationGateTests.swift */,
@@ -1859,6 +1865,7 @@
 				EF1570E28C4DC76A5B06923B /* RepeatWeekdayChips.swift in Sources */,
 				CDA1C960369539C254316D06 /* RewardedAdFlow.swift in Sources */,
 				A42CC553988F7E34A7B84D12 /* RewardedAds.swift in Sources */,
+				4D1152881EB277915725022A /* RingFeedbackCard.swift in Sources */,
 				4DE2093EDCBD844B5C1329AB /* RingInNotice.swift in Sources */,
 				F07FB40F608D6690144075E7 /* RootView.swift in Sources */,
 				E341752F86CE646F9167EF06 /* SajuFortune.swift in Sources */,
@@ -2015,6 +2022,7 @@
 				35A467019D1F92FF31468207 /* RecordingQualityAnalyzerTests.swift in Sources */,
 				44A6C48873FB045F7E545806 /* RememberChoicesGuardTests.swift in Sources */,
 				5BE81A082D0C8EFE8CEBA510 /* RemoteAlarmSyncViewModelTests.swift in Sources */,
+				600DBFD6E77542808135F462 /* RingFeedbackGateTests.swift in Sources */,
 				F39825ED48CDF047E7F04C38 /* RingInNoticeTests.swift in Sources */,
 				A96D6C84600770570693318C /* SajuFortuneTests.swift in Sources */,
 				625F6BD70B90E9FBA00CB7D0 /* SentryInitializationGateTests.swift in Sources */,

@@ -307,6 +307,12 @@
     <string name="voice_preview_card_title">내 목소리를 녹음해 봐요</string>
     <string name="voice_preview_card_body">한 문장은 결제 없이 듣지만 알람 저장은 플러스가 필요해요.</string>
     <string name="voice_preview_card_close">안내 닫기</string>
+    <string name="ring_feedback_title">목소리 알람, 어땠어요?</string>
+    <string name="ring_feedback_good">좋았어요</string>
+    <string name="ring_feedback_voice_awkward">목소리가 어색해요</string>
+    <string name="ring_feedback_not_waking">잘 안 깨요</string>
+    <string name="ring_feedback_hard_to_use">쓰기 어려워요</string>
+    <string name="ring_feedback_thanks">알려 주셔서 고마워요.</string>
     <string name="hs_status_inactive">모든 알람이 꺼져 있어요.</string>
     <string name="hs_status_no_alarm">아직 알람이 없어요.</string>
     <string name="hs_status_ring_in">%1$s 후에 울려요.</string>

@@ -55,6 +55,10 @@ struct AlarmsListView: View {
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityHint(String(localized: "탭하면 닫혀요"))
                         }
+                        // 알람이 울린 뒤 한 번 묻는 한 줄 질문 — 목록 맨 위(끝에 두면 못 본다). 고르는 중에는 그리지 않는다.
+                        if !selectionMode {
+                            RingFeedbackCard(hasAnyAlarm: !visibleAlarms.isEmpty)
+                        }
                         localAlarmSection
                         // 목록 **끝**의 배너 — 무료가 확인된 계정에만 그려진다(`BannerAdGate`, 스펙 ad-rewards §2-1). 고르는 중에는
                         // 그리지 않는다(안드로이드 `AlarmListScreen` 과 같다).
