@@ -100,6 +100,11 @@
   확인: `git log -5 --pretty='%an <%ae> / %cn <%ce>'` 가 전부 사람 이름이어야 하고,
   `git log -5 --pretty='%b' | grep -i 'co-authored\|generated with'` 는 비어야 한다.
 - `develop`은 보호 브랜치(7개 필수 체크 — lint + backend·shared·voice 의 typecheck·test) → 직접 푸시 불가, **PR 필요**.
+- **PR 을 올리기 전에 `python3 scripts/ci-local.py` 를 돌린다**(안드로이드를 고쳤으면 `--android`). CI `lint` 잡의 스텝을
+  `ci.yml` 에서 그대로 읽어 돌린다. 2026-11~12 의 실패 실행 11건 중 5건(한글 문구·주석 근거·npm audit·안드로이드 lint)이
+  올린 뒤에야 CI 에서 드러났다. 나머지 6건은 GitHub 쪽 사정(macOS 러너를 못 받음 3·Robolectric jar 다운로드 끊김 3)이었다 —
+  iOS 빌드는 iOS 입력을 건드릴 때만 돌고, 러너·네트워크 실패는 `rerun-infra-failures.yml` 이 다시 돌린다(최대 3회),
+  Robolectric 은 jar 를 Gradle 로 미리 받는다(`app/build.gradle.kts` 의 `robolectricRuntime`).
 - **리뷰 수정은 필요한 코드·스펙·회귀 테스트 작성 뒤 커밋·푸시까지 하고 종료한다**
   (2026-09-13 사용자 명확화). 별도 요청 없이 로컬 빌드·테스트·자체 전체 점검·추가 리뷰
   요청을 시작하지 않는다. 로컬 빌드는 **`develop → main` 머지가 끝난 뒤** 릴리스 작업에서 다룬다.
