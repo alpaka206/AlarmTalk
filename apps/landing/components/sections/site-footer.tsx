@@ -1,10 +1,11 @@
-﻿import { useTranslations } from "next-intl";
+﻿import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { BrandMark } from "../brand-mark";
 import { RevealGroup, RevealItem } from "../motion/reveal-group";
 
 export function SiteFooter() {
   const t = useTranslations("footer");
+  const locale = useLocale();
   const year = new Date().getFullYear();
 
   return (
@@ -70,6 +71,17 @@ export function SiteFooter() {
                     {t("linkFaq")}
                   </Link>
                 </li>
+                {/* 안내 글은 한국어뿐이라 한국어 화면에서만 잇는다(en·ja 주소는 noindex). */}
+                {locale === "ko" && (
+                  <li>
+                    <Link
+                      href="/guide/recorded-voice-alarm"
+                      className="whitespace-nowrap text-text-muted hover:text-text"
+                    >
+                      녹음 알람 만드는 법
+                    </Link>
+                  </li>
+                )}
               </ul>
             </div>
             <div>

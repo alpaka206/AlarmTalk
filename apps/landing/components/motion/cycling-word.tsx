@@ -25,6 +25,9 @@ type Props = {
  * 두 바퀴 돌고 첫 단어에서 멈춘다. 그 사이 마우스를 올리거나 초점이 들어오면 멈춰 있는다
  * (읽는 중에 글자가 바뀌면 문장을 놓친다). 탭이 숨겨진 동안도 돌리지 않는다.
  * 폭이 바뀌면 줄 전체가 당겨지므로 `layout` 으로 부드럽게 옮긴다.
+ *
+ * 돌아가는 단어는 글자가 아니라 CSS(`content: attr(data-word)`)로 그린다. 글자로 넣으면 화면 읽기용 첫 단어와 겹쳐
+ * 검색엔진·AI 로봇이 HTML 제목을 "엄마엄마 목소리가 깨워요" 로 읽는다(2026-12-24 검색 노출 진단). 되돌리지 말 것.
  */
 export function CyclingWord({ words, holdMs = 2400, loops = 2, className }: Props) {
   const reduced = usePrefersReducedMotion();
@@ -79,14 +82,13 @@ export function CyclingWord({ words, holdMs = 2400, loops = 2, className }: Prop
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span
             key={word}
-            className="col-start-1 row-start-1 whitespace-nowrap"
+            data-word={word}
+            className="col-start-1 row-start-1 whitespace-nowrap before:content-[attr(data-word)]"
             initial={{ opacity: 0, y: 12, filter: "blur(2px)" }}
             animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
             exit={{ opacity: 0, y: -12, filter: "blur(2px)" }}
             transition={{ duration: 0.45, ease: EASE }}
-          >
-            {word}
-          </motion.span>
+          />
         </AnimatePresence>
       </motion.span>
     </>

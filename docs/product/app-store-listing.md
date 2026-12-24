@@ -15,9 +15,12 @@ App Store Connect(앱 6799711245)에 올리는 값의 원본이다. 스토어를
 
 | 로컬라이제이션 | 지원 URL | 마케팅 URL | 개인정보 처리방침 URL |
 |---|---|---|---|
-| ko | https://alarm-talk.com/ko/contact/ | https://alarm-talk.com/ko/ | https://alarm-talk.com/privacy/ |
+| ko | https://alarm-talk.com/ko/contact/ → **다음 버전에서** https://alarm-talk.com/contact/ | https://alarm-talk.com/ko/ → **다음 버전에서** https://alarm-talk.com/ | https://alarm-talk.com/privacy/ |
 | en-US | https://alarm-talk.com/en/contact/ | https://alarm-talk.com/en/ | https://alarm-talk.com/en/privacy/ |
 | ja | https://alarm-talk.com/ja/contact/ | https://alarm-talk.com/ja/ | https://alarm-talk.com/ja/privacy/ |
+
+ko 의 `/ko/…` 두 칸은 한 번 이동(308)한 뒤 열린다. 한국어 정식 주소는 접두사가 없다 — App Store 는 편집 가능한 버전에서만
+이 칸을 고칠 수 있으니 다음 버전을 낼 때 바꾼다(2026-12-24 검색 노출 진단).
 
 ## 지금 상태 (2026-10-20)
 

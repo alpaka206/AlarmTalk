@@ -15,12 +15,12 @@ const CONTENT = {
     description:
       "AlarmTalk 계정과 관련 데이터를 삭제하거나 삭제를 요청하는 방법을 안내합니다.",
     eyebrow: "Account deletion",
-    headline: "AlarmTalk 계정과 데이터를 삭제할 수 있습니다.",
+    headline: "알람톡(AlarmTalk) 계정과 데이터를 삭제할 수 있습니다.",
     intro:
       "앱에서 직접 회원 탈퇴를 진행하거나, 앱에 접근할 수 없는 경우 개인정보 담당자에게 삭제 요청을 보낼 수 있습니다.",
     appTitle: "앱에서 삭제",
     appBody:
-      "AlarmTalk 앱을 열고 더보기 탭에서 회원 탈퇴를 선택하세요. 탈퇴가 완료되면 서버에 저장된 계정 데이터가 삭제 또는 비식별화됩니다.",
+      "알람톡(AlarmTalk) 앱을 열고 더보기 탭 맨 위의 계정 카드(내 정보 · 앱 설정)를 누른 뒤, '계정'에서 '회원 탈퇴'를 선택하세요. 신청하면 모든 기기에서 로그아웃되고, 30일 뒤 서버에 저장된 계정 데이터가 삭제됩니다. 그 전에 다시 로그인하면 탈퇴가 취소됩니다.",
     requestTitle: "웹에서 요청",
     requestBody:
       "앱에 로그인할 수 없거나 기기를 사용할 수 없다면 아래 이메일로 삭제 요청을 보내주세요. 본인 확인 후 처리 결과를 안내합니다.",
@@ -51,7 +51,7 @@ const CONTENT = {
       "You can delete your account in the app, or email our privacy contact if you cannot access the app.",
     appTitle: "Delete in the app",
     appBody:
-      "Open AlarmTalk and tap Delete account on the More tab. After deletion, account data stored on our servers is deleted or anonymized.",
+      "Open AlarmTalk, go to the More tab and tap the account card at the top (My info · App settings), then choose Delete account under Account. You are signed out on every device, and the account data on our servers is deleted after 30 days. Sign in again before then to cancel.",
     requestTitle: "Request on the web",
     requestBody:
       "If you cannot sign in to the app or no longer have access to your device, send a deletion request by email. We will verify ownership and reply with the result.",
@@ -82,7 +82,7 @@ const CONTENT = {
       "アプリ内でアカウント削除を行うか、アプリにアクセスできない場合はプライバシー窓口へ削除依頼を送信できます。",
     appTitle: "アプリで削除",
     appBody:
-      "AlarmTalk アプリを開き、「その他」タブの「退会」を選択してください。削除後、サーバー上のアカウントデータは削除または匿名化されます。",
+      "アラームトーク(AlarmTalk)アプリの「その他」タブで一番上のアカウントのカード(マイ情報・アプリ設定)を開き、「アカウント」の「退会」を選択してください。申請するとすべての端末でログアウトされ、30日後にサーバー上のアカウントデータが削除されます。それまでに再度ログインすると、退会は取り消されます。",
     requestTitle: "Web から依頼",
     requestBody:
       "アプリにログインできない場合や端末を利用できない場合は、下記メールアドレスに削除依頼を送ってください。本人確認後、処理結果をご案内します。",

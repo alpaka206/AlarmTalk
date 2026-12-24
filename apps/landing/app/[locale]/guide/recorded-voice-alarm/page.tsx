@@ -1,0 +1,193 @@
+import type { Metadata } from "next";
+import { hasLocale } from "next-intl";
+import { setRequestLocale } from "next-intl/server";
+import { routing } from "@/i18n/routing";
+import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/sections/site-footer";
+import { StoreBadges } from "@/components/store-badges";
+import { indexedLocales, pageMetadata } from "@/lib/site";
+
+const PAGE = "guide/recorded-voice-alarm";
+const TITLE = "녹음한 목소리를 알람 소리로 쓰는 방법(갤럭시·아이폰)";
+const DESCRIPTION =
+  "엄마 목소리, 내 목소리처럼 녹음한 소리로 알람을 맞추는 방법을 갤럭시·구글 시계·아이폰·알람톡으로 나눠 정리했어요. 녹음 길이와 미리 파일을 저장해야 하는지도 비교해요.";
+
+/**
+ * "내 목소리로 알람" 같은 방법을 묻는 검색에 답하는 안내 글(2026-12-24 검색 노출 진단 P3-7, 오너 승인).
+ * 본문이 한국어뿐이라 en·ja 주소는 noindex 이고 사이트맵·hreflang 에서 빠진다(`KO_ONLY_PAGES`).
+ * 다른 앱의 순서는 공식 안내가 말하는 만큼만 적고 링크를 단다 — 화면 이름은 기종·버전마다 달라 단계별로 베끼지 않는다.
+ * 검색어만 바꾼 비슷한 글을 여러 개 만들지 않는다(구글이 스팸으로 본다).
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) return {};
+  return {
+    ...pageMetadata({ locale, page: PAGE, title: TITLE, description: DESCRIPTION }),
+    robots: { index: indexedLocales(PAGE).includes(locale), follow: true },
+  };
+}
+
+const METHODS = [
+  {
+    name: "알람톡(Android·iPhone)",
+    how: "알람을 만들 때 목소리에서 '직접 녹음'을 골라 앱 안에서 바로 녹음",
+    length: "알람마다 30초까지",
+    file: "필요 없음",
+  },
+  {
+    name: "갤럭시 시계",
+    how: "알람음 설정에서 휴대전화에 저장한 소리 파일을 고름",
+    length: "파일 길이대로",
+    file: "녹음 파일을 먼저 저장",
+  },
+  {
+    name: "구글 시계",
+    how: "알람 소리에서 휴대전화에 저장한 소리를 추가해 고름",
+    length: "파일 길이대로",
+    file: "녹음 파일을 먼저 저장",
+  },
+  {
+    name: "아이폰 기본 알람",
+    how: "GarageBand로 녹음을 벨소리로 만든 뒤 알람 사운드에서 고름",
+    length: "벨소리는 30초까지",
+    file: "GarageBand에서 벨소리로 내보내기",
+  },
+] as const;
+
+const QUESTIONS = [
+  {
+    q: "녹음은 몇 초까지 되나요?",
+    a: "알람톡의 직접 녹음은 알람마다 30초까지예요. 아이폰 벨소리도 30초까지라 긴 녹음은 앞부분만 쓰게 돼요. 갤럭시·구글 시계는 저장한 파일 길이대로 울려요.",
+  },
+  {
+    q: "녹음 파일을 미리 저장해 둬야 하나요?",
+    a: "갤럭시·구글 시계·아이폰은 소리 파일이나 벨소리를 먼저 만들어 둬야 해요. 알람톡은 알람을 만드는 화면에서 바로 녹음하니 따로 저장할 파일이 없어요.",
+  },
+  {
+    q: "녹음한 목소리로 다른 말도 듣고 싶어요.",
+    a: "녹음 알람은 녹음한 소리를 그대로 틀어 줘요. 그 목소리로 날씨나 내가 쓴 문장까지 듣고 싶다면 알람톡 플러스에서 목소리를 등록하면 돼요. 본인 목소리이거나 허락받은 목소리만 등록할 수 있어요.",
+  },
+] as const;
+
+const LINK = "font-semibold text-accent underline underline-offset-2";
+
+export default async function RecordedVoiceAlarmGuide({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+
+  return (
+    <>
+      <SiteHeader />
+      <main id="main" className="relative">
+        <article lang="ko" className="mx-auto max-w-3xl px-5 pb-24 pt-16 md:px-8 lg:pb-32 lg:pt-24">
+          <h1 className="text-[34px] font-bold leading-[1.2] tracking-[-0.02em] text-text sm:text-[44px]">
+            {TITLE}
+          </h1>
+
+          <div className="mt-8 grid gap-3 rounded-3xl border border-line bg-surface p-6 text-[17px] leading-[1.7] text-text-body md:p-7">
+            <p>
+              <strong className="text-text">알람톡</strong>에서는 알람을 만들 때 &lsquo;직접 녹음&rsquo;으로 30초까지
+              녹음하면 그 소리로 울려요. 무료이고 파일을 따로 저장할 필요가 없어요.
+            </p>
+            <p>
+              <strong className="text-text">갤럭시·구글 시계</strong>는 휴대전화에 저장해 둔 녹음 파일을 알람음으로
+              고를 수 있어요.
+            </p>
+            <p>
+              <strong className="text-text">아이폰 기본 알람</strong>은 벨소리 목록에서 고르기 때문에, 녹음을 쓰려면
+              GarageBand로 30초 이하의 벨소리를 먼저 만들어야 해요.
+            </p>
+          </div>
+
+          <h2 className="mt-14 text-[24px] font-bold tracking-[-0.01em] text-text">방법 비교</h2>
+          <div className="mt-5 overflow-x-auto rounded-3xl border border-line bg-surface">
+            <table className="w-full min-w-[560px] border-collapse text-left text-[15px] leading-[1.6]">
+              <thead className="text-text">
+                <tr className="border-b border-line">
+                  <th scope="col" className="p-4 font-semibold">앱</th>
+                  <th scope="col" className="p-4 font-semibold">녹음을 쓰는 법</th>
+                  <th scope="col" className="p-4 font-semibold">길이</th>
+                  <th scope="col" className="p-4 font-semibold">미리 할 일</th>
+                </tr>
+              </thead>
+              <tbody className="text-text-body">
+                {METHODS.map((m) => (
+                  <tr key={m.name} className="border-b border-line last:border-b-0">
+                    <th scope="row" className="p-4 font-semibold text-text">{m.name}</th>
+                    <td className="p-4">{m.how}</td>
+                    <td className="p-4">{m.length}</td>
+                    <td className="p-4">{m.file}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h2 className="mt-14 text-[24px] font-bold tracking-[-0.01em] text-text">알람톡에서 녹음 알람 만들기</h2>
+          <ol className="mt-5 list-decimal space-y-2 pl-6 text-[17px] leading-[1.7] text-text-body">
+            <li>알람톡을 열고 알람 탭에서 새 알람을 만들어요.</li>
+            <li>목소리에서 &lsquo;직접 녹음&rsquo;을 골라요.</li>
+            <li>30초 안에서 듣고 싶은 말을 녹음해요. 마음에 들 때까지 다시 녹음할 수 있어요.</li>
+            <li>시간을 정하고 저장하면, 알람이 울릴 때 녹음한 소리가 그대로 반복돼요.</li>
+          </ol>
+          <p className="mt-4 text-[15px] leading-[1.7] text-text-muted">
+            녹음은 휴대전화 안에만 저장되고, 인터넷이 끊겨도 제 시각에 울려요.
+          </p>
+          <div className="mt-6">
+            <StoreBadges />
+          </div>
+
+          <h2 className="mt-14 text-[24px] font-bold tracking-[-0.01em] text-text">다른 앱에서 하는 법</h2>
+          <p className="mt-5 text-[17px] leading-[1.7] text-text-body">
+            메뉴 이름은 기종과 버전에 따라 조금씩 달라요. 자세한 순서는 각 회사의 공식 안내를 따라 주세요.
+          </p>
+          <ul className="mt-4 list-disc space-y-2 pl-6 text-[17px] leading-[1.7] text-text-body">
+            <li>
+              갤럭시 시계:{" "}
+              <a className={LINK} href="https://www.samsungsvc.co.kr/solution/40923" rel="noopener" target="_blank">
+                삼성전자서비스 안내
+              </a>
+            </li>
+            <li>
+              구글 시계:{" "}
+              <a className={LINK} href="https://support.google.com/clock/answer/2840926" rel="noopener" target="_blank">
+                시계 고객센터 안내
+              </a>
+            </li>
+            <li>
+              아이폰 벨소리 만들기(GarageBand):{" "}
+              <a className={LINK} href="https://support.apple.com/ko-kr/120692" rel="noopener" target="_blank">
+                Apple 지원 안내
+              </a>
+            </li>
+            <li>
+              아이폰 알람 소리 고르기:{" "}
+              <a className={LINK} href="https://support.apple.com/ko-kr/guide/iphone/iph2909d3a74/ios" rel="noopener" target="_blank">
+                iPhone 사용 설명서
+              </a>
+            </li>
+          </ul>
+
+          <h2 className="mt-14 text-[24px] font-bold tracking-[-0.01em] text-text">자주 묻는 질문</h2>
+          <dl className="mt-5 divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
+            {QUESTIONS.map(({ q, a }) => (
+              <div key={q} className="p-6 md:p-7">
+                <dt className="text-[17px] font-semibold text-text">{q}</dt>
+                <dd className="mt-2 text-[16px] leading-[1.7] text-text-body">{a}</dd>
+              </div>
+            ))}
+          </dl>
+        </article>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

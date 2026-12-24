@@ -6,7 +6,7 @@ import {
   OG_IMAGES,
   OG_LOCALE,
   ORGANIZATION,
-  SITE_NAME,
+  BRAND_NAME,
   SITE_URL,
   languageAlternates,
   localePath,
@@ -25,9 +25,9 @@ export async function rootMetadata(locale: Locale): Promise<Metadata> {
 
   return {
     metadataBase: new URL(SITE_URL),
-    title: { default: title, template: `%s · ${SITE_NAME}` },
+    title: { default: title, template: `%s · ${BRAND_NAME[locale]}` },
     description,
-    applicationName: SITE_NAME,
+    applicationName: BRAND_NAME[locale],
     alternates: {
       canonical: localePath(locale),
       languages: languageAlternates(),
@@ -36,7 +36,7 @@ export async function rootMetadata(locale: Locale): Promise<Metadata> {
       type: "website",
       locale: OG_LOCALE[locale],
       url: localeUrl(locale),
-      siteName: SITE_NAME,
+      siteName: BRAND_NAME[locale],
       title,
       description,
       images: OG_IMAGES,
@@ -50,6 +50,7 @@ const ORGANIZATION_LD = {
   "@context": "https://schema.org",
   "@type": "Organization",
   name: ORGANIZATION.name,
+  alternateName: ORGANIZATION.alternateName,
   legalName: ORGANIZATION.legalName,
   url: ORGANIZATION.url,
   logo: ORGANIZATION.logo,
