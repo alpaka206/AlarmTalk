@@ -98,7 +98,7 @@ internal fun renderLegalMarkdown(markdown: String): AnnotatedString = buildAnnot
                     cells.forEachIndexed { index, cell ->
                         if (cell.isBlank()) return@forEachIndexed
                         if (index > 0) append("\n")
-                        tableHeader?.getOrNull(index)?.takeIf { it.isNotBlank() }?.let { label ->
+                        tableHeader.getOrNull(index)?.takeIf { it.isNotBlank() }?.let { label ->
                             withStyle(bold) { append("$label: ") }
                         }
                         appendInline(cell)

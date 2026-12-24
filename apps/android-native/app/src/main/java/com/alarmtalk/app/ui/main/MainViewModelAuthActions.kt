@@ -598,7 +598,7 @@ internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> U
             if (shouldSignOutKakao) {
                 runCatching { signOutKakao() }.onFailure { Log.w(TAG, "Kakao sign-out failed", it) }
             }
-            clearSignedInSession(departingUserId = session?.user?.id)
+            clearSignedInSession(departingUserId = session.user.id)
             dismissDeleteAccount()
             message = str(R.string.msg_account_deletion_requested)
         } catch (error: Throwable) {
@@ -987,7 +987,7 @@ private fun MainViewModel.handleConsentVersionMismatch(error: Throwable, action:
     val api = com.alarmtalk.app.network.apiError(error)
     if (api.code != "POLICY_VERSION_MISMATCH" && api.code != "DOCUMENT_VERSION_REQUIRED") return false
     val serverVersion = api.current?.toIntOrNull()
-    val bundled = bundledPolicyVersion?.toIntOrNull()
+    val bundled = bundledPolicyVersion.toIntOrNull()
     if (serverVersion != null && bundled != null && serverVersion <= bundled) {
         failAction(action, str(R.string.msg_consent_record_failed))
         return true

@@ -36,14 +36,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
@@ -1124,7 +1122,6 @@ internal fun VoiceProfileManagementPanel(
                         bytes = bytes,
                         format = response.audioFormat,
                         rawAudioUri = response.rawAudioUri,
-                        displayName = "confirm_${voice.id}",
                         cacheKey = "confirm_${response.messageId}",
                         messageId = response.messageId,
                     )

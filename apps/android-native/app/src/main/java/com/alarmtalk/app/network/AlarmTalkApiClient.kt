@@ -107,7 +107,7 @@ object AlarmTalkApiClient {
                 }.getOrNull()
                 val errorCode = parsed?.optString("error_code")?.takeIf { it.isNotBlank() }
                 if (errorCode == AlarmTalkLog.CONSENT_REQUIRED_CODE) {
-                    val consent = parsed?.optString("consent")?.takeIf { it.isNotBlank() }
+                    val consent = parsed.optString("consent").takeIf { it.isNotBlank() }
                     runCatching { unauthorizedHandler.onConsentRequired(consent) }
                 } else if (errorCode == AlarmTalkLog.ACCOUNT_PENDING_DELETION_CODE) {
                     val failedToken = response.request.header("Authorization")

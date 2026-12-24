@@ -34,7 +34,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -44,12 +43,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
@@ -62,7 +59,6 @@ import androidx.navigation.navArgument
 import com.alarmtalk.app.core.AlarmTalkLog
 import com.alarmtalk.app.data.isSystemVoiceId
 import com.alarmtalk.app.data.DowngradeNoticeStore
-import com.alarmtalk.app.data.systemVoiceDisplayName
 import com.alarmtalk.app.data.AlarmDraft
 import com.alarmtalk.app.data.AlarmEntity
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -426,7 +422,7 @@ internal fun AlarmTalkApp(
         if (!viewModel.consentStatusChecked || viewModel.showConsentScreen) return@LaunchedEffect
         if (viewModel.permissionGateRequest != null) return@LaunchedEffect
         if (viewModel.showVoiceSetup) return@LaunchedEffect
-        downgradeNotice = downgradeNoticeStore.read(authSession?.user?.id)
+        downgradeNotice = downgradeNoticeStore.read(authSession.user.id)
     }
 
 
@@ -654,7 +650,7 @@ internal fun AlarmTalkApp(
         }.getOrNull()
         if (account == null) return@rememberLauncherForActivityResult
 
-        val idToken = account?.idToken
+        val idToken = account.idToken
         if (idToken.isNullOrBlank()) {
             viewModel.showGoogleSignInFailed(resources.getString(R.string.r3app_google_signin_no_info))
         } else {
@@ -1278,7 +1274,7 @@ internal fun AlarmTalkApp(
           // 단 '성공'만으로 닫지 않는다: 워커는 받을 게 없거나 세션이 없으면 한 개도 받지
           // 않고 성공을 내므로, 실제로 파일이 생겼는지 다시 확인한다.
           LaunchedEffect(Unit) {
-              com.alarmtalk.app.data.FirstRunSignals.record(context, "voice_setup_shown", authSession?.user?.id)
+              com.alarmtalk.app.data.FirstRunSignals.record(context, "voice_setup_shown", authSession.user.id)
           }
           LaunchedEffect(prefetchInfo?.state) {
               if (prefetchInfo?.state == androidx.work.WorkInfo.State.SUCCEEDED) {
@@ -1288,7 +1284,7 @@ internal fun AlarmTalkApp(
           // ⚠ **기다리는 것은 첫 알람에 쓸 목소리 하나다**(2026-12-14 — `voiceSetupTargetVoiceId`). 넷을 다 기다리면
           // 1분 반~4분이 걸렸다. 그 목소리를 먼저 받게 적고, 다 받으면 화면을 닫는다 — 나머지는 워커가 뒤에서 계속 받는다
           // (진행은 목소리 탭 헤더의 「받는 중 N%」). 세는 일은 디스크를 읽으므로 IO 에서 1초마다 한 번만 한다.
-          val setupUserId = authSession?.user?.id
+          val setupUserId = authSession.user.id
           val setupVoiceId = voiceSetupTargetVoiceId(
               gateVoiceId = initialVoiceForNewAlarm(),
               systemVoiceIds = voiceProfiles.filter { it.isSystem == true }.map { it.id },
@@ -1356,17 +1352,17 @@ internal fun AlarmTalkApp(
           // 새 알람에서 처음 고를 목소리 — 직전 선택 자리를 이 편집기에서만 대신한다(전역 값은 그대로).
           preferredVoiceId: String? = null,
       ) {
-          val lastMessageContext = remember(authSession?.user?.id) { viewModel.lastMessageContext() }
-          val lastFreeBucket = remember(authSession?.user?.id) { viewModel.lastFreeBucket() }
-          val lastManualText = remember(authSession?.user?.id) { viewModel.lastManualText() }
+          val lastMessageContext = remember(authSession.user.id) { viewModel.lastMessageContext() }
+          val lastFreeBucket = remember(authSession.user.id) { viewModel.lastFreeBucket() }
+          val lastManualText = remember(authSession.user.id) { viewModel.lastManualText() }
           // 기본 목소리마다 폰에 다 받았는가 — 편집기가 떠 있는 동안만, 다 받을 때까지 2초마다 센다(디스크를 읽으니 IO 에서).
           var systemVoiceDownload by remember { mutableStateOf<Map<String, Pair<Int, Int>>?>(null) }
-          LaunchedEffect(authSession?.user?.id) {
+          LaunchedEffect(authSession.user.id) {
               while (true) {
                   val counted = withContext(Dispatchers.IO) {
                       runCatching {
                           com.alarmtalk.app.sync.StockClipPrefetchWorker
-                              .defaultVoiceProgressByVoice(context, authSession?.user?.id)
+                              .defaultVoiceProgressByVoice(context, authSession.user.id)
                       }.getOrNull()
                   }
                   systemVoiceDownload = counted
@@ -1396,7 +1392,7 @@ internal fun AlarmTalkApp(
                   if (isSystemVoiceId(voiceId)) {
                       com.alarmtalk.app.sync.StockClipPrefetchPriority.request(
                           context,
-                          authSession?.user?.id,
+                          authSession.user.id,
                           com.alarmtalk.app.sync.PrefetchTarget(voiceId, null),
                       )
                       com.alarmtalk.app.sync.StockClipPrefetchWorker.enqueue(context)
@@ -1551,7 +1547,7 @@ internal fun AlarmTalkApp(
                                   dismissed = voicePreviewCardDismissed,
                               ),
                               onDismissVoicePreviewCard = {
-                                  voicePreviewCardStore.markPreviewCardDismissed(authSession?.user?.id)
+                                  voicePreviewCardStore.markPreviewCardDismissed(authSession.user.id)
                                   voicePreviewCardDismissed = true
                               },
                               showBannerAd = showBannerAd,
@@ -1651,7 +1647,6 @@ internal fun AlarmTalkApp(
                       onOpenTerms = { navController.navigate(AppRoute.legalDoc("terms")) },
                       onOpenPrivacy = { navController.navigate(AppRoute.legalDoc("privacy")) },
                       marketingConsentAgreed = viewModel.marketingConsentAgreed,
-                      marketingConsentBusy = viewModel.marketingConsentWriteInFlight,
                       marketingConsentLoadFailed = viewModel.marketingConsentLoadFailed,
                       onLoadMarketingConsent = viewModel::loadMarketingConsent,
                       onChangeMarketingConsent = viewModel::updateMarketingConsent,

@@ -166,7 +166,9 @@ struct RootView: View {
             await runOverlayNotices()
         }
         .alert(
-            downgradeNoticeTitle(downgradeNotice?.cause),
+            // 원인과 상관없이 한 문장이다(2026-10-16 오너 결정 — 안드로이드 `downgrade_notice_title` 과 같다). 원인을 맞히는
+            // 판정이 틀리면 엉뚱한 안내가 떴다(2026-10-11 오분류). 문자열 리터럴이라 번역 카탈로그를 본다.
+            "알람 목소리가 바뀌었어요",
             // ⚠ 바깥 탭·취소로 닫아도 **대기표는 지우지 않는다** — 실수로 닫았을 수 있다(지우는 건 '확인' 뿐).
             isPresented: Binding(presenting: $downgradeNotice),
             presenting: downgradeNotice
@@ -274,16 +276,6 @@ struct RootView: View {
         if !ModalPresentationProbe.isShowingAlert() {
             downgradeNotice = nil
         }
-    }
-
-    /// ⚠ 반환 타입이 `LocalizedStringKey` 여야 `.alert(_:)`·`Text(_:)` 가 **번역 카탈로그를
-    /// 본다.** `String` 을 돌려주면 비-지역화 오버로드에 묶여, 카탈로그에 en·ja 를 넣어도
-    /// 한국어 그대로 나온다(고쳐도 안 고쳐지는 것처럼 보인다).
-    /// ⚠ **원인과 상관없이 한 문장이다**(2026-10-16 오너 결정 — 안드로이드 `downgrade_notice_title`·`downgrade_notice_message`
-    /// 와 같다). 예전에는 무료 강등·공유 해제·목소리 교체로 문구를 갈랐는데, 원인을 맞히는 판정이 틀리면 엉뚱한 안내가 떴다
-    /// (2026-10-11 '공유 이용권에서 나가게 됐어요' 오분류). 알람은 언제나 기본 목소리로 바꾸고, 안내는 바뀌었다는 사실만 말한다.
-    private func downgradeNoticeTitle(_ cause: DowngradeNoticeStore.Cause?) -> LocalizedStringKey {
-        return "알람 목소리가 바뀌었어요"
     }
 
     /// ⚠ **무료 강등이면 삭제 기한을 덧붙인다**(코덱스 #914 — 안드로이드 `downgrade_notice_free_deadline` 과 같다). 등록한
