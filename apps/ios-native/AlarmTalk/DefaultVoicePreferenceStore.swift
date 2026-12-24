@@ -6,13 +6,11 @@ import Foundation
 ///
 /// Android `DefaultVoicePreferenceStore`(SharedPreferences) 미러. 키도 동일:
 ///   - `default_voice_<userId>`    : 옛 기본 목소리 id — 읽고 쓰는 화면이 없어 접근자를 지웠고(2026-12-17), `clear` 만 지운다
-///   - `default_listener_<userId>` : 기본 목소리 호칭(listenerTitle)
+///   - `default_listener_<userId>` : 옛 기본 목소리 호칭 — 정하는 화면이 없고 읽지도 않는다(2026-12-25). `clear` 만 지운다
 ///
 /// 용도:
 ///  - 새 알람 에디터가 기본 목소리를 미리 선택(임의 첫 번째 대신).
 ///  - 알람창에선 기본(시스템) 목소리를 못 바꾸므로 목록에 고른 기본 1개만 노출.
-///  - 목소리 탭이 "선택된 기본 목소리 + 호칭"으로 노출/수정.
-///  - 시스템(기본) 목소리 알람 TTS 의 listenerTitle 로 호칭 사용.
 struct DefaultVoicePreferenceStore {
     private let defaults: UserDefaults
 
@@ -56,12 +54,6 @@ struct DefaultVoicePreferenceStore {
     func hasSkipped(userID: String?) -> Bool {
         guard let key = skippedKey(userID) else { return false }
         return defaults.bool(forKey: key)
-    }
-
-    /// 기본(시스템) 목소리가 사용자를 부를 호칭. 없으면 nil.
-    func listenerTitle(userID: String?) -> String? {
-        guard let key = listenerKey(userID) else { return nil }
-        return defaults.string(forKey: key)?.nilIfBlank
     }
 
     /// 명시적 로그아웃·탈퇴에서만 부른다.

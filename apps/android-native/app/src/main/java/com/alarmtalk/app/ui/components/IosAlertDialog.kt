@@ -219,6 +219,9 @@ internal fun IosAlertDialog(
                 if (content != null) {
                     Column(
                         modifier = Modifier
+                            // 넘칠 때만 줄어든다 — 버튼 줄이 먼저 자리를 잡고, 입력 영역은 남은 높이 안에 든다(목소리 동의의
+                            // 체크 항목처럼 긴 내용은 슬롯 안에서 `verticalScroll` 한다). 들어갈 때는 예전과 같은 높이다.
+                            .weight(1f, fill = false)
                             .fillMaxWidth()
                             // ⚠ **글자 여백(30)이 아니라 버튼 여백(16)이다**(2026-08-17 지시).
                             // 예전에는 입력칸이 글자 블록 **안에** 있어서 30 을 물려받았고,

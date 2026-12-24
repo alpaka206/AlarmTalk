@@ -1209,7 +1209,8 @@ struct AlarmEditorSheet: View {
         if shouldPreserveExistingTtsListenerTitle(existing: existing) {
             return existing?.voiceListenerTitle
         }
-        return voiceStudio.selectedListenerTitle
+        // 새로 만드는 문구에는 호칭을 싣지 않는다 — 호칭을 정하는 화면이 없다(2026-12-25 옛 저장값 읽기도 지웠다, 안드로이드와 같다).
+        return nil
     }
 
     /// 고를 수 있는 **목소리 프로필** — 내 목소리 → 기본 목소리.
@@ -2069,7 +2070,7 @@ struct AlarmEditorSheet: View {
             text: alias.displayText,
             // 번역을 없앴으므로 직접 입력 캐시 키 언어는 언제나 원문(ko)이다(2026-08-12).
             language: "ko",
-            listenerTitle: alias.displayText.isEmpty ? nil : voiceStudio.selectedListenerTitle
+            listenerTitle: nil
         )
         voiceStudio.statusMessage = String(localized: "전에 만든 음성을 그대로 사용했어요.")
         return true
