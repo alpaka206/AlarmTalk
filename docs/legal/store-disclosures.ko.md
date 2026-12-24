@@ -58,10 +58,11 @@ App Privacy 는 저장하는 즉시 공개되므로 1.3 게재 전에 미리 고
 
 ## 1. 공개 URL
 
-- Privacy Policy URL: `https://alarm-talk.com/ko/privacy/`
-- Terms URL: `https://alarm-talk.com/ko/terms/`
-- Support URL: `https://alarm-talk.com/ko/contact/`
-- Account deletion URL: `https://alarm-talk.com/ko/account-deletion/`
+- Privacy Policy URL: `https://alarm-talk.com/privacy/`
+- Terms URL: `https://alarm-talk.com/terms/`
+- Support URL: `https://alarm-talk.com/contact/`
+- Account deletion URL: `https://alarm-talk.com/account-deletion/`
+- 한국어는 접두사 없는 주소가 정식이다. `/ko/…` 와 `www` 는 한 번 더 이동(308)한 뒤 열리니 스토어에는 위 최종 주소를 적는다(2026-12-24 검색 노출 진단).
 - App account deletion path: 앱 설정 > 계정 > 회원 탈퇴
 
 ## 2. Google Play Data safety 예상 항목

@@ -320,7 +320,7 @@ AdMob 은 200 이 아니면 다시 부른다(공식 재전송은 짧다 — 1초
   안드로이드 운영 `…/9188337603` · dev `…/1400191979`, iOS 운영 `…/7468061820` · dev `…/4758138009`(앞부분은 모두
   `ca-app-pub-1595468297676450`).
 - **app-ads.txt**: `apps/landing/public/app-ads.txt`. AdMob 은 스토어 등록정보의 개발자 웹사이트 도메인 루트에서 찾는다(App
-  Store 마케팅 URL `alarm-talk.com/ko/`, Play 웹사이트 `www.alarm-talk.com/ko/` → apex 로 308). 랜딩 운영 배포는 Vercel 이
+  Store 마케팅 URL `alarm-talk.com/ko/` → apex 로 308, 다음 버전에서 apex 로 바꾼다. Play 웹사이트는 2026-12-24 에 `alarm-talk.com/` 로 바꿨다). 랜딩 운영 배포는 Vercel 이
   **main 에서만** 내므로 1.3 릴리스를 기다리지 않고 11/15 에 이 파일만 main 에 먼저 올렸다(PR #995 → `aaabf6d7e`,
   `alarm-talk.com/app-ads.txt` 200 확인). 같은 PR 에 main 의 undici 고정(#939 와 같은 내용)을 실었다 — main 의 잠금 파일이
   10/21 뒤 나온 high 취약점에 걸려 lint 의 `npm audit` 가 막혔다. 두 앱의 '앱 인증' 화면에서 '업데이트 확인' 을 눌렀다 —
