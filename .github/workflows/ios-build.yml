@@ -13,8 +13,11 @@ on:
       - 'apps/ios-native/**'
       # 스톡 클립 원본은 안드로이드 res/raw 를 그대로 참조한다(project.yml).
       - 'apps/android-native/app/src/main/res/raw/**'
-      # 법무 문서는 빌드 때 번들에 복사되고 정책 버전이 거기서 나온다.
-      - 'docs/legal/**'
+      # 법무 문서는 빌드 때 번들에 복사되고 정책 버전이 거기서 나온다 — 번들에 실리는 두 파일만 본다.
+      #   'docs/legal/**' 로 두면 스토어 신고 문서 같은 메모만 고쳐도 맥 러너를 잡는다(2026-12-24 — 랜딩 릴리스가
+      #   docs/legal/store-disclosures.ko.md 하나로 iOS 빌드를 띄웠다).
+      - 'docs/legal/privacy-policy.ko.md'
+      - 'docs/legal/terms-of-service.ko.md'
       - '.github/workflows/ios-build.yml'
   pull_request:
     branches: [develop, main]
@@ -33,12 +36,40 @@ permissions:
   contents: read
 
 jobs:
+  # PR 은 `paths` 로 거를 수 없다(라벨 이벤트라 파일과 무관하게 온다). 그래서 PR 이 iOS 빌드 입력을 건드렸는지
+  # 우분투에서 먼저 본다 — 랜딩·백엔드·문서만 바꾼 PR 이 맥 러너를 기다리다 '러너를 못 받았다' 로 빨간불이 되던 것을
+  # 없앤다(2026-12-24 #1056: 랜딩만 바꿨는데 macOS 용량 부족으로 15분 대기 뒤 실패). 목록은 위 `push.paths` 와 같다.
+  changes:
+    if: github.event_name == 'pull_request' && github.event.label.name == 'ci'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      ios: ${{ steps.diff.outputs.ios }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+          if printf '%s\n' "$files" | grep -Eq '^(apps/ios-native/|apps/android-native/app/src/main/res/raw/|docs/legal/privacy-policy\.ko\.md$|docs/legal/terms-of-service\.ko\.md$|\.github/workflows/ios-build\.yml$)'; then
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "iOS 빌드 입력을 건드리지 않은 PR — 맥 러너를 잡지 않는다."
+            echo "ios=false" >> "$GITHUB_OUTPUT"
+          fi
+
   ios:
     name: AlarmTalk (iOS 유닛 테스트 + Release 빌드)
-    # PR 에서는 `ci` 라벨을 붙였을 때만 — ci.yml 과 같은 규약이다.
+    needs: changes
+    # PR 에서는 `ci` 라벨을 붙였고 iOS 입력을 건드렸을 때만 — 푸시·수동 실행은 `changes` 가 스킵돼도 돈다.
     # ⚠ 여기서는 스킵해도 된다(필수 체크가 아니라 '스킵=성공' 이 머지를 열지 않는다).
     #   ci.yml 이 스킵 대신 실패시키는 이유는 그쪽 잡이 **필수**이기 때문이다.
-    if: github.event_name != 'pull_request' || github.event.label.name == 'ci'
+    if: >-
+      !cancelled() &&
+      (github.event_name != 'pull_request' ||
+       (github.event.label.name == 'ci' && needs.changes.outputs.ios == 'true'))
     runs-on: macos-latest
     timeout-minutes: 40
     defaults:
