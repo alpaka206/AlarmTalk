@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "AlarmTalk · Not an alarm. A voice.",
-    "description": "A voice you registered, or one of the built-in voices. Tomorrow morning it reads you the weather."
+    "title": "AlarmTalk: Voice Alarm Clock App for Android & iPhone",
+    "description": "AlarmTalk is an alarm clock app that wakes you with a voice. Record up to 30 seconds per alarm or use a default voice for free, and hear today’s weather too."
   },
   "nav": {
     "features": "Features",
@@ -11,7 +11,7 @@
   },
   "hero": {
     "headline": "Not an alarm.\n<who></who> voice wakes you.",
-    "description": "Set your alarm to a voice you love,\nand that voice reads you today’s weather, too.",
+    "description": "AlarmTalk is an alarm clock app that wakes you with a voice.\nUse your own recording or one of the default voices.",
     "phone": {
       "countdown": "Rings in 9 hours 21 minutes.",
       "meridiem": "AM",
@@ -37,25 +37,25 @@
     "description": "Record, or upload an audio file, and the voice is ready.\nFrom then on, you only choose what it says.",
     "bullet1": "Record or upload, whichever is easier",
     "bullet2": "Use the voice in any alarm",
-    "bullet3": "Add your own voice once a month"
+    "bullet3": "Register your own voice on Plus, once a month"
   },
   "language": {
     "headline": "Pick a line,\nor write your own.",
     "description": "If writing one every day is a chore, just pick a line.\nIf there’s something you want to hear, type it in yourself.",
-    "bullet1": "Weather · horoscope · medicine · encouragement lines, all free",
-    "bullet2": "Type your own: 3 a month free (built-in voices), 30 a month on Plus",
+    "bullet1": "Weather · fortune · meds · encouragement messages, all free",
+    "bullet2": "Type your own: 3 a month free (default voices), 30 a month on Plus",
     "bullet3": "Korean, English and Japanese"
   },
   "faq": {
     "meta": {
-      "title": "FAQ",
+      "title": "Voice Alarm Clock FAQ",
       "description": "Common questions about using AlarmTalk: voices, plans and your account."
     },
-    "headline": "Frequently asked",
+    "headline": "Frequently asked questions",
     "items": [
       {
-        "q": "How do I make a voice?",
-        "a": "Record something or upload an audio file. Recordings run from 12 seconds up to 2 minutes. You can register only your own voice, or the voice of someone close, like family or a partner, who has given you permission. Once the voice exists, you can set as many alarms to it as you like. Registering a voice needs the Plus plan, and you can create one per month."
+        "q": "How do I register a voice?",
+        "a": "Record something or upload an audio file. Recordings run from 12 seconds up to 2 minutes. You can register only your own voice, or the voice of someone close, like family or a partner, who has given you permission. Once the voice exists, you can set as many alarms to it as you like. Registering a voice needs the Plus plan. Each account can have one voice, and you can register or replace it once a month."
       },
       {
         "q": "Does it ring in airplane mode or without internet?",
@@ -63,15 +63,15 @@
       },
       {
         "q": "Do I still get snooze and weekday repeats?",
-        "a": "Yes. Repeat days, snooze length and limit, vibration patterns, alarm sounds and skipping public holidays all work like any alarm app. The only difference is what you hear."
+        "a": "Yes. You can repeat alarms by weekday, snooze, choose alarm sounds and turn alarms off on public holidays. There is no limit on how many times you can snooze. On Android, you can change the snooze time from 1 to 30 minutes on the ringing screen and pick a vibration pattern for each alarm. On iPhone, snooze is 5 minutes, and the snooze time and vibration can’t be changed."
       },
       {
         "q": "How many times can I type my own line?",
-        "a": "This counts new audio made from text you write. Free gets 3 a month with the built-in voices, and Plus gets 30 a month, including your registered voice. Each account has one count, and it refills on the 1st of every month, Korea time (KST). Reusing audio that’s still on this phone doesn’t use a count, but getting it again from our server when it isn’t on this phone uses one, just like making new audio. If you make the audio and then cancel saving the alarm, that one still counts, and if making it fails, we give it back. After your 3 free ones, watching an ad to the end lets you make one more with a default voice (up to 10 from ads a month)."
+        "a": "This counts new audio made from text you write. Free gets 3 a month with the default voices, and Plus gets 30 a month, including your registered voice. The limit is shared across your account and resets on the 1st of every month, Korea time (KST). Reusing audio that’s still on this phone doesn’t use a count, but getting it again from our server when it isn’t on this phone uses one, just like making new audio. If you make the audio and then cancel saving the alarm, that one still counts, and if making it fails, we give it back. After your 3 free ones, watching an ad to the end lets you make one more with a default voice (up to 10 from ads a month)."
       },
       {
         "q": "Is there a free trial?",
-        "a": "Yes. When you subscribe to Plus for the first time, you get a 1-month free trial. The App Store and Google Play decide who qualifies. When the trial ends, $3.90 a month is charged automatically. If you don’t want that, cancel before the trial ends (on the App Store, at least 24 hours before) in your App Store account settings or Google Play subscriptions. You keep access until the trial period ends even after cancelling."
+        "a": "Yes. When you subscribe to Plus for the first time, you get a 1-month free trial. The App Store and Google Play decide who qualifies. When the trial ends, the monthly price shown in your store is charged automatically. If you don’t want that, cancel before the trial ends (on the App Store, at least 24 hours before) in your App Store account settings or Google Play subscriptions. You keep access until the trial period ends even after cancelling."
       },
       {
         "q": "Can anyone else use the voice I register?",
@@ -79,7 +79,7 @@
       },
       {
         "q": "What happens to my voice if I delete my account?",
-        "a": "It is destroyed on our servers, along with your original recordings and every clip made from that voice."
+        "a": "It is deleted from our servers 30 days after you request account deletion, along with your original recordings and every clip made from that voice. Sign in again before then to cancel."
       },
       {
         "q": "Can I redo a voice I’m not happy with?",
@@ -87,7 +87,7 @@
       },
       {
         "q": "If I cancel, do I lose access right away?",
-        "a": "No. Cancel in the store and you keep everything until the time you already paid for runs out. After that you move to the free plan, and alarms that used your registered voice ring in a built-in voice (Mina). Your registered voice is kept for 3 days and then deleted; subscribe again within that time and the original voice comes back."
+        "a": "No. Cancel in the store and you keep everything until the time you already paid for runs out. After that you move to the free plan, and alarms that used your registered voice ring in a default voice (Mina). Your registered voice is kept for 3 days and then deleted; subscribe again within that time and the original voice comes back."
       },
       {
         "q": "Are there forced missions, like math or photo challenges?",
@@ -95,16 +95,48 @@
       },
       {
         "q": "Who is it for?",
-        "a": "People who already know whose voice they want to hear every day: parents and children living apart who want to start the morning with each other’s voice, people who miss a partner’s voice, and people who want to wake themselves up in their own voice. With no voice to register, you can start right away with the built-in voices."
+        "a": "People who already know whose voice they want to hear every day: parents and children living apart who want to start the morning with each other’s voice, people who miss a partner’s voice, and people who want to wake themselves up in their own voice. With no voice to register, you can start right away with the default voices."
       },
       {
         "q": "Which devices are supported?",
         "a": "It runs on Android 8.0 or later and on iPhone with iOS 26 or later. The Google Play and App Store buttons on this page are where you get it."
+      },
+      {
+        "q": "Can I use my own recording as the alarm sound?",
+        "a": "Yes, and it’s free. When you make an alarm, choose Record it under Voice and record up to 30 seconds. When the alarm rings, it repeats your recording exactly as it is. The recording belongs to that one alarm, so it can’t read other text. To hear new messages in that voice, register the voice on Plus."
+      },
+      {
+        "q": "Does it ring in silent mode or Do Not Disturb?",
+        "a": "Yes, it rings in silent and vibrate mode. On iPhone, it also rings while a Focus such as Do Not Disturb is on. On Android, if Do Not Disturb is set to block alarms too, there is no sound, so allow alarms in your Do Not Disturb settings."
+      },
+      {
+        "q": "What should I do if an alarm is late or has no sound?",
+        "a": "On Android, exclude AlarmTalk from battery optimization and turn off any setting that closes unused apps automatically. Notifications, exact alarms and full-screen notifications also need to be allowed. On iPhone, alarms aren’t scheduled while the alarm permission is off, so turn it on for AlarmTalk in the Settings app."
+      },
+      {
+        "q": "How is it different from my phone’s built-in alarm?",
+        "a": "AlarmTalk wakes you with a voice instead of an alarm tone. You can record up to 30 seconds while making the alarm, and the default voices read the day’s weather, a fortune, encouragement or a reminder to take your meds. On Plus, the voice you register reads new messages too."
+      },
+      {
+        "q": "Are there ads on the free plan?",
+        "a": "Yes. Free accounts see banner ads below the alarm list and the voice list. There are no ads on the ringing screen, and Plus has no ads."
+      },
+      {
+        "q": "Can I hear my voice before I pay?",
+        "a": "Yes. On a free account, you can record or upload audio and hear one greeting in that voice. Saving it for alarms needs Plus, and anything you don’t save is deleted after 1 hour."
+      },
+      {
+        "q": "Do I need to sign in?",
+        "a": "Yes. You can sign up with email or Kakao, and also with Google on Android or Apple on iPhone."
+      },
+      {
+        "q": "Do my alarms move to a new phone?",
+        "a": "AlarmTalk can’t transfer alarms to a new phone. Alarms and the recordings you make for them are stored only on the phone, not on our servers, so please make them again on the new one. If old alarms show up in the list, delete them and make new ones to be safe. When you sign in with the same account, your registered voice and plan carry over."
       }
     ]
   },
   "footer": {
-    "tagline": "Not an alarm. A voice. Record once, and any line you write is read in that voice.",
+    "tagline": "AlarmTalk is an alarm clock app that wakes you with a voice. Use your own recording or one of the default voices.",
     "product": "Product",
     "legal": "Legal",
     "linkVoices": "Features",
@@ -191,14 +223,14 @@
   },
   "declare": {
     "headline": "Not an alarm that annoys you.\nOne that wakes you up feeling good.",
-    "body": "No math problems, no photo missions.\nInstead of dragging yourself up, make a morning you can’t wait to hear."
+    "body": "No math problems, no photo missions.\nInstead of dragging yourself up, wake up to something you actually want to hear."
   },
   "pricing": {
     "meta": {
-      "title": "Pricing",
+      "title": "Pricing: Free vs Plus",
       "description": "Start free, and add a plan when you want your own voice. Compare Free and Plus at a glance."
     },
-    "headline": "Try it free first.",
+    "headline": "AlarmTalk pricing",
     "lead": "Start free, add a plan when you need one.",
     "plans": {
       "free": {
@@ -207,7 +239,7 @@
       },
       "personal": {
         "name": "Plus",
-        "price": "$3.90/mo"
+        "price": "From $1.99/mo"
       }
     },
     "groups": {
@@ -216,17 +248,22 @@
     },
     "rows": {
       "alarms": "Alarms",
-      "builtin": "Built-in voices",
-      "presets": "Weather · horoscope · medicine · encouragement lines",
+      "builtin": "Default voices",
+      "recorded": "Recorded alarm (plays as recorded)",
+      "presets": "Weather · fortune · meds · encouragement messages",
       "languages": "Korean · English · Japanese",
+      "ads": "Banner ads",
       "customText": "Type your own lines",
       "myVoice": "Add your own voice"
     },
     "values": {
       "unlimited": "Unlimited",
       "monthly": "Once a month",
-      "manualFree": "3/mo with built-in voices",
-      "manualPlus": "30/mo"
+      "manualFree": "3/mo with default voices",
+      "manualPlus": "30/mo",
+      "recorded30": "Up to 30 sec per alarm",
+      "adsFree": "Below the lists",
+      "adsNone": "None"
     },
     "a11y": {
       "planColumn": "Plan",
@@ -239,13 +276,13 @@
       "body": "Plans are bought inside the app.\nTry it free first and decide later."
     },
     "notes": {
-      "trial": "First-time Plus subscribers get a 1-month free trial (the store decides who qualifies). After the trial, $3.90 a month is charged automatically. You can cancel anytime before then in App Store account settings or Google Play subscriptions.",
+      "trial": "First-time Plus subscribers get a 1-month free trial (the store decides who qualifies). After the trial, the monthly price shown in your store is charged automatically. You can cancel anytime before then in App Store account settings or Google Play subscriptions.",
       "reuse": "Typing your own line uses a count each time audio is made or fetched again from our server. Reusing audio that’s still on this phone doesn’t. Counts refill on the 1st of every month, Korea time (KST)."
     }
   },
   "finalCta": {
     "headline": "Whose voice should\nwake you tomorrow?",
-    "body": "Install it and set one alarm.\nThe built-in voices are there the moment you open it."
+    "body": "Install it and set one alarm.\nThe default voices are there the moment you open it."
   },
   "productScroll": {
     "headline": "Set it like always.\nWake up feeling better."
@@ -271,7 +308,7 @@
         "body": "With their permission, register a family member’s\nor friend’s voice once, then set any alarm to it."
       },
       {
-        "title": "Built-in voices",
+        "title": "Default voices",
         "body": "The voices included from the start.\nNo setup, and free."
       }
     ]
@@ -302,7 +339,7 @@
     },
     "voices": {
       "myVoices": "My voices",
-      "systemVoices": "Built-in voices",
+      "systemVoices": "Default voices",
       "add": "Add",
       "ownName": "Mom",
       "alt": {

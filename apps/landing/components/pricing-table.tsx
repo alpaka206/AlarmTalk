@@ -8,10 +8,10 @@ import { RevealGroup, RevealItem } from "./motion/reveal-group";
  * 카드에서 별도 페이지의 표로. 커플·가족 열은 2026-10-20 에 이용권과 함께 뺐다).
  *
  * 표는 비교를 유도하고 비교에서 무료는 보통 진다. 그래서 무료 열을 **첫 열**에 두고, 기본
- * 묶음(알람·기본 목소리·고르는 문구·언어)은 두 열 모두 ✓ 라 "무료가 넓다" 가 표에서도
+ * 묶음(알람·기본 목소리·녹음 알람·고르는 문구·언어)은 배너 광고 줄만 빼고 두 열이 같아 "무료가 넓다" 가 표에서도
  * 읽히게 한다. '인기' 배지나 강조 열은 두지 않는다 — 붙이는 순간 나머지가 모자란 것이 된다.
  *
- * 값은 셋뿐이다: 포함(✓) · 미포함(–) · 짧은 값(무제한, 한 달에 한 번, 직접 입력 횟수).
+ * 값은 셋뿐이다: 포함(✓) · 미포함(–) · 짧은 값(무제한, 한 달에 한 번, 직접 입력 횟수, 녹음 길이, 광고 자리).
  * 사실은 요금 원장(packages/backend 의 plans 시드)과 FAQ 가 말하는 그대로다 — 여기서 새
  * 숫자를 짓지 않는다. 직접 입력 횟수(무료 3 · 플러스 30)의 원본은 shared `MANUAL_TTS_MONTHLY_LIMIT`
  * 이고 규칙은 `docs/spec/voice-and-message.md` §8 이다 — 그 값이 바뀌면 `values.manual*` 세 언어를 같이 고친다.
@@ -23,7 +23,15 @@ import { RevealGroup, RevealItem } from "./motion/reveal-group";
 const PLANS = ["free", "personal"] as const;
 type PlanKey = (typeof PLANS)[number];
 
-type Cell = boolean | "unlimited" | "monthly" | "manualFree" | "manualPlus";
+type Cell =
+  | boolean
+  | "unlimited"
+  | "monthly"
+  | "manualFree"
+  | "manualPlus"
+  | "recorded30"
+  | "adsFree"
+  | "adsNone";
 
 type Row = { key: string; cells: Record<PlanKey, Cell> };
 type Group = { key: "basics" | "voice"; rows: Row[] };
@@ -34,8 +42,10 @@ const GROUPS: readonly Group[] = [
     rows: [
       { key: "alarms", cells: { free: "unlimited", personal: "unlimited" } },
       { key: "builtin", cells: { free: true, personal: true } },
+      { key: "recorded", cells: { free: "recorded30", personal: "recorded30" } },
       { key: "presets", cells: { free: true, personal: true } },
       { key: "languages", cells: { free: true, personal: true } },
+      { key: "ads", cells: { free: "adsFree", personal: "adsNone" } },
     ],
   },
   {

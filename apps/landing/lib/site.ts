@@ -28,6 +28,17 @@ export const SITE_URL = resolveSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
 export const SITE_NAME = "AlarmTalk";
 
 /**
+ * 언어별 서비스 이름 — 두 스토어 앱 이름의 앞부분과 같다(알람톡 / AlarmTalk / アラームトーク).
+ * 제목 끝·공유 카드·구조화 데이터의 이름은 이것을 쓴다. 구글이 '알람톡' 을 카카오 '알림톡' 의 오타로 보는 일이 있어
+ * 한 이름을 여러 곳에서 똑같이 알려야 한다(2026-12-24 검색 노출 진단). `SITE_NAME` 은 PWA 매니페스트용으로 남긴다.
+ */
+export const BRAND_NAME: Record<Locale, string> = {
+  ko: "알람톡",
+  en: "AlarmTalk",
+  ja: "アラームトーク",
+};
+
+/**
  * 로케일·페이지에 대응하는 공개 경로(항상 trailing slash).
  * 기본 로케일(ko)은 접두사 없이 루트로: localePath("ko") → "/", localePath("ko","privacy") → "/privacy/".
  * 그 외: localePath("en","privacy") → "/en/privacy/".
@@ -50,7 +61,7 @@ export function localeUrl(locale: string, page = ""): string {
  * 사이트맵과 hreflang 에도 넣지 않는다 — noindex 페이지를 사이트맵·hreflang 으로 내밀면 Search Console 이
  * '제출했는데 noindex' 로 보고한다(2026-10-16).
  */
-const KO_ONLY_PAGES: ReadonlySet<string> = new Set(["privacy", "terms"]);
+const KO_ONLY_PAGES: ReadonlySet<string> = new Set(["privacy", "terms", "guide/recorded-voice-alarm"]);
 
 /** 그 페이지가 실제로 색인을 받는 로케일들. */
 export function indexedLocales(page = ""): readonly string[] {
@@ -140,7 +151,7 @@ export function pageMetadata({
       type: "website",
       locale: OG_LOCALE[locale],
       url: localeUrl(locale, page),
-      siteName: SITE_NAME,
+      siteName: BRAND_NAME[locale],
       title,
       description,
       images: OG_IMAGES,
@@ -152,9 +163,12 @@ export function pageMetadata({
 }
 
 export const ORGANIZATION = {
-  name: "AlarmTalk",
-  legalName: "AlarmTalk",
+  name: BRAND_NAME.ko,
+  alternateName: [BRAND_NAME.en, BRAND_NAME.ja],
+  // 푸터·처리방침에 공개된 상호.
+  legalName: "베일런(Vailen)",
   url: SITE_URL,
   logo: `${SITE_URL}/icon.png`,
-  sameAs: [] as string[],
+  // 공식으로 확인되는 페이지만 넣는다(App Store 판매자 페이지는 개인 이름이 나와 넣지 않는다).
+  sameAs: ["https://play.google.com/store/apps/developer?id=Vailen"] as string[],
 } as const;

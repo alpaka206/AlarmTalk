@@ -23,6 +23,16 @@
       "permanent": true
     },
     {
+      "source": "/ko/guide/:slug",
+      "destination": "/guide/:slug/",
+      "permanent": true
+    },
+    {
+      "source": "/ko/guide/:slug/",
+      "destination": "/guide/:slug/",
+      "permanent": true
+    },
+    {
       "source": "/ko",
       "destination": "/",
       "permanent": true

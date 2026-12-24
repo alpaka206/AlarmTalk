@@ -1,4 +1,4 @@
-# 확인할 것 (갱신 2026-12-21)
+# 확인할 것 (갱신 2026-12-24)
 
 > 이 저장소에 남긴 **유일한 확인 목록**이다. 사람이 직접 보거나 정해야 할 것만 둔다. 끝난 줄은 지우고, 지난 기록은
 > git 이력에서 본다. 동작 규칙은 `docs/spec/` 가 유일 출처다. 실기기 확인 절차는 각 스펙의 「검증 방법」 절에 있다.
@@ -8,7 +8,7 @@
 | 스토어 | 게재 중 | 대기 |
 | --- | --- | --- |
 | Google Play | `43 (1.4.3)`, `PUBLISHED`(2026-12-21) | 없음 |
-| App Store | 1.4.2(빌드 18), `READY_FOR_SALE` | 1.4.3(빌드 19) `WAITING_FOR_REVIEW`(2026-12-21 제출, 승인되면 자동 출시) |
+| App Store | 1.4.3(빌드 19), `READY_FOR_SALE`(2026-12-22) | 없음 |
 
 - 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 43. 법무 문서 9판(재동의 없음).
 - 확인은 API 로 한다: `.claude/release-tools/play-probe.mjs`(Play `releaseLifecycleState`), `asc-143.mjs state`(ASC `appStoreState`).
@@ -17,7 +17,7 @@
 
 - 2026-12-21 에 develop 을 main 에 올렸다(#1050 — 정리 1~3차·의존성·1.4.3). 운영 DB 의 `voice_profiles.perso_voice_id` 가 지워진 것을
   확인했다. 지금 develop 과 main 은 같다.
-- [ ] iOS 1.4.3 이 게재되면 위 표의 App Store 줄을 고친다.
+- 1.4.3 은 한 번 반려됐다(2026-12-21 자동 검사 — 연령 등급의 '광고' 가 아니요였다). 광고는 1.4.0 부터 있다 — 예로 고치고 같은 빌드로 다시 냈다.
 
 ## 2. 실기기에서 직접 볼 것
 
@@ -42,6 +42,7 @@
 - [ ] 카카오 로그인(두 앱).
 - [ ] 결제 왕복(구매·해지·복원) — 두 스토어.
 - [ ] iOS 잠금 화면·앱 종료·오프라인 상태의 울림(실기기 검증 기록이 아직 없다 — `docs/spec/alarm-ringing.md` 「검증 방법」).
+- [ ] 무음·진동·방해 금지(iPhone 은 집중 모드) 상태로 한 번씩 울려 본다 — 랜딩 FAQ 의 새 답("무음 모드와 진동 모드에서도 울려요 … Android 는 방해 금지에서 알람을 막아 두면 소리가 안 나요")과 같은지.
 - **울린 뒤 한 줄 질문(2026-12-21)**: 알람이 울린 기기에서 다음에 알람 목록을 열면 맨 위에 '목소리 알람, 어땠어요?' 카드가 한 번 뜨는지, 답하면 고맙다는 줄로 바뀌고 다시 열면 없는지(두 앱). 답은 운영 DB `usage_events` 의 `onboarding_step` · `step LIKE 'ring_feedback_%'` 로 센다.
 - **새로 깐 안드로이드의 기본 목소리(2026-12-21)**: 앱을 지우고 새로 깔아 가입한 직후 목소리 고르기에 미나·시우·도현·애니 넷이 다 보이고, 시우로 첫 알람을 저장할 때 '아직 준비 중이에요' 가 뜨지 않는지.
 
@@ -54,6 +55,9 @@
       (운영 표 0행). 쓰려면 `docs/spec/admin-console.md` 의 설정 표대로 넣는다.
 - [ ] 카카오 연결 해제 웹훅이 운영 주소로 등록됐는지(`docs/spec/session-and-auth.md` 「카카오 로그인」).
 - [ ] Play '판매자 상태 선언' 승인 여부(게시 개요).
+- [ ] 랜딩 검색 노출 수정(2026-12-24)이 main 에 오른 뒤: 서치 콘솔 URL 검사에서 세 홈 → FAQ 셋 → 요금 셋 → `/guide/recorded-voice-alarm/` 순으로 색인 생성 요청. 2주 뒤 결과 위 사이트 이름이 '알람톡' 으로 바뀌었는지, 4주 뒤 '알람 앱'·'목소리 알람' 검색어가 생겼는지 본다(진단 보고서 `~/seo-audits/alarm-talk/20261223-1605-full/REPORT.md` 8장).
+- [ ] 네이버 서치어드바이저에 `https://alarm-talk.com/` 등록·사이트맵 제출(등록한 흔적이 없다). 확인 태그로 하면 값을 알려 주세요 — `components/locale-root.tsx` 의 `verification` 에 넣는다.
+- [ ] App Store 다음 버전을 낼 때 한국어 지원 URL·마케팅 URL 을 `https://alarm-talk.com/contact/`·`https://alarm-talk.com/` 로(지금 `/ko/…` 라 한 번 이동한다). Play 는 웹사이트(API)·개인정보처리방침(검토 제출)을 2026-12-24 에 바꿨다.
 - [ ] (선택) AdMob 보고서 OAuth 클라이언트 비밀 재발급 — 설정할 때 도구 출력에 한 번 보였다.
 - [ ] `~/Downloads/DevRel_김규원_20261211.rtf` 에 ElevenLabs 키가 들어 있다 — 서버에 넣었으니 파일은 지워도 된다.
 - [ ] 3차 정리가 main 에 오른 뒤 운영·dev 워커의 비밀 `TTS_RERENDER_BATCH_MAX_CHARS`·`TTS_RERENDER_CONCURRENCY` 를 지운다(이제 읽는 곳이 없다).

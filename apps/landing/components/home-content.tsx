@@ -14,17 +14,20 @@ import { FinalCta } from "@/components/sections/final-cta";
 import { RecordMini } from "@/components/app-mini/record";
 import { PickMessageMini } from "@/components/app-mini/pick-message";
 import { SiteFooter } from "@/components/sections/site-footer";
-import { APP_STORE_LIVE, SITE_NAME, STORE_LINKS, localeUrl } from "@/lib/site";
+import { routing, type Locale } from "@/i18n/routing";
+import { APP_STORE_LIVE, BRAND_NAME, STORE_LINKS, localeUrl } from "@/lib/site";
 
 export async function HomeContent({ locale }: { locale: string }) {
   const tMeta = await getTranslations({ locale, namespace: "meta" });
+  const brandName = BRAND_NAME[locale as Locale];
 
   const softwareApplicationLd = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    name: SITE_NAME,
+    name: brandName,
+    alternateName: Object.values(BRAND_NAME).filter((name) => name !== brandName),
     description: tMeta("description"),
-    applicationCategory: "LifestyleApplication",
+    applicationCategory: "UtilitiesApplication",
     operatingSystem: "Android, iOS",
     url: localeUrl(locale),
     inLanguage: locale,
@@ -35,8 +38,23 @@ export async function HomeContent({ locale }: { locale: string }) {
     ],
   };
 
+  // 구글 결과에 나오는 사이트 이름. 구글은 도메인 첫 화면(/)에서만 읽으므로 en·ja 홈에는 넣지 않는다.
+  const websiteLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: BRAND_NAME.ko,
+    alternateName: [BRAND_NAME.en, BRAND_NAME.ja],
+    url: localeUrl(routing.defaultLocale),
+  };
+
   return (
     <>
+      {locale === routing.defaultLocale && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteLd) }}
+        />
+      )}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
