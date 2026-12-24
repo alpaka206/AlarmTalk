@@ -1,0 +1,46 @@
+name: Rerun infra failures
+
+# 코드가 아니라 **GitHub 쪽 사정**으로 실패한 실행을 한 번 더 돌린다(2026-12-24 오너 "run fail 같은 것도 앞으로 문제
+# 없도록"). 실제 사례: macOS 러너 용량 부족으로 iOS 잡이 15분 대기 끝에 "The job was not acquired by Runner"
+# 로 실패했다(#1056) — 코드와 무관한 빨간불이다.
+#
+# ⚠ 다시 돌리는 것은 **아래 문구가 실패 기록에 있을 때만**이다. 테스트·빌드 실패는 그대로 둔다 — 그것까지 다시
+#   돌리면 진짜 실패를 가린다. 문구를 넓히고 싶으면 그 실패의 실제 로그를 먼저 확인한다.
+# ⚠ 시도는 3번까지(run_attempt < 3). 러너가 계속 없으면 사람이 봐야 한다.
+# ⚠ Deploy Backend 는 넣지 않는다 — 배포·마이그레이션은 다시 돌리기 전에 사람이 상태를 본다.
+on:
+  workflow_run:
+    workflows: [iOS Build, Android Build, CI, CodeQL]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -u
+          pattern='not acquired by Runner|lost communication with the server|runner has received a shutdown signal|ENOTFOUND|ECONNRESET|ETIMEDOUT|Could not resolve host|Connection reset by peer|503 Service Unavailable|502 Bad Gateway'
+          notes=""
+          for job in $(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | select(.conclusion=="failure" or .conclusion=="cancelled") | .id'); do
+            notes="$notes
+          $(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[].message' 2>/dev/null || true)"
+          done
+          logs=$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed 2>/dev/null | tail -n 400 || true)
+          # 로그는 **도구가 낸 오류 줄**에서만 본다 — 테스트 출력에는 일부러 만든 네트워크 오류 문구가 있다
+          #   (packages/backend/test/turso-retry.test.ts). 주석(annotation)은 러너가 남기므로 그대로 본다.
+          tool_errors=$(printf '%s\n' "$logs" | grep -Ei '(npm (ERR!|error)|Could not (GET|HEAD|download|resolve)|##\[error\])' || true)
+          if printf '%s\n%s\n' "$notes" "$tool_errors" | grep -Eiq "$pattern"; then
+            echo "GitHub 쪽 실패로 보인다 — 실패한 잡만 다시 돌린다."
+            printf '%s\n' "$notes" | grep -Ei "$pattern" | head -5 || true
+            gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY" --failed
+          else
+            echo "코드·테스트 실패로 보인다 — 다시 돌리지 않는다."
+          fi
