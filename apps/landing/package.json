@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "lucide-react": "^1.61.0",
+    "lucide-react": "^1.96.0",
     "motion": "^15.0.3",
     "next": "^16.4.6",
     "next-intl": "^4.14.9",
