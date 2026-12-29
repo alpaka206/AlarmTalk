@@ -236,6 +236,21 @@ describe('verifyAppleIdToken', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it('끝나지 않는 조회는 10초까지만 기다려 주고, 쿨다운이 지나면 새로 조회한다', async () => {
+    // 조회를 시작한 요청이 끊기면 워커는 그 Promise 를 버린다 — 영영 끝나지 않는다(2026-12-29 장애와 같은 종류).
+    const token = await makeToken(basePayload());
+    const fetcher = vi.fn(() => new Promise<Response>(() => {}));
+    void verifyAppleIdToken(token, BUNDLE_ID, undefined, fetcher as unknown as typeof fetch).catch(() => {});
+    await Promise.resolve();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    nowMillis += 30_000;
+    fetcher.mockImplementation(jwksFetch() as never);
+    await expect(verifyAppleIdToken(token, BUNDLE_ID, undefined, fetcher as unknown as typeof fetch)).resolves.toMatchObject({
+      sub: 'apple-sub-001',
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   // nonce 는 재생 공격 방지다. 앱이 보냈으면 반드시 일치해야 한다.
   //
   // ⚠ 계약: 앱은 **raw nonce** 를 보내고, 토큰에는 그 **SHA-256 hex** 가 들어 있다

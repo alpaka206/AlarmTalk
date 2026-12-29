@@ -42,13 +42,20 @@ interface AppleJwk {
 // ⚠ 캐시는 **성공한 조회만** 담는다. 실패를 캐시하면 애플의 일시적 5xx 가 TTL 동안
 // 모든 로그인을 막는다.
 let jwksCache: { keys: AppleJwk[]; fetchedAt: number } | null = null;
-let jwksRequest: Promise<AppleJwk[]> | null = null;
+let jwksRequest: { promise: Promise<AppleJwk[]>; at: number } | null = null;
+/**
+ * 남의 조회를 기다려 주는 최대 나이. ⚠ 조회를 시작한 요청이 끊기면 워커는 그 Promise 를 버린다 — 끝나지도 않고
+ * `finally` 도 돌지 않는다. 나이 제한이 없으면 그 isolate 의 애플 로그인이 전부 영영 기다린다(`lib/db.ts` 의 2026-12-29
+ * 장애와 같은 종류). 이 나이를 넘긴 조회는 죽은 것으로 보고 새로 조회한다(쿨다운 검사는 그대로 받는다).
+ */
+const JWKS_REQUEST_MAX_AGE_MS = 10_000;
 const JWKS_TTL_MS = 10 * 60 * 1000;
 const JWKS_REFRESH_COOLDOWN_MS = 30 * 1000;
 let jwksRefreshAllowedAt = 0;
 
 export function __resetAppleJwksCacheForTests(): void {
   jwksCache = null;
+  jwksRequest = null;
   jwksRefreshAllowedAt = 0;
 }
 
@@ -57,7 +64,7 @@ async function fetchAppleJwks(fetchImpl: typeof fetch, force = false): Promise<A
   if (!force && jwksCache && now - jwksCache.fetchedAt < JWKS_TTL_MS) {
     return jwksCache.keys;
   }
-  if (jwksRequest) return jwksRequest;
+  if (jwksRequest && now - jwksRequest.at < JWKS_REQUEST_MAX_AGE_MS) return jwksRequest.promise;
   // kid는 서명 검증 전의 외부 입력이다. kid별 제한은 값을 바꾸면 우회되므로 isolate가
   // 공유하는 조회 간격을 둔다. 콜드 조회/실패도 포함하고 유효한 기존 키는 계속 사용한다.
   if (now < jwksRefreshAllowedAt) {
@@ -73,11 +80,12 @@ async function fetchAppleJwks(fetchImpl: typeof fetch, force = false): Promise<A
     jwksCache = { keys: body.keys, fetchedAt: Date.now() };
     return body.keys;
   })();
-  jwksRequest = request;
+  const entry = { promise: request, at: now };
+  jwksRequest = entry;
   try {
     return await request;
   } finally {
-    if (jwksRequest === request) {
+    if (jwksRequest === entry) {
       jwksRequest = null;
       jwksRefreshAllowedAt = Date.now() + JWKS_REFRESH_COOLDOWN_MS;
     }
