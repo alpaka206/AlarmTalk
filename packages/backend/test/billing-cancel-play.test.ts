@@ -737,6 +737,24 @@ describe('POST /billing/google/confirm — 계정 바인딩 (C4)', () => {
     expect(mockDB.transactions.commits).toBe(0);
   });
 
+  // 2026-12-29: Play 스토어에서 프로모션 코드를 넣어 시작한 구독은 앱 밖에서 생겨 식별자가 없다.
+  // 막으면 승인을 못 해 Play 가 3일 뒤 취소한다 — 코드가 붙은 구독만 첫 연결을 받는다.
+  it('식별자 부재라도 Play 프로모션 코드로 시작한 구독은 첫 청구를 받는다', async () => {
+    stubPlayFetch(200, { ...CONFIRM_SUB, signupPromotion: { vanityCode: { promotionCode: 'ALARMTALKMANGO' } } });
+    mockDB.pushResult([]); // store_transactions 바인딩 조회 — 없음(첫 청구)
+    pushConfirmHappyPathResults();
+
+    const res = await buildGoogleApp().request(
+      jsonReq('POST', '/billing/google/confirm', CONFIRM_BODY),
+      undefined,
+      PLAY_ENV,
+    );
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).plan_key).toBe('personal');
+    expect(findCall('INSERT OR REPLACE INTO store_transactions')).toBeDefined();
+  });
+
   it('식별자 부재라도 이미 바인딩된 토큰 재전송(갱신)은 기존 로직대로 통과한다', async () => {
     stubPlayFetch(200, CONFIRM_SUB);
     mockDB.pushResult([{ user_id: 'user-pk-1' }]); // store_transactions 바인딩 조회 — 기존 바인딩

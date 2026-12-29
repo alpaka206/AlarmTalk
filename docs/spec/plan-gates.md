@@ -195,6 +195,29 @@ iOS 를 안드로이드(`editorVisibleVoiceProfiles`)에 맞췄다(`AlarmEditorS
 - 스토어 설정을 바꾸는 스크립트는 `.claude/release-tools/play-trial-create.mjs`·`asc-trial-create.mjs`(gitignore), 확인은
   `probe-trials.mjs`. ⚠ Play 오퍼는 `regionsVersion.version=2026/01` 이어야 기본 요금제의 모든 지역을 받는다.
 
+## 스토어 오퍼 코드 — 제휴 혜택은 **스토어가 받는 코드**로 준다 (2026-12-29)
+
+제휴처 전용 혜택은 두 스토어의 공식 코드로 준다. 코드를 넣는 곳도 결제도 스토어라 지침 3.1.1 에 걸리지 않는다. 앱과 서버에는
+코드 칸도 코드 표도 두지 않는다(아래 「선물 코드 — 폐지」의 규칙 그대로).
+
+- **첫 제휴(검은망고)**: 코드 `ALARMTALKMANGO`, 플러스 월간 **2개월 무료**(신규만), 각 스토어 2,000회, 2027-06-30 까지.
+  - App Store: `personal_monthly` 오퍼 코드 `blackmango-2m-free`(`REPLACE_INTRO_OFFERS` — 기본 체험 1개월을 **대신**한다, 합쳐 3개월이
+    아니다). 넣는 곳: App Store 앱의 '코드 사용' 또는 `https://apps.apple.com/redeem?ctx=offercodes&id=6799711245&code=ALARMTALKMANGO`.
+  - Play: 프로모션 '검은망고 2개월 무료'(맞춤 코드, 무료 체험 60일 — Play 코드가 기본 체험 길이를 덮는다). 넣는 곳: Play 스토어
+    '코드 사용' 또는 `https://play.google.com/redeem?code=ALARMTALKMANGO`.
+  - ⚠ Play 맞춤 코드는 **16자 이하**이고 일부 낱말을 받지 않는다 — `ALARMTALKBLACKMANGO`(19자)·`BLACKMANGO`(거절)를 거쳐 두 스토어를
+    같은 코드로 맞췄다. App Store 에 먼저 만든 `ALARMTALKBLACKMANGO` 는 꺼 두었다. Play 코드는 **할인율을 못 준다**(무료 기간만) —
+    20% 할인 같은 혜택은 두 스토어가 같게 줄 수 없다.
+- **서버는 코드로 시작한 구독의 첫 연결을 받는다.** 코드로 시작한 구독은 앱 밖에서 생겨 계정 표식(애플 `appAccountToken`·구글
+  `obfuscatedExternalAccountId`)이 없다. 표식 없는 첫 청구는 원래 403 `TRANSACTION_ACCOUNT_UNVERIFIED` 인데(유출 토큰 선점 방지),
+  막으면 스토어에서는 체험 중인데 앱은 무료로 남고, 구글은 승인(acknowledge)을 못 해 3일 뒤 취소된다. 그래서 **코드가 붙은 구매만**
+  올린 계정에 묶는다 — 애플은 트랜잭션의 `offerType` 3(보낸 것이나 체인의 최신), 구글은 `signupPromotion`. 그 밖의 표식 없는 첫
+  청구는 그대로 막는다.
+  - 앱은 손대지 않았다 — 두 앱 모두 표식 없는 구매를 이미 서버로 보낸다(iOS `maySyncToBackend` 가 표식 없음을 통과시키고
+    `Transaction.updates` 가 올린다, 안드로이드는 켤 때 미승인 구매를 다시 보낸다 — `resendUnconfirmedPurchases`).
+  - ⚠ 애플은 **체험이 끝난 뒤의 갱신분만** 올라오면 표식도 오퍼도 없어 여전히 막힌다. 체험 기간 안에 앱을 한 번 열면 리스너가 올린다.
+- 스토어 설정 스크립트는 `.claude/release-tools/asc-offercode-*.mjs`(gitignore). Play 프로모션은 API 가 없어 콘솔에서 만든다.
+
 ## 이용권 화면 — 카드는 언제나 그리고, 결과는 위쪽 안내로 말한다 (2026-11-22)
 
 두 앱을 맞대 보니 iOS 는 결제·복원 결과를 스크롤 맨 아래 사라지지 않는 각주로 적고, 해지 결과·조회 실패는 아예 말하지
@@ -282,6 +305,7 @@ iOS 를 안드로이드(`editorVisibleVoiceProfiles`)에 맞췄다(`AlarmEditorS
 | 복원 — 서버가 확인해야 성공 · '없음' 과 '못 물었다' 를 가른다 | `PlayBillingManager.restorePurchases`(못 물으면 null) → `restoreResultMessageRes` · 보낸 것은 `confirmGooglePurchase`(`UserRestore`); 회귀 `BillingParityRulesTest` | `SubscriptionManager.restorePurchases`(`RestoreResult` — `.restored`·`.nothingToRestore`·`.cancelled`·`.failure`, 다른 계정 표식도 보낸다 → `syncWithBackend`) → `BillingPanel.restorePurchases` | `POST /billing/google/confirm`·`POST /billing/apple/confirm` |
 | 다른 스토어 갱신 — 누를 때·결제 직전 알럿 | `ui/billing/BillingPanels.kt` 의 `otherStoreOwnsRenewal` → `CrossStoreRenewalBlockDialog`(누를 때 `showCrossStoreBlock` · 결제 직전 `crossStoreRenewalBlocked` → `MainViewModel.billingCrossStoreBlockOpen`) | `BillingPanel.presentPurchaseConfirmation`·`confirmAndPurchase` → `purchaseBlock`(`playOwnsRenewal` · 조회 실패 `loadFailed`) | `store_renewal_providers` |
 | 해지 알럿의 날짜 "M월 d일" | `ui/billing/BillingPanelHelpers.kt` 의 `formatPassDay`(← `formatMonthDay`); 회귀 `BillingParityRulesTest` | `Views/Settings/BillingPanelComponents.swift` 의 `formatPassDay`(`.dateTime.month(.wide).day()`) | — |
+| 스토어 오퍼 코드로 시작한 구독의 첫 연결(표식 없음 + 코드 = 받는다) | 보내기: `PlayBillingManager.resendUnconfirmedPurchases` | 보내기: `SubscriptionManager.maySyncToBackend` · `Transaction.updates` 리스너 | `routes/billing-google.ts`(`signupPromotion`) · `routes/billing-apple.ts`(`APPLE_OFFER_TYPE_OFFER_CODE`); 회귀 `billing-apple-offer-code-claim.test.ts` · `billing-cancel-play.test.ts` |
 
 ## 관련 규약 (다른 문서)
 

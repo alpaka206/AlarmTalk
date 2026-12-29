@@ -221,7 +221,17 @@ billingGoogle.post('/google/confirm', async (c) => {
             WHERE provider = 'google' AND provider_transaction_id = ?`,
       args: [parsed.purchase_token],
     });
-    if (boundRes.rows.length === 0) {
+    // ⚠ **Play 프로모션 코드로 시작한 구독은 예외다**(2026-12-29, `docs/spec/plan-gates.md` 「스토어 오퍼 코드」).
+    //   Play 스토어에서 코드를 넣으면 구독이 **앱 밖에서** 생겨 식별자가 없다. 막으면 승인(acknowledge)도
+    //   못 해 Play 가 3일 뒤 구독을 취소한다. 첫 연결은 그 토큰을 올린 계정에 준다(앱이 켜질 때
+    //   미승인 구매를 다시 보낸다 — `PlayBillingManager.resendUnconfirmedPurchases`).
+    if (boundRes.rows.length === 0 && subscription.signupPromotion) {
+      logStructured('info', {
+        at: 'billing.google.confirm',
+        step: 'account_binding',
+        note: 'first claim via promo code',
+      });
+    } else if (boundRes.rows.length === 0) {
       logStructured('warn', {
         at: 'billing.google.confirm',
         step: 'account_binding',

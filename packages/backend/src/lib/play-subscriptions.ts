@@ -87,6 +87,11 @@ export interface SubscriptionV2Response {
    */
   externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string };
   /**
+   * **가입할 때 쓴 Play 프로모션 코드**(일회성 코드 또는 맞춤 코드). Play 스토어에서 코드를 넣어 시작한
+   * 구독은 앱 밖에서 생겨 `externalAccountIdentifiers` 가 없다 — 확정의 첫 연결 예외가 이 값을 본다.
+   */
+  signupPromotion?: { oneTimeCode?: Record<string, never>; vanityCode?: { promotionCode?: string } };
+  /**
    * **교체 구매(업/다운그레이드)에서 대체된 옛 purchaseToken.**
    *
    * Play 는 `setSubscriptionUpdateParams` 로 산 구독에 **새 purchaseToken** 을 발급하고,
