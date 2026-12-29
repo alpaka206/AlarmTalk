@@ -98,11 +98,6 @@ final class ClonePrerenderDrive: ObservableObject {
         }
     }
 
-    func cancel() {
-        task?.cancel()
-        task = nil
-    }
-
     /// 전진이 제자리인 회차를 이만큼 연달아 만나면 미는 것을 그만둔다 — 그 뒤는 크론이 잇는다
     /// (안드로이드와 같은 판단). 화면은 그대로 두고 폴링만 계속한다.
     private static let stagnantRoundsBeforeGivingUp = 3

@@ -68,22 +68,3 @@ struct BlockingScreen<Detail: View, Actions: View>: View {
         .background(theme.palette.background)
     }
 }
-
-extension BlockingScreen where Detail == EmptyView {
-    init(
-        systemImage: String,
-        tint: Color,
-        title: LocalizedStringKey,
-        message: LocalizedStringKey,
-        @ViewBuilder actions: @escaping () -> Actions
-    ) {
-        self.init(
-            systemImage: systemImage,
-            tint: tint,
-            title: title,
-            message: message,
-            detail: { EmptyView() },
-            actions: actions
-        )
-    }
-}

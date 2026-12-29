@@ -7,7 +7,6 @@ import androidx.work.WorkerParameters
 import com.alarmtalk.app.AccessTicket
 import com.alarmtalk.app.EntitlementWrite
 import com.alarmtalk.app.EntitlementWriter
-import com.alarmtalk.app.core.AlarmTalkLog
 import com.alarmtalk.app.core.AlarmTalkLog.TAG
 import com.alarmtalk.app.isDestroyedAccountFailure
 import com.alarmtalk.app.network.AuthSessionStore

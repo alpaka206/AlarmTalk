@@ -9,7 +9,6 @@ import androidx.work.WorkerParameters
 import com.alarmtalk.app.AccessTicket
 import com.alarmtalk.app.EntitlementWrite
 import com.alarmtalk.app.EntitlementWriter
-import com.alarmtalk.app.core.AlarmTalkLog
 import com.alarmtalk.app.data.AlarmAppContainer
 import com.alarmtalk.app.data.DowngradeNoticeStore
 import com.alarmtalk.app.isDefinitelyFree

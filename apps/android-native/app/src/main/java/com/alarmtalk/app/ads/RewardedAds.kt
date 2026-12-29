@@ -1,7 +1,6 @@
 package com.alarmtalk.app.ads
 
 import android.app.Activity
-import android.content.Context
 import android.util.Log
 import com.alarmtalk.app.BuildConfig
 import com.alarmtalk.app.core.AlarmTalkLog

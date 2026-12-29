@@ -2,7 +2,6 @@ package com.alarmtalk.app
 
 import android.content.Context
 import androidx.annotation.StringRes
-import com.alarmtalk.app.R
 import com.alarmtalk.app.data.RecordingAdvisory
 import com.alarmtalk.app.data.RecordingInterruption
 import com.alarmtalk.app.data.RecordingQualityMetrics

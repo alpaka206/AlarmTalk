@@ -89,17 +89,27 @@ export function derEcdsaToRaw(der: Uint8Array): Uint8Array | null {
  * 지금 받고 있는 키 목록. **동시에 온 요청은 같은 받기를 기다린다**(코덱스 #925) — 아니면 모르는 `key_id` 여럿이나 차가운
  * 캐시에 몰린 콜백이 2초 간격 검사를 동시에 지나 요청마다 바깥으로 나가, 하위 요청 한도를 태우고 진짜 콜백까지 실패시킨다.
  */
-let inFlight: Promise<Map<string, CryptoKey>> | null = null;
+let inFlight: { promise: Promise<Map<string, CryptoKey>>; at: number } | null = null;
+/**
+ * 남의 받기를 기다려 주는 최대 나이. ⚠ 받기를 시작한 요청이 끊기면 워커는 그 Promise 를 버린다 — 끝나지도 않고
+ * `finally` 도 돌지 않는다. 나이 제한이 없으면 그 isolate 의 모든 콜백이 영영 그걸 기다린다(`lib/db.ts` 의 2026-12-29
+ * 장애와 같은 종류). 이 나이를 넘긴 받기는 죽은 것으로 보고 새로 받는다.
+ */
+const IN_FLIGHT_MAX_AGE_MS = 10_000;
 
 function loadKeys(fetchImpl: FetchLike, force: boolean): Promise<Map<string, CryptoKey>> {
   if (!force && cachedKeys && Date.now() - cachedKeys.at < KEYS_TTL_MS) {
     return Promise.resolve(cachedKeys.keys);
   }
-  if (inFlight) return inFlight;
-  inFlight = fetchKeys(fetchImpl).finally(() => {
-    inFlight = null;
-  });
-  return inFlight;
+  if (inFlight && Date.now() - inFlight.at < IN_FLIGHT_MAX_AGE_MS) return inFlight.promise;
+  const entry = {
+    at: Date.now(),
+    promise: fetchKeys(fetchImpl).finally(() => {
+      if (inFlight === entry) inFlight = null;
+    }),
+  };
+  inFlight = entry;
+  return entry.promise;
 }
 
 async function fetchKeys(fetchImpl: FetchLike): Promise<Map<string, CryptoKey>> {

@@ -64,7 +64,6 @@ import com.alarmtalk.app.data.AlarmPlayModes
 import com.alarmtalk.app.data.AlarmVoiceRecorder
 import com.alarmtalk.app.data.CachedAlarmAudio
 import com.alarmtalk.app.data.DynamicPromptPreferenceStore
-import com.alarmtalk.app.data.DynamicPromptPreferences
 import com.alarmtalk.app.data.VibrationPatterns
 import com.alarmtalk.app.data.VoiceSources
 import com.alarmtalk.app.data.isSystemVoiceId
@@ -736,7 +735,7 @@ internal fun AlarmEditorScreen(
             //   계정 닉네임을 넣었는데 소리가 아니라 **폰 안 재사용 키**에만 들어갔다. 닉네임을 지운 뒤에도 그 키로 저장된 음성을 다시
             //   찾도록 처음 본 닉네임을 얼려 키에만 쓴다(`LegacyNicknameKeyStore`). iOS 는 처음부터 넣지 않았다.
             ?: authSession?.user?.id?.takeIf { isSelectedSystemVoice }?.let { userId ->
-                legacyNicknameKeys.titleFor(userId, authSession?.user?.name, legacyNicknameFallback)
+                legacyNicknameKeys.titleFor(userId, authSession.user.name, legacyNicknameFallback)
             }
     }
 
@@ -864,7 +863,7 @@ internal fun AlarmEditorScreen(
         // (대기 없음 + 직접 입력 월 한도 안 깎임 + 오프라인에서도 저장됨.)
         //
         // 랜덤 문구는 매번 문장이 달라지는 게 기능이라 제외한다.
-        val reuseUserId = authSession?.user?.id?.takeIf { it.isNotBlank() }
+        val reuseUserId = authSession.user.id.takeIf { it.isNotBlank() }
         val ttsInputKey = if (!editor.voiceRandomPrompt && reuseUserId != null) {
             AlarmAudioStore.ttsInputKey(
                 userId = reuseUserId,
@@ -966,7 +965,7 @@ internal fun AlarmEditorScreen(
                 val manualRequestId = manualRequestIds.idFor(profileId, editor.activeVoiceLanguage(), text)
                 val generationAttemptId = com.alarmtalk.app.data.UsageEventProps.newAttemptId()
                 // 이 생성을 시작한 계정 — 응답을 기다리는 사이 계정이 바뀌어도 그 계정의 기록으로 남긴다(코덱스 #958).
-                val generationOwner = authSession?.user?.id
+                val generationOwner = authSession.user.id
                 // 서버가 결과를 냈다고 적었는가 — 그 뒤(받은 소리를 폰에 두다가) 실패하면 생성 실패로 다시 적지 않는다(코덱스 #958).
                 var generationRecorded = false
                 runCatching {

@@ -231,7 +231,7 @@ internal fun SubscriptionPanel(
                     TextButton(
                         onClick = {
                             // App Store 로 결제한 구독은 서버도 이 기기도 끊을 수 없다 — 해지 시점을 묻지 않는다(`store_provider`).
-                            if (subscription?.storeProvider == APP_STORE_PROVIDER) {
+                            if (subscription.storeProvider == APP_STORE_PROVIDER) {
                                 showAppStoreCancelNotice = true
                             } else {
                                 showCancelDialog = true

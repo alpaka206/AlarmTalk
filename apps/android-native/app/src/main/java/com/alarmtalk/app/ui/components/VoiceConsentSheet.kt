@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,9 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 
 /**
  * 목소리를 등록하려는 순간에 받는 음성 처리 동의.
@@ -60,84 +56,56 @@ internal fun VoiceConsentSheet(
     // 이미 유효한 법정 동의는 다시 묻지 않는다.
     val allChecked = (!asksBiometric || biometric) && (!asksOverseas || overseas)
 
-    Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
-        Surface(
-            shape = WakerDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
+    // 껍데기는 알럿 하나다(`IosAlertDialog` — CLAUDE.md 「모달 = IosAlertDialog 하나」, 2026-12-25 오너 "합쳐"). 예전에는 이 시트만
+    // 자기 `Dialog`·`Surface` 를 그려 폭·모서리·버튼이 다른 알럿과 달랐다. 체크 항목은 입력 슬롯에 두고, 넘치면 그 안에서 스크롤한다
+    // (⚠ 높이 상한을 박지 말 것 — 2026-11-15 320dp 상한이 맨 아래 항목을 가린 채 확인을 꺼 두었다).
+    IosAlertDialog(
+        title = stringResource(
+            if (registrationContext) R.string.voice_consent_title else R.string.tts_consent_title,
+        ),
+        message = stringResource(
+            if (registrationContext) R.string.voice_consent_body else R.string.tts_consent_body,
+        ),
+        errorMessage = errorText,
+        onDismiss = { if (!busy) onDismiss() },
+        actions = listOf(
+            IosAlertAction(
+                label = stringResource(R.string.voice_consent_cancel),
+                enabled = !busy,
+                onClick = onDismiss,
+            ),
+            // '확인' 하나다(2026-11-15 오너: "체크하면 동의니깐 확인으로 해도 되지않을까?"). 동의는 체크가 하고 이 버튼은 그 체크를
+            // 낸다. 무엇이 이어지는지(목소리 등록인지 문구 만들기인지)는 제목·본문이 말한다(`registrationContext`). iOS `VoiceConsentSheet` 와 같다.
+            IosAlertAction(
+                label = stringResource(R.string.auth_confirm),
+                emphasized = true,
+                enabled = allChecked && !busy,
+                onClick = onAgree,
+            ),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (registrationContext) R.string.voice_consent_title else R.string.tts_consent_title,
+            if (asksBiometric) {
+                // 목소리 등록 자리에서는 예전 이름 화면 체크칸의 문구(법무 문서 §2② — 라벨 + 부연 세 문단)를 그대로 쓴다.
+                // 이름 화면 체크칸을 없애고 이 시트로 옮겼기 때문이다(2026-11-15). 등록이 아닌 자리는 종전 문구.
+                VoiceConsentCheck(
+                    checked = biometric,
+                    onCheckedChange = { biometric = it },
+                    label = stringResource(
+                        if (registrationContext) R.string.voices_register_biometric_consent else R.string.voice_consent_check_biometric,
                     ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    description = if (registrationContext) stringResource(R.string.voices_register_biometric_desc) else null,
                 )
-                // ⚠ **높이 상한을 박지 말 것**(2026-11-15). 예전에는 320dp 였는데, 등록 자리에서 생체정보(부연 세 줄)와 다른
-                // 항목을 함께 받으면 그 높이를 넘어 맨 아래 항목이 가려진 채 확인 버튼이 꺼져 있었다.
-                // 남은 높이만큼 늘고 넘칠 때만 스크롤한다 — M3 `AlertDialog` 본문과 같은 방식이다. iOS 는 `ViewThatFits`.
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (registrationContext) R.string.voice_consent_body else R.string.tts_consent_body,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (asksBiometric) {
-                        // 목소리 등록 자리에서는 예전 이름 화면 체크칸의 문구(법무 문서 §2② — 라벨 + 부연 세 문단)를 그대로 쓴다.
-                        // 이름 화면 체크칸을 없애고 이 시트로 옮겼기 때문이다(2026-11-15). 등록이 아닌 자리는 종전 문구.
-                        VoiceConsentCheck(
-                            checked = biometric,
-                            onCheckedChange = { biometric = it },
-                            label = stringResource(
-                                if (registrationContext) R.string.voices_register_biometric_consent else R.string.voice_consent_check_biometric,
-                            ),
-                            description = if (registrationContext) stringResource(R.string.voices_register_biometric_desc) else null,
-                        )
-                    }
-                    if (asksOverseas) {
-                        VoiceConsentCheck(
-                            checked = overseas,
-                            onCheckedChange = { overseas = it },
-                            label = stringResource(R.string.voice_consent_check_overseas),
-                        )
-                    }
-                }
-                errorText?.let { text ->
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = onDismiss, enabled = !busy) {
-                        Text(stringResource(R.string.voice_consent_cancel))
-                    }
-                    TextButton(onClick = onAgree, enabled = allChecked && !busy) {
-                        Text(
-                            // '확인' 하나다(2026-11-15 오너: "체크하면 동의니깐 확인으로 해도 되지않을까?"). 동의는 체크가
-                            // 하고 이 버튼은 그 체크를 낸다. 무엇이 이어지는지(목소리 등록인지 문구 만들기인지)는 제목·본문이
-                            // 말한다(`registrationContext`). iOS `VoiceConsentSheet` 와 같다.
-                            text = stringResource(R.string.auth_confirm),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
+            }
+            if (asksOverseas) {
+                VoiceConsentCheck(
+                    checked = overseas,
+                    onCheckedChange = { overseas = it },
+                    label = stringResource(R.string.voice_consent_check_overseas),
+                )
             }
         }
     }

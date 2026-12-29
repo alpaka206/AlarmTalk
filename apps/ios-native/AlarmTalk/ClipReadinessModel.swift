@@ -15,8 +15,6 @@ final class ClipReadinessModel: ObservableObject {
     @Published private(set) var voices: [ClipReadiness.VoiceProgress] = []
     @Published private(set) var isRefreshing = false
 
-    var percent: Int { ClipReadiness.percent(voices) }
-    var isReady: Bool { ClipReadiness.isReady(voices) }
     /// 서버가 만들다 실패한 목소리 — 준비 페이지가 '다시 시도' 를 띄울 대상.
     var failedVoiceIDs: [String] { voices.filter { $0.renderFailed }.map { $0.voiceProfileID } }
 

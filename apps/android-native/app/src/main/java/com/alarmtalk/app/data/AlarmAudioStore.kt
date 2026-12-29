@@ -341,7 +341,6 @@ class AlarmAudioStore(
         bytes: ByteArray,
         format: String,
         rawAudioUri: String?,
-        displayName: String = "generated_voice_${System.currentTimeMillis()}",
         cacheKey: String? = null,
         messageId: String? = null,
     ): CachedAlarmAudio {
@@ -383,7 +382,6 @@ class AlarmAudioStore(
             bytes = bytes,
             format = response.audioFormat,
             rawAudioUri = response.audioUrl,
-            displayName = cacheKey,
             cacheKey = cacheKey,
             messageId = messageId,
         )

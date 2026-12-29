@@ -43,7 +43,6 @@ internal fun ConsentHistoryScreen(
     onOpenTerms: () -> Unit,
     onOpenPrivacy: () -> Unit,
     marketingConsentAgreed: Boolean?,
-    marketingConsentBusy: Boolean,
     marketingConsentLoadFailed: Boolean,
     onLoadMarketingConsent: () -> Unit,
     onChangeMarketingConsent: (Boolean) -> Unit,
@@ -166,7 +165,6 @@ internal fun ConsentHistoryScreen(
                 ConsentToggleRow(
                     label = stringResource(R.string.consent_type_marketing),
                     agreed = marketingConsentAgreed,
-                    busy = marketingConsentBusy,
                     loadFailed = marketingConsentLoadFailed,
                     onRetry = onLoadMarketingConsent,
                     onChange = onChangeMarketingConsent,
@@ -242,7 +240,6 @@ internal fun ConsentHistoryScreen(
 private fun ConsentToggleRow(
     label: String,
     agreed: Boolean?,
-    busy: Boolean,
     loadFailed: Boolean,
     onRetry: () -> Unit,
     onChange: (Boolean) -> Unit,

@@ -69,8 +69,6 @@ final class VoiceStudioViewModel: ObservableObject {
     /// 영원히 옛 대사·옛 목소리로 운다. 서버가 `GET /tts/stock-clips` 에 실어 준다.
     @Published var legacyBucketHints: [String: String] = [:]
     @Published var selectedProfileID: String?
-    /// 기본(시스템) 목소리가 사용자를 부를 호칭. 시스템 음성 알람 TTS 의 listenerTitle 로 사용.
-    @Published var defaultListenerTitle: String?
     /// 온보딩/목소리 탭에서 "들어보기"(greeting) 재생 중인 시스템 음성 id. nil 이면 정지 상태.
     @Published var previewingGreetingVoiceId: String?
 
@@ -284,7 +282,6 @@ final class VoiceStudioViewModel: ObservableObject {
         replacementSuppressedProfileIDs = []
         StockClipManifestStore.clear(preservingOwnerUserID: ownerUserID)
         selectedProfileID = nil
-        defaultListenerTitle = nil
         previewingGreetingVoiceId = nil
         statusMessage = nil
         preparedAlarm = nil
@@ -498,14 +495,6 @@ final class VoiceStudioViewModel: ObservableObject {
         }
     }
 
-    var selectedListenerTitle: String? {
-        // 시스템(기본) 목소리는 프로필 호칭이 없으니 온보딩/목소리 탭에서 정한 기본 호칭 사용.
-        if isSystemVoiceProfile(id: selectedProfileID), let trimmed = defaultListenerTitle?.nilIfBlank {
-            return trimmed
-        }
-        return nil
-    }
-
     /// 날씨 지역이 정해졌는가 — 설정 화면과 같은 판정(`DynamicPromptPreferences.weatherReady`)이다.
     var hasWeatherInfo: Bool {
         DynamicPromptPreferences.weatherReady(country: weatherCountry, city: weatherCity)
@@ -559,8 +548,6 @@ final class VoiceStudioViewModel: ObservableObject {
             return
         }
         activeUserID = userID
-        // 기본 목소리 호칭은 기기 클라 설정(유저별). 프로필 로드와 무관하게 바로 채운다.
-        defaultListenerTitle = defaultVoiceStore.listenerTitle(userID: userID)
         // 읽기 전용이라 `isRefreshing` 만 본다 — 사용자의 쓰기 액션을 막지 않는다.
         guard force || !isRefreshing else { return }
         // 신선도 창은 이 갱신이 끝까지 성공해야 다시 열린다 — 실패하면 다음 진입이 받는다.
@@ -1179,7 +1166,7 @@ final class VoiceStudioViewModel: ObservableObject {
             let trimmedText = ttsText.trimmingCharacters(in: .whitespacesAndNewlines)
             let requestListenerTitle = useListenerTitleOverride
                 ? (listenerTitleOverride).nilIfBlank
-                : selectedListenerTitle
+                : nil
             let requestID = manualRequestIDFor(profileID: profileID, language: activeLanguage, text: trimmedText)
             // 직접 입력 제작 기록(`docs/spec/usage-events.md` §7.1) — 요청 id 와 글자 수만. 원문은 싣지 않는다.
             manualGenerationTrack = ManualGenerationTrack(

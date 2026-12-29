@@ -24,6 +24,57 @@ node -e "const m=require('fs').readFileSync('docs/product/release-notes.md','utf
 
 ---
 
+## 1.4.4 (versionCode 44 / iOS 빌드 20)
+
+안정성 회차다(2026-12-29). 안드로이드의 목소리 등록 동의 창을 다른 알림 창과 같은 모양으로 합쳤고(두 앱 모두 iOS 시스템 알럿 결),
+iOS 는 정하는 화면이 없는 옛 호칭 저장값을 더는 읽지 않는다. 그 밖은 안 쓰는 코드 정리다. 같은 때 서버는 일부 지역에서 계정 확인·클립
+받기가 500 으로 멈추던 것을 고쳤다(DB 클라이언트를 요청마다 만든다 — 앱과 무관하게 먼저 나간다). 법무 문서 변경 없음.
+
+### Play (Android 44)
+
+### ko-KR
+
+```text
+• 목소리 등록 동의 창을 다른 안내 창과 같은 모양으로 정돈했어요.
+• 안정성을 높였어요.
+```
+
+### en-US
+
+```text
+• The voice registration consent dialog now matches the app's other dialogs.
+• Stability improvements.
+```
+
+### ja-JP
+
+```text
+• 音声登録の同意画面を、ほかの案内画面と同じデザインに整えました。
+• 安定性を改善しました。
+```
+
+### App Store (iOS 빌드 20)
+
+### ko
+
+```text
+• 안정성을 높였어요.
+```
+
+### en-US
+
+```text
+• Stability improvements.
+```
+
+### ja
+
+```text
+• 安定性を改善しました。
+```
+
+---
+
 ## 1.4.3 (versionCode 43 / iOS 빌드 19)
 
 첫 사용을 다듬는 회차다(2026-12-21). 알람이 울린 뒤 한 번 묻는 한 줄 질문(두 앱), 새로 깐 안드로이드에서 기본 목소리 셋이

@@ -202,4 +202,13 @@ class VoiceRegistrationCopyTest {
         val sheet = File("src/main/java/com/alarmtalk/app/ui/components/VoiceConsentSheet.kt").readText()
         assertTrue("등록 동의 시트가 auth_confirm 을 쓰지 않는다", sheet.contains("R.string.auth_confirm"))
     }
+
+    @Test
+    fun voiceConsentSheetUsesTheSingleAlertShell() {
+        // 2026-12-25 오너 "합쳐" — 모달 껍데기는 `IosAlertDialog` 하나다(CLAUDE.md 「모달」). 자기 `Dialog` 를 다시 그리면
+        // 폭·모서리·버튼 높이가 다른 알럿과 갈라진다.
+        val sheet = File("src/main/java/com/alarmtalk/app/ui/components/VoiceConsentSheet.kt").readText()
+        assertTrue("등록 동의 시트가 IosAlertDialog 를 쓰지 않는다", sheet.contains("IosAlertDialog("))
+        assertFalse("등록 동의 시트가 자기 Dialog 를 그린다", Regex("(?m)^\\s*Dialog\\(").containsMatchIn(sheet))
+    }
 }

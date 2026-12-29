@@ -1113,57 +1113,6 @@ final class AuthViewModelTests: XCTestCase {
         }
     }
 
-    /// 저장 **전에** 떠난 진입 갱신(옛 답)과 저장 뒤의 확인 조회(새 답)를 겹쳐 띄우고, 답이 도착하는 순서를 정해 돌린다.
-    /// 두 조회 모두 저장 전의 토큰으로 나가고, 서버는 저마다 토큰을 굴린다(옛 답 `rolled-by-older`, 확인 조회
-    /// `rolled-by-confirm`). 저장한 값을 서버가 받은 뒤의 사용자는 `serverAfterSave` 로 만든다.
-    private func saveRacingAnOlderRefresh(
-        olderArrivesFirst: Bool,
-        serverAfterSave: (inout AuthUser) -> Void,
-        save: @escaping @MainActor @Sendable (AuthViewModel) async -> Void
-    ) async throws -> AuthViewModel {
-        let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
-        let session = makeEmailSession()
-        vm._setSessionForTesting(session)
-        addTeardownBlock { KeychainStore.deleteSession() }
-        let sentToken = session.token
-        let older = session.user
-        var saved = session.user
-        serverAfterSave(&saved)
-        let confirmed = saved
-        let olderSent = expectation(description: "저장 전에 떠난 진입 갱신이 답을 기다린다")
-        let confirmSent = expectation(description: "저장 뒤의 확인 조회가 답을 기다린다")
-        let held = HeldMeResponses(arrivals: [1: olderSent, 2: confirmSent])
-        api.meResponder = { call, token in
-            XCTAssertEqual(token, sentToken, "두 조회 모두 저장 전의 토큰으로 나간다")
-            await held.hold(call)
-            let rolled: String? = call == 1 ? "rolled-by-older" : "rolled-by-confirm"
-            return (token: rolled, user: call == 1 ? older : confirmed)
-        }
-
-        let olderRefresh = Task { await vm.refreshUser() }
-        await fulfillment(of: [olderSent], timeout: 2)
-        let saving = Task { await save(vm) }
-        await fulfillment(of: [confirmSent], timeout: 2)
-        XCTAssertEqual(vm.session?.token, sentToken, "전제: 저장은 토큰을 바꾸지 않는다")
-
-        // 앞의 답이 세션에 다 반영된 **뒤에** 다음 답을 내보낸다.
-        if olderArrivesFirst {
-            held.release(1)
-            await olderRefresh.value
-            held.release(2)
-            await saving.value
-        } else {
-            held.release(2)
-            await saving.value
-            held.release(1)
-            await olderRefresh.value
-        }
-        XCTAssertEqual(api.meCallCount, 2)
-        XCTAssertEqual(api.updateProfileCallCount, 1)
-        return vm
-    }
-
     // MARK: - signOut clears state
 
     func test_signOut_clearsSession() {

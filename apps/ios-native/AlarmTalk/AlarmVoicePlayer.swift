@@ -25,14 +25,14 @@ import AVFoundation
 //
 // 동작 패턴:
 //   - Pattern A (앱 활성): 알람 fire 직후 ContentView 가 ringing 상태로 진입할 때
-//     `playIfNeeded(_:audioCache:)` 가 호출되어 voice 재생을 시작한다.
+//     `playIfNeeded(for:url:)` 가 호출되어 voice 재생을 시작한다.
 //   - Pattern B (앱 미활성): AlarmKit `.default` 만 울린다. 사용자가 LiveActivity 의
 //     Stop/Snooze 를 누르거나 앱을 직접 열면 그 시점에 `playIfNeeded(...)` 가
 //     호출되어 (이미 알람이 멈췄거나 스누즈 상태라면) no-op 으로 끝난다.
 //
 // 호출자:
 //   재생 — `AlarmKitViewModel.startObserving` 이 alarmUpdates 루프에서 `ringing` 진입을
-//   감지하면 `playIfNeeded(record:audioCache:)`.
+//   감지하면 `playIfNeeded(for:url:)`.
 //
 //   정지 — **반드시 `AlarmAppContext.stopVoiceIfOwned(by:)` 을 거친다.**
 //   `stop()` 을 직접 부르지 말 것: 지금 재생 중인 것이 **그 알람의 목소리인지** 확인해야
@@ -90,11 +90,7 @@ final class AlarmVoicePlayer: NSObject, AVAudioPlayerDelegate {
     /// ⚠ **`alarmVolumePercent == 0` 으로 목소리를 막지 않는다.** 그 토글의 라벨은 '알람음'
     /// 인데 실제로는 목소리를 껐다 — 알람음만 끄고 목소리로 깨려던 사용자가 정확히 반대
     /// 결과(톤은 그대로, 목소리만 사라짐)를 얻었다.
-    func playIfNeeded(for record: LocalAlarmRecord, audioCache: AudioCacheStore) {
-        guard let key = record.audioCacheKey, let url = audioCache.cachedURL(for: key) else { return }
-        playIfNeeded(for: record, url: url)
-    }
-
+    ///
     /// 이미 고른 소리(`AlarmSoundResolution.cachedAudio` 의 URL)를 튼다 — 울림 관찰자가 쓴다.
     ///
     /// ⚠ **행의 `audioCacheKey` 로 다시 찾지 말 것**(Codex #820). 오디오 없이 기본 목소리로 대체된

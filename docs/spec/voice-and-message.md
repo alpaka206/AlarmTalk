@@ -1986,7 +1986,7 @@ AlarmKit 예약을 다시 만들 수 있다.
   안드로이드 `preparationAppliesVoice` 가 `selectTtsVoice` 를 부르고, iOS 는 `preparationPendingVoiceOption` 으로 같은 선택을 한 번
   더 한다. iOS 는 관문이 '문구가 지워져요' 알럿보다 먼저라 그 알럿도 이어서 뜬다). 저장·문구 종류에서 열렸으면 닫기만 한다(이어서
   할 일이 자리마다 다르다). 손으로 닫으면('백그라운드에서 계속') 붙이지 않는다. 등록 직후의 준비 화면은 원래 저절로 닫혔다
-  (2026-09-21).
+  (2026-09-21). ⚠ **첫 실행의 기본 목소리 받기가 끝나도 알람 편집기를 저절로 열지 않는다**(2026-12-25 오너 결정 — 열기를 제안했으나 '안 함').
 - **저장하는데 테마 문구를 폰에 받지 못하면(오프라인 등) 실패 알럿이 아니라 이 페이지를 연다**(두 앱 — 안드로이드 `saveEditor` 의
   `bindStockBucketClips` 실패 → `openClipPreparation`, iOS `saveFlowPass` 의 `prepareSelectedBucketClipIfNeeded` 실패 →
   `preparationVoiceID`). 이 페이지가 다시 받고, 다 받으면 닫히고, 사용자가 저장을 다시 누른다. iOS 는 2026-11-22 전 "저장할 수

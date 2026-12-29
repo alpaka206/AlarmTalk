@@ -95,16 +95,16 @@ object VoiceAudioDecoder {
                             }
                             if (floatPcm) {
                                 val floats = buffer.asFloatBuffer()
-                                for (frame in 0 until frames) {
+                                repeat(frames) {
                                     var sum = 0f
-                                    for (channel in 0 until channels) sum += floats.get()
+                                    repeat(channels) { sum += floats.get() }
                                     out[count++] = sum / channels
                                 }
                             } else {
                                 val shorts = buffer.asShortBuffer()
-                                for (frame in 0 until frames) {
+                                repeat(frames) {
                                     var sum = 0f
-                                    for (channel in 0 until channels) sum += shorts.get() / 32768f
+                                    repeat(channels) { sum += shorts.get() / 32768f }
                                     out[count++] = sum / channels
                                 }
                             }
