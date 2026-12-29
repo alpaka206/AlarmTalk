@@ -164,6 +164,17 @@ describe('verifyAdMobCallback', () => {
     expect(await verifyAdMobCallback(await signedQuery(CALLBACK), fetchKeys)).not.toBeNull();
   });
 
+  it('끝나지 않는 키 받기는 10초까지만 기다려 주고 새로 받는다', async () => {
+    // 받기를 시작한 요청이 끊기면 워커는 그 Promise 를 버린다 — 영영 끝나지 않는다(2026-12-29 장애와 같은 종류).
+    const hung = vi.fn(() => new Promise<Response>(() => {}));
+    void verifyAdMobCallback(await signedQuery(CALLBACK), hung).catch(() => {});
+    await Promise.resolve();
+    expect(hung).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + 10_000);
+    expect(await verifyAdMobCallback(await signedQuery(CALLBACK), fetchKeys)).toMatchObject({ userId: USER });
+    expect(fetchKeys).toHaveBeenCalledTimes(1);
+  });
+
   it('동시에 몰린 모르는 key_id·차가운 캐시도 바깥 요청은 한 번이다', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
