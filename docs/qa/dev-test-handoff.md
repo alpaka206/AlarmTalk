@@ -7,10 +7,10 @@
 
 | 스토어 | 게재 중 | 대기 |
 | --- | --- | --- |
-| Google Play | `43 (1.4.3)`, `PUBLISHED`(2026-12-21) | `44 (1.4.4)` 릴리스 진행 중(2026-12-29) |
-| App Store | 1.4.3(빌드 19), `READY_FOR_SALE`(2026-12-22) | 1.4.4(빌드 20) 릴리스 진행 중(2026-12-29) |
+| Google Play | `44 (1.4.4)`, `PUBLISHED`(2026-12-29) | 없음 |
+| App Store | 1.4.4(빌드 20), `READY_FOR_SALE`(2026-12-29) | 없음 |
 
-- 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 43. 법무 문서 9판(재동의 없음).
+- 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 44(develop — main 은 다음 운영 반영 때). 법무 문서 9판(재동의 없음).
 - 확인은 API 로 한다: `.claude/release-tools/play-probe.mjs`(Play `releaseLifecycleState`), `asc-144.mjs state`(ASC `appStoreState`).
 
 ## 1. 운영에 올리기 전
