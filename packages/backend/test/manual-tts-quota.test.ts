@@ -36,7 +36,7 @@ describe('resolveManualTtsPool — 구독을 못 찾으면 users.plan 으로 폴
   async function fallbackLimit(userPlan: string | null | undefined): Promise<number> {
     const db = createMockDB();
     db.pushResult([]); // 개인 활성 구독 없음
-    return (await resolveManualTtsPool(db.client, ['user-1', 'user-1'], 'user-1', userPlan)).limit;
+    return (await resolveManualTtsPool(db.client, 'user-1', userPlan)).limit;
   }
 
   it('users.plan(plus) 을 폴백 한도로 매핑한다', async () => {
@@ -53,7 +53,7 @@ describe('resolveManualTtsPool', () => {
   it('개인 활성 구독 plan.key + 본인 PK 를 쓴다 — 조회는 구독 한 번뿐이다', async () => {
     const db = createMockDB();
     db.pushResult([{ plan_key: 'personal' }]); // 개인 활성 구독
-    const pool = await resolveManualTtsPool(db.client, ['pk-2', 'sub-2'], 'pk-2', 'plus');
+    const pool = await resolveManualTtsPool(db.client, 'pk-2', 'plus');
     expect(pool).toEqual({ poolKey: 'pk-2', planKey: 'personal', limit: 30 });
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0]!.sql).toMatch(/FROM subscriptions/);
@@ -65,14 +65,14 @@ describe('resolveManualTtsPool', () => {
   it('구독이 없으면 users.plan 폴백으로 한도를 준다(결제 사용자 허위 차단 방지)', async () => {
     const db = createMockDB();
     db.pushResult([]); // 개인 구독 없음
-    const pool = await resolveManualTtsPool(db.client, ['pk-3', 'sub-3'], 'pk-3', 'plus');
+    const pool = await resolveManualTtsPool(db.client, 'pk-3', 'plus');
     expect(pool).toEqual({ poolKey: 'pk-3', planKey: 'personal', limit: 30 });
   });
 
   it('구독이 없는 무료는 무료 풀 3회 — 같은 계정 풀이라 같은 달 플러스가 되면 이어 센다', async () => {
     const db = createMockDB();
     db.pushResult([]);
-    const pool = await resolveManualTtsPool(db.client, ['pk-4', 'sub-4'], 'pk-4', 'free');
+    const pool = await resolveManualTtsPool(db.client, 'pk-4', 'free');
     expect(pool).toEqual({ poolKey: 'pk-4', planKey: 'free', limit: 3 });
   });
 });

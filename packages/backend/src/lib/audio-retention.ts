@@ -143,15 +143,12 @@ export function externalDeletionsFromSelectStatement(
  */
 export async function enqueueUserVoiceArtifacts(
   tx: DbExecutor,
-  ownerIds: string[],
+  userPk: string,
 ): Promise<void> {
-  if (ownerIds.length === 0) return;
-  const ph = inPlaceholders(ownerIds);
-
   const voices = await tx.execute({
     sql: `SELECT elevenlabs_voice_id FROM voice_profiles
-          WHERE user_id IN (${ph}) AND elevenlabs_voice_id IS NOT NULL`,
-    args: ownerIds,
+          WHERE user_id = ? AND elevenlabs_voice_id IS NOT NULL`,
+    args: [userPk],
   });
   await enqueueExternalDeletionsBatch(
     tx,
@@ -160,8 +157,8 @@ export async function enqueueUserVoiceArtifacts(
   );
 
   const uploads = await tx.execute({
-    sql: `SELECT object_key FROM voice_uploads WHERE user_id IN (${ph})`,
-    args: ownerIds,
+    sql: `SELECT object_key FROM voice_uploads WHERE user_id = ?`,
+    args: [userPk],
   });
   await enqueueExternalDeletionsBatch(
     tx,
@@ -172,9 +169,9 @@ export async function enqueueUserVoiceArtifacts(
   const generated = await tx.execute({
     sql: `SELECT audio_object_key FROM generated_audio_assets
           WHERE audio_object_key IS NOT NULL
-            AND (user_id IN (${ph})
-                 OR voice_profile_id IN (SELECT id FROM voice_profiles WHERE user_id IN (${ph})))`,
-    args: [...ownerIds, ...ownerIds],
+            AND (user_id = ?
+                 OR voice_profile_id IN (SELECT id FROM voice_profiles WHERE user_id = ?))`,
+    args: [userPk, userPk],
   });
   await enqueueExternalDeletionsBatch(
     tx,
@@ -362,7 +359,7 @@ export async function cleanupStaleDraftVoices(db: Client, now: Date): Promise<vo
             datetime(created_at) <= datetime(?)
             OR NOT EXISTS (
               SELECT 1 FROM users u
-               WHERE (u.id = voice_profiles.user_id OR u.google_id = voice_profiles.user_id)
+               WHERE u.id = voice_profiles.user_id
                  AND ${ownerPaid.sql}
             )
           )`,

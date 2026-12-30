@@ -149,19 +149,17 @@ describe('cleanupStaleDraftVoices', () => {
     const db = await setupDb();
     await db.executeMultiple(`
       INSERT INTO users VALUES ('user-1', NULL, 'plus');
-      INSERT INTO users VALUES ('pk-google', 'google-sub-1', 'plus');
       INSERT INTO users VALUES ('free-1', NULL, 'free');
     `);
     await insertProfile(db, { id: 'paid-2h', isDraft: true, voiceId: 'elv-paid', ageModifier: '-2 hours' });
     await insertProfile(db, { id: 'paid-25h', isDraft: true, voiceId: 'elv-paid-old', ageModifier: '-25 hours' });
-    await insertProfile(db, { id: 'paid-google', isDraft: true, voiceId: 'elv-g', ageModifier: '-2 hours', userId: 'google-sub-1' });
     await insertProfile(db, { id: 'free-2h', isDraft: true, voiceId: 'elv-free', ageModifier: '-2 hours', userId: 'free-1' });
     await insertProfile(db, { id: 'orphan-2h', isDraft: true, voiceId: 'elv-orphan', ageModifier: '-2 hours', userId: 'gone' });
 
     await cleanupStaleDraftVoices(db, new Date());
 
     const remaining = await db.execute(`SELECT id FROM voice_profiles WHERE deleted_at IS NULL ORDER BY id`);
-    expect(remaining.rows.map((r) => String(r.id))).toEqual(['paid-2h', 'paid-google']);
+    expect(remaining.rows.map((r) => String(r.id))).toEqual(['paid-2h']);
     const queued = await db.execute(`SELECT ref FROM pending_external_deletions ORDER BY ref`);
     expect(queued.rows.map((r) => String(r.ref))).toEqual(['elv-free', 'elv-orphan', 'elv-paid-old']);
   });

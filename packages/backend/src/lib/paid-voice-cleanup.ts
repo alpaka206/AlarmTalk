@@ -8,83 +8,73 @@ import {
 } from './audio-retention';
 import { revokeDeletedVoices, type VoiceRevocationNotifications } from './voice-revocation';
 
-function uniqueIds(ids: Array<string | null | undefined>): string[] {
-  return Array.from(new Set(ids.filter((id): id is string => Boolean(id))));
-}
-
-export async function deletePaidVoiceDataForUser(
-  db: DbExecutor,
-  userPk: string,
-  userLoginId?: string | null,
-): Promise<void> {
-  const ids = uniqueIds([userPk, userLoginId]);
-  if (ids.length === 0) return;
-  const ph = inPlaceholders(ids);
+export async function deletePaidVoiceDataForUser(db: DbExecutor, userPk: string): Promise<void> {
+  if (!userPk) return;
 
   // ElevenLabs 클론/R2 오디오 외부 삭제 참조를 행 삭제 전에 큐에 적재 —
   // 다운그레이드로 유료 음성 데이터가 사라질 때 클로닝 본체도 함께 사라지게 한다.
-  await enqueueUserVoiceArtifacts(db, ids);
+  await enqueueUserVoiceArtifacts(db, userPk);
 
   await db.execute({
     sql: `DELETE FROM generated_audio_assets
-          WHERE user_id IN (${ph})
+          WHERE user_id = ?
              OR voice_profile_id IN (
-               SELECT id FROM voice_profiles WHERE user_id IN (${ph})
+               SELECT id FROM voice_profiles WHERE user_id = ?
              )
              OR message_id IN (
-               SELECT id FROM messages WHERE user_id IN (${ph})
+               SELECT id FROM messages WHERE user_id = ?
              )`,
-    args: [...ids, ...ids, ...ids],
+    args: [userPk, userPk, userPk],
   });
 
   await db.execute({
     sql: `DELETE FROM message_library
-          WHERE user_id IN (${ph})
+          WHERE user_id = ?
              OR message_id IN (
                SELECT id FROM messages
-               WHERE user_id IN (${ph})
+               WHERE user_id = ?
                   OR voice_profile_id IN (
-                    SELECT id FROM voice_profiles WHERE user_id IN (${ph})
+                    SELECT id FROM voice_profiles WHERE user_id = ?
                   )
              )`,
-    args: [...ids, ...ids, ...ids],
+    args: [userPk, userPk, userPk],
   });
 
   await db.execute({
     sql: `DELETE FROM messages
-          WHERE user_id IN (${ph})
+          WHERE user_id = ?
              OR voice_profile_id IN (
-               SELECT id FROM voice_profiles WHERE user_id IN (${ph})
+               SELECT id FROM voice_profiles WHERE user_id = ?
              )`,
-    args: [...ids, ...ids],
+    args: [userPk, userPk],
   });
 
   await db.execute({
-    sql: `DELETE FROM voice_uploads WHERE user_id IN (${ph})`,
-    args: ids,
+    sql: `DELETE FROM voice_uploads WHERE user_id = ?`,
+    args: [userPk],
   });
 
   await db.execute({
-    sql: `DELETE FROM voice_prerender_queue WHERE owner_user_id IN (${ph})`,
-    args: ids,
+    sql: `DELETE FROM voice_prerender_queue WHERE owner_user_id = ?`,
+    args: [userPk],
   });
 
   await db.execute({
-    sql: `DELETE FROM voice_profiles WHERE user_id IN (${ph})`,
-    args: ids,
+    sql: `DELETE FROM voice_profiles WHERE user_id = ?`,
+    args: [userPk],
   });
 }
 
 /** 클론 반납 표식을 찍는 문장 — `releaseClonedVoicesForUser` 와 묶음 경로가 **같은 문장**을 쓴다. */
-function evictClonedVoicesStatement(ownerIds: string[]): InStatement {
+function evictClonedVoicesStatement(userPk: string): InStatement {
   return {
     sql: `UPDATE voice_profiles
           SET evicted_provider_voice_id = elevenlabs_voice_id,
               elevenlabs_voice_id = NULL,
               evicted_at = datetime('now'),
               updated_at = datetime('now')
-          WHERE user_id IN (${inPlaceholders(ownerIds)}) AND elevenlabs_voice_id IS NOT NULL`,
-    args: ownerIds,
+          WHERE user_id = ? AND elevenlabs_voice_id IS NOT NULL`,
+    args: [userPk],
   };
 }
 
@@ -109,15 +99,14 @@ function evictClonedVoicesStatement(ownerIds: string[]): InStatement {
  * ⚠ 구 스키마 폴백(#77 이전 배포 창)은 없다 — 컬럼이 없으면 묶음이 통째로 실패한다(fail-closed).
  */
 export function clonedVoiceReleaseStatements(
-  ownerIds: Array<string | null | undefined>,
+  userPk: string,
   providerVoiceIds: Array<string | null | undefined>,
 ): InStatement[] {
-  const ids = uniqueIds(ownerIds);
-  if (ids.length === 0) return [];
+  if (!userPk) return [];
   const enqueues = providerVoiceIds
     .map((ref) => externalDeletionStatement('elevenlabs_voice', ref))
     .filter((stmt): stmt is InStatement => stmt !== null);
-  return [...enqueues, evictClonedVoicesStatement(ids)];
+  return [...enqueues, evictClonedVoicesStatement(userPk)];
 }
 
 /**
@@ -129,16 +118,12 @@ export function clonedVoiceReleaseStatements(
 export async function deleteSensitiveVoiceDataForUser(
   db: DbExecutor,
   userPk: string,
-  userLoginId?: string | null,
 ): Promise<VoiceRevocationNotifications> {
-  // 주인 id 는 PK 와 로그인 id 둘 다다 — `voice_profiles.user_id` 에 로그인 id(google_id)가 적힌 옛 행이 있다.
-  const ids = uniqueIds([userPk, userLoginId]);
-  if (ids.length === 0) return { voiceAccessRevokedUserIds: [] };
-  const ph = inPlaceholders(ids);
+  if (!userPk) return { voiceAccessRevokedUserIds: [] };
 
   // 지우는 축은 **'내가 등록한 클론 프로필'** 하나다.
   //
-  // 예전에는 `user_id IN (...)` 브랜치가 함께 걸려 있어서, 생체정보와 무관한 것까지 지웠다 —
+  // 예전에는 `user_id = 나` 브랜치가 함께 걸려 있어서, 생체정보와 무관한 것까지 지웠다 —
   // 시스템(기본) 목소리로 만든 생성 음성·문구·라이브러리 행, 그리고 그걸 쓰던 알람까지.
   // 클론이 하나도 없는 무료 사용자가 동의를 철회하면 **지울 생체정보가 없는데도** 자기 알람
   // 문구가 통째로 사라졌다. 게다가 시스템 목소리 생성 캐시는 전 사용자 공유라(tts.ts 의
@@ -150,8 +135,8 @@ export async function deleteSensitiveVoiceDataForUser(
   // 범위가 흔들리지 않는다.
   const cloneProfiles = await db.execute({
     sql: `SELECT id FROM voice_profiles
-          WHERE user_id IN (${ph}) AND COALESCE(is_system, 0) = 0`,
-    args: ids,
+          WHERE user_id = ? AND COALESCE(is_system, 0) = 0`,
+    args: [userPk],
   });
   const cloneIds = cloneProfiles.rows.map((row) => String(row.id));
   const cph = inPlaceholders(cloneIds);
@@ -159,8 +144,8 @@ export async function deleteSensitiveVoiceDataForUser(
 
   const providerVoices = await db.execute({
     sql: `SELECT elevenlabs_voice_id FROM voice_profiles
-          WHERE user_id IN (${ph}) AND elevenlabs_voice_id IS NOT NULL`,
-    args: ids,
+          WHERE user_id = ? AND elevenlabs_voice_id IS NOT NULL`,
+    args: [userPk],
   });
   // 한 문장으로 적재한다 — 파일마다 왕복하면 사전렌더 클립(목소리당 21개)만으로 워커
   // subrequest 한도(~50)를 넘겨, 보관 기한 스윕이 그 사용자에서 영영 멈췄다(2026-09-20 실측).
@@ -170,8 +155,8 @@ export async function deleteSensitiveVoiceDataForUser(
     providerVoices.rows.map((row) => row.elevenlabs_voice_id as string),
   );
   const uploadObjects = await db.execute({
-    sql: `SELECT object_key FROM voice_uploads WHERE user_id IN (${ph})`,
-    args: ids,
+    sql: `SELECT object_key FROM voice_uploads WHERE user_id = ?`,
+    args: [userPk],
   });
   await enqueueExternalDeletionsBatch(
     db,
@@ -200,7 +185,7 @@ export async function deleteSensitiveVoiceDataForUser(
   // "이 클론이 이제 없다" 는 같은 사건인데 예전에는 갈래가 셋으로 갈려 있었다.
   const revocation = await revokeDeletedVoices(db, {
     voiceProfileIds: cloneIds,
-    ownerUserIds: ids,
+    ownerUserIds: [userPk],
   });
 
   if (hasClones) {
@@ -219,11 +204,11 @@ export async function deleteSensitiveVoiceDataForUser(
       args: cloneIds,
     });
   }
-  await db.execute({ sql: `DELETE FROM voice_uploads WHERE user_id IN (${ph})`, args: ids });
+  await db.execute({ sql: `DELETE FROM voice_uploads WHERE user_id = ?`, args: [userPk] });
   await db.execute({
-    sql: `DELETE FROM voice_prerender_queue WHERE owner_user_id IN (${ph})`,
-    args: ids,
+    sql: `DELETE FROM voice_prerender_queue WHERE owner_user_id = ?`,
+    args: [userPk],
   });
-  await db.execute({ sql: `DELETE FROM voice_profiles WHERE user_id IN (${ph})`, args: ids });
+  await db.execute({ sql: `DELETE FROM voice_profiles WHERE user_id = ?`, args: [userPk] });
   return { voiceAccessRevokedUserIds: revocation.voiceAccessRevokedUserIds };
 }

@@ -209,7 +209,7 @@ user.post('/consents', async (c) => {
         await resumePrerenderAfterReconsent(tx, userPk);
       }
       if (withdrewSensitiveConsent) {
-        const revocation = await deleteSensitiveVoiceDataForUser(tx, userPk, c.get('userLoginId'));
+        const revocation = await deleteSensitiveVoiceDataForUser(tx, userPk);
         voiceAccessRevokedUserIds = revocation.voiceAccessRevokedUserIds;
       }
     });

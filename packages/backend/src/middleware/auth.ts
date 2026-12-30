@@ -66,7 +66,7 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
     };
 
     // 토큰이 담고 있던 로그인 식별자. 아래에서 users.id 로 해석한 뒤 userId 는 PK 로
-    // 덮어쓰므로, 레거시 행 보조 매칭이 필요한 곳은 이 값을 쓴다.
+    // 덮어쓴다. 이 값은 결제-계정 바인딩 대조(옛 앱이 구매 표식에 실은 로그인 id)에만 쓴다.
     c.set('userLoginId', verified.sub);
     c.set('userId', verified.sub);
 
@@ -105,9 +105,9 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
       c.set('userIdPK', pk);
       c.set('requestStartConsents', latestConsentsFromRows(consentRows.rows));
       // 호환 식별자는 토큰의 sub 이 아니라 DB 의 google_id 다. sub 은 이제 항상 users.id 라,
-      // 구글 사용자가 한 번 재로그인하면 sub 만으로는 옛 google_id 를 알 수 없다 — 그러면
-      // user_id 에 google_id 가 저장된 과거 알람·메시지·목소리를 영영 못 찾고, 계정 삭제도
-      // 그 행들을 남긴다. 구글 계정이 아니면(google_id 없음) sub 을 그대로 쓴다.
+      // sub 만으로는 옛 앱이 구매 표식(obfuscatedAccountId·appAccountToken)에 실었을 수 있는
+      // google_id 를 알 수 없다. 구글 계정이 아니면(google_id 없음) sub 을 그대로 쓴다.
+      // ⚠ 소유권 판정에는 쓰지 않는다 — 자식 행의 user_id 는 언제나 users.id 다(2026-12-30 dev·prod 전수 확인).
       if (googleId && googleId.trim() !== '') c.set('userLoginId', googleId);
       c.set('userId', pk);
 

@@ -122,11 +122,9 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
                  'r2://generated-tts/u2/custom.mp3','generated-tts/u2/custom.mp3')`,
       ]);
       const result = await replaceVoiceInPlace(db as never, {
-        targetUserIds: ['u1'],
         draftProfileId: 'vp2',
         language: 'ko',
         ownerPk: 'u1',
-        loginId: 'g1',
       });
 
       expect(result.ok).toBe(true);
@@ -215,11 +213,9 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
           WHERE voice_profile_id = 'vp1'`,
       );
       const result = await replaceVoiceInPlace(db as never, {
-        targetUserIds: ['u1'],
         draftProfileId: 'vp2',
         language: 'ko',
         ownerPk: 'u1',
-        loginId: 'g1',
       });
       expect(result.ok).toBe(true);
       const queue = await db.execute(
@@ -251,11 +247,9 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
           "UPDATE voice_profiles SET pitch_semitones = -3, pitch_model_id = 'eleven_v4_turbo' WHERE id = 'vp1'",
         );
         const result = await replaceVoiceInPlace(db as never, {
-          targetUserIds: ['u1'],
           draftProfileId: 'vp2',
           language: 'ko',
           ownerPk: 'u1',
-          loginId: 'g1',
           ...(chosen === undefined ? {} : { pitchSemitones: chosen }),
         });
         expect(result.ok, String(chosen)).toBe(true);
@@ -280,11 +274,9 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
   // 동의가 철회될 수 있고, 월 1회 등록 한도는 **교체로 풀리지 않는다**(앱의 `등록 n/1`).
   const replaceWithGates = (db: Client) =>
     replaceVoiceInPlace(db as never, {
-      targetUserIds: ['u1'],
       draftProfileId: 'vp2',
       language: 'ko',
       ownerPk: 'u1',
-      loginId: 'g1',
     });
 
   // ⚠ **새 원본이 없어도 옛 원본은 지운다**(Codex #703 P1).
@@ -298,11 +290,9 @@ describe('목소리 교체 — 제자리 덮어쓰기', () => {
       await db.execute("DELETE FROM voice_uploads WHERE id = 'up-new'");
 
       const result = await replaceVoiceInPlace(db as never, {
-        targetUserIds: ['u1'],
         draftProfileId: 'vp2',
         language: 'ko',
         ownerPk: 'u1',
-        loginId: 'g1',
       });
       expect(result.ok).toBe(true);
 
