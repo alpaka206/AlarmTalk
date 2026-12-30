@@ -638,6 +638,16 @@ struct AlarmEditorSheet: View {
                 return
             }
             manualQuota = try? await AlarmTalkAPI.shared.manualQuota(token: token)
+            // 이번 달 기본분을 다 써서 광고 제안이 나올 자리면 광고를 **미리** 받아 둔다 — 안드로이드 `adOfferAhead` 짝.
+            if planAccess == .free, RewardedAds.shared.configured,
+               AdRewardGate.route(
+                   freeTier: true,
+                   baseRemaining: manualQuota?.remaining,
+                   adReward: manualQuota?.adReward,
+                   adsConfigured: true
+               ) == .offerAd {
+                RewardedAds.shared.preload()
+            }
         }
         // 아직 못 받은 목소리의 준비 창 — 시스템 시트가 아니라 편집기 위 **가운데 카드 다이얼로그**다(`ClipPreparationDialog`,
         // 안드로이드 편집기의 `Dialog` 와 같은 모양). ⚠ `.overlay { … }` 로 여기 풀어 쓰지 말 것 — 이 긴 사슬의 타입 검사가 시간

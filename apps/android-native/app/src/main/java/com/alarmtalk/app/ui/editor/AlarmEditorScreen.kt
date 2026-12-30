@@ -388,6 +388,17 @@ internal fun AlarmEditorScreen(
     LaunchedEffect(freeVoiceTier, onLoadManualQuota) {
         manualQuota = onLoadManualQuota?.invoke()
     }
+    // 이번 달 기본분을 다 써서 광고 제안이 나올 자리면 광고를 **미리** 받아 둔다 — 누른 뒤에 받기 시작하면 서버 승인·동의
+    // 확인·받기를 차례로 기다려 몇 초가 걸렸다(2026-12-30 오너). 보지 않으면 받은 한 장은 버려진다(`RewardedAds.preload`).
+    val adOfferAhead = AdRewardGate.route(
+        freeVoiceTier,
+        manualQuota?.remaining,
+        manualQuota?.adReward,
+        RewardedAds.configured && adRewardSessions != null,
+    ) == ManualCreationRoute.OFFER_AD
+    LaunchedEffect(adOfferAhead) {
+        if (adOfferAhead) context.findHostActivity()?.let { RewardedAds.preload(it) }
+    }
     // 잠긴 '직접 입력' 이 게이트를 열었는가 — 그때만 게이트에 '광고 보고 한 번 쓰기' 를 붙인다(목소리 잠금이 연
     // 게이트에는 붙이지 않는다: 광고 보상은 기본 목소리 직접 입력에만 쓰인다). 게이트가 닫힐 때마다 내린다.
     var manualGateFromLockedRow by remember { mutableStateOf(false) }

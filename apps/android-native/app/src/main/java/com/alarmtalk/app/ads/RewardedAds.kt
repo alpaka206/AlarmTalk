@@ -15,6 +15,10 @@ import com.google.android.gms.ads.rewarded.ServerSideVerificationOptions
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
+import android.os.SystemClock
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -52,6 +56,57 @@ internal object RewardedAds {
     private var initialized = false
 
     /**
+     * 미리 받아 둔 광고 한 장(받는 중이면 끝날 때까지 기다린다). 광고를 고른 뒤에 받기 시작하면 서버 승인·동의 확인·받기를
+     * 차례로 기다려 몇 초가 걸렸다(2026-12-30 오너 "광고가 엄청 천천히 뜬다"). 광고 제안이 **보이는 순간** [preload] 가
+     * 받기 시작하고, [load] 는 그걸 꺼내 쓴다. SSV 옵션은 표시 전이면 언제 실어도 되므로 받은 뒤에 싣는다.
+     * 메인 스레드에서만 만진다.
+     */
+    private var preloaded: CompletableDeferred<AdLoadResult<RewardedAd>>? = null
+    private var preloadedAt = 0L
+    private val preloadScope = MainScope()
+
+    /**
+     * 광고 제안이 보일 때 부른다 — 동의 **양식은 띄우지 않는다**(조용히 갱신해 요청할 수 있을 때만 받는다). 이미 받았거나
+     * 받는 중이면 아무것도 하지 않는다. 실패해도 [load] 가 처음부터 다시 받으니 잃는 것이 없다.
+     */
+    fun preload(activity: Activity) {
+        if (!configured) return
+        val current = preloaded
+        if (current != null && !isStale()) return
+        val deferred = CompletableDeferred<AdLoadResult<RewardedAd>>()
+        preloaded = deferred
+        preloadedAt = SystemClock.elapsedRealtime()
+        preloadScope.launch {
+            val result = if (refreshConsentInfo(activity).canRequestAds()) {
+                ensureInitialized(activity)
+                loadAd(activity)
+            } else {
+                AdLoadResult.ConsentUnavailable
+            }
+            deferred.complete(result)
+            // 못 받았으면 남겨 두지 않는다 — 다음 [load] 가 양식(필요하면)부터 다시 거친다.
+            if (result !is AdLoadResult.Loaded && preloaded === deferred) preloaded = null
+        }
+    }
+
+    /** 받아 둔 광고는 1시간이 지나면 띄울 수 없다(AdMob) — 여유를 두고 50분에서 버린다. */
+    private fun isStale(): Boolean = SystemClock.elapsedRealtime() - preloadedAt > PRELOAD_MAX_AGE_MS
+
+    /** 받아 둔(받는 중인) 광고를 꺼낸다 — 한 장은 한 번만 쓴다. 못 받았거나 낡았으면 null. */
+    private suspend fun takePreloaded(): RewardedAd? {
+        val deferred = preloaded ?: return null
+        if (isStale()) {
+            preloaded = null
+            return null
+        }
+        val result = deferred.await()
+        if (preloaded === deferred) preloaded = null
+        return (result as? AdLoadResult.Loaded)?.ad
+    }
+
+    private const val PRELOAD_MAX_AGE_MS = 50 * 60 * 1000L
+
+    /**
      * 동의(UMP)를 거쳐 광고를 불러오고 SSV 옵션을 싣는다. 메인 스레드에서 부른다.
      *
      * ⚠ **광고를 요청하기 전에 동의(UMP)부터 받는다**(코덱스 #925). 유럽 등 규정이 있는 지역은 Google 의 동의 양식을
@@ -59,9 +114,11 @@ internal object RewardedAds {
      */
     suspend fun load(activity: Activity, ssvUserId: String, ssvCustomData: String): AdLoadResult<RewardedAd> {
         if (!configured || ssvUserId.isBlank() || ssvCustomData.isBlank()) return AdLoadResult.Failed
-        if (!gatherConsent(activity)) return AdLoadResult.ConsentUnavailable
-        ensureInitialized(activity)
-        val result = loadAd(activity)
+        val result = takePreloaded()?.let { AdLoadResult.Loaded(it) } ?: run {
+            if (!gatherConsent(activity)) return AdLoadResult.ConsentUnavailable
+            ensureInitialized(activity)
+            loadAd(activity)
+        }
         if (result is AdLoadResult.Loaded) {
             result.ad.setServerSideVerificationOptions(
                 ServerSideVerificationOptions.Builder()
