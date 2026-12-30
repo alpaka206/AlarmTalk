@@ -218,14 +218,21 @@ internal fun ConsentHistoryScreen(
                 IosAlertAction(
                     label = stringResource(R.string.consent_withdraw_voice_confirm),
                     destructive = true,
+                    // 철회가 도는 동안 알럿을 띄운 채 이 버튼에 스피너 + '철회하는 중'(2026-12-30 오너 — 기다리는 버튼은 잠그고 스피너).
+                    // 알럿 전체가 잠긴다([IosAlertAction.busy]) — 끝나면(성공·실패 모두) 닫는다. 실패 이유는 행 아래 빨간 글자다.
+                    busy = withdrawBusy,
+                    busyLabel = stringResource(R.string.busy_withdrawing),
                     onClick = {
-                        withdrawConfirmOpen = false
                         withdrawBusy = true
                         withdrawScope.launch {
-                            val ok = onWithdrawVoiceBiometric()
-                            withdrawBusy = false
-                            // 성공했으면 기록을 다시 읽어 '미동의'로 바뀐 것을 그 자리에서 보여준다.
-                            if (ok) retryTick++
+                            try {
+                                val ok = onWithdrawVoiceBiometric()
+                                // 성공했으면 기록을 다시 읽어 '미동의'로 바뀐 것을 그 자리에서 보여준다.
+                                if (ok) retryTick++
+                            } finally {
+                                withdrawBusy = false
+                                withdrawConfirmOpen = false
+                            }
                         }
                     },
                 ),

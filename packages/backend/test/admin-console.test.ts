@@ -31,7 +31,7 @@ import {
   runJobStep,
   sendTestPush,
 } from '../src/lib/admin/push-jobs';
-import { listPushJobs, loadOverview } from '../src/lib/admin/metrics';
+import { listPushJobs, loadOverview, searchUsers } from '../src/lib/admin/metrics';
 import { renderPush } from '../src/lib/admin/pages';
 import {
   appPresenceMiddleware,
@@ -687,5 +687,49 @@ describe('화면', () => {
       body: '{}',
     });
     expect(res.status).toBe(401);
+  });
+
+  it('사용자 검색은 최근 30일 울림을 ISO 시각으로 세고, 동의 상태를 같은 묶음 읽기에서 붙인다', async () => {
+    const now = new Date();
+    const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+    const DAY = 86_400_000;
+    await run(`INSERT INTO users (id, email, plan) VALUES ('u-ring', 'ring@example.com', 'free')`);
+    try {
+      // 수집 경로(routes/events.ts)가 적는 모양 그대로 — toISOString().
+      for (const [id, type, at] of [
+        ['ue-r1', 'alarm_rang', ago(29 * DAY)],
+        ['ue-r2', 'alarm_snoozed', ago(60 * 60 * 1000)],
+        ['ue-r3', 'alarm_dismissed', ago(31 * DAY)], // 창 밖
+        ['ue-r4', 'alarm_saved', ago(DAY)], // 울림 종류가 아니다
+      ] as const) {
+        await run(`INSERT INTO usage_events (id, user_id, type, occurred_at) VALUES (?, 'u-ring', ?, ?)`, [id, type, at]);
+      }
+      const [ring] = await searchUsers(db, 'u-ring', now);
+      expect(ring).toMatchObject({ id: 'u-ring', recentRings: 2, reconsentNeeded: true });
+
+      const [a] = await searchUsers(db, 'u-a', now);
+      expect(a).toMatchObject({ id: 'u-a', recentRings: 1, reconsentNeeded: false, devices: 1, android: 30 });
+      const [b] = await searchUsers(db, 'u-b', now);
+      expect(b).toMatchObject({ id: 'u-b', reconsentNeeded: true });
+
+      // 빈 검색(최근 가입 순)에서도 사람마다 자기 동의 기록이 붙는다.
+      const all = await searchUsers(db, '', now);
+      const byId = new Map(all.map((u) => [u.id, u]));
+      expect(byId.get('u-b')?.reconsentNeeded).toBe(true);
+      expect(byId.get('u-c')?.reconsentNeeded).toBe(false);
+      expect(byId.get('u-f')?.reconsentNeeded).toBe(true);
+      expect(byId.get('u-d')?.recentRings).toBe(1);
+    } finally {
+      await run(`DELETE FROM usage_events WHERE user_id = 'u-ring'`);
+      await run(`DELETE FROM users WHERE id = 'u-ring'`);
+    }
+  });
+
+  it('사용자 상세는 광고 보상 기록(JSON)으로 잇는다', async () => {
+    const res = await request('/admin/users/u-a', { headers: { Authorization: AUTH } });
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('href="/admin/users/u-a/ad-rewards.json"');
+    expect(html).not.toContain('—');
   });
 });

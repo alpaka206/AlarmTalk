@@ -196,14 +196,6 @@ type DowngradeOptions = {
   deleteVoiceData?: boolean;
 };
 
-async function resolveUserLoginId(db: DbExecutor, userPk: string): Promise<string | null> {
-  const res = await db.execute({
-    sql: `SELECT google_id FROM users WHERE id = ? LIMIT 1`,
-    args: [userPk],
-  });
-  return res.rows.length > 0 ? ((res.rows[0]!.google_id as string | null) ?? null) : null;
-}
-
 /**
  * 해지/만료 후 유료 음성 데이터를 보관하는 유예 기간(일).
  *
@@ -352,11 +344,7 @@ export async function sweepPaidVoiceRetention(
           await clearPaidVoiceRetention(tx, userPk);
           return null;
         }
-        const result = await deleteSensitiveVoiceDataForUser(
-          tx,
-          userPk,
-          await resolveUserLoginId(tx, userPk),
-        );
+        const result = await deleteSensitiveVoiceDataForUser(tx, userPk);
         await clearPaidVoiceRetention(tx, userPk);
         return result;
       });
@@ -384,49 +372,38 @@ export async function downgradeUserToFree(
 ): Promise<void> {
   if (options.deleteVoiceData === true) {
     await db.execute(setUserPlanStatement(userPk, 'free'));
-    await deletePaidVoiceDataForUser(db, userPk, await resolveUserLoginId(db, userPk));
+    await deletePaidVoiceDataForUser(db, userPk);
     return;
   }
-  // ⚠ **읽기 한 번 + 쓰기 한 번**(2026-09-20). 예전에는 등급·로그인 id·클론 조회·클론마다
+  // ⚠ **읽기 한 번 + 쓰기 한 번**(2026-09-20). 예전에는 등급·클론 조회·클론마다
   //   적재·반납을 한 문장씩 왕복해, 해지·만료·환불 요청의 쓰기 트랜잭션이 워커 subrequest
-  //   한도(~50)에 다가갔다. 읽는 값(로그인 id·클론 id)은 이 쓰기가 바꾸지 않는다.
-  // voice_profiles.user_id 는 로그인 id(google_id)로 저장되기도 하므로 PK(userPk)와 로그인 id 를
-  // 모두 매칭한다(deletePaidVoiceDataForUser 와 동일 — 한쪽만 쓰면 일반 케이스를 놓쳐 클론
-  // 반납이 누락된다).
-  const [userRes, voiceRes] = await db.batch([
-    { sql: `SELECT google_id FROM users WHERE id = ? LIMIT 1`, args: [userPk] },
-    {
-      sql: `SELECT elevenlabs_voice_id FROM voice_profiles
-            WHERE elevenlabs_voice_id IS NOT NULL
-              AND (user_id = ? OR user_id = (SELECT google_id FROM users WHERE id = ?))`,
-      args: [userPk, userPk],
-    },
-  ]);
-  const loginId = (userRes!.rows[0]?.google_id as string | null | undefined) ?? null;
+  //   한도(~50)에 다가갔다. 읽는 값(클론 id)은 이 쓰기가 바꾸지 않는다.
+  const voiceRes = await db.execute({
+    sql: `SELECT elevenlabs_voice_id FROM voice_profiles
+          WHERE elevenlabs_voice_id IS NOT NULL AND user_id = ?`,
+    args: [userPk],
+  });
   await db.batch(
     freeDowngradeWrites(
       userPk,
-      loginId,
-      voiceRes!.rows.map((r) => r.elevenlabs_voice_id as string),
+      voiceRes.rows.map((r) => r.elevenlabs_voice_id as string),
     ),
   );
 }
 
 /**
- * `downgradeUserToFree` 의 **음성 보존 갈래 쓰기 문장** — 읽기(로그인 id·클론 id)는 호출부가
+ * `downgradeUserToFree` 의 **음성 보존 갈래 쓰기 문장** — 읽기(클론 id)는 호출부가
  * 미리 모아 넘긴다.
  */
 function freeDowngradeWrites(
   userPk: string,
-  loginId: string | null,
   providerVoiceIds: Array<string | null | undefined>,
 ): InStatement[] {
-  const ownerIds = Array.from(new Set([userPk, loginId].filter((x): x is string => Boolean(x))));
   return [
     setUserPlanStatement(userPk, 'free'),
     // 무료로 내려간 시점에 제공자 클론을 반납한다 — 유료 슬롯을 붙들고 있을 이유가 없다.
     // 원본 업로드는 남으므로, 보관 유예 안에 재구독하면 재클론으로 그대로 돌아온다.
-    ...clonedVoiceReleaseStatements(ownerIds, providerVoiceIds),
+    ...clonedVoiceReleaseStatements(userPk, providerVoiceIds),
   ];
 }
 

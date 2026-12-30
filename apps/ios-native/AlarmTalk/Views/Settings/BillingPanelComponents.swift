@@ -247,15 +247,20 @@ struct FreePlanSummaryCard: View {
 }
 
 /// 화면 아래 고정 영역의 시작 버튼(A안) — 안드로이드 `SubscriptionPanel` 의 시작 버튼과 같다: 채움 primary·잠김
-/// surfaceVariant/onSurfaceVariant(`wakerButtonColors`), 반경 18, 높이 52 이상, 글자 titleSmall SemiBold. 진행 표시는 없다.
+/// surfaceVariant/onSurfaceVariant(`wakerButtonColors`), 반경 18, 높이 52 이상, 글자 titleSmall SemiBold. 결제가 도는 동안은
+/// 스피너 + '결제 중' 이다(2026-12-30 오너).
 ///
 /// ⚠ **누를 수 없는 '결제하기' 를 두지 않는다**(2026-11-22 두 앱 통일). 예전에는 상품을 받는 동안 자리표시, 못 받으면 꺼진
 /// '결제하기' 를 그렸다 — 이유를 말하지 않는 죽은 버튼이었다. 이제 상품이 없어도 버튼은 늘 눌리고, 누르면 그때 상품을 다시
 /// 받는다. 그래도 못 받으면 "이용권 정보를 불러오지 못했어요" 알럿이다(`BillingPanel.beginPurchase`).
 struct PlanPurchaseButton: View {
     @EnvironmentObject private var subscriptions: SubscriptionManager
+    @Environment(\.voiceAlarmTheme) private var theme
     let tier: PlanTier
     let isBusy: Bool
+    /// 이 버튼이 시작한 결제(상품 다시 받기·결제 전 조회·결제)가 도는 중 — 스피너 + '결제 중'(`BusyButtonLabel`).
+    /// `isBusy` 는 세 버튼의 공용 잠금이다(복원·해지가 도는 동안에도 잠긴다).
+    var isRunning: Bool = false
     let onPurchase: () -> Void
 
     private var trialLabel: String? {
@@ -265,7 +270,13 @@ struct PlanPurchaseButton: View {
     var body: some View {
         Button(action: onPurchase) {
             // ⚠ **버튼에 가격을 넣지 말 것**(2026-08-11 요청) — 가격은 카드가 말하고, 버튼은 무엇을 하는지만 말한다.
-            Text(trialLabel.map { String(localized: "\(String($0)) 무료로 시작하기") } ?? String(localized: "결제하기"))
+            BusyButtonLabel(
+                title: Text(verbatim: trialLabel.map { String(localized: "\(String($0)) 무료로 시작하기") } ?? String(localized: "결제하기")),
+                busyTitle: Text("결제 중"),
+                busy: isRunning,
+                spinnerTint: theme.palette.onSurfaceVariant,
+                singleLine: false
+            )
         }
         .buttonStyle(PlanStartButtonStyle())
         .disabled(isBusy)

@@ -248,6 +248,18 @@ final class AlarmKitViewModel: ObservableObject {
         LocalizedStringResource("alarm.action.dismiss", defaultValue: "알람 끄기")
     }
 
+    /// 알람 권한을 확인하고, 없으면 한 번 묻는다 — 끝났을 때 허용돼 있는가를 돌려준다.
+    ///
+    /// 알람 만들기·켜기·저장 세 자리가 같은 순서(지금 상태 읽기 → 없으면 요청 → 다시 읽기)를 손으로 베끼고 있었다. 거절됐을 때
+    /// 무엇을 말할지는 **자리마다 다르므로** 부르는 쪽이 정한다(굳은 거부면 `permissionRecoveryNeeded` 를 본다).
+    func ensureAuthorized() async -> Bool {
+        refreshAuthorizationState()
+        if alarmAuthorized { return true }
+        await requestAuthorization()
+        refreshAuthorizationState()
+        return alarmAuthorized
+    }
+
     func requestAuthorization() async {
         statusMessage = nil
         // 화면 확인 모드에서는 권한 팝업이 화면을 가린다(스크립트로 탭할 방법이 없다).

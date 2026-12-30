@@ -17,6 +17,7 @@ import {
   type ApnsSendResult,
 } from './apns';
 import { getGoogleAccessToken, parseServiceAccountJson } from './google-oauth';
+import { externalTimeout } from './external-fetch';
 
 export interface FcmMessage {
   token: string;
@@ -152,6 +153,7 @@ export async function sendPushNotifications(
   for (const msg of messages) {
     try {
       const res = await fetch(endpoint, {
+        signal: externalTimeout(),
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,

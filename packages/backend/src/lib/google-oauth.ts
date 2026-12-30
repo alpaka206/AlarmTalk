@@ -9,6 +9,7 @@
  */
 import { base64UrlEncode } from './jose';
 import { pemToPkcs8 } from './pem';
+import { externalTimeout } from './external-fetch';
 
 interface GoogleServiceAccount {
   client_email: string;
@@ -89,6 +90,7 @@ export async function getGoogleAccessToken(
 
   const assertion = await signServiceAccountJwt(account, scope, now);
   const res = await fetch('https://oauth2.googleapis.com/token', {
+    signal: externalTimeout(),
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({

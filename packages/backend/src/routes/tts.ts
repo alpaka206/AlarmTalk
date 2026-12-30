@@ -3,7 +3,6 @@ import { MANUAL_TTS_TEXT_MAX_LENGTH, stockContentInfo, stockThemeForCategory, ty
 import { jsonError } from '../lib/api-error';
 import type { AppEnv } from '../types';
 import { getDB } from '../lib/db';
-import { callerOwnerIds } from '../lib/caller-ids';
 import { typedRow } from '../lib/db-types';
 import { parsePageParams, UUID_RE } from '../lib/validate';
 import { R2VoiceStorage } from '../lib/r2-storage';
@@ -135,42 +134,28 @@ function draftPreviewText(language: string): string {
 
 async function findUsableVoiceProfile(
   db: DbExecutor,
-  // 소유권 기준은 userPk(users.id). 이 값은 통일 이전에 user_id 에 저장된 로그인
-  // 식별자까지 매칭하기 위한 보조값이다.
-  userLoginId: string,
   userPk: string,
   voiceProfileId: string,
 ): Promise<Record<string, unknown> | null> {
   // ⚠ 두 갈래 모두 행 전체(`*`)를 읽는다 — 목소리 높이(#128, `voicePitchFromRow`)·결(#122)처럼 합성에 쓰는
   //   새 컬럼을 배포 창에도 안전하게 넘긴다. 열을 골라 적지 말 것: 높이가 빠지면 주인이 고른 높이 대신 원래
   //   소리가 나간다(실패로 보이지도 않는다).
-  const owned = await db.execute({
-    sql: 'SELECT * FROM voice_profiles WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL',
-    args: [voiceProfileId, userPk, userLoginId],
-  });
-  if (owned.rows.length > 0) return owned.rows[0] as Record<string, unknown>;
-
-  // 시스템 스톡 보이스는 모든 사용자가 사용할 수 있다 (무료 플랜 포함).
-  const system = await db.execute({
+  // 내 목소리 또는 시스템 스톡 보이스(모든 사용자 — 무료 포함). id 는 하나라 두 조건을 한 번에 묻는다.
+  const found = await db.execute({
     sql: `SELECT * FROM voice_profiles
-          WHERE id = ? AND COALESCE(is_system, 0) = 1 AND deleted_at IS NULL
+          WHERE id = ? AND deleted_at IS NULL AND (user_id = ? OR COALESCE(is_system, 0) = 1)
           LIMIT 1`,
-    args: [voiceProfileId],
+    args: [voiceProfileId, userPk],
   });
-  if (system.rows.length > 0) return system.rows[0] as Record<string, unknown>;
-  return null;
+  return (found.rows[0] as Record<string, unknown> | undefined) ?? null;
 }
 
 tts.post('/generate', async (c) => {
-  // 소유권 기준은 users.id(userPk). userLoginId 는 통일 이전에 user_id 컬럼에 저장된
-  // 로그인 식별자(구글 로그인이면 google_id)까지 매칭하기 위한 보조값이다.
-  const userLoginId = c.get('userLoginId');
-  const resolvedUserPk = c.get('userIdPK');
-  const userPk = resolvedUserPk || userLoginId;
-  const ownerIds = callerOwnerIds(c);
+  // 소유권 기준은 users.id(userPk) 하나다.
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
 
-  const body = await c.req.json<{
+  type GenerateBody = {
     voice_profile_id: string;
     text?: string;
     category?: string;
@@ -183,7 +168,9 @@ tts.post('/generate', async (c) => {
     request_id?: string;
     draft_preview?: boolean;
     draftPreview?: boolean;
-  }>();
+  };
+  // 깨진 JSON 을 그대로 두면 `app.onError` 가 500 으로 내보내고 Sentry 로 올린다 — 형식 오류는 400 이다.
+  const body = (await c.req.json<GenerateBody>().catch(() => null)) ?? ({} as GenerateBody);
 
   if (!body.voice_profile_id) {
     return jsonError(c, 400, 'VOICE_AND_TEXT_REQUIRED', 'voice_profile_id and text are required');
@@ -244,10 +231,14 @@ tts.post('/generate', async (c) => {
   // ⚠ `SELECT *` 로 두지 말 것. 여기서 쓰는 건 `plan` 하나인데, users 행에는
   // `apple_refresh_token` 같은 **비밀값**과 JSON 덩어리(`dynamic_prompt_settings_json`)가 함께 있다. 알람 저장마다 도는 경로라 필요 없는 값을
   // 메모리에 올릴 이유가 없고, 특히 토큰은 쓰지도 않으면서 끌어오면 안 된다.
-  const user = await db.execute({
-    sql: `SELECT plan FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
-    args: ownerIds,
-  });
+  // 플랜과 목소리는 서로 기다릴 것이 없다 — 함께 읽고, 판정은 예전 순서(계정 → 목소리)대로 한다.
+  const [user, vp] = await Promise.all([
+    db.execute({
+      sql: `SELECT plan FROM users WHERE id = ? LIMIT 1`,
+      args: [userPk],
+    }),
+    findUsableVoiceProfile(db, userPk, body.voice_profile_id),
+  ]);
   if (user.rows.length === 0) {
     // 계정 행을 못 찾으면 막는다. 예전에는 `else if (resolvedUserPk)` 라 식별자
     // 미해결 시 사용량 체크를 건너뛰고 그대로 진행했다(fail-open).
@@ -262,7 +253,6 @@ tts.post('/generate', async (c) => {
   // 직접 입력 미터링 폴백용(구독을 못 찾을 때 페이월과 같은 출처인 users.plan 사용) — 페이월과 한도는 같은 값을 본다.
   const callerUserPlan = (user.rows[0]!.plan as string) ?? null;
 
-  const vp = await findUsableVoiceProfile(db, userLoginId, userPk, body.voice_profile_id);
   if (!vp) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
@@ -320,7 +310,7 @@ tts.post('/generate', async (c) => {
     freePlanRestricted &&
     isSystemVoice &&
     !draftPreviewRequested &&
-    Boolean(resolvedUserPk);
+    Boolean(userPk);
   const manualTextOnSystemVoice =
     (!freePlanRestricted || freeManualEligible) &&
     isSystemVoice;
@@ -354,7 +344,7 @@ tts.post('/generate', async (c) => {
   // ⚠ **서버가 처리한 요청은 결과가 무엇이든 한 번 센다**(2026-10-27 오너 결정 — `docs/spec/voice-and-message.md` §8).
   //   캐시 히트(다시 받기)·새 합성·서비스 재렌더 모두 같다. 예외는 둘뿐이다: 같은 `request_id` 의 재시도(한 번만 센다)와
   //   실패(catch 에서 돌려준다). 기기 안의 캐시로 다시 쓰는 것은 서버에 오지 않으니 여기서 볼 수 없다.
-  const isManualGeneration = !draftPreviewRequested && Boolean(resolvedUserPk);
+  const isManualGeneration = !draftPreviewRequested && Boolean(userPk);
   let manualQuotaPoolKey: string | null = null;
   let manualQuotaMonth: string | null = null;
   let manualQuotaResult: { used: number; limit: number; remaining: number } | null = null;
@@ -393,7 +383,7 @@ tts.post('/generate', async (c) => {
    * 응답을 돌려준다.
    */
   const reserveManualGeneration = async (): Promise<Response | null> => {
-    const pool = await resolveManualTtsPool(db, ownerIds, userPk, callerUserPlan);
+    const pool = await resolveManualTtsPool(db, userPk, callerUserPlan);
     const reservation = await reserveManualTtsQuota(db, pool.poolKey, pool.limit);
     if (!reservation.ok) {
       if (freeManualEligible) {
@@ -432,7 +422,7 @@ tts.post('/generate', async (c) => {
   };
   /** 세지 않는 응답(셌던 요청의 재시도)에 싣는 남은 횟수 — 지금 값을 읽는다(소비 없음). */
   const readCurrentManualQuota = async (): Promise<void> => {
-    const pool = await resolveManualTtsPool(db, ownerIds, userPk, callerUserPlan);
+    const pool = await resolveManualTtsPool(db, userPk, callerUserPlan);
     const used = pool.limit > 0 ? await readManualTtsUsage(db, pool.poolKey) : 0;
     manualQuotaResult = { used, limit: pool.limit, remaining: Math.max(0, pool.limit - used) };
   };
@@ -472,7 +462,7 @@ tts.post('/generate', async (c) => {
           const persisted = await db.execute({
             sql: `UPDATE voice_profiles
                   SET preview_text = ?, updated_at = datetime('now')
-                  WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
+                  WHERE id = ? AND user_id = ? AND deleted_at IS NULL
                     AND COALESCE(is_draft, 0) = 1
                     AND COALESCE(preview_text, '') = ''
                     AND previewed_at IS NULL
@@ -483,15 +473,14 @@ tts.post('/generate', async (c) => {
               requestText,
               body.voice_profile_id,
               userPk,
-              userLoginId,
             ],
           });
           if ((persisted.rowsAffected ?? 0) === 0) {
             const winner = await db.execute({
               sql: `SELECT preview_text FROM voice_profiles
-                    WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
+                    WHERE id = ? AND user_id = ? AND deleted_at IS NULL
                     LIMIT 1`,
-              args: [body.voice_profile_id, userPk, userLoginId],
+              args: [body.voice_profile_id, userPk],
             });
             const winnerRow = winner.rows[0];
             const winnerText =
@@ -664,14 +653,13 @@ tts.post('/generate', async (c) => {
         sql: `UPDATE voice_profiles
               SET preview_claimed_at = datetime('now'), preview_claim_token = ?,
                   updated_at = datetime('now')
-              WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
+              WHERE id = ? AND user_id = ? AND deleted_at IS NULL
                 AND COALESCE(is_draft, 0) = 1 AND status = 'ready' AND previewed_at IS NULL
                 AND (preview_claimed_at IS NULL OR preview_claimed_at <= datetime('now', '-5 minutes'))`,
         args: [
           previewClaimToken,
           body.voice_profile_id,
           userPk,
-          userLoginId,
         ],
       });
       if ((claimed.rowsAffected ?? 0) === 0) {
@@ -770,7 +758,7 @@ tts.post('/generate', async (c) => {
     }): Promise<Response | null> => {
       // 시스템 보이스는 (보이스 × 문구)당 단 한 번만 생성되도록 전체 사용자가
       // 캐시를 공유한다 — 무료 플랜의 한계 비용을 0에 가깝게 유지.
-      const cached = await findCachedGeneratedAudio(c, ownerIds, cacheKey, {
+      const cached = await findCachedGeneratedAudio(c, userPk, cacheKey, {
         // ⚠ **직접 입력은 사용자끼리 캐시를 공유하지 않는다.**
         // 공유하면 남의 `messages` 행 id 를 그대로 돌려주는데, 그 행은 `is_preset` 이
         // 0이라 오디오 라우트(`GET /tts/messages/:id/audio`)가 내 문구로 보지 않는다 — **들리는데
@@ -791,7 +779,7 @@ tts.post('/generate', async (c) => {
         // 앞이라 월 한도를 태우지 않고, 클라는 다시 저장하면 새 목소리로 받는다.
         // (`SELECT *` 인 `findUsableVoiceProfile` 로 읽는 이유는 아래 게시 검사와 같다 —
         // 전용 SELECT 는 마이그레이션이 아직 안 돈 배포 창에서 전부 500 이 된다.)
-        const cacheVoice = await findUsableVoiceProfile(db, userLoginId, userPk, body.voice_profile_id);
+        const cacheVoice = await findUsableVoiceProfile(db, userPk, body.voice_profile_id);
         const cacheProviderVoiceId =
           typeof cacheVoice?.elevenlabs_voice_id === 'string' ? cacheVoice.elevenlabs_voice_id : null;
         if (
@@ -842,10 +830,10 @@ tts.post('/generate', async (c) => {
           const marked = await db.execute({
             sql: `UPDATE voice_profiles SET preview_claimed_at = NULL,
                         updated_at = datetime('now')
-                  WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
+                  WHERE id = ? AND user_id = ? AND deleted_at IS NULL
                     AND COALESCE(is_draft, 0) = 1 AND status = 'ready'
                     AND preview_claim_token = ?`,
-            args: [body.voice_profile_id, userPk, userLoginId, activePreviewClaimToken],
+            args: [body.voice_profile_id, userPk, activePreviewClaimToken],
           });
           if ((marked.rowsAffected ?? 0) === 0) {
             return jsonError(
@@ -974,12 +962,7 @@ tts.post('/generate', async (c) => {
     const messageId = crypto.randomUUID();
     try {
       await withWriteTransaction(db, async (tx) => {
-        const publicationVoice = await findUsableVoiceProfile(
-          tx,
-          userLoginId,
-          userPk,
-          body.voice_profile_id,
-        );
+        const publicationVoice = await findUsableVoiceProfile(tx, userPk, body.voice_profile_id);
         // ⚠ **'같은 프로필이 여전히 ready 인가' 만으로는 부족하다**(Codex #703 P1).
         // 제자리 교체는 행 id·소유자·status 를 **그대로 둔 채** provider voice 만 갈아
         // 끼우므로 이 셋은 교체 뒤에도 전부 참이다. 합성에 실제로 쓴 목소리와 지금 행의
@@ -1073,10 +1056,10 @@ tts.post('/generate', async (c) => {
           const marked = await tx.execute({
             sql: `UPDATE voice_profiles SET preview_claimed_at = NULL,
                     updated_at = datetime('now')
-              WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL
+              WHERE id = ? AND user_id = ? AND deleted_at IS NULL
                 AND COALESCE(is_draft, 0) = 1 AND status = 'ready'
                 AND preview_claim_token = ?`,
-            args: [body.voice_profile_id, userPk, userLoginId, activePreviewClaimToken],
+            args: [body.voice_profile_id, userPk, activePreviewClaimToken],
           });
           if ((marked.rowsAffected ?? 0) === 0) {
             throw new Error('Voice draft is no longer available.');
@@ -1140,9 +1123,9 @@ tts.post('/generate', async (c) => {
         await db.execute({
           sql: `UPDATE voice_profiles SET preview_claimed_at = NULL, preview_claim_token = NULL,
                       updated_at = datetime('now')
-                WHERE id = ? AND user_id IN (?, ?) AND COALESCE(is_draft, 0) = 1
+                WHERE id = ? AND user_id = ? AND COALESCE(is_draft, 0) = 1
                   AND previewed_at IS NULL AND preview_claim_token = ?`,
-          args: [body.voice_profile_id, userPk, userLoginId, activePreviewClaimToken],
+          args: [body.voice_profile_id, userPk, activePreviewClaimToken],
         });
       } catch (previewReleaseError) {
         console.error('[tts/generate] failed to release preview claim', previewReleaseError);
@@ -1182,20 +1165,17 @@ tts.post('/generate', async (c) => {
 
 // 이번 달 직접 입력 문구 만들기 사용 현황(선택기 '직접 입력 (남은/총)' 표시용). 소비 없음.
 tts.get('/manual-quota', async (c) => {
-  // 소유권 기준은 users.id(userPk). `callerOwnerIds` 의 둘째 값은 통일 이전에 user_id 컬럼에 저장된
-  // 로그인 식별자(구글 로그인이면 google_id)까지 매칭하기 위한 보조값이다.
   const userPk = c.get('userIdPK');
-  const ownerIds = callerOwnerIds(c);
   const db = getDB(c.env);
 
   const userRow = await db.execute({
-    sql: `SELECT plan FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
-    args: ownerIds,
+    sql: `SELECT plan FROM users WHERE id = ? LIMIT 1`,
+    args: [userPk],
   });
   const callerUserPlan =
     userRow.rows.length > 0 && userRow.rows[0]!.plan != null ? String(userRow.rows[0]!.plan) : null;
 
-  const pool = await resolveManualTtsPool(db, ownerIds, userPk, callerUserPlan);
+  const pool = await resolveManualTtsPool(db, userPk, callerUserPlan);
   const used = pool.limit > 0 ? await readManualTtsUsage(db, pool.poolKey) : 0;
   // 무료면 광고 보상 현황도 싣는다(`docs/spec/ad-rewards.md` §4). 잔액(`credits`)은 광고 스위치와 무관하게 늘 싣는다 —
   // 광고를 꺼도 받아 둔 보상은 쓸 수 있다. 새 광고를 볼 수 있는지는 `can_watch`·`unavailable_reason` 이 말한다.
@@ -1215,9 +1195,7 @@ tts.get('/manual-quota', async (c) => {
 });
 
 tts.get('/messages', async (c) => {
-  // 소유권 기준은 users.id(userPk). userLoginId 는 통일 이전에 user_id 컬럼에 저장된
-  // 로그인 식별자(구글 로그인이면 google_id)까지 매칭하기 위한 보조값이다.
-  const ownerIds = callerOwnerIds(c);
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const category = c.req.query('category');
   const voiceProfileId = c.req.query('voice_profile_id');
@@ -1227,10 +1205,10 @@ tts.get('/messages', async (c) => {
   // 내부 프리셋 버킷 클립(is_preset=1), 드래프트 미리듣기(승격 후 non-draft 로 노출), 알람 raw 플레이스홀더
   // 등 저장 문구가 아닌 내부 행이 섞이는데 이들은 message_library 에 등록되지 않는다 →
   // 라이브러리 멤버십으로 거른다. (is_preset 은 라이브러리에 없어 이미 제외되지만, 명시적 가드로도 남긴다.)
-  let whereClause = `WHERE m.user_id IN (?, ?)
+  let whereClause = `WHERE m.user_id = ?
     AND EXISTS (
       SELECT 1 FROM message_library ml
-      WHERE ml.message_id = m.id AND ml.user_id IN (?, ?)
+      WHERE ml.message_id = m.id AND ml.user_id = ?
     )
     AND COALESCE(m.is_preset, 0) = 0
     AND EXISTS (
@@ -1239,7 +1217,7 @@ tts.get('/messages', async (c) => {
         AND visible_vp.deleted_at IS NULL
         AND COALESCE(visible_vp.is_draft, 0) = 0
     )`;
-  const filterArgs: (string | number)[] = [...ownerIds, ...ownerIds];
+  const filterArgs: (string | number)[] = [userPk, userPk];
 
   if (category) {
     whereClause += ' AND m.category = ?';
@@ -1275,9 +1253,7 @@ tts.get('/messages', async (c) => {
 });
 
 tts.get('/messages/:id/audio', async (c) => {
-  // 소유권 기준은 users.id. 로그인 식별자(구글 로그인이면 google_id)는 통일 이전에 user_id 컬럼에
-  // 저장된 행까지 매칭하기 위한 보조값이다(`callerOwnerIds`).
-  const ownerIds = callerOwnerIds(c);
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -1301,19 +1277,19 @@ tts.get('/messages/:id/audio', async (c) => {
            AND vp.deleted_at IS NULL
            AND COALESCE(vp.is_draft, 0) = 0
           LEFT JOIN users owner
-            ON owner.id = vp.user_id OR owner.google_id = vp.user_id
+            ON owner.id = vp.user_id
           WHERE messages.id = ?
             AND (
               (
-                messages.user_id IN (?, ?)
-                AND (vp.user_id IN (?, ?) OR COALESCE(vp.is_system, 0) = 1)
+                messages.user_id = ?
+                AND (vp.user_id = ? OR COALESCE(vp.is_system, 0) = 1)
               )
               OR (
                 COALESCE(messages.is_preset, 0) = 1
                 AND COALESCE(vp.is_system, 0) = 1
               )
             )`,
-    args: [id, ...ownerIds, ...ownerIds],
+    args: [id, userPk, userPk],
   });
 
   if (result.rows.length === 0) {
@@ -1337,7 +1313,7 @@ tts.get('/messages/:id/audio', async (c) => {
   // 때만 내려준다(`hasPersonalVoiceAccess`). 주인이 무료로 내려가면(다운그레이드) 데이터는 보존하되 재생은
   // 잠기고, 재유료가 되면 users.plan 이 복구돼 그대로 다시 풀린다. 시스템 스톡 보이스는 항상 허용.
   const isSystemVoice = Number(message.is_system ?? 0) === 1;
-  const ownerIsCaller = message.owner_id != null && ownerIds.includes(message.owner_id);
+  const ownerIsCaller = message.owner_id != null && message.owner_id === userPk;
   const ownerHasVoiceAccess = ownerIsCaller && hasPersonalVoiceAccess(message.owner_plan);
   if (!isSystemVoice && !ownerHasVoiceAccess) {
     return jsonError(c, 403, 'VOICE_LOCKED_FREE_PLAN', 'This voice is locked on the free plan.');
@@ -1383,9 +1359,6 @@ const RENDERED_FOR_CURRENT_VOICE_SELECT = `CASE
 
 tts.get('/stock-clips', async (c) => {
   const db = getDB(c.env);
-  // 소유권 기준은 users.id(userPk). userLoginId 는 통일 이전에 user_id 컬럼에 저장된
-  // 로그인 식별자(구글 로그인이면 google_id)까지 매칭하기 위한 보조값이다.
-  const userLoginId = c.get('userLoginId');
   const userPk = c.get('userIdPK');
   const result = await db.execute({
     sql: `SELECT m.id AS message_id, m.voice_profile_id, m.text, m.category, m.language,
@@ -1406,11 +1379,11 @@ tts.get('/stock-clips', async (c) => {
             -- 은퇴한 행은 매니페스트에서 뺀다(#110). 행 자체는 남으므로 그 클립을 물고
             -- 있는 알람은 계속 저장되고 오디오도 그대로 받는다 — 목록에만 안 뜬다.
             AND m.retired_at IS NULL
-            AND (COALESCE(vp.is_system, 0) = 1 OR m.user_id IN (?, ?))
+            AND (COALESCE(vp.is_system, 0) = 1 OR m.user_id = ?)
             AND vp.deleted_at IS NULL
             AND m.audio_url IS NOT NULL
           ORDER BY vp.id ASC, m.category ASC, m.language ASC, m.variant ASC`,
-    args: [userPk, userLoginId],
+    args: [userPk],
   });
   // 버킷 없이 클립 하나만 물린 옛 알람의 테마 힌트 — 규칙과 이유는 그 함수 주석에 있다.
   const legacyHints = await findLegacyBucketHints(db);
@@ -1530,7 +1503,7 @@ tts.get('/prerender-variant', async (c) => {
 
 async function findCachedGeneratedAudio(
   c: Context<AppEnv>,
-  userIds: [string, string],
+  userPk: string,
   cacheKey: string,
   options?: { anyUser?: boolean },
 ): Promise<{
@@ -1550,9 +1523,9 @@ async function findCachedGeneratedAudio(
                  ga.audio_url, ga.audio_object_key, ga.audio_format
           FROM generated_audio_assets ga
           JOIN messages m ON m.id = ga.message_id
-          WHERE ${options?.anyUser ? '' : 'ga.user_id IN (?, ?) AND '}ga.request_hash = ?
+          WHERE ${options?.anyUser ? '' : 'ga.user_id = ? AND '}ga.request_hash = ?
           LIMIT 1`,
-    args: options?.anyUser ? [cacheKey] : [...userIds, cacheKey],
+    args: options?.anyUser ? [cacheKey] : [userPk, cacheKey],
   });
 
   if (result.rows.length === 0) return null;

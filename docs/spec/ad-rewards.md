@@ -48,6 +48,8 @@
 
 - 광고를 보지 않아도 알람 만들기·기본 문구·저장한 결과 재생은 그대로다. 직접 입력 화면 진입·편집은 잠그지 않는다 —
   새 제작 자원이 필요한 **저장 순간**에만 말한다.
+- 광고를 불러오고 보상을 확인하는 동안의 표시는 `forms-and-buttons.md` 「의도된 차이」: 안드로이드는 게이트를 열어 둔 채 버튼에
+  '광고 불러오는 중'·'보상 확인 중' 을 보이고 끝나면 닫는다. iOS 는 시스템 알럿이라 닫고 편집기 저장 버튼이 '광고 확인 중' 이다.
 - 광고를 봤다고 문장을 자동으로 만들지 않는다. 보상이 들어오면 사용자가 다시 저장할 때 한 번 쓴다.
 
 ## 2. 광고는 **보상형 하나와 목록 끝 배너 하나, 앱이 열려 있을 때만**
@@ -108,6 +110,10 @@ v1.3 W07).
    이번 달 획득 가능량·열린 세션을 보고 **승인 id** 를 만들며 이번 달 자리 하나를 **임시 예약**한다. 응답의
    `ssv.user_id`(계정 PK)·`ssv.custom_data`(승인 id)를 광고의 `ServerSideVerificationOptions` 에 싣는다.
 3. 앱이 광고를 불러온다. 못 불러오면(재고 없음·로딩 실패·동의 불가) `close` 로 알리고 끝 — 예약이 풀린다.
+   - **광고는 미리 받아 둔다**(2026-12-30 — 누른 뒤에 받기 시작하면 2·3을 차례로 기다려 몇 초가 걸렸다). 편집기가 이번 달
+     기본분을 다 써서 광고 제안이 나올 자리라고 판단하면(`AdRewardGate.route` 가 `OFFER_AD`) 그때 한 장을 받아 두고, 3은 그걸
+     꺼내 SSV 옵션만 싣는다(옵션은 표시 전이면 언제 실어도 된다). 미리 받을 때는 동의 **양식을 띄우지 않는다** — 요청할 수
+     없으면 받지 않고, 3이 처음부터(양식 포함) 받는다. 받아 둔 광고는 50분이 지나면 버린다(AdMob 유효 1시간).
 4. **표시 직전** `POST /api/ad-rewards/sessions/:id/start`(시작 승인). 이 기록은 운영 상태 관리용이다 — 보상의 증명은 SSV 다.
    시작 요청이 실패하면 광고를 띄우지 않고 `close` `show_failed` 로 닫는다 — 연결이 끊겼거나 5xx 면 시작이 들어갔는지 몰라서다
    (남겨 두면 10~15분 잠기고, 들어갔다면 결과 불명으로 월 자리를 잡는다).
@@ -385,6 +391,7 @@ AdMob 은 200 이 아니면 다시 부른다(공식 재전송은 짧다 — 1초
 | 광고 보상 단계의 사용 기록(`reward_offer` ~ `reward_spent`) | — | `data/UsageSignals.kt` 의 `AdRewardAttempts` | `UsageEventQueue.swift` 의 `AdRewardAttempts`(2026-10-29 — 그 전 iOS 는 적지 않았다) — 규칙은 [usage-events.md](usage-events.md) §7.1 |
 | 광고 한 번의 순서 | — | `ads/RewardedAdFlow.kt` `watch` ← `AlarmEditorScreen.watchRewardedAd` | `Ads/RewardedAdFlow.swift` `watch` ← `AlarmEditorSheet.watchRewardedAd` |
 | 광고 불러오기·SSV 옵션(계정 PK·승인 id)·표시 | — | `ads/RewardedAds.kt` `load`·`show` | `Ads/RewardedAds.swift` `load`·`show` |
+| 광고 미리 받기(제안이 나올 자리에서, 양식 없이) | — | `ads/RewardedAds.kt` `preload` · `AlarmEditorScreen` `adOfferAhead` | `Ads/RewardedAds.swift` `preload` · `AlarmEditorSheet` 의 `.task(id: planAccess)` |
 | 동의(UMP) 먼저·광고 개인정보 설정 | — | `RewardedAds.gatherConsent`·`privacyOptionsRequired` → `ConsentHistoryScreen` 의 '광고' 카드 | `RewardedAds.gatherConsent`·`privacyOptionsRequired` → `ConsentHistoryView.adsSection` |
 | 거절 코드의 문구 | `AD_REWARD_*`(shared `error-codes.ts`) | `network/ApiErrorMessages.kt` | `APIErrorMessages.swift` |
 | 쓰는 자리·되돌리기 | `routes/tts.ts` `reserveManualGeneration`, catch 의 `refundAdRewardCredit` | — | — |

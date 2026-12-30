@@ -513,7 +513,7 @@ describe('cancelSubscriptionImmediate — plan 재정렬 (E2)', () => {
 // ---------------------------------------------------------------------------
 describe('clonedVoiceReleaseStatements (해지 시 클론 반납)', () => {
   it('evicted_at 과 evicted_provider_voice_id 를 함께 남기고, 제공자 보이스는 큐에 올린다', () => {
-    const stmts = clonedVoiceReleaseStatements(['user-pk', 'login-id'], ['el-voice-1']);
+    const stmts = clonedVoiceReleaseStatements('user-pk', ['el-voice-1']);
     const sqlOf = (stmt: (typeof stmts)[number]) => (typeof stmt === 'string' ? stmt : stmt.sql);
     const argsOf = (stmt: (typeof stmts)[number]) =>
       typeof stmt === 'string' ? [] : ((stmt.args ?? []) as unknown[]);
@@ -534,7 +534,7 @@ describe('clonedVoiceReleaseStatements (해지 시 클론 반납)', () => {
   });
 
   it('주인 id 가 없으면 아무것도 쓰지 않는다', () => {
-    expect(clonedVoiceReleaseStatements([null, undefined], ['el-voice-1'])).toEqual([]);
+    expect(clonedVoiceReleaseStatements('', ['el-voice-1'])).toEqual([]);
   });
 });
 
@@ -735,6 +735,24 @@ describe('POST /billing/google/confirm — 계정 바인딩 (C4)', () => {
     expect((await res.json()).error_code).toBe('TRANSACTION_ACCOUNT_UNVERIFIED');
     expect(mockDB.calls.some((c) => /INSERT|UPDATE|DELETE/i.test(c.sql))).toBe(false);
     expect(mockDB.transactions.commits).toBe(0);
+  });
+
+  // 2026-12-29: Play 스토어에서 프로모션 코드를 넣어 시작한 구독은 앱 밖에서 생겨 식별자가 없다.
+  // 막으면 승인을 못 해 Play 가 3일 뒤 취소한다 — 코드가 붙은 구독만 첫 연결을 받는다.
+  it('식별자 부재라도 Play 프로모션 코드로 시작한 구독은 첫 청구를 받는다', async () => {
+    stubPlayFetch(200, { ...CONFIRM_SUB, signupPromotion: { vanityCode: { promotionCode: 'PARTNERCODE' } } });
+    mockDB.pushResult([]); // store_transactions 바인딩 조회 — 없음(첫 청구)
+    pushConfirmHappyPathResults();
+
+    const res = await buildGoogleApp().request(
+      jsonReq('POST', '/billing/google/confirm', CONFIRM_BODY),
+      undefined,
+      PLAY_ENV,
+    );
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).plan_key).toBe('personal');
+    expect(findCall('INSERT OR REPLACE INTO store_transactions')).toBeDefined();
   });
 
   it('식별자 부재라도 이미 바인딩된 토큰 재전송(갱신)은 기존 로직대로 통과한다', async () => {

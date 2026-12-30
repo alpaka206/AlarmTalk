@@ -13,7 +13,6 @@
     <string name="auth_consent_overseas_transfer">[필수] 음성 AI 처리를 위한 국외 이전 동의</string>
     <string name="auth_consent_overseas_transfer_desc">음성 AI 처리를 위해 음성과 알람 문구가 ElevenLabs 등 국외 처리자에게 전송될 수 있습니다.</string>
     <string name="auth_consent_privacy">[필수] 개인정보 처리방침 동의</string>
-    <string name="auth_consent_processing">처리 중…</string>
     <string name="auth_consent_terms">[필수] 이용약관 동의</string>
     <string name="msg_cross_store_renewal_active">이 계정은 App Store에서 결제 중이에요. App Store 구독에서 먼저 해지한 뒤 다시 시도해 주세요.</string>
     <string name="auth_consent_document_unavailable">문서를 불러오지 못했어요. 앱을 최신 버전으로 업데이트한 뒤 다시 시도해 주세요.</string>
@@ -59,7 +58,6 @@
     <string name="auth_password_rule_match">비밀번호 확인 일치</string>
     <string name="auth_password_rule_min">8자 이상</string>
     <string name="auth_password_show">비밀번호 보기</string>
-    <string name="auth_processing">처리 중</string>
     <string name="auth_title_login">로그인</string>
     <string name="auth_title_register">회원가입</string>
     <string name="auth_verification_code_hint">메일로 받은 6자리 코드를 입력해 주세요.</string>
@@ -457,7 +455,6 @@
     <string name="voices_confirm_new_title">이 목소리로 저장할까요?</string>
     <string name="voices_confirm_replace_body">이전에 저장한 목소리는 삭제하고 이 목소리로 등록할게요.</string>
     <string name="voices_confirm_new_keep">저장하기</string>
-    <string name="voices_confirm_new_keep_saving">저장 중…</string>
     <string name="voices_confirm_new_delete">다시 만들기</string>
     <string name="voices_creating_title">목소리를 만드는 중이에요</string>
     <string name="voices_creating_body">잠시만 기다려 주세요.\n완성되면 바로 들려드릴게요.</string>
@@ -730,4 +727,19 @@
     <string name="voices_tuning_word_much_lower">많이 낮게</string>
     <string name="voices_tuning_origin">원래</string>
     <string name="voices_tuning_suggested_tag">추천</string>
+
+    <!-- 기다리는 버튼의 진행 문구(스피너 옆, `BusyButtonLabel`). 2026-12-30. -->
+    <string name="busy_logging_in">로그인 중</string>
+    <string name="busy_signing_up">가입 중</string>
+    <string name="busy_sending">보내는 중</string>
+    <string name="busy_confirming">확인 중</string>
+    <string name="busy_changing_password">변경 중</string>
+    <string name="busy_purchasing">결제 중</string>
+    <string name="busy_restoring">복원 중</string>
+    <string name="busy_cancelling">해지 중</string>
+    <string name="busy_deleting_account">탈퇴 신청 중</string>
+    <string name="busy_withdrawing">철회 중</string>
+    <string name="busy_ad_loading">광고 불러오는 중</string>
+    <string name="busy_ad_verifying">보상 확인 중</string>
+    <string name="busy_retrying">다시 시도 중</string>
 </resources>

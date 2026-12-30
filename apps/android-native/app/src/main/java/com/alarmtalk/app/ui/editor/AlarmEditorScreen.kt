@@ -236,6 +236,7 @@ internal fun AlarmEditorScreen(
     clipReadiness: List<com.alarmtalk.app.data.ClipReadiness.VoiceProgress> = emptyList(),
     /** 서버 생성이 실패한 목소리를 다시 큐에 올린다. */
     onRetryClipRenders: () -> Unit = {},
+    clipRetryBusy: Boolean = false,
     /** 준비 화면을 열 때 준비도를 다시 세라고 알린다. */
     onPrepareClipsFor: () -> Unit = {},
     /**
@@ -388,11 +389,24 @@ internal fun AlarmEditorScreen(
     LaunchedEffect(freeVoiceTier, onLoadManualQuota) {
         manualQuota = onLoadManualQuota?.invoke()
     }
+    // 이번 달 기본분을 다 써서 광고 제안이 나올 자리면 광고를 **미리** 받아 둔다 — 누른 뒤에 받기 시작하면 서버 승인·동의
+    // 확인·받기를 차례로 기다려 몇 초가 걸렸다(2026-12-30 오너). 보지 않으면 받은 한 장은 버려진다(`RewardedAds.preload`).
+    val adOfferAhead = AdRewardGate.route(
+        freeVoiceTier,
+        manualQuota?.remaining,
+        manualQuota?.adReward,
+        RewardedAds.configured && adRewardSessions != null,
+    ) == ManualCreationRoute.OFFER_AD
+    LaunchedEffect(adOfferAhead) {
+        if (adOfferAhead) context.findHostActivity()?.let { RewardedAds.preload(it) }
+    }
     // 잠긴 '직접 입력' 이 게이트를 열었는가 — 그때만 게이트에 '광고 보고 한 번 쓰기' 를 붙인다(목소리 잠금이 연
     // 게이트에는 붙이지 않는다: 광고 보상은 기본 목소리 직접 입력에만 쓰인다). 게이트가 닫힐 때마다 내린다.
     var manualGateFromLockedRow by remember { mutableStateOf(false) }
     // 광고를 띄우고 보상을 확인하는 동안 — 그 사이 잠긴 행을 또 눌러 광고를 겹쳐 띄우지 않는다.
     var adRewardBusy by remember { mutableStateOf(false) }
+    // 광고를 끝까지 보고 서버 적립을 기다리는 구간 — 게이트의 광고 버튼 문구가 '광고 불러오는 중' 에서 '보상 확인 중' 으로 바뀐다.
+    var adRewardVerifying by remember { mutableStateOf(false) }
     // 보상이 들어오면 올린다 — 문구 화면이 이걸 보고 '직접 입력' 을 고른다(`RandomPromptSettingsPane`).
     var selectManualRequest by remember { mutableStateOf(0) }
     // 진행 중인 TTS 생성 Job 을 추적해, 사용자가 도중에 시각을 변경하면 취소한다.
@@ -571,15 +585,24 @@ internal fun AlarmEditorScreen(
         return true
     }
 
+    // 테마 붙이기는 **마지막 한 번만** 산다. 목소리 A 의 테마를 받는 사이 목소리 B 를 고르면 A 쪽 일은 취소하고,
+    // 취소가 늦어도 묶기 직전에 목소리가 그대로인지 본다 — 안 그러면 늦게 끝난 A 가 `setBucketAudio` 로
+    // 목소리를 A 로 되돌린다.
+    var bucketBindJob by remember { mutableStateOf<Job?>(null) }
+
     fun selectBucket(bucket: String) {
         if (busy || voicePreview.uriPreviewPreparing) return
         val profileId = editor.voiceProfileId ?: return
-        scope.launch {
-            runCatching { bindStockBucketClips(bucket, profileId) }
-                .onFailure { error ->
-                    AlarmTalkLog.reportError("Failed to select free bucket in alarm editor bucket=$bucket", error)
-                    audioMessage = userFacingError(error, resources.getString(R.string.editor_error_stock_clip_select_failed))
-                }
+        bucketBindJob?.cancel()
+        bucketBindJob = scope.launch {
+            try {
+                bindStockBucketClips(bucket, profileId, applyIf = { editor.voiceProfileId == profileId })
+            } catch (error: kotlin.coroutines.cancellation.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AlarmTalkLog.reportError("Failed to select free bucket in alarm editor bucket=$bucket", error)
+                audioMessage = userFacingError(error, resources.getString(R.string.editor_error_stock_clip_select_failed))
+            }
         }
     }
 
@@ -636,9 +659,10 @@ internal fun AlarmEditorScreen(
      * 서버는 그 세션을 정산 대기로 두고 늦은 콜백도 받는다. 다시 들어오면 현황(`ad_reward.pending`)이 같은 말을 한다.
      * ⚠ 광고를 봤다고 문장을 자동으로 만들지 않는다 — 보상은 사용자가 다시 저장할 때 한 번 쓴다.
      */
-    fun watchRewardedAd() {
-        val sessions = adRewardSessions ?: return
-        val activity = context.findHostActivity() ?: return
+    // [onFinished] 는 무엇으로 끝났든(못 시작한 경우 포함) 한 번 불린다 — 광고를 기다리는 동안 띄워 둔 게이트를 거기서 닫는다.
+    fun watchRewardedAd(onFinished: () -> Unit) {
+        val sessions = adRewardSessions ?: return onFinished()
+        val activity = context.findHostActivity() ?: return onFinished()
         val creditsBefore = manualQuota?.adReward?.credits ?: 0
         adRewardBusy = true
         scope.launch {
@@ -657,6 +681,7 @@ internal fun AlarmEditorScreen(
                 when (val result = flow.watch()) {
                     RewardedWatchResult.Earned -> {
                         // 끝까지 봤다 — 서버 확인(SSV)을 기다린다. 적립은 서버만 한다.
+                        adRewardVerifying = true
                         com.alarmtalk.app.data.AdRewardAttempts.pending(context)
                         var credited = false
                         for (attempt in 0 until AD_REWARD_POLL_ATTEMPTS) {
@@ -702,6 +727,8 @@ internal fun AlarmEditorScreen(
                 onLoadManualQuota?.let { load -> runCatching { load() }.getOrNull()?.let { manualQuota = it } }
             } finally {
                 adRewardBusy = false
+                adRewardVerifying = false
+                onFinished()
             }
         }
     }
@@ -956,8 +983,9 @@ internal fun AlarmEditorScreen(
                 //    서버에 남은 내 결과를 다시 받는 것도 한 번이라(2026-10-27) 다 썼으면 그것도 서버가 429
                 //    `MANUAL_TTS_QUOTA_EXCEEDED` 로 막고, 그 응답은 아래 생성 실패 갈래가 같은 알럿으로 말한다. 여기서는 화면
                 //    숫자만 새로 받아 둔다. 폰에 있는 결과(위 ① 로컬 확인)는 서버를 부르지 않아 세지 않는다.
+                // 화면 숫자는 표시용이라 생성을 기다리게 하지 않는다 — 따로 받아 둔다.
                 if (onLoadManualQuota != null) {
-                    runCatching { onLoadManualQuota() }.getOrNull()?.let { manualQuota = it }
+                    scope.launch { runCatching { onLoadManualQuota() }.getOrNull()?.let { manualQuota = it } }
                 }
                 // 진행 안내는 저장 버튼의 스피너(EditorActionButtons)가 맡는다 — 방금 누른
                 // 자리에서 도는 게 화면 위쪽 카드에 뜬 '준비하는 중이에요' 한 줄보다 직관적이고,
@@ -1001,6 +1029,27 @@ internal fun AlarmEditorScreen(
                         language = editor.activeVoiceLanguage(),
                         serverCacheKey = response.cacheKey,
                     )
+                    // 다음에 같은 문구를 넣으면 이 파일을 바로 찾을 수 있게 화살표를 남긴다.
+                    // 서버 표시 문구(response.text)도 함께 — 입력 원문과 다를 수 있다(아래).
+                    // 키는 편집기 상태를 읽으므로 여기(메인)서 정하고, 파일 쓰기는 아래 IO 블록에서 한다.
+                    val displayTextKey = ttsInputKey?.let { inputKey ->
+                        // **표시 문구로도 화살표를 남긴다.** 알람에 저장되는 건 입력 원문이 아니라
+                        // 서버 표시 문구이고(setGeneratedTtsAudio — 잠금화면 문구와 음성을 맞추려고),
+                        // '마지막에 쓴 직접 입력 문구' 로 기억되는 것도 그 값이다. 둘이 다르면 입력 원문 키만
+                        // 남길 때 다음 새 알람이 표시 문구로 열려 캐시를 빗나간다 — 재생성도 없고 한도도 안
+                        // 깎인다던 약속이 조용히 깨진다(Codex #685). 처음 이 갈래를 만든 이유는 번역이었는데,
+                        // 번역은 2026-12-06 에 없어졌다(서버가 친 글 그대로 읽는다). 그래도 둘은 여전히 갈릴 수
+                        // 있다 — 서버가 표시 문구를 다듬고(`deriveAlarmDisplayText` — 대괄호 지시를 벗긴다), 같은
+                        // 요청의 재시도는 저장된 문구를 돌려준다. 같은 값이면 굳이 두 번 쓰지 않는다.
+                        AlarmAudioStore.ttsInputKey(
+                            userId = reuseUserId!!,
+                            profileId = profileId,
+                            text = response.text,
+                            category = editor.activeVoiceCategory(),
+                            language = editor.activeVoiceLanguage(),
+                            listenerTitle = listenerTitleForSave,
+                        ).takeIf { it != inputKey }
+                    }
                     val cachedAudio = withContext(Dispatchers.IO) {
                         // base64 디코딩도 메인 스레드가 아닌 IO 디스패처에서 수행한다.
                         val audioBytes = Base64.decode(response.audioBase64, Base64.DEFAULT)
@@ -1010,30 +1059,9 @@ internal fun AlarmEditorScreen(
                             rawAudioUri = rawAudioUri,
                             cacheKey = cacheKey,
                             messageId = response.messageId,
-                        )
-                    }
-                    // 다음에 같은 문구를 넣으면 이 파일을 바로 찾을 수 있게 화살표를 남긴다.
-                    // 서버 표시 문구(response.text)도 함께 — 입력 원문과 다를 수 있다(아래).
-                    ttsInputKey?.let { inputKey ->
-                        audioStore.linkTtsInput(inputKey, cacheKey, response.text)
-                        // **표시 문구로도 화살표를 남긴다.** 알람에 저장되는 건 입력 원문이 아니라
-                        // 서버 표시 문구이고(setGeneratedTtsAudio — 잠금화면 문구와 음성을 맞추려고),
-                        // '마지막에 쓴 직접 입력 문구' 로 기억되는 것도 그 값이다. 둘이 다르면 입력 원문 키만
-                        // 남길 때 다음 새 알람이 표시 문구로 열려 캐시를 빗나간다 — 재생성도 없고 한도도 안
-                        // 깎인다던 약속이 조용히 깨진다(Codex #685). 처음 이 갈래를 만든 이유는 번역이었는데,
-                        // 번역은 2026-12-06 에 없어졌다(서버가 친 글 그대로 읽는다). 그래도 둘은 여전히 갈릴 수
-                        // 있다 — 서버가 표시 문구를 다듬고(`deriveAlarmDisplayText` — 대괄호 지시를 벗긴다), 같은
-                        // 요청의 재시도는 저장된 문구를 돌려준다. 같은 값이면 굳이 두 번 쓰지 않는다.
-                        val displayTextKey = AlarmAudioStore.ttsInputKey(
-                            userId = reuseUserId!!,
-                            profileId = profileId,
-                            text = response.text,
-                            category = editor.activeVoiceCategory(),
-                            language = editor.activeVoiceLanguage(),
-                            listenerTitle = listenerTitleForSave,
-                        )
-                        if (displayTextKey != inputKey) {
-                            audioStore.linkTtsInput(displayTextKey, cacheKey, response.text)
+                        ).also {
+                            ttsInputKey?.let { inputKey -> audioStore.linkTtsInput(inputKey, cacheKey, response.text) }
+                            displayTextKey?.let { key -> audioStore.linkTtsInput(key, cacheKey, response.text) }
                         }
                     }
                     if (editor.toDraft() != draftAtStart) {
@@ -1854,7 +1882,7 @@ internal fun AlarmEditorScreen(
                                 },
                                 onCreateVoiceProfileClick = onCreateVoiceProfile,
                                 usesStockClips = usesStockClips,
-                                onOpenRandomPromptSettings = ::openRandomPromptSettings,
+                                onOpenRandomPromptSettings = { openRandomPromptSettings() },
                                 onOpenVoiceOutputSettings = { settingsDetailPanel = "voice_output" },
                                 // 직접 녹음 → 목소리로 옮겼는데 문구가 비어 있으면 직전 선택을 잇는다
                                 // (알람 전용 → 목소리와 같은 규칙, `AlarmEditorState.selectTtsVoice`).
@@ -2206,19 +2234,24 @@ internal fun AlarmEditorScreen(
             },
             // 새로 만들어야 하는데 기본분·보상이 없는 저장(429)이 연 무료 게이트에만 — 광고를 볼 수 있을 때
             // (`AdRewardGate.route` 가 `OFFER_AD`).
-            rewardedAdAction = if (
-                gateReason == VoiceGateReason.PLAN_REQUIRED &&
-                manualGateFromLockedRow &&
-                !adRewardBusy &&
-                adRewardSessions != null &&
-                AdRewardGate.canOfferAd(freeVoiceTier, manualQuota?.adReward, RewardedAds.configured)
-            ) {
+            // ⚠ **누르면 게이트를 닫지 않고 이 버튼이 기다린다**(2026-12-30 오너 — 기다리는 버튼은 잠그고 스피너). 광고를
+            // 불러오는 동안·끝까지 본 뒤 서버 적립을 확인하는 동안 스피너 + '광고 불러오는 중'/'보상 확인 중' 이고, 알럿 전체가 잠긴다
+            // ([IosAlertAction.busy] — 그 사이 다시 눌러 광고를 겹쳐 띄우지 않는다). 끝나면(무엇으로든) 게이트를 닫고 결과 알럿이 뜬다.
+            // 예전에는 누르는 순간 닫혀, 광고가 뜨기 전·적립을 기다리는 몇 초 동안 편집기만 보였다.
+            rewardedAdAction = if (offeringRewardedAd || adRewardBusy) {
                 IosAlertAction(
                     label = stringResource(R.string.editor_ad_reward_watch),
+                    busy = adRewardBusy,
+                    busyLabel = stringResource(
+                        if (adRewardVerifying) R.string.busy_ad_verifying else R.string.busy_ad_loading,
+                    ),
                     onClick = {
-                        voicePlanGateOpen = false
-                        manualGateFromLockedRow = false
-                        watchRewardedAd()
+                        watchRewardedAd(
+                            onFinished = {
+                                voicePlanGateOpen = false
+                                manualGateFromLockedRow = false
+                            },
+                        )
                     },
                 )
             } else {
@@ -2269,6 +2302,7 @@ internal fun AlarmEditorScreen(
                     // 때문에 100% 에 닿지 못한 채 멈춘다(코덱스 #952). 그 목소리가 목록에 아직 없으면 전부를 보여 준다.
                     voices = shownReadiness,
                     onRetry = onRetryClipRenders,
+                    retrying = clipRetryBusy,
                     onDismiss = { preparationVoiceId = null; preparationAppliesVoice = false },
                     modifier = Modifier.padding(vertical = 32.dp),
                 )

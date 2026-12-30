@@ -189,8 +189,8 @@ type AuthVariables = {
   userIdPK: string;
   /**
    * 옛 로그인 식별자 — 구글 계정이면 DB 의 google_id, 아니면 users.id(JWT sub).
-   * 과거에 user_id 컬럼에 로그인 식별자가 저장된 행(알람·목소리 등)을 함께 매칭해야 하는
-   * 곳에서만 쓴다. 소유권 판정의 기준은 userId(=users.id) 이고, 이 값은 보조 매칭용이다.
+   * 결제-계정 바인딩 대조(옛 앱이 구매 표식에 실은 로그인 id)에만 쓴다. **소유권 판정에는 쓰지 않는다** —
+   * 자식 행의 user_id 는 언제나 users.id(`userIdPK`) 하나로 판정한다.
    */
   userLoginId: string;
   /**
@@ -198,6 +198,11 @@ type AuthVariables = {
    * **그 사이 폐기되지 않았는지** 같은 문장에서 다시 볼 때 쓴다(`/push/register` — 코덱스 #904).
    */
   tokenEpoch?: number;
+  /**
+   * 인증 미들웨어가 계정 조회와 **한 번에** 읽어 둔 유형별 최신 동의(요청 시작 시점). 동의 미들웨어가 다시 읽지 않으려고 쓴다.
+   * ⚠ 동의를 **쓴 뒤**의 판정에는 쓰지 말 것 — 쓰기 전 값이다(그 라우트들은 `loadLatestConsents` 로 다시 읽는다).
+   */
+  requestStartConsents?: import('./lib/consent').LatestConsentMap;
   sentry: SentryClient;
   /**
    * 이 요청의 에러를 `logRouteError` 가 이미 Sentry 로 보냈는가.

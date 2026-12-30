@@ -13,6 +13,7 @@
  * - 공개키는 `VERIFIER_KEYS_URL` 이 주는 목록에서 `key_id` 로 고른다(키는 돌아가며 바뀐다).
  */
 import { base64UrlDecode } from './jose';
+import { externalTimeout } from './external-fetch';
 
 export const VERIFIER_KEYS_URL = 'https://www.gstatic.com/admob/reward/verifier-keys.json';
 
@@ -113,7 +114,7 @@ function loadKeys(fetchImpl: FetchLike, force: boolean): Promise<Map<string, Cry
 }
 
 async function fetchKeys(fetchImpl: FetchLike): Promise<Map<string, CryptoKey>> {
-  const res = await fetchImpl(VERIFIER_KEYS_URL);
+  const res = await fetchImpl(VERIFIER_KEYS_URL, { signal: externalTimeout() });
   if (!res.ok) throw new Error(`AdMob verifier keys fetch failed: ${res.status}`);
   const body = (await res.json()) as { keys?: Array<{ keyId?: number | string; base64?: string }> };
   const keys = new Map<string, CryptoKey>();

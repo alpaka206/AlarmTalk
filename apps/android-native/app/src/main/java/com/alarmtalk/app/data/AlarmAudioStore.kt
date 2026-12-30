@@ -481,6 +481,25 @@ class AlarmAudioStore(
      * 를 쓴다. 길이 측정(`MediaMetadataRetriever`)은 파일마다 수십 ms 라, 클립 목록을 이걸로
      * 훑으면 그 시간이 클립 수만큼 곱해진다(2026-09-29 A32 — 알람 관문 한 번에 1.4~1.8초).
      */
+    /**
+     * 인사말 클립을 캐시에서 찾고, 없으면 [download] 로 받아 캐시한다. 목소리 탭(인사말 '듣기'·미리 받기)과 편집기의
+     * 목소리 '들어보기'(`VoicePreviewController`)가 이 한 곳을 쓴다 — 예전에는 편집기가 누를 때마다 다시 받았다.
+     */
+    suspend fun ensureGreetingCached(
+        clip: com.alarmtalk.app.network.StockClip,
+        download: suspend (String) -> com.alarmtalk.app.network.TtsMessageAudioResponse,
+    ): CachedAlarmAudio {
+        val cacheKey = greetingCacheKey(clip.messageId)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            getCachedAudio(cacheKey, clip.audioUrl)
+        }?.let { return it }
+        val response = download(clip.messageId)
+        // base64 디코딩도 메인 스레드가 아닌 IO 디스패처에서 수행한다.
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            cacheMessageAudio(response, clip.messageId, cacheKey)
+        }
+    }
+
     fun getCachedAudio(cacheKey: String, rawAudioUri: String? = null): CachedAlarmAudio? {
         val cached = getCachedAudioUnmeasured(cacheKey, rawAudioUri) ?: return null
         return cached.copy(durationMillis = readDurationMillis(cached.localAudioUri.toUri()))
@@ -1155,6 +1174,9 @@ class AlarmAudioStore(
         /** 스톡 클립의 캐시 키(`stock_<messageId>`) — 키는 이 한 곳에서만 만든다. */
         fun stockCacheKey(messageId: String): String = "$STOCK_CACHE_KEY_PREFIX$messageId"
 
+        /** 인사말 클립의 캐시 키(`greeting_<messageId>`) — 키는 이 한 곳에서만 만든다. */
+        fun greetingCacheKey(messageId: String): String = "greeting_$messageId"
+
         /** 메시지 오디오 응답의 base64 를 바이트로. */
         fun decodeMessageAudio(response: com.alarmtalk.app.network.TtsMessageAudioResponse): ByteArray =
             android.util.Base64.decode(response.audioBase64, android.util.Base64.DEFAULT)
@@ -1162,7 +1184,7 @@ class AlarmAudioStore(
         /** 같은 서버 message ID를 담을 수 있는 캐시 네임스페이스. 존재하는 stale 키만 갱신한다. */
         fun messageCacheKeys(messageId: String): List<String> = listOf(
             stockCacheKey(messageId),
-            "greeting_$messageId",
+            greetingCacheKey(messageId),
         )
 
         /** 받은 알람이 받아 두었던 보낸 사람 음성의 캐시 키 접두사 — 이제 정리할 때만 본다([sweepStaleCache]). */

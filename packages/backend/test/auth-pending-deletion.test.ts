@@ -14,6 +14,10 @@ let deletionStatus = 'active';
 let tokenEpoch = 0;
 vi.mock('../src/lib/db', () => ({
   getDB: () => ({
+    batch(stmts: unknown[]) {
+      // 인증 미들웨어는 계정·동의를 한 번에 읽는다 — 문장마다 execute 로 돌린다.
+      return Promise.all(stmts.map((s) => (this as { execute: (q: unknown) => unknown }).execute(s)));
+    },
     execute: async () => ({ rows: [{ id: 'pk-1', deletion_status: deletionStatus, token_epoch: tokenEpoch }] }),
   }),
 }));

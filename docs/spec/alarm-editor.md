@@ -386,7 +386,7 @@ iOS 26 의 `UIAlertController` 를 시뮬레이터에서 재서 얻은 값이다
 | 켜면 "N 후에 울려요" 하단 안내(§7) | 저장 성공·목록 켜기 → 하단 캡슐(`RingInCapsule` — `ringInSnackbarHostState` 에 실어 띄운다, 문장은 `remainingDurationLabel`·`hs_status_ring_in`) | 저장 성공(`runAlarmSaveSteps` 가 `.completed` 일 때만 — `RingInNoticePresenter.present(after:)`)·목록 켜기(`AlarmToggleCoalescer` 의 `settled` → `listToggleSettled`) → 하단 캡슐(`Views/Alarms/RingInNotice.swift`, 문장은 `NextAlarmHeadline.remainingLabel`) · 끄기·삭제는 그 알람 것만 `withdraw` · 하위 화면은 `MainTabsView` 가 `hostHidden`·`hostShown` 으로 알린다 |
 | 교체 중 충돌 삭제 실패 보존·새 예약 롤백 | — | `AlarmEditorSheet.finishScheduling`·`confirmReplaceDuplicate` → `removeReplacementConflicts`(`deleteLocal` 하나 — 서버 삭제 단계는 2026-10-29 에 지웠다)·`rollbackAlarmReplacement` — 회귀 `DuplicateAlarmReplacementTests` |
 | 칼럼·드래그·그 자리 입력 | `ui/editor/DraggableTimeWheelColumn.kt` | `Views/Editor/TimeWheelPicker.swift` 의 `DraggableNumberColumn` |
-| 휠 색(이웃 0.18·자르기만, 페이드 없음) | `DraggableTimeWheelColumn`·`AmPmWheelColumn` 의 `clipToBounds` | `DraggableNumberColumn` 의 `.clipped()`·`textAlpha`, `AmPmWheelColumn` |
+| 휠 색(이웃 0.18·자르기만, 페이드 없음) | `DraggableTimeWheelColumn`·`AmPmWheelColumn` 의 `clipToBounds` | `DraggableNumberColumn` 의 `.clipped()`·`slotAlpha(_:)`(`TimeWheelPicker.swift`), `AmPmWheelColumn` |
 | 같은 시각 교체 확인('교체하기' = 강조) | `ui/components/DuplicateAlarmDialog.kt`(`emphasized = true`) | `Views/Editor/AlarmEditorSheet.swift` 의 `DuplicateAlarmReplaceAlert`(`.keyboardShortcut(.defaultAction)`) |
 | 정착(굴러가서 멎기) | `animateWheelSettle` | `Views/Editor/TimeWheelSettle.swift` |
 | 한 칸마다 햅틱 | `ui/editor/DraggableTimeWheelColumn.kt` 의 `performWheelTick` | `Views/Editor/TimeWheelPicker.swift` 의 `selectionGenerator` |
@@ -395,7 +395,7 @@ iOS 26 의 `UIAlertController` 를 시뮬레이터에서 재서 얻은 값이다
 | '알람' → '목소리' 전환(TTS 갈래 + 직전 선택 잇기) | `AlarmEditorScreen` 의 `applyAlarmOutput` → `AlarmEditorState.applyAlarmOutput` → `enterVoiceModeFromAlarmOnly` | `Views/Editor/AlarmEditorSheet+AlarmModeSection.swift` 의 재생 방식 `.onChange` → `AlarmEditorSheet.adoptLastMessageChoiceIfUnset` |
 | 쓸 수 없는 목소리 — 배너 없음, 저장 시 알럿 | `ui/editor/AlarmEditorScreen.kt` 의 `editorSaveBlockReason`(`SaveBlockReason.VOICE_UNAVAILABLE`) | `AlarmEditDraft.selectedVoiceUnusable` → `AlarmEditorSheet.saveFlow` 첫머리 |
 | 저장할 수 없는 사유 — 버튼은 끄지 않고 누르면 알럿(녹음·목소리·지역·운세 정보·문구 준비 중) | `ui/editor/AlarmEditorScreen.kt` 의 `editorSaveBlockReason` → `saveBlockAlertStrings` | `AlarmEditorSheet.editorSaveBlockReason` → `saveFlow` 의 알럿 · 문구 `AlarmEditDraft.swift` 의 `EditorSaveBlockReason`(iOS 는 2026-10-29 까지 이 사유로 버튼을 회색으로 껐다) |
-| 저장 버튼의 로컬 확인 — IO 에서 · 찾는 동안은 '저장 중'(두 번째 탭은 버림) · 오프라인 판정도 그 확인으로(§6) | `ui/editor/ManualAudioReuseGate.kt` 의 `ManualAudioReuseGate`(`request` · `inFlight` — 편집기의 `busy` 가 함께 본다) ← `AlarmEditorScreen` 의 `saveEditor`(찾으면 `submitDraft`, 못 찾으면 오프라인 알럿 또는 `startGeneration`) · 찾기 `data/AlarmAudioStore.kt` 의 `findReusableTtsAudio` · 알럿 문자열 `saveBlockAlertStrings`(저장 버튼과 저장 흐름이 함께 쓴다) | — |
+| 저장 버튼의 로컬 확인 — IO 에서 · 찾는 동안은 '저장 중'(두 번째 탭은 버림) · 오프라인 판정도 그 확인으로(§6) | `ui/editor/ManualAudioReuseGate.kt` 의 `ManualAudioReuseGate`(`request` · `inFlight` — 편집기의 `busy` 가 함께 본다) ← `AlarmEditorScreen` 의 `saveEditor`(찾으면 `onSave(editor.toDraft())`, 못 찾으면 오프라인 알럿 또는 `startGeneration` · 그 사이 편집기가 바뀌었으면 `resaveAfterChange`) · 찾기 `data/AlarmAudioStore.kt` 의 `findReusableTtsAudio` · 알럿 문자열 `saveBlockAlertStrings`(저장 버튼과 저장 흐름이 함께 쓴다) | — |
 | 세부 설정 행 순서(알람음 → 진동) | `ui/editor/AlarmSettingsCard.kt` 의 `AlarmSettingsCard` | 알람음 행 하나(`AlarmEditorSheet.detailSettingsSection`) |
 | 진동 값 18종(서버에는 목록이 없다, 두 목록 비교 `scripts/check-vibration-patterns.py`) | `data/AlarmConstants.kt` 의 `VibrationPatterns.all`(서버로 보내지 않는다 — 2026-10-29) | `AlarmEnums.swift` 의 `VibrationPattern`(18종 — 화면은 없다) ← `LocalAlarmRecord.vibrationPatternEnum`(모르는 값은 `.default`) → `AlarmEditorSheet` 저장이 `rawValue` 로 적는다 |
 | 음성 출력(크기·반복) | `ui/editor/VoiceAudioCard.kt` 의 `VoiceVolumeSelector` | `Views/Editor/AlarmSettingsPanes.swift` 의 `VoiceOutputSettingsPane` |
@@ -420,7 +420,7 @@ iOS 26 의 `UIAlertController` 를 시뮬레이터에서 재서 얻은 값이다
 | 스냅 방향(되돌아가지 않는가) | `AlarmTalkTests/TimeWheelSnapDirectionTests.swift` |
 | 재생 방식 세그먼트 존재 | `AlarmTalkUITests/FunctionalE2EUITests.swift` |
 | 알람 전용 → 목소리 = 직전 선택(없으면 기본 인사말), 빈 직접 입력은 요청 전 차단 | `AlarmEditorStateTest`(안드로이드) · `AlarmTalkTests/MessageContextMemoryTests.swift`(iOS) |
-| 저장 버튼의 로컬 확인은 IO 에서 한 번 · 도는 동안의 탭은 버림 · 찾으면 서버 없이 저장 · 그 사이 편집기가 바뀌었으면 버림 · 저장 사유는 파일을 읽지 않는다(§6) | `ManualAudioReuseGateTest`(안드로이드 — `aLookupResultIsDroppedWhenTheEditorChangedMeanwhile`) |
+| 저장 버튼의 로컬 확인은 IO 에서 한 번 · 도는 동안의 탭은 버림 · 찾으면 서버 없이 저장 · 그 사이 편집기가 바뀌었으면 그 결과로 잇지 않고 지금 상태로 다시 저장 · 저장 사유는 파일을 읽지 않는다(§6) | `ManualAudioReuseGateTest`(안드로이드 — `aLookupResultIsNotUsedWhenTheEditorChangedMeanwhile`), `EditorResaveAfterChangeWiringTest` |
 | 선택 시트에 '닫기' 가 없는가 | `AlarmTalkUITests/VoiceSheetScreenshotUITests.swift` |
 | 켜면 "N 후에 울려요"(§7) — 헤드라인과 같은 문장·그 알람의 예약 시각, 권한·꺼짐·지난 시각은 띄우지 않음, 끄기·삭제는 그 알람 안내만 거둠, 하위 화면에서는 걷고 가려진 동안 켠 것은 돌아오면 그때의 행으로, 편집기는 끝까지 성공했을 때만 | iOS `AlarmTalkTests/RingInNoticeTests.swift` · 저장의 걸음(충돌은 예약 뒤에만) `AlarmTalkTests/DuplicateAlarmReplacementTests.swift` 의 `test_saveStepsClearConflictsOnlyAfterSchedulingSucceeds` |
 | 목록 연타 — 다 합쳐 반영한 뒤 한 번만 알림, 켬으로 끝나면 보낸 것이 없어도 알림, 끔으로 끝나고 보낸 것이 없으면 알리지 않음(§7) | iOS `AlarmTalkTests/AlarmToggleCoalescerTests.swift` 의 「다 합쳐 반영한 뒤 한 번 알린다」 묶음 |

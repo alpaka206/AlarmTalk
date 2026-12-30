@@ -483,6 +483,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var authBusy by mutableStateOf(false)
         internal set
 
+    /** 실패한 목소리 클립 생성을 다시 큐에 올리는 중 — 준비 화면의 '다시 시도하기' 가 잠기고 스피너를 돌린다. */
+    var clipRetryBusy by mutableStateOf(false)
+        internal set
+
     var registerEmailVerificationSentTo by mutableStateOf<String?>(null)
         internal set
 
@@ -981,6 +985,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     internal val planAnsweredThisRun: Boolean
         get() = accountRequestLedger.planAnsweredThisRun
+
+    /**
+     * 이번 실행의 서버(구독·plan)와 스토어 답을 다 받았고, 그 뒤로 결제를 시작하지 않았는가 — 배너 광고(`BannerAdGate`)와
+     * 미리듣기 카드(`VoicePreviewEntryGate`)의 '무료 확정' 이 같이 보는 한 묶음이다. 디스크에서 되살린 지난 실행의 답은
+     * 세지 않는다. 두 자리에서 손으로 조립하지 말 것 — 한쪽만 고치면 광고와 카드가 서로 다른 사람을 무료로 본다.
+     */
+    internal val entitlementAnsweredThisRun: Boolean
+        get() = subscriptionAnsweredThisRun && planAnsweredThisRun &&
+            storeEntitlementChecked && !purchaseStartedThisRun
 
     /** `/auth/me` 를 **보내기 직전에** 뜬다. 보낸 순번을 응답까지 들고 간다. */
     internal fun beginAccountRequest(): AccountRequest = accountRequestLedger.beginAccountRequest()

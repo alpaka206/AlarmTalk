@@ -35,6 +35,7 @@ internal fun KakaoLoginButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    busy: Boolean = false,
 ) {
     // 다른 인증 버튼과 같은 높이([AuthControlHeight]) — 카카오 가이드: 다른 로그인 버튼을 이보다 눈에 띄게 두지 않는다.
     // 심볼은 글자 **바로 앞**, 둘을 한 덩어리로 가운데 둔다(2026-11-22 오너 "애플만 아이콘이 붙어 있는 게 맞아?"). iOS 의
@@ -47,6 +48,7 @@ internal fun KakaoLoginButton(
         containerColor = KakaoContainer,
         contentColor = KakaoLabel,
         modifier = modifier,
+        busy = busy,
     ) { iconModifier, contentAlpha ->
         Icon(
             painter = painterResource(R.drawable.ic_kakao_symbol),

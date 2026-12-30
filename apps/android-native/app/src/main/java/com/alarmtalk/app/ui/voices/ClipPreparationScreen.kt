@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
+import com.alarmtalk.app.BusyButtonLabel
 import com.alarmtalk.app.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,8 @@ fun ClipPreparationScreen(
     onRetry: () -> Unit,
     onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    // '다시 시도하기' 가 보낸 요청이 도는 중 — 버튼이 잠기고 스피너 + '다시 시도하는 중'(`MainViewModel.clipRetryBusy`).
+    retrying: Boolean = false,
 ) {
     val percent = ClipReadiness.percent(voices)
     val hasFailure = voices.any { it.renderFailed }
@@ -86,7 +89,13 @@ fun ClipPreparationScreen(
             Spacer(Modifier.padding(top = 24.dp))
             // 서버가 만들다 실패한 목소리만 다시 큐에 올린다. 다운로드 실패는 선다운로드가
             // 다음 회차에 부족분만 다시 받으므로 버튼이 필요 없다.
-            Button(onClick = onRetry) { Text(stringResource(R.string.voices_clip_prep_retry)) }
+            Button(onClick = onRetry, enabled = !retrying) {
+                BusyButtonLabel(
+                    text = stringResource(R.string.voices_clip_prep_retry),
+                    busy = retrying,
+                    busyText = stringResource(R.string.busy_retrying),
+                )
+            }
         }
 
         if (onDismiss != null) {

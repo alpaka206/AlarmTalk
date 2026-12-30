@@ -73,7 +73,7 @@ struct VoiceConsentSheet: View {
                 textButton(String(localized: "취소"), enabled: !busy, action: onDismiss)
                 // '확인' 하나다(2026-11-15 오너: "체크하면 동의니깐 확인으로 해도 되지않을까?"). 동의는 체크가 하고 이
                 // 버튼은 그 체크를 낸다. 무엇이 이어지는지는 제목·본문이 말한다(`registrationContext`). 안드로이드와 같다.
-                textButton(String(localized: "확인"), weight: .semibold, enabled: allChecked && !busy, action: onAgree)
+                textButton(String(localized: "확인"), weight: .semibold, enabled: allChecked && !busy, busy: busy, action: onAgree)
             }
         }
         .padding(20)
@@ -87,16 +87,23 @@ struct VoiceConsentSheet: View {
         _ title: String,
         weight: Font.Weight? = nil,
         enabled: Bool,
+        busy: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(theme.typography.labelLarge)
-                .fontWeight(weight)
-                .foregroundStyle(enabled ? theme.palette.primary : theme.palette.onSurface.opacity(0.38))
-                .padding(.horizontal, 12)
-                .frame(minHeight: 40)
-                .contentShape(Rectangle())
+            // 동의를 내는 동안은 '확인' 자리에 스피너 + '확인 중'(`BusyButtonLabel`) — 잠금은 `enabled` 가 한다.
+            BusyButtonLabel(
+                title: Text(title),
+                busyTitle: Text("확인 중"),
+                busy: busy,
+                spinnerTint: theme.palette.onSurface.opacity(0.38)
+            )
+            .font(theme.typography.labelLarge)
+            .fontWeight(weight)
+            .foregroundStyle(enabled ? theme.palette.primary : theme.palette.onSurface.opacity(0.38))
+            .padding(.horizontal, 12)
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

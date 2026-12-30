@@ -15,6 +15,7 @@ internal fun GoogleSignInButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     label: String = stringResource(R.string.common_google_continue),
+    busy: Boolean = false,
 ) {
     // 카카오 버튼과 같은 모서리 12(`WakerTileShape`) — 둘은 고르기 화면(`AuthMethodsScreen`)에 한 묶음으로 붙는다. 카카오 가이드가
     // 카카오 버튼의 모서리를 12 로 정해 두어 그쪽에 맞춘다(iOS 는 Apple 버튼이 같은 값이다).
@@ -28,6 +29,7 @@ internal fun GoogleSignInButton(
         contentColor = Color(0xFF1F1F1F),
         border = BorderStroke(1.dp, Color(0xFFD7D9DE)),
         modifier = modifier,
+        busy = busy,
     ) { iconModifier, contentAlpha ->
         // 여러 색 로고라 칠하지 않고 투명도만 낮춘다.
         Image(

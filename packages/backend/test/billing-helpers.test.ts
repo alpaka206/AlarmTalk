@@ -94,13 +94,9 @@ describe('loadHasPersonalVoiceAccess', () => {
     expect(await loadHasPersonalVoiceAccess(dbWith([{ plan: 'plus' }]).db, 'u')).toBe(true);
   });
 
-  it('로그인 식별자를 넘기면 옛 google_id 행까지 맞춘다', async () => {
+  it('users.id 하나로 읽는다', async () => {
     const one = dbWith([{ plan: 'plus' }]);
     await loadHasPersonalVoiceAccess(one.db, 'pk');
     expect(one.calls[0]).toEqual({ sql: 'SELECT plan FROM users WHERE id = ? LIMIT 1', args: ['pk'] });
-    const two = dbWith([{ plan: 'plus' }]);
-    await loadHasPersonalVoiceAccess(two.db, 'pk', 'google-sub');
-    expect(two.calls[0]!.sql).toContain('OR google_id = ?');
-    expect(two.calls[0]!.args).toEqual(['pk', 'google-sub']);
   });
 });

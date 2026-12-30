@@ -1,4 +1,3 @@
-import { inPlaceholders } from './caller-ids';
 import { KST_MONTH_SQL, KST_OFFSET_MS, kstWallClock } from './kst';
 import { MANUAL_TTS_MONTHLY_LIMIT } from '@alarmtalk/shared';
 import type { DbExecutor } from './transactions';
@@ -42,37 +41,32 @@ interface ManualTtsPool {
  *  1) 본인 활성 구독의 plan.key + 본인 PK.
  *  2) 못 찾으면(구독 상태 지연 등) 페이월과 같은 출처인 users.plan 으로 폴백해
  *     결제 사용자가 허위 429 를 받지 않게 한다.
- * @param ownerIds 소유권 후보 [userPk, userId]. subscriptions 는 users.id(PK) 를 저장하지만
- *   라우트에 따라 google sub 를 넘기는 경우도 있어 IN 으로 둘 다 매칭한다.
- * @param fallbackPoolKey 풀 키(보통 userPk).
+ * @param userPk users.id — 구독 조회 키이자 풀 키.
  * @param fallbackUserPlan users.plan(폴백 한도 산정용).
  */
 export async function resolveManualTtsPool(
   db: DbExecutor,
-  ownerIds: string[],
-  fallbackPoolKey: string,
+  userPk: string,
   fallbackUserPlan: string | null | undefined,
 ): Promise<ManualTtsPool> {
-  const ph = inPlaceholders(ownerIds);
-
   // 1) 개인 활성 구독. 보류(ON_HOLD·PAUSED)된 행은 권한이 아니다 — 행은 남고 users.plan 만 회수된다.
   //    'unverified'(스토어 재검증 대기)는 여전히 결제 중일 수 있어 빼지 않는다.
   const sub = await db.execute({
     sql: `SELECT p.key AS plan_key
           FROM subscriptions s
           JOIN plans p ON p.id = s.plan_id
-          WHERE s.user_id IN (${ph})
+          WHERE s.user_id = ?
             AND s.status = 'active'
             AND (s.expires_at IS NULL OR s.expires_at > datetime('now'))
             AND s.entitlement_state != 'suspended'
           ORDER BY s.expires_at DESC
           LIMIT 1`,
-    args: ownerIds,
+    args: [userPk],
   });
   if (sub.rows.length > 0 && sub.rows[0]!.plan_key != null) {
     const planKey = String(sub.rows[0]!.plan_key);
     return {
-      poolKey: fallbackPoolKey,
+      poolKey: userPk,
       planKey,
       limit: manualTtsMonthlyLimit(planKey),
     };
@@ -81,7 +75,7 @@ export async function resolveManualTtsPool(
   // 2) 폴백 — 페이월(users.plan)은 통과했는데 구독을 못 찾은 경우(상태 지연 등).
   const fallbackKey = fallbackUserPlan ? USER_PLAN_TO_KEY[fallbackUserPlan] ?? null : null;
   return {
-    poolKey: fallbackPoolKey,
+    poolKey: userPk,
     planKey: fallbackKey,
     limit: manualTtsMonthlyLimit(fallbackKey),
   };

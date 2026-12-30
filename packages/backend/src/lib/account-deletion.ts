@@ -334,8 +334,8 @@ export type AccountPurgeNotifications = VoiceRevocationNotifications;
 export async function purgeUserAccount(
   tx: DbExecutor,
   userPk: string | null,
-  // 토큰이 담고 있던 로그인 식별자. 통일 이전에 user_id 컬럼에 이 값이 저장된 자식
-  // 데이터까지 지우려면 users.id 와 함께 넘겨야 한다(같은 값이면 자연히 한 벌로 동작).
+  // 로그인 식별자(구글 계정이면 google_id). userPk 를 해석하지 못했을 때 계정 행을 찾는 데만 쓴다 —
+  // 자식 데이터는 users.id(userPk) 하나로 지운다.
   userLoginId: string,
 ): Promise<AccountPurgeNotifications> {
   // userPk(users.id) 를 해석하지 못한 채 진행하면 PK 로 연결된 자식 PII(클론 음성·
@@ -356,20 +356,16 @@ export async function purgeUserAccount(
   // 결과를 읽지 않는 쓰기를 모아 두는 자리(아래 `tx.batch` 한 번으로 나간다).
   const writes: InStatement[] = [];
   if (userPk) {
-    // 중복을 제거하지 않는다. 아래 DELETE 들이 `IN (?, ?)` 로 개수를 고정해 두고 있어서,
-    // 두 값이 같을 때(=정규화 이후의 일반적인 경우) 하나로 줄이면 바인딩 개수가 어긋나
-    // 트랜잭션이 통째로 롤백되고 DELETE /user/me 가 500 이 된다.
-    const userIds = [userPk, userLoginId];
     // 클론 voice/R2 오디오의 외부 삭제 참조를 행 삭제 *전에* 큐에 적재한다.
     // 실제 삭제는 cron 의 drainExternalDeletions 가 수행 (GDPR/개인정보보호법 잔존 방지).
-    await enqueueUserVoiceArtifacts(tx, userIds);
+    await enqueueUserVoiceArtifacts(tx, userPk);
 
     // **파기할 내 클론 목록.** 클론이 하나도 없으면 파기할 생체정보가 없으니 철회할 것도 없다.
     const cloneProfiles = await tx.execute({
       // is_system 이 시스템/클론을 가르는 유일한 컬럼이다(paid-voice-cleanup.ts 와 같은 기준).
       sql: `SELECT id FROM voice_profiles
-            WHERE user_id IN (?, ?) AND COALESCE(is_system, 0) = 0`,
-      args: userIds,
+            WHERE user_id = ? AND COALESCE(is_system, 0) = 0`,
+      args: [userPk],
     });
     const cloneIds = cloneProfiles.rows.map((row) => String(row.id));
 
@@ -382,9 +378,9 @@ export async function purgeUserAccount(
     //   messages·voice_profiles 삭제 — 조회 대상이 사라진다(서버 알람 행은 #147 에서 지웠다).
     const revocation = await revokeDeletedVoices(tx, {
       voiceProfileIds: cloneIds,
-      ownerUserIds: userIds,
+      ownerUserIds: [userPk],
       // 내 기기는 곧 사라진다 — 나에게 보내는 철회 푸시는 받을 사람이 없다.
-      excludeOwnerUserIds: userIds,
+      excludeOwnerUserIds: [userPk],
     });
     voiceAccessRevokedUserIds.push(...revocation.voiceAccessRevokedUserIds);
 
@@ -400,12 +396,12 @@ export async function purgeUserAccount(
     //   ⚠ 결과를 읽어야 하는 문장은 여기 넣지 말 것 — `revokeDeletedVoices` 처럼 자기가
     //   쓴 행을 되읽는 경로는 그대로 `execute` 로 둔다.
 
-    // 직접 입력 월 한도 장부. 풀 키가 **사람 id 그대로**다(개인 풀 — 통일 이전 행은 로그인 id).
+    // 직접 입력 월 한도 장부. 풀 키가 **사람 id 그대로**다(개인 풀).
     // 안 지우면 파기 뒤에도 계정 id 가 남아, pepper 로 가명 보존 기록
     // (`retained_billing_records.pseudonym`)까지 곧장 이어진다 — 분리 보관이 무너진다.
     writes.push({
-      sql: `DELETE FROM manual_tts_usage WHERE pool_key IN (?, ?)`,
-      args: [userPk, userLoginId],
+      sql: `DELETE FROM manual_tts_usage WHERE pool_key = ?`,
+      args: [userPk],
     });
     // 광고 보상 — 행마다 계정 id 가 실린다(`docs/spec/ad-rewards.md`).
     writes.push({
@@ -418,8 +414,8 @@ export async function purgeUserAccount(
       args: [userPk],
     });
     writes.push({
-      sql: `DELETE FROM ad_reward_callbacks WHERE user_id IN (?, ?)`,
-      args: [userPk, userLoginId],
+      sql: `DELETE FROM ad_reward_callbacks WHERE user_id = ?`,
+      args: [userPk],
     });
     writes.push({
       sql: `DELETE FROM subscriptions WHERE user_id = ?`,
@@ -429,8 +425,8 @@ export async function purgeUserAccount(
     // 가명보존(retained_billing_records) 설계를 우회해 탈퇴자 직접식별자가 잔존한다
     // (개인정보보호법 제21조). 보존이 필요한 거래 사실은 위 가명보존 레코드가 담는다.
     writes.push({
-      sql: `DELETE FROM store_transactions WHERE user_id IN (?, ?)`,
-      args: [userPk, userLoginId],
+      sql: `DELETE FROM store_transactions WHERE user_id = ?`,
+      args: [userPk],
     });
 
     writes.push({
@@ -455,14 +451,14 @@ export async function purgeUserAccount(
 
     writes.push({
       sql: `DELETE FROM generated_audio_assets
-            WHERE user_id IN (?, ?)
+            WHERE user_id = ?
                OR voice_profile_id IN (
-                 SELECT id FROM voice_profiles WHERE user_id IN (?, ?)
+                 SELECT id FROM voice_profiles WHERE user_id = ?
                )
                OR message_id IN (
-                 SELECT id FROM messages WHERE user_id IN (?, ?)
+                 SELECT id FROM messages WHERE user_id = ?
                )`,
-      args: [...userIds, ...userIds, ...userIds],
+      args: [userPk, userPk, userPk],
     });
     if (cloneIds.length > 0) {
       const cph = inPlaceholders(cloneIds);
@@ -483,61 +479,63 @@ export async function purgeUserAccount(
     }
     writes.push({
       sql: `DELETE FROM message_library
-            WHERE user_id IN (?, ?)
+            WHERE user_id = ?
                OR message_id IN (
-                 SELECT id FROM messages WHERE user_id IN (?, ?)
+                 SELECT id FROM messages WHERE user_id = ?
                )`,
-      args: [...userIds, ...userIds],
+      args: [userPk, userPk],
     });
     writes.push({
-      sql: `DELETE FROM messages WHERE user_id IN (?, ?)`,
-      args: userIds,
+      sql: `DELETE FROM messages WHERE user_id = ?`,
+      args: [userPk],
     });
     writes.push({
-      sql: `DELETE FROM voice_uploads WHERE user_id IN (?, ?)`,
-      args: userIds,
+      sql: `DELETE FROM voice_uploads WHERE user_id = ?`,
+      args: [userPk],
     });
     writes.push({
-      sql: `DELETE FROM voice_prerender_queue WHERE owner_user_id IN (?, ?)`,
-      args: userIds,
+      sql: `DELETE FROM voice_prerender_queue WHERE owner_user_id = ?`,
+      args: [userPk],
     });
     writes.push({
-      sql: `DELETE FROM voice_profile_change_ledger WHERE owner_user_id IN (?, ?)`,
-      args: userIds,
+      sql: `DELETE FROM voice_profile_change_ledger WHERE owner_user_id = ?`,
+      args: [userPk],
     });
     writes.push({
-      sql: `DELETE FROM voice_profiles WHERE user_id IN (?, ?)`,
-      args: userIds,
+      sql: `DELETE FROM voice_profiles WHERE user_id = ?`,
+      args: [userPk],
     });
     writes.push({
-      sql: `DELETE FROM user_consents WHERE user_id IN (?, ?)`,
-      args: userIds,
+      sql: `DELETE FROM user_consents WHERE user_id = ?`,
+      args: [userPk],
     });
     // FK 는 없지만 사용자 식별자가 남는 테이블 — 개인정보 파기 범위에 포함한다.
     writes.push({
-      sql: `DELETE FROM paid_voice_retention WHERE user_id IN (?, ?)`,
-      args: userIds,
+      sql: `DELETE FROM paid_voice_retention WHERE user_id = ?`,
+      args: [userPk],
     });
     // 사용 기록도 users 의 FK 자식이다(`usage_events.user_id REFERENCES users(id)`).
     // 안 지우면 아래 `DELETE FROM users` 가 FK 로 던져 **탈퇴가 통째로 롤백된다** —
     // 마지막 기록이 1년을 채울 때까지 계정을 지울 수 없게 된다. 기록은 식별자만 담으므로
     // 남겨 둘 이유도 없다(파기 범위에 포함).
     writes.push({
-      sql: `DELETE FROM usage_events WHERE user_id IN (?, ?)`,
-      args: userIds,
+      sql: `DELETE FROM usage_events WHERE user_id = ?`,
+      args: [userPk],
     });
     // 인증 코드(이메일 키)는 users 행 삭제 전에 이메일을 역참조해 지운다.
     writes.push({
       sql: `DELETE FROM email_verification_codes
-            WHERE email IN (SELECT email FROM users WHERE id = ? OR google_id = ?)`,
-      args: [userPk, userLoginId],
+            WHERE email IN (SELECT email FROM users WHERE id = ?)`,
+      args: [userPk],
     });
   }
 
-  writes.push({
-    sql: `DELETE FROM users WHERE id = ? OR google_id = ?`,
-    args: [userPk ?? userLoginId, userLoginId],
-  });
+  // userPk 를 못 찾았으면(위 고아 가드를 지났다 = 그 로그인 식별자의 계정 행이 없다) 로그인 식별자로 지운다.
+  writes.push(
+    userPk
+      ? { sql: `DELETE FROM users WHERE id = ?`, args: [userPk] }
+      : { sql: `DELETE FROM users WHERE id = ? OR google_id = ?`, args: [userLoginId, userLoginId] },
+  );
 
   // 모아 둔 쓰기를 **한 번의 요청**으로 보낸다(위 주석 참조).
   await tx.batch(writes);

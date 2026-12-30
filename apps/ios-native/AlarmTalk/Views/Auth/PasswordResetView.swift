@@ -22,15 +22,33 @@ struct PasswordResetView: View {
     @State private var confirmPassword: String = ""
     @State private var isPasswordVisible = false
     @State private var isConfirmPasswordVisible = false
-    /// `인증 받기` 를 눌렀는데 이메일이 형식에 안 맞았는가 — **누른 뒤에만** 뜬다.
-    /// 치는 도중에 빨갛게 만들면 아직 다 치지도 않은 주소를 틀렸다고 하는 셈이다.
-    /// 안드로이드 `ui/auth/PasswordResetScreen.kt` 의 `emailFormatError` 와 같은 규칙이다.
-    @State private var emailFormatError = false
+    /// 이메일 형식 오류 — **이메일 칸을 떠날 때·`인증 받기` 를 눌렀을 때** 처음 뜨고, 맞는 주소가 되면 걷힌다
+    /// (`DeferredFieldError`, 2026-12-30 오너). 치는 도중에 빨갛게 만들면 아직 다 치지도 않은 주소를 틀렸다고 하는 셈이다.
+    /// 안드로이드 `ui/auth/PasswordResetScreen.kt` 의 `emailFormatError` 와 같은 자리다.
+    @State private var emailFormatError = DeferredFieldError()
+    /// 지금 도는 버튼 — 스피너와 진행 문구는 그 버튼에만 뜬다. 잠금은 `auth.isBusy` 하나로 함께 한다(`LoginView` 와 같다).
+    @State private var runningAction: RunningAction?
+
+    private enum RunningAction { case requestCode, verifyCode, confirm }
 
     /// 정규화도 형식 규칙과 같은 출처를 쓴다 — 여기만 자체 `trimming`/`lowercased` 로
     /// 두면 규칙이 갈라지고, 갈라진 줄 모른 채 한쪽만 고치게 된다.
     private var normalizedEmail: String {
         AuthEmailFormat.normalize(email)
+    }
+
+    /// 칸을 떠날 때 지적할 형식 오류가 있는가 — 빈 칸은 형식 오류가 아니다(`인증 받기` 가 빈 칸에서는 잠긴다).
+    private var emailFormatInvalid: Bool {
+        !normalizedEmail.isEmpty && !AuthEmailFormat.isValid(email)
+    }
+
+    /// 버튼을 눌러 `body` 를 도는 동안 그 버튼에 스피너를 띄운다 — 성공·실패 모두에서 내린다.
+    private func run(_ action: RunningAction, _ body: @escaping @MainActor () async -> Void) {
+        Task {
+            runningAction = action
+            defer { if runningAction == action { runningAction = nil } }
+            await body()
+        }
     }
 
     /// 코드 발송 여부 — VM 의 `passwordResetCodeSentTo` 가 현재 입력 이메일과 같을 때만 코드 줄을 노출한다.
@@ -72,7 +90,7 @@ struct PasswordResetView: View {
                     // 제목 아래 안내('가입한 이메일로 인증 코드를 보내드려요.')는 뺐다(2026-11-16 오너) — 칸과 버튼이 같은 말을 한다.
                     emailRow
                     // 형식 오류는 **고쳐야 할 칸 바로 아래**에 붙는다(로그인 화면과 같은 자리).
-                    if emailFormatError {
+                    if emailFormatError.isShown {
                         Text(APIErrorMessages.emailInvalid)
                             .font(theme.typography.bodySmall)
                             .foregroundStyle(AuthSceneColors.error)
@@ -80,8 +98,8 @@ struct PasswordResetView: View {
 
                     if codeSent && !verified {
                         VStack(alignment: .leading, spacing: 6) {
-                            AuthCodeConfirmRow(code: $code, busy: auth.isBusy) {
-                                Task { await auth.verifyPasswordResetCode(email: normalizedEmail, code: code) }
+                            AuthCodeConfirmRow(code: $code, busy: auth.isBusy, confirming: runningAction == .verifyCode) {
+                                run(.verifyCode) { await auth.verifyPasswordResetCode(email: normalizedEmail, code: code) }
                             }
                             Text("메일로 받은 6자리 코드를 입력해 주세요.")
                                 .font(theme.typography.bodySmall)
@@ -160,23 +178,25 @@ struct PasswordResetView: View {
                 text: $email,
                 keyboardType: .emailAddress,
                 enabled: !auth.isBusy,
-                isError: emailFormatError
+                isError: emailFormatError.isShown,
+                onBlur: { emailFormatError.reveal(invalid: emailFormatInvalid) }
             )
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            // 고쳐 치기 시작하면 경고를 지운다 — 남겨 두면 이미 고친 값 아래에 옛 경고가 붙어 있다.
-            .onChange(of: email) { _, _ in emailFormatError = false }
+            // 뜬 경고는 맞는 주소가 되는 순간 걷는다 — 틀린 채 고쳐 치는 동안은 남는다(`DeferredFieldError`).
+            .onChange(of: email) { _, _ in emailFormatError.update(invalid: emailFormatInvalid) }
 
             AuthEmailVerifyButton(
                 verified: verified,
                 codeSent: codeSent,
-                enabled: !auth.isBusy && AuthEmailFormat.canRequestEmailCode(email) && !verified
+                enabled: !auth.isBusy && AuthEmailFormat.canRequestEmailCode(email) && !verified,
+                busy: runningAction == .requestCode
             ) {
                 guard AuthEmailFormat.submitOutcome(email: email) == .submit else {
-                    emailFormatError = true
+                    emailFormatError.reveal(invalid: true)
                     return
                 }
-                Task { await auth.requestPasswordReset(email: normalizedEmail) }
+                run(.requestCode) { await auth.requestPasswordReset(email: normalizedEmail) }
             }
         }
     }
@@ -191,8 +211,8 @@ struct PasswordResetView: View {
     }
 
     private var confirmButton: some View {
-        GradientCta(title: "비밀번호 변경", enabled: canConfirm, loading: auth.isBusy) {
-            Task {
+        GradientCta(title: "비밀번호 변경", busyTitle: "변경 중", enabled: canConfirm, loading: runningAction == .confirm) {
+            run(.confirm) {
                 let ok = await auth.confirmPasswordReset(
                     email: normalizedEmail,
                     code: code,

@@ -19,7 +19,7 @@
 import type { Context, Next } from 'hono';
 import type { AppEnv } from '../types';
 import { jsonError } from '../lib/api-error';
-import { GENERAL_REQUIRED_CONSENTS, needsConsent } from '../lib/consent';
+import { GENERAL_REQUIRED_CONSENTS, loadLatestConsents, missingConsentTypesFrom } from '../lib/consent';
 import { getDB } from '../lib/db';
 
 function isExempt(path: string, method: string): boolean {
@@ -60,8 +60,8 @@ export async function consentMiddleware(c: Context<AppEnv>, next: Next) {
     return jsonError(c, 403, 'CONSENT_STATE_UNAVAILABLE', 'Consent state unavailable');
   }
 
-  const db = getDB(c.env);
-  if (await needsConsent(db, userIdPK, GENERAL_REQUIRED_CONSENTS)) {
+  const latest = c.get('requestStartConsents') ?? (await loadLatestConsents(getDB(c.env), userIdPK));
+  if (missingConsentTypesFrom(latest, GENERAL_REQUIRED_CONSENTS).length > 0) {
     return jsonError(c, 403, 'CONSENT_REQUIRED', 'Required consents are missing', {
       required: GENERAL_REQUIRED_CONSENTS,
     });

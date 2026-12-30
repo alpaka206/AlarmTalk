@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -53,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -62,6 +64,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 internal enum class AuthMode { Login, Register }
+
+/** 인증 화면에서 마지막으로 누른 기다리는 버튼 — 스피너를 그 버튼에만 세운다(`busy` 는 화면 전체가 함께 쓰는 한 값이다). */
+internal enum class AuthPendingAction { SendCode, ConfirmCode, Submit }
 
 // 인증 플로우(로그인/가입/비밀번호 찾기/약관 동의) 공통 스타일 — 랜딩의 밤바다 톤을
 // 이어받은 고정 다크 배경이라 폼 색은 테마 대신 고정(랜딩 브랜드 비주얼 예외).
@@ -199,6 +204,8 @@ internal fun AuthTextField(
     // 칸 **옆**에 붙는 버튼(가입의 '인증 받기', 코드 줄의 '확인'). 칸 안에 넣지 않는다 — 긴 주소를 가리고, 아래 코드 줄의
     // [칸][확인] 과 모양이 갈린다(2026-11-14 오너 확인, 캔버스 proposal-09).
     trailingAction: (@Composable () -> Unit)? = null,
+    // 이 칸에서 초점이 떠났다(다음 칸·IME 완료·바깥 탭) — 형식 오류를 처음 보이는 때다([DeferredFieldError]).
+    onFocusLeave: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!placeholderOnly) AuthFieldLabel(label)
@@ -220,7 +227,7 @@ internal fun AuthTextField(
                 onTogglePasswordVisible = onTogglePasswordVisible,
                 showPasswordLabel = showPasswordLabel,
                 hidePasswordLabel = hidePasswordLabel,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).onFocusLeave(onFocusLeave),
             )
             trailingAction?.invoke()
         }
@@ -260,6 +267,7 @@ private fun AuthOutlinedField(
 ) {
     val colors = authFieldColors()
     val interactionSource = remember { MutableInteractionSource() }
+    val focusManager = LocalFocusManager.current
     val visualTransformation = if (passwordVisible == false) {
         PasswordVisualTransformation()
     } else {
@@ -278,6 +286,9 @@ private fun AuthOutlinedField(
         cursorBrush = SolidColor(if (isError) colors.errorCursorColor else colors.cursorColor),
         visualTransformation = visualTransformation,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+        // IME '완료' 는 칸을 떠나는 것이다 — 초점을 내려놓아야 그 칸의 형식 검사가 돈다([onFocusLeave]). 키보드도 함께 내려간다.
+        // '다음' 은 기본 동작(다음 칸으로 초점 이동)이 이미 떠나기다.
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         interactionSource = interactionSource,
         decorationBox = { innerTextField ->
             OutlinedTextFieldDefaults.DecorationBox(
@@ -333,6 +344,8 @@ internal fun AuthCodeConfirmRow(
     busy: Boolean,
     imeAction: ImeAction,
     error: String? = null,
+    // 이 줄의 `확인` 이 보낸 요청이 도는 중이다 — 버튼에 스피너 + '확인 중'([BusyButtonLabel]). [busy] 는 화면 전체 잠금이다.
+    confirmBusy: Boolean = false,
     onConfirm: () -> Unit,
 ) {
     val confirmEnabled = !busy && code.length == VerificationCodeLength
@@ -354,7 +367,11 @@ internal fun AuthCodeConfirmRow(
                     border = authOutlinedButtonBorder(confirmEnabled),
                     colors = authOutlinedButtonColors(),
                 ) {
-                    Text(stringResource(R.string.auth_confirm))
+                    BusyButtonLabel(
+                        text = stringResource(R.string.auth_confirm),
+                        busy = confirmBusy,
+                        busyText = stringResource(R.string.busy_confirming),
+                    )
                 }
             },
         )
@@ -455,19 +472,25 @@ internal fun AuthScreen(
     // (첫 구성에서도 한 번 돈다 — 그때 칸은 어차피 비어 있다.)
     LaunchedEffect(codeFieldClearTick) { emailCode = "" }
 
-    // 이메일을 보내는 버튼을 눌렀는데 형식에 안 맞았는가 — **누른 뒤에만** 뜬다.
-    // 치는 도중에 빨갛게 만들면 아직 다 치지도 않은 주소를 틀렸다고 하는 셈이다.
-    // 서버도 같은 판정을 `AUTH_EMAIL_INVALID` 로 돌려주므로 문구는 한 벌뿐이다.
+    // 이메일 형식 오류는 **칸을 떠날 때나 보내는 버튼을 눌렀을 때** 처음 뜬다([DeferredFieldError], 2026-12-30 오너 "입력 검사는
+    // 다음 칸으로 넘어갈 때만"). 치는 도중에 빨갛게 만들면 아직 다 치지도 않은 주소를 틀렸다고 하는 셈이다. 한 번 뜬 뒤에는
+    // 맞게 고치는 순간 사라진다. 빈 칸은 형식 오류가 아니다(보낼 버튼이 흐리다). 서버도 같은 판정을 `AUTH_EMAIL_INVALID` 로
+    // 돌려주므로 문구는 한 벌뿐이다.
     //
-    // ⚠ 로그인 전용이 아니다 — **가입의 '이메일 인증'·'계정 만들기' 도 같은 플래그**를 쓴다.
+    // ⚠ 로그인 전용이 아니다 — **가입의 '이메일 인증'·'계정 만들기' 도 같은 상태**를 쓴다.
     // 예전에는 가입 쪽만 `emailLooksValid` 로 버튼을 죽여 놓고 아무 말도 하지 않아서,
     // 주소를 잘못 친 사람은 눌리지 않는 버튼 앞에서 이유를 알 수 없었다(죽은 버튼은
     // 고장으로 읽힌다 — CLAUDE.md).
-    var emailFormatError by remember { mutableStateOf(false) }
+    val emailInvalid = email.isNotBlank() && !isValidAuthEmail(email)
+    val emailFormatError = rememberDeferredFieldError(emailInvalid)
     // 모드가 바뀌면 형식 경고를 지운다. `email` 상태는 로그인↔가입을 오가도 그대로라,
     // 안 지우면 로그인에서 띄운 경고가 가입에 다녀온 뒤에도 **아무것도 안 했는데** 살아
     // 있다. iOS `Views/Auth/LoginView.swift` 의 `handleModeChange` 도 같이 지운다.
-    LaunchedEffect(mode) { emailFormatError = false }
+    LaunchedEffect(mode) { emailFormatError.reset() }
+    // 마지막으로 누른 기다리는 버튼 — `busy` 는 이 화면의 모든 요청이 함께 쓰는 한 값이라, 스피너는 **누른 그 버튼**에만 세운다.
+    // 요청이 끝나면(`busy` 가 내려가면) 비운다.
+    var pendingAction by remember { mutableStateOf<AuthPendingAction?>(null) }
+    LaunchedEffect(busy) { if (!busy) pendingAction = null }
     // ⚠ **형식으로 버튼을 죽이지 않는다 — 두 모드 모두**(2026-09-21 리뷰).
     // 가입 쪽에만 `emailLooksValid` 가 남아 있어서, 로그인은 눌러서 이유를 듣는데
     // 가입은 같은 주소로 버튼이 죽어 있었다. 잠그는 것은 **보낼 것이 없을 때**뿐이고
@@ -528,13 +551,12 @@ internal fun AuthScreen(
             // ⚠ **가입 모드에도 붙는다.** `emailFormatError` 는 '이메일 인증' 버튼을 누른
             // 회차에도 켜지므로, 로그인에서만 그리면 가입 쪽은 눌러도 아무 말이 없다.
             // 서버 갈래(`loginErrorIsEmailFormat`)는 로그인 응답이라 로그인 모드에서만 온다.
-            val showEmailFormatError = emailFormatError || loginErrorIsEmailFormat
+            val showEmailFormatError = emailFormatError.shows(emailInvalid) || loginErrorIsEmailFormat
             AuthTextField(
                 label = stringResource(R.string.auth_label_email),
                 value = email,
                 onValueChange = {
                     email = it
-                    emailFormatError = false
                     onClearLoginError()
                 },
                 keyboardType = KeyboardType.Email,
@@ -547,6 +569,7 @@ internal fun AuthScreen(
                     null
                 },
                 placeholderOnly = mode == AuthMode.Login,
+                onFocusLeave = { emailFormatError.reveal(emailInvalid) },
                 trailingAction = if (mode == AuthMode.Register) {
                     {
                         EmailVerifyButton(
@@ -556,10 +579,14 @@ internal fun AuthScreen(
                             // `emailLooksValid` 로 잠가 놔서, 주소를 잘못 친 사람은 눌리지 않는 버튼 앞에서
                             // **무엇이 잘못됐는지 들을 길이 없었다.** 빈 칸일 때만 흐리다.
                             enabled = !busy && canRequestEmailCode(email) && !isEmailVerified,
+                            busy = busy && pendingAction == AuthPendingAction.SendCode,
                             onClick = {
                                 when (authEmailSubmitOutcome(email)) {
-                                    AuthEmailSubmitOutcome.ShowEmailFormatError -> emailFormatError = true
-                                    AuthEmailSubmitOutcome.Submit -> onRequestEmailVerification(email)
+                                    AuthEmailSubmitOutcome.ShowEmailFormatError -> emailFormatError.reveal(true)
+                                    AuthEmailSubmitOutcome.Submit -> {
+                                        pendingAction = AuthPendingAction.SendCode
+                                        onRequestEmailVerification(email)
+                                    }
                                 }
                             },
                         )
@@ -580,9 +607,13 @@ internal fun AuthScreen(
                             onClearLoginError()
                         },
                         busy = busy,
+                        confirmBusy = busy && pendingAction == AuthPendingAction.ConfirmCode,
                         imeAction = ImeAction.Next,
                         error = registerError,
-                        onConfirm = { onConfirmEmailVerification(email, emailCode) },
+                        onConfirm = {
+                            pendingAction = AuthPendingAction.ConfirmCode
+                            onConfirmEmailVerification(email, emailCode)
+                        },
                     )
                 } else if (registerError != null) {
                     Text(
@@ -636,10 +667,16 @@ internal fun AuthScreen(
             // 여기 `Spacer(2)` 를 두어 간격 14 가 한 번 더 붙어 30 이었다(2026-11-22 두 앱 대조).
             Box(Modifier.padding(top = 4.dp)) {
                 GradientCta(
-                    text = when {
-                        busy -> stringResource(R.string.auth_processing)
-                        mode == AuthMode.Register -> stringResource(R.string.auth_create_account)
-                        else -> stringResource(R.string.auth_title_login)
+                    text = if (mode == AuthMode.Register) {
+                        stringResource(R.string.auth_create_account)
+                    } else {
+                        stringResource(R.string.auth_title_login)
+                    },
+                    busy = busy && pendingAction == AuthPendingAction.Submit,
+                    busyText = if (mode == AuthMode.Register) {
+                        stringResource(R.string.busy_signing_up)
+                    } else {
+                        stringResource(R.string.busy_logging_in)
                     },
                     onClick = {
                         // ⚠ **버튼을 죽이지 않는다**(CLAUDE.md) — 누를 수는 있고, 누르면 왜
@@ -647,11 +684,14 @@ internal fun AuthScreen(
                         // 네트워크를 타기 전에 여기서 끊는다(서버 판정과 같은 갈래 =
                         // `AUTH_EMAIL_INVALID`). 판정은 **두 모드가 같은 함수**를 쓴다.
                         when (authEmailSubmitOutcome(email)) {
-                            AuthEmailSubmitOutcome.ShowEmailFormatError -> emailFormatError = true
-                            AuthEmailSubmitOutcome.Submit -> if (mode == AuthMode.Register) {
-                                onRegister(email, password, emailCode)
-                            } else {
-                                onLogin(email, password)
+                            AuthEmailSubmitOutcome.ShowEmailFormatError -> emailFormatError.reveal(true)
+                            AuthEmailSubmitOutcome.Submit -> {
+                                pendingAction = AuthPendingAction.Submit
+                                if (mode == AuthMode.Register) {
+                                    onRegister(email, password, emailCode)
+                                } else {
+                                    onLogin(email, password)
+                                }
                             }
                         }
                     },
@@ -724,6 +764,8 @@ internal fun EmailVerifyButton(
     codeSent: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    // 코드를 보내는 중 — 스피너 + '보내는 중'([BusyButtonLabel]). 잠금은 [enabled] 가 한다.
+    busy: Boolean = false,
 ) {
     OutlinedButton(
         onClick = onClick,
@@ -745,16 +787,22 @@ internal fun EmailVerifyButton(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(4.dp))
+            Text(
+                text = stringResource(R.string.auth_email_verify_done),
+                color = BrandAccentOnScene,
+                maxLines = 1,
+            )
+        } else {
+            BusyButtonLabel(
+                text = if (codeSent) {
+                    stringResource(R.string.auth_email_verify_resend_short)
+                } else {
+                    stringResource(R.string.auth_email_verify)
+                },
+                busy = busy,
+                busyText = stringResource(R.string.busy_sending),
+            )
         }
-        Text(
-            text = when {
-                verified -> stringResource(R.string.auth_email_verify_done)
-                codeSent -> stringResource(R.string.auth_email_verify_resend_short)
-                else -> stringResource(R.string.auth_email_verify)
-            },
-            color = if (verified) BrandAccentOnScene else Color.Unspecified,
-            maxLines = 1,
-        )
     }
 }
 
@@ -788,7 +836,11 @@ internal fun ConfirmPasswordWithRules(
     enabled: Boolean,
     check: NewPasswordCheck,
 ) {
-    val mismatch = confirmPassword.isNotBlank() && !check.matches
+    // 일치 오류는 **이 칸을 떠날 때** 처음 뜨고, 맞게 되면(이 칸이든 위 비밀번호 칸이든 고쳐서) 곧바로 사라진다
+    // ([DeferredFieldError], 2026-12-30 오너). 아래 규칙 목록의 '일치' 줄은 오류가 아니라 채워지면 켜지는 표시라 그대로 실시간이다.
+    val mismatchNow = confirmPassword.isNotBlank() && !check.matches
+    val mismatchError = rememberDeferredFieldError(mismatchNow)
+    val mismatch = mismatchError.shows(mismatchNow)
     AuthTextField(
         label = stringResource(R.string.auth_label_confirm_password),
         value = confirmPassword,
@@ -806,6 +858,7 @@ internal fun ConfirmPasswordWithRules(
         onTogglePasswordVisible = onTogglePasswordVisible,
         showPasswordLabel = stringResource(R.string.auth_confirm_password_show),
         hidePasswordLabel = stringResource(R.string.auth_confirm_password_hide),
+        onFocusLeave = { mismatchError.reveal(mismatchNow) },
     )
     PasswordRules(
         passwordAtLeastMin = check.atLeastMin,

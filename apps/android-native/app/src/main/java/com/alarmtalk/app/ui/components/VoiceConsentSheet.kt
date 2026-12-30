@@ -80,6 +80,9 @@ internal fun VoiceConsentSheet(
                 label = stringResource(R.string.auth_confirm),
                 emphasized = true,
                 enabled = allChecked && !busy,
+                // 동의를 기록하는 동안 스피너 + '확인 중' — 알럿 전체가 함께 잠긴다([IosAlertAction.busy]).
+                busy = busy,
+                busyLabel = stringResource(R.string.busy_confirming),
                 onClick = onAgree,
             ),
         ),

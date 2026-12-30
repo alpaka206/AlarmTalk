@@ -4045,6 +4045,7 @@ export async function runMigrationsRange(
     if (migration.id < fromId || migration.id > toId) continue;
     if (appliedIds.has(migration.id)) continue;
     await applyMigrationStatements(db, migration);
+    // atomic 은 위 batch 가 이미 적었다.
     if (!migration.atomic) {
       await db.execute({
         sql: 'INSERT INTO _migrations (id, name) VALUES (?, ?)',
@@ -4056,35 +4057,6 @@ export async function runMigrationsRange(
   return ran;
 }
 
-export async function runMigrations(db: Client): Promise<string[]> {
-  await db.execute(
-    `CREATE TABLE IF NOT EXISTS _migrations (
-      id INTEGER PRIMARY KEY,
-      name TEXT NOT NULL,
-      applied_at TEXT DEFAULT (datetime('now'))
-    )`,
-  );
-
-  const applied = await db.execute('SELECT id FROM _migrations ORDER BY id');
-  const appliedIds = new Set(applied.rows.map((r) => Number(r.id)));
-
-  const ran: string[] = [];
-
-  for (const migration of migrations) {
-    if (appliedIds.has(migration.id)) continue;
-
-    await applyMigrationStatements(db, migration);
-
-    // atomic 은 위 batch 가 이미 적었다.
-    if (!migration.atomic) {
-      await db.execute({
-        sql: 'INSERT INTO _migrations (id, name) VALUES (?, ?)',
-        args: [migration.id, migration.name],
-      });
-    }
-
-    ran.push(`${migration.id}_${migration.name}`);
-  }
-
-  return ran;
+export function runMigrations(db: Client): Promise<string[]> {
+  return runMigrationsRange(db, -Infinity, Infinity);
 }

@@ -195,6 +195,29 @@ iOS 를 안드로이드(`editorVisibleVoiceProfiles`)에 맞췄다(`AlarmEditorS
 - 스토어 설정을 바꾸는 스크립트는 `.claude/release-tools/play-trial-create.mjs`·`asc-trial-create.mjs`(gitignore), 확인은
   `probe-trials.mjs`. ⚠ Play 오퍼는 `regionsVersion.version=2026/01` 이어야 기본 요금제의 모든 지역을 받는다.
 
+## 스토어 오퍼 코드 — 제휴 혜택은 **스토어가 받는 코드**로 준다 (2026-12-29)
+
+제휴처 전용 혜택은 두 스토어의 공식 코드로 준다. 코드를 넣는 곳도 결제도 스토어라 지침 3.1.1 에 걸리지 않는다. 앱과 서버에는
+코드 칸도 코드 표도 두지 않는다(아래 「선물 코드 — 폐지」의 규칙 그대로).
+
+- **첫 제휴(검은망고)**: 코드 이름은 스토어 콘솔에만 둔다(저장소가 공개라 적지 않는다 — `docs/standards/README.md` §10), 플러스 월간 **2개월 무료**(신규만), 각 스토어 2,000회, 2027-06-30 까지.
+  - App Store: `personal_monthly` 오퍼 코드 `blackmango-2m-free`(`REPLACE_INTRO_OFFERS` — 기본 체험 1개월을 **대신**한다, 합쳐 3개월이
+    아니다). 넣는 곳: App Store 앱의 '코드 사용' 또는 `https://apps.apple.com/redeem?ctx=offercodes&id=6799711245&code=<코드>`.
+  - Play: 프로모션 '검은망고 2개월 무료'(맞춤 코드, 무료 체험 60일 — Play 코드가 기본 체험 길이를 덮는다). 넣는 곳: Play 스토어
+    '코드 사용' 또는 `https://play.google.com/redeem?code=<코드>`.
+  - ⚠ Play 맞춤 코드는 **16자 이하**이고 일부 낱말을 받지 않는다 — 19자 이름은 들어가지 않았고 '블랙' 같은 낱말은 거절됐다 — 두 스토어를
+    같은 14자 코드로 맞췄다. App Store 에 먼저 만든 긴 이름의 코드는 꺼 두었다. Play 코드는 **할인율을 못 준다**(무료 기간만) —
+    20% 할인 같은 혜택은 두 스토어가 같게 줄 수 없다.
+- **서버는 코드로 시작한 구독의 첫 연결을 받는다.** 코드로 시작한 구독은 앱 밖에서 생겨 계정 표식(애플 `appAccountToken`·구글
+  `obfuscatedExternalAccountId`)이 없다. 표식 없는 첫 청구는 원래 403 `TRANSACTION_ACCOUNT_UNVERIFIED` 인데(유출 토큰 선점 방지),
+  막으면 스토어에서는 체험 중인데 앱은 무료로 남고, 구글은 승인(acknowledge)을 못 해 3일 뒤 취소된다. 그래서 **코드가 붙은 구매만**
+  올린 계정에 묶는다 — 애플은 트랜잭션의 `offerType` 3(보낸 것이나 체인의 최신), 구글은 `signupPromotion`. 그 밖의 표식 없는 첫
+  청구는 그대로 막는다.
+  - 앱은 손대지 않았다 — 두 앱 모두 표식 없는 구매를 이미 서버로 보낸다(iOS `maySyncToBackend` 가 표식 없음을 통과시키고
+    `Transaction.updates` 가 올린다, 안드로이드는 켤 때 미승인 구매를 다시 보낸다 — `resendUnconfirmedPurchases`).
+  - ⚠ 애플은 **체험이 끝난 뒤의 갱신분만** 올라오면 표식도 오퍼도 없어 여전히 막힌다. 체험 기간 안에 앱을 한 번 열면 리스너가 올린다.
+- 스토어 설정 스크립트는 `.claude/release-tools/asc-offercode-*.mjs`(gitignore). Play 프로모션은 API 가 없어 콘솔에서 만든다.
+
 ## 이용권 화면 — 카드는 언제나 그리고, 결과는 위쪽 안내로 말한다 (2026-11-22)
 
 두 앱을 맞대 보니 iOS 는 결제·복원 결과를 스크롤 맨 아래 사라지지 않는 각주로 적고, 해지 결과·조회 실패는 아예 말하지
@@ -265,11 +288,11 @@ iOS 를 안드로이드(`editorVisibleVoiceProfiles`)에 맞췄다(`AlarmEditorS
 | 유료 판정 — **유일 출처** | `resolvePaidVoiceAccess` (`ui/util/PlatformAndLabelUtils.kt`) | `PaidVoiceGate.resolve` | `hasPersonalVoiceAccess`(`lib/billing-helpers.ts`) |
 | 판정 소비 — 표시·게이트 | `MainViewModel.isPaidVoiceEntitledOptimistic` | `PlanTier.bestKnown`(보류면 남은 행으로 등급을 올리지 않는다) | — |
 | 판정 소비 — 되돌릴 수 없는 잠금 | `MainViewModel.isDefinitelyFreePlan` · 갈래 `foregroundPlanLockAction`(`ui/billing/ForegroundPlanLock.kt`) | `AlarmTalkApp.applyFreePlanVoiceLockIfNeeded` | — |
-| 게이트에 코드 입력 없음(§2 — 결제 쪽 액션은 '이용권 보기' 하나) | `PlanGateDialog` 의 액션 두 개(입력 슬롯 없음) — 회귀 `GiftCodeRemovalTest`. CI 검사 (e) 가 `PlanGateDialog.kt` 전체에서 입력 칸·코드 등록 이름을 막는다 | `VoicePlanGateAlert`(편집기) · `VoiceProfileManagementPanel` 의 `planGateOpen` 알럿(목소리 탭) · 문구 `PaidGateCopy`. CI 검사 (e) 가 앞의 파일 전체와 뒤의 알럿 블록을 막는다 | — |
+| 게이트에 코드 입력 없음(§2 — 결제 쪽 액션은 '이용권 보기' 하나) | `PlanGateDialog` 의 액션 두 개(입력 슬롯 없음) — 회귀 `GiftCodeRemovalTest`. CI 검사 (e) 가 `PlanGateDialog.kt` 전체에서 입력 칸·코드 등록 이름을 막는다 | `VoicePlanGateAlert`(편집기) · `VoicePreviewConfirmView` 의 `saveGateOpen` 알럿(목소리 저장 — 2026-12-06 에 목소리 탭 입구에서 옮겼다) · 문구 `PaidGateCopy`. CI 검사 (e) 가 앞의 파일 전체와 뒤의 알럿 블록을 막는다 | — |
 | 게이트 버튼 순서 [닫기][이용권 보기] — §2 | `PlanGateDialog` 의 `actions` 순서 — 회귀 `GiftCodeRemovalTest` | '닫기' 의 `.cancel` 역할(시스템이 앞에 둔다) — 회귀 테스트 없음, 실기기로 본다 | — |
 | 코드 칸 없음 — 앱 어디에도(더보기의 '초대 코드 등록' 도 지웠다, 2026-10-20) · 옛 앱의 등록 라우트도 지웠다(2026-10-26) | 더보기에 코드 등록 행이 없다(`ui/home/HomeComponents.kt`) | 더보기에 코드 등록 행이 없다(`MenuView`) | 라우트 없음 — 없는 경로는 404 `NOT_FOUND`(`index.ts` 의 `app.notFound`) — 회귀 `test/old-app-compat.test.ts` |
 | 파는 상품은 개인 월간 구독 하나(코드를 발급하는 1회성·소모성 상품 없음 · 커플·가족 상품 없음) | `PlayBillingProducts.all`(`billing/PlayBillingManager.kt`) | `SubscriptionProduct`(`Services/IAP/SubscriptionProduct.swift`) · `Configuration/StoreKitConfiguration.storekit` | `APPLE_PRODUCT_TO_PLAN_KEY`(`lib/apple-storekit.ts`) · `googlePlanKeyFromProductId`(`lib/play-subscriptions.ts`) — `personal_monthly` 하나, 목록 밖 상품은 400 `UNKNOWN_PRODUCT` |
-| 강제 — 무엇이 막는가(CI lint 는 필수 체크, 두 앱의 단위 테스트는 각 빌드 워크플로 — 필수 체크가 아니다) | CI lint `scripts/check-paid-unlock-codes.py` 의 (a) 화면 문구·(b) 코드·(e) 게이트 모양 + 단위 테스트 `GiftCodeRemovalTest`(`android-build.yml`) | 같은 검사의 (a)·(b)·(e) + 단위 테스트 `GiftRemovalTests`(`ios-build.yml`) | 같은 검사의 (b) 코드·라우트 경로·(d) 초대 코드 형식이 남지 않았는지 + `gift-codes-retired.test.ts`·`code.test.ts`(필수 `test` 잡). 스토어 문구 원본은 같은 검사의 (c) |
+| 강제 — 무엇이 막는가(CI lint 는 필수 체크, 두 앱의 단위 테스트는 각 빌드 워크플로 — 필수 체크가 아니다) | CI lint `scripts/check-paid-unlock-codes.py` 의 (a) 화면 문구·(b) 코드·(e) 게이트 모양 + 단위 테스트 `GiftCodeRemovalTest`(`android-build.yml`) | 같은 검사의 (a)·(b)·(e) + 단위 테스트 `GiftRemovalTests`(`ios-build.yml`) | 같은 검사의 (b) 코드·라우트 경로·(d) 초대 코드 형식이 남지 않았는지 + `gift-codes-retired.test.ts`(필수 `test` 잡). 스토어 문구 원본은 같은 검사의 (c) |
 | 구독 조회 | `subscriptionResponse` | `billing.subscription` | `routes/billing-query.ts` |
 | 진입 갱신 — 목소리·이용권(완결된 갱신만 · 60초 · 같은 계정·같은 앱 진입 · 보낼 때 적는다) | `ui/app/AlarmTalkApp.kt` 의 `lastTabRefreshAt`(키는 `tab to sessionEffectKey` — 계정 + 세션 세대라 규칙과 같다. ⚠ 표를 갱신 **전에** 적는다 — 실패 뒤 재시도 규칙은 아직 다르다) | `EntryRefreshFreshness` · `BillingViewModel.refreshOnEntry` · `VoiceStudioViewModel.refreshOnEntry` — 부르는 자리 `MainTabsView.refreshForSelectedTab`(알람 — 이용권만 · 목소리·더보기)·`MainTabsView.refreshAll`·`AlarmEditorSheet`·`BillingPanel` | — |
 | 알람 탭 진입 = 이용권만(알람 올리기 없음 — 2026-10-29 iOS 의 알람 탭 동기화 스로틀 `AlarmTabSyncThrottle`·`tabRefreshThrottleKey` 를 지웠다) | 같은 `lastTabRefreshAt` 의 `NativeTab.Alarms` → `refreshBilling`(+ 매니페스트 `loadStockClips(ManifestNeed.RECENT)`) | `MainTabsView.refreshForSelectedTab` 의 `.alarms` → `alarmKit.refreshAuthorizationState` · `billing.refreshOnEntry`(위 행의 창) | — |
@@ -282,6 +305,7 @@ iOS 를 안드로이드(`editorVisibleVoiceProfiles`)에 맞췄다(`AlarmEditorS
 | 복원 — 서버가 확인해야 성공 · '없음' 과 '못 물었다' 를 가른다 | `PlayBillingManager.restorePurchases`(못 물으면 null) → `restoreResultMessageRes` · 보낸 것은 `confirmGooglePurchase`(`UserRestore`); 회귀 `BillingParityRulesTest` | `SubscriptionManager.restorePurchases`(`RestoreResult` — `.restored`·`.nothingToRestore`·`.cancelled`·`.failure`, 다른 계정 표식도 보낸다 → `syncWithBackend`) → `BillingPanel.restorePurchases` | `POST /billing/google/confirm`·`POST /billing/apple/confirm` |
 | 다른 스토어 갱신 — 누를 때·결제 직전 알럿 | `ui/billing/BillingPanels.kt` 의 `otherStoreOwnsRenewal` → `CrossStoreRenewalBlockDialog`(누를 때 `showCrossStoreBlock` · 결제 직전 `crossStoreRenewalBlocked` → `MainViewModel.billingCrossStoreBlockOpen`) | `BillingPanel.presentPurchaseConfirmation`·`confirmAndPurchase` → `purchaseBlock`(`playOwnsRenewal` · 조회 실패 `loadFailed`) | `store_renewal_providers` |
 | 해지 알럿의 날짜 "M월 d일" | `ui/billing/BillingPanelHelpers.kt` 의 `formatPassDay`(← `formatMonthDay`); 회귀 `BillingParityRulesTest` | `Views/Settings/BillingPanelComponents.swift` 의 `formatPassDay`(`.dateTime.month(.wide).day()`) | — |
+| 스토어 오퍼 코드로 시작한 구독의 첫 연결(표식 없음 + 코드 = 받는다) | 보내기: `PlayBillingManager.resendUnconfirmedPurchases` | 보내기: `SubscriptionManager.maySyncToBackend` · `Transaction.updates` 리스너 | `routes/billing-google.ts`(`signupPromotion`) · `routes/billing-apple.ts`(`APPLE_OFFER_TYPE_OFFER_CODE`); 회귀 `billing-apple-offer-code-claim.test.ts` · `billing-cancel-play.test.ts` |
 
 ## 관련 규약 (다른 문서)
 
@@ -403,9 +427,8 @@ iOS 1.2.11(빌드 8)이 App Store 심사 지침 **3.1.1**("인앱 결제가 아�
 - **스토어 설명·출시 노트·심사 노트에 코드로 유료 기능을 연다고 쓰지 않는다.** 커플·가족 이용권과 초대 코드도
   다시 적지 않는다(2026-10-20 종료).
 - 강제(무엇이 실제로 막는가 — 위 「구현 지도」 의 '강제' 줄):
-  - **서버**가 실질 차단이다(옛 앱이 남는다): 코드 등록은 어떤 코드든 `CODE_NOT_FOUND`, 발급 코드 목록은 언제나
-    빈 배열, 개인 월간 구독 밖의 상품은 `UNKNOWN_PRODUCT`. 회귀 `packages/backend/test/gift-codes-retired.test.ts`·
-    `code.test.ts`(필수 `test` 잡).
+  - **서버**가 실질 차단이다(옛 앱이 남는다): 코드 등록·발급 코드 목록 라우트는 2026-10-26 에 지워 404 `NOT_FOUND`,
+    개인 월간 구독 밖의 상품은 `UNKNOWN_PRODUCT`. 회귀 `packages/backend/test/gift-codes-retired.test.ts`(필수 `test` 잡).
   - **CI lint** `scripts/check-paid-unlock-codes.py`(필수 `lint` 잡): (a) 두 앱의 화면 문구와 (c) 스토어 문구 원본에
     선물·프로모·쿠폰·바우처·redeem·이용권 코드·초대 코드·커플·가족 이용권 어휘, (b) 앱·서버 코드에 은퇴한 상품
     id(선물·커플·가족)·`GIFT-` 형식·선물 에러 코드·이름 속의 gift·서버의 gift 라우트 경로·초대 코드 발급 경로
@@ -484,21 +507,10 @@ iOS 1.2.11(빌드 8)이 App Store 심사 지침 **3.1.1**("인앱 결제가 아�
 - 그룹 전용 경로는 그 전에 지웠다(404): 그룹 나가기·구성원 내보내기·주인 넘기기, 가족 알람 보내기, 초대 코드 공유,
   수신 확인.
 
-### 강제 업데이트 — 두 스토어 게재를 확인한 **뒤에**
+### 강제 업데이트 — **끝났다**(2026-10-26)
 
-이번 출시는 강제 업데이트를 건다 — 옛 앱은 커플·가족 카드와 초대 코드 칸을 그대로 그려 **팔지 않는 이용권**을
-보여 준다(오너: 요금제가 앱에 남아 있으면 안 된다). 순서가 중요하다:
-
-1. 이 서버(위 호환 응답 · 법무 문서 7판과 6판을 함께 받음)를 prod 에 낸다 — 운영 배포는 오너가 한다.
-2. 새 앱(7판 문서 · 그룹 UI 없음 · 받은 알람 변환)을 두 스토어에 게재한다.
-3. **두 스토어 게재를 확인한 뒤** `lib/app-version.ts` 의 `minSupported` 를 새 빌드로 올린다 — 먼저 올리면 받을 것이
-   없는 강제 업데이트로 앱이 벽돌이 된다(CLAUDE.md).
-4. 그 뒤의 서버 릴리스에서 위 호환 응답·`plan.max_members` 리터럴·`ACCEPTED_POLICY_VERSIONS` 의 `'6'` 을 지운다
-   ([consent.md](consent.md) — 앞 버전은 그 문서를 실은 앱을 막은 뒤 목록에서 지운다).
-
-3·4 는 이 변경과 **따로** 낸다. 그 사이 옛 앱은 위 응답으로 개인 기능을 그대로 쓴다.
-**3 은 2026-10-26 에 냈다**(Play `36 (1.2.16)` PUBLISHED · App Store 1.2.16 READY_FOR_SALE 확인 뒤 Android 36·iOS 14).
-4 는 이 값이 prod 에 나간 뒤의 서버 릴리스다.
+두 스토어에 1.2.16 게재를 확인한 뒤 `minSupported` 를 Android 36·iOS 14 로 올렸고, 그 뒤 위 호환 응답·`plan.max_members`
+리터럴·법무 문서 `'6'` 을 지웠다. 순서 규칙(게재 확인 **뒤에** 하한을 올린다)은 CLAUDE.md 와 [consent.md](consent.md) 에 있다.
 
 ### 앱 — 업데이트할 때 기기에서 일어나는 일
 

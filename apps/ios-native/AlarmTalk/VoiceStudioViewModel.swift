@@ -171,6 +171,12 @@ final class VoiceStudioViewModel: ObservableObject {
     /// 뒤의 갈래(광고 제안·보상 확인 중·다음 제공일 — `docs/spec/ad-rewards.md` §1-1)를 고를 때 쓴다.
     var lastGenerateErrorCode: String?
     @Published var preparedAlarm: PreparedAlarmTalk?
+
+    /// 준비해 둔 음원을 버린다 — **있을 때만** 쓴다. `@Published` 는 nil 에 nil 을 넣어도 변경을 알려, 타임휠을 굴리는
+    /// 동안(시각이 바뀔 때마다 부른다) 이 뷰모델을 관측하는 화면 전체가 칸마다 다시 그려졌다.
+    func clearPreparedAlarm() {
+        if preparedAlarm != nil { preparedAlarm = nil }
+    }
     /// 이번 달 목소리 쿼터. 조회 실패면 nil — 화면은 숫자를 감추고 평소대로 그린다
     /// (못 물어본 것이 버튼을 끄는 이유가 되면 안 된다). 서버 답을 싣는 곳은 [applyDraftQuota] 하나다.
     @Published private(set) var draftQuota: VoiceDraftQuotaResponse?
@@ -192,7 +198,6 @@ final class VoiceStudioViewModel: ObservableObject {
 
     private let api: AlarmTalkAPI
     private let defaultVoiceStore = DefaultVoicePreferenceStore()
-    private var cancellables = Set<AnyCancellable>()
     private var activeUserID: String?
     private var greetingPreviewRequestId = 0
     /// 직접 입력 '음성 만들기' 한 번의 id 와 그 입력(목소리·언어·문구) — 같은 입력으로 다시 누르면 같은 id 를 보낸다. 응답이
@@ -225,24 +230,12 @@ final class VoiceStudioViewModel: ObservableObject {
 
     init(api: AlarmTalkAPI = .shared) {
         self.api = api
-        recorder.objectWillChange
-            .sink { [weak self] _ in
-                Task { @MainActor in self?.objectWillChange.send() }
-            }
-            .store(in: &cancellables)
-        previewPlayer.objectWillChange
-            .sink { [weak self] _ in
-                Task { @MainActor in self?.objectWillChange.send() }
-            }
-            .store(in: &cancellables)
+        // ⚠ 녹음기·플레이어의 변화를 이 뷰모델의 `objectWillChange` 로 **다시 쏘지 말 것.** 이 뷰모델은 탭·편집기·목록
+        // 전체가 관측한다 — 예전에는 세 객체의 변화를 전부 다시 쏴서 녹음하는 동안 앱 전체가 초마다 다시 그려졌다.
+        // 그 상태를 그리는 화면이 객체를 직접 관측한다(`VoiceCloneUploadFlow` 의 `recorder`·`previewPlayer`).
         previewPlayer.onFinish = { [weak self] in
             self?.previewingGreetingVoiceId = nil
         }
-        tuningPreviewPlayer.objectWillChange
-            .sink { [weak self] _ in
-                Task { @MainActor in self?.objectWillChange.send() }
-            }
-            .store(in: &cancellables)
     }
 
     /// **내가 등록한** 목소리 id 들(시스템 제외).

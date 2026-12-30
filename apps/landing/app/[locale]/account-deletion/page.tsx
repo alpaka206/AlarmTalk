@@ -137,13 +137,11 @@ export async function generateMetadata({
   const copy = CONTENT[locale];
 
   return {
-    // 트위터 카드는 레이아웃 것을 물려받는다(이 페이지만 예전부터 그랬다 — 산출물을 바꾸지 않는다).
     ...pageMetadata({
       locale,
       page: "account-deletion",
       title: copy.title,
       description: copy.description,
-      twitter: false,
     }),
     robots: { index: true, follow: true },
   };

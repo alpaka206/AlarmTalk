@@ -93,15 +93,18 @@ struct AlarmSettingRow: View {
 ///
 /// 문구 목록처럼 행이 자기 좌우 여백을 갖는 카드(좌우 여백 0)에서는 `leadingInset` 으로 **글자 시작선부터 카드 끝까지**
 /// 긋는다 — 안드로이드 `SnoozeOptionDivider`(start 44)와 같다(`RadioRow.textInset`).
+/// 행이 좌우 여백을 갖는 다른 카드(동의 내역·목소리 목록)도 이것을 쓴다 — 선 색(`rowDivider`)을 자리마다 베끼지 않는다.
 struct AlarmSettingDivider: View {
     @Environment(\.voiceAlarmTheme) private var theme
     var leadingInset: CGFloat = 0
+    var trailingInset: CGFloat = 0
 
     var body: some View {
         Rectangle()
             .fill(theme.palette.rowDivider)
             .frame(height: 1)
             .padding(.leading, leadingInset)
+            .padding(.trailing, trailingInset)
     }
 }
 
@@ -148,23 +151,14 @@ struct EditorActionBar: View {
                     // ⚠ **큰 글꼴에서 라벨이 잘리지 않게 줄어들게 한다**(`minimumScaleFactor`).
                     // 접근성 글꼴을 키운 기기에서 그냥 두면 버튼이 두 줄로 번진다.
                     // 안드로이드도 같은 자리를 줄인다 — `EditorActionButtons` 가 `fitToWidthScale(..., minimumScale = 0.7f)`.
-                    if saving {
-                        HStack(spacing: 8) {
-                            // 저장 중에는 버튼이 잠겨 있으므로 잠긴 글자색(onSurfaceVariant)을 따른다(안드로이드 `LocalContentColor`).
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(theme.palette.onSurfaceVariant)
-                            Text(savingLabel)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
-                    } else {
-                        // ⚠ 아이콘을 붙이지 않는다 — 안드로이드는 글자만이고, 캘린더 아이콘은
-                        // '일정에 추가' 라는 다른 동작을 연상시킨다.
-                        Text(saveTitle)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
+                    // 저장 중에는 버튼이 잠겨 있으므로 스피너는 잠긴 글자색(onSurfaceVariant)을 따른다(안드로이드 `LocalContentColor`).
+                    // ⚠ 아이콘을 붙이지 않는다 — 안드로이드는 글자만이고, 캘린더 아이콘은 '일정에 추가' 라는 다른 동작을 연상시킨다.
+                    BusyButtonLabel(
+                        title: Text(verbatim: saveTitle),
+                        busyTitle: Text(savingLabel),
+                        busy: saving,
+                        spinnerTint: theme.palette.onSurfaceVariant
+                    )
                 }
                 .buttonStyle(EditorActionButtonStyle(kind: .filled))
                 .disabled(!saveEnabled || saving)

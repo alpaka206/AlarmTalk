@@ -21,6 +21,7 @@ const SANDBOX_BASE = 'https://api.storekit-sandbox.itunes.apple.com/inApps/v1';
 const AUDIENCE = 'appstoreconnect-v1';
 
 import { base64UrlDecode, signEs256Jwt } from './jose';
+import { externalTimeout } from './external-fetch';
 
 export interface AppleStoreKitConfig {
   issuerId: string;
@@ -45,6 +46,9 @@ export interface AppleTransactionInfo {
   /// ⚠ **이 필드를 읽지 않으면 결제를 계정에 묶을 수 없다** — 끝내지 않은 트랜잭션이
   /// 다른 계정 세션에서 재전달되면 그 계정이 선점한다(2026-08-18 Codex #697 P1).
   appAccountToken?: string;
+  /// 이 트랜잭션에 걸린 오퍼 — 1 첫 구독 할인, 2 프로모션 오퍼, 3 **오퍼 코드**(App Store 에서 코드를 넣어 시작).
+  /// 오퍼 코드로 시작한 구독은 앱 밖에서 생겨 `appAccountToken` 이 없다 — 확정의 첫 연결 예외가 이 값을 본다.
+  offerType?: number;
 }
 
 /**
@@ -135,6 +139,7 @@ export async function fetchAppleTransaction(
   let authFailure: number | null = null;
   for (const base of [PRODUCTION_BASE, SANDBOX_BASE]) {
     const res = await fetchImpl(`${base}${path}`, {
+      signal: externalTimeout(),
       headers: { Authorization: `Bearer ${jwt}` },
     });
     if (res.status === 404) continue; // 다음 환경에서 다시 본다
@@ -228,6 +233,7 @@ export async function fetchAppleSubscriptionStatus(
   let authFailure: number | null = null;
   for (const base of [PRODUCTION_BASE, SANDBOX_BASE]) {
     const res = await fetchImpl(`${base}${path}`, {
+      signal: externalTimeout(),
       headers: { Authorization: `Bearer ${jwt}` },
     });
     if (res.status === 404) continue;

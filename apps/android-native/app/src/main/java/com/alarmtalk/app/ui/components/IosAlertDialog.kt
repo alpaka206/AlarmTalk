@@ -96,6 +96,14 @@ internal data class IosAlertAction(
      * 결과(특히 실패 안내)를 받을 화면 자체를 없앤다(Codex #671 P2).
      */
     val enabled: Boolean = true,
+    /**
+     * 이 액션이 시작한 일이 도는 중이다 — 버튼 안에 스피너 + [busyLabel] 이 서고([BusyButtonLabel]) 눌리지 않는다.
+     * 하나라도 진행 중이면 **알럿 전체가 잠긴다**: 다른 액션도 눌리지 않고 바깥 탭·뒤로가기로 닫히지 않는다 — 닫히면 결과
+     * (특히 실패 이유)를 받을 화면이 사라진다. 호출자가 `enabled`·`onDismiss` 를 따로 챙기지 않아도 된다.
+     */
+    val busy: Boolean = false,
+    /** 진행 중 문구(「탈퇴」 → 「탈퇴하는 중」). 없으면 [label] 그대로 스피너만 붙는다. */
+    val busyLabel: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -126,8 +134,10 @@ internal fun IosAlertDialog(
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    // 하나라도 진행 중이면 알럿 전체가 잠긴다([IosAlertAction.busy]).
+    val anyBusy = actions.any { it.busy }
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!anyBusy) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
@@ -245,7 +255,10 @@ internal fun IosAlertDialog(
                         content = content,
                     )
                 }
-                IosAlertActionRow(actions = actions, scheme = scheme)
+                IosAlertActionRow(
+                    actions = if (anyBusy) actions.map { if (it.busy) it else it.copy(enabled = false) } else actions,
+                    scheme = scheme,
+                )
             }
         }
     }
@@ -466,17 +479,18 @@ private fun IosAlertButton(
             // 높이 48 의 캡슐(반경 24) — 실측값이다.
             .clip(WakerPillShape)
             .background(if (filled) WakerAlertAccent else wakerAlertButtonFill())
-            .clickable(enabled = action.enabled, onClick = action.onClick),
+            .clickable(enabled = action.enabled && !action.busy, onClick = action.onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        BusyButtonLabel(
             text = action.label,
+            busy = action.busy,
+            busyText = action.busyLabel ?: action.label,
             // 잠긴 동안에도 글자는 남기고 흐리게만 — 사라지면 버튼 위치가 밀려 오조작이 된다.
-            color = if (action.enabled) contentColor else contentColor.copy(alpha = 0.38f),
+            // 진행 중인 액션은 흐리지 않는다 — 꺼진 것이 아니라 일하는 중이라 스피너와 문구가 또렷해야 한다.
+            color = if (action.enabled || action.busy) contentColor else contentColor.copy(alpha = 0.38f),
             style = IosAlertType.Action,
             fontWeight = if (action.emphasized) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -28,8 +28,8 @@ AlarmTalk의 시스템 구조와 API 개요.
 │  ipRateLimit → bodyLimit → cors → (/api/*: auth →       │
 │  ipRateLimitRefund → consent → rateLimit → cache)       │
 │                                                         │
-│  Routes: /auth /user /voice /tts /alarm /family /code   │
-│          /billing /push /holiday /admin                 │
+│  Routes: /auth /user /voice /tts /billing /push /events │
+│          /ad-rewards /ads /kakao /holiday /admin        │
 │  Cron:   */5 * * * *                                    │
 └──────────┬─────────────────┬────────────────┬───────────┘
            ▼                 ▼                ▼
@@ -92,16 +92,11 @@ RingingActivity
 
 **이 경로에는 네트워크 호출이 하나도 없다.** 출시 전 QA 는 `adb shell cmd connectivity airplane-mode enable` 로 이를 검증한다. 이 원칙을 깨는 변경은 리뷰에서 반려한다.
 
-### 서버 동기화
+### 서버와 주고받는 것 — 알람은 없다
 
-알람 탭에 들어오면 자동으로 실행하며, 같은 세션의 재진입은 60초 동안 스로틀한다.
-백그라운드 폴백은 WorkManager가 맡는다.
-
-```
-WorkManager.enqueueOneTimeWork(RemoteAlarmSyncWorker)
-  └─ AlarmSyncService.pushDirty()          → POST/PATCH/DELETE /api/alarm
-  └─ RemoteAlarmPullSyncService.pull()     → GET /api/alarm → reconcile → Room
-```
+서버는 알람을 저장하지 않는다(2026-10-29 사본 삭제, 마이그레이션 #147 — `docs/spec/alarm-lifecycle.md`). 알람은 기기에만 있고
+새 기기로 옮겨 오지 않는다. 백그라운드 워커는 계정 확인(`RemoteAlarmSyncWorker` — 이름은 이력이다. 15분 주기로 `GET /auth/me`
+를 불러 토큰 갱신·plan 기록·세션 종료를 확인한다)과 기본 목소리 클립 미리 받기(`StockClipPrefetchWorker`)를 맡는다.
 
 ### 외부 서비스
 
@@ -120,11 +115,11 @@ WorkManager.enqueueOneTimeWork(RemoteAlarmSyncWorker)
 
 | 장애 | 알람 울림 영향 | 그 외 영향 |
 |---|---|---|
-| Workers 다운 | 없음 | 로그인·동기화·TTS 생성 중단 |
-| Turso 다운 | 없음 | API 500, 동기화 중단 |
+| Workers 다운 | 없음 | 로그인·이용권 확인·TTS 생성 중단 |
+| Turso 다운 | 없음 | API 500 |
 | R2 다운 | 없음(대부분 로컬 캐시 히트) | 캐시 미스 시 TTS 생성 실패 |
 | 보이스 프로바이더 다운 | 없음 | 신규 TTS 생성 실패 |
-| 단말 Room 손상 | 부분 유실 가능 | 서버 동기화로 복구 |
+| 단말 Room 손상 | 부분 유실 가능 | 서버에 사본이 없어 복구할 수 없다 |
 
 ### 배포·환경 (요약)
 
@@ -154,7 +149,7 @@ curl -X POST "https://<host>/api/init-db?fromId=1&toId=10" -H "x-init-db-secret:
 
 ### 코드를 훑어서는 안 보이는 제약
 
-- `voice_profiles`: 유저당 공식(official) 보이스 최대 1개(`MAX_VOICE_PROFILES`, `routes/voice-profile.ts`), 활성 초안(draft) 최대 1개. 라우트 레이어에서 COUNT 로 강제한다. 공식 보이스가 있으면 초안 생성 자체를 거부한다(승격 시 슬롯이 넘치므로). 보이스를 교체하려면 공식 보이스를 먼저 지워야 한다.
+- `voice_profiles`: 유저당 공식(official) 보이스 최대 1개(`MAX_VOICE_PROFILES`, `routes/voice-profile.ts`), 활성 초안(draft) 최대 1개(`MAX_DRAFT_VOICE_PROFILES`). 라우트 레이어에서 COUNT 로 강제한다. 공식 보이스가 있어도 초안은 만들 수 있다 — 확정할 때 `replace_existing` 으로 기존 행을 **제자리 교체**한다(2026-08-12). 한 달 한 번은 등록 원장(`voice_profile_change_ledger`)이 지킨다.
 - 롤백 위험 흐름(구독, 소유권 이전)은 `lib/transactions.ts` 의 BEGIN/COMMIT 을 쓴다.
 - DEV / PROD 는 서로 다른 Turso DB 와 시크릿을 본다. prod 직접 수정은 PR·머지를 거치고 `wrangler scheduled` 실행 시각과 겹치지 않게 한다.
 
@@ -172,16 +167,24 @@ curl -X POST "https://<host>/api/init-db?fromId=1&toId=10" -H "x-init-db-secret:
 | `/user` | 프로필, 플랜, 검색, 계정 삭제 |
 | `/voice` | 보이스 프로필·초안·클론, 사전렌더 |
 | `/tts` | TTS 생성 |
-| `/alarm` | 내 알람 CRUD·동기화. 받은 알람을 읽던 `GET /alarm`·`/alarm/declined`·`POST /alarm/:id/decline` 은 옛 앱 호환 빈 응답이다 |
-| `/family` | 옛 앱 호환 응답만 남았다(`GET /family/groups/current` → 그룹 없음). 그룹·가족 알람 라우트는 2026-10-20 에 커플·가족 이용권과 함께 없앴다 |
-| `/billing` | 구독(개인 하나). `GET /billing/vouchers` 는 옛 앱 호환 빈 목록이다. `/billing/google/rtdn` 은 유저 인증 없는 공개 RTDN 웹훅(쿼리 토큰으로 보호) |
-| `/code` | 옛 앱 호환 — `POST /code/register` 는 언제나 404 `CODE_NOT_FOUND`(코드로 여는 기능은 없다) |
-| `/push` | FCM 토큰 등록·해제 |
+| `/billing` | 구독(플러스 하나) — 애플·구글 구매 확인, 조회, 해지 |
+| `/billing/google/rtdn` | 구글 RTDN 웹훅(유저 인증 없음, 쿼리 토큰으로 보호) |
+| `/billing/apple/notifications` | 애플 App Store Server Notifications(유저 인증 없음, 서명 확인) |
+| `/push` | 푸시 토큰 등록·해제 |
 | `/events` | 사용 기록 배치 수신(기기 UUID 가 PK 라 재전송이 멱등) — `docs/spec/usage-events.md` |
+| `/ad-rewards` | 보상형 광고 시청 세션(승인·시작·끝) — `docs/spec/ad-rewards.md` |
+| `/ads` | AdMob 서버 확인(SSV) 콜백(유저 인증 없음, 서명 확인) |
+| `/kakao` | 카카오 연결 해제 웹훅(유저 인증 없음) |
 | `/holiday` | 공휴일 조회(인증 없음, 공개 캐시) |
-| `/admin` | 관리 콘솔 — `/api` 가 아니라 `/admin` 에 마운트, `ADMIN_SECRET` HTTP Basic |
+| `/app/version` | 강제·권장 업데이트 기준(인증 없음) |
+| `/admin` | 관리 콘솔 — `/api` 가 아니라 `/admin` 에 마운트, `ADMIN_SECRET` 으로 보호 — `docs/spec/admin-console.md` |
 
-인증 없이 열려 있는 것은 `GET /`·`GET /health`(DB 연결 확인)와 `POST /api/init-db`(시크릿 헤더 게이트), 그리고 `/api/auth/*`·`/api/holiday`·RTDN 웹훅뿐이다. 나머지 `/api/*` 는 전부 `authMiddleware` 뒤에 있다.
+인증 없이 열려 있는 것은 `GET /`·`GET /health`(DB 연결 확인), `POST /api/init-db`·`POST /api/admin/seed-stock-clips`(시크릿 헤더 게이트),
+`GET /api/app/version`, 그리고 `/api/auth/*`·`/api/holiday`·위 웹훅·콜백(`/api/billing/google/rtdn`·`/api/billing/apple/notifications`·
+`/api/kakao`·`/api/ads`)뿐이다. 나머지 `/api/*` 는 전부 `authMiddleware` 뒤에 있다(`src/index.ts`).
+
+옛 앱 호환으로 남겼던 `/alarm`·`/family`·`/code`·`GET /billing/vouchers`·`GET /voice/family` 는 강제 업데이트 뒤 지웠다 — 다른 없는
+경로처럼 404 `NOT_FOUND` 다. 알람 쓰기 라우트는 되살리지 않는다(CLAUDE.md 「입력/SQL 보안 규약」).
 
 > `/library` 라우터와 `GET /api/tts/presets` 는 클라이언트가 호출하지 않아 제거됐다. 보관함 테이블(`message_library`)은 남아 있고, 지금 읽는 곳은 `GET /tts/messages` 하나다(저장 문구만 돌려주려고 `message_library` 로 거른다 — `routes/tts.ts`).
 
@@ -189,9 +192,9 @@ curl -X POST "https://<host>/api/init-db?fromId=1&toId=10" -H "x-init-db-secret:
 
 라우트 파일을 읽어도 "왜 이렇게 막혀 있는지"는 안 보이므로 여기 적는다.
 
-**`POST /voice/clone` (multipart)** — 공식 보이스를 바로 만들 수 없다. 클라는 ① 비공개 초안 1개 생성 → ② 결정적 프리뷰 요청 → ③ 로컬 재생을 끝낸 뒤에만 서버가 발급한 재생 토큰을 `POST /voice/:id/preview-played` 로 보고 → ④ `PATCH /voice/:id` + `is_draft=false` 로 승격, 순서를 지켜야 한다. 초안의 프로바이더 등록은 KST 월 3회·활성 초안 1개로 제한되고, 승격은 KST 월 1회다. 공식 보이스를 지워도 그 달 승격 횟수는 환불되지 않는다. 초안은 공유·알람 연결·일반 TTS 에 쓸 수 없다.
+**`POST /voice/clone` (multipart)** — 공식 보이스를 바로 만들 수 없다. 클라는 ① 비공개 초안 1개 생성 → ② 결정적 프리뷰 요청 → ③ `PATCH /voice/:id` + `is_draft=false` 로 승격(또는 이미 있는 목소리를 제자리 교체)한다. 미리듣기를 재생했는지는 묻지 않는다(2026-12-14 — `POST /voice/:id/preview-played` 는 남아 있지만 승격의 조건이 아니다). 대신 서버가 **다 만들어진 초안**(`status = 'ready'` + 공급자 ID)인지 직접 본다. 초안(결제 전 미리듣기)은 무료에도 열려 있고(24시간 안전 한도 `VOICE_FREE_PREVIEW_LIMIT_REACHED`, 저장하지 않으면 1시간 뒤 지운다), 승격·교체는 플러스·민감 동의·KST 월 1회 원장을 트랜잭션 안에서 다시 확인한다. 공식 보이스를 지워도 그 달 횟수는 환불되지 않는다. 규칙은 `docs/spec/voice-and-message.md` §4-1.
 
-**옛 앱 호환 응답** — 커플·가족 이용권과 거기에만 딸린 초대 코드·목소리 공유·가족 알람을 2026-10-20 에 없앴다(`docs/spec/plan-gates.md` 「커플·가족 이용권 — 폐지」). 옛 앱(강제 업데이트 전)이 부르는 자리는 DB 를 읽지 않는 고정 응답으로 남긴다 — 옛 앱은 그 응답이 실패하면 개인 구독 응답까지 버리거나 재시도를 멈추지 않기 때문이다: `GET /family/groups/current`(그룹 없음)·`GET /billing/vouchers`·`GET /voice/family`(빈 목록)·`GET /alarm`·`GET /alarm/declined`(빈 목록, `has_more:false`)·`POST /alarm/:id/decline`(성공)·`POST /code/register`(언제나 404 `CODE_NOT_FOUND`), `GET /billing/subscription` 의 `plan.max_members: 1`. `GET /alarm` 은 인증 라우터에 그대로 둔다 — 옛 안드로이드가 탈퇴 신청을 그 요청의 403 `ACCOUNT_PENDING_DELETION` 으로만 알아챈다. 새 앱(1.2.16)이 두 스토어에 게재되고 `minSupported` 를 올린 뒤 지운다(`docs/spec/plan-gates.md` 「강제 업데이트」 — 하한은 2026-10-26 에 올렸고 지금은 Android 39·iOS 15). 코드로 유료 기능을 여는 길은 없다 — 프로모 코드는 2026-10-12, 선물 코드(`GIFT-`)는 2026-10-14, 초대 코드(`INV-`)는 2026-10-20 에 없앴다(App Store 지침 3.1.1).
+**코드로 유료 기능을 여는 길은 없다** — 프로모 코드는 2026-10-12, 선물 코드(`GIFT-`)는 2026-10-14, 초대 코드(`INV-`)는 2026-10-20 에 없앴다(App Store 지침 3.1.1, `docs/spec/plan-gates.md`). 옛 앱 호환 응답도 2026-10-26 강제 업데이트 뒤 지웠다.
 
 **`POST /billing/test-codes`** — **2026-10-14 에 지웠다**(라우트·`TEST_CODE_ISSUER_EMAILS`·그 라우트만 내던 에러 코드). 운영자가 커플·가족 초대 코드를 찍어 내던 dev 도구였는데, 발급자 구독 없이 만들어져 `POST /code/register` 가 `SUBSCRIPTION_NOT_ACTIVE` 로 늘 거절했다. 등록되게 고치면 운영자가 만든 코드로 이용권을 여는 것이라 App Store 지침 3.1.1 반려(1.2.11 프로모 코드)와 같은 종류다 — 되살리지 말 것. 테스트 계정의 이용권은 `packages/backend/scripts/apply-dev-plan.ts` 로 준다.
 

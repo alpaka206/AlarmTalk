@@ -104,9 +104,11 @@ struct WeatherRegionPickerSheet: View {
                     // 안드로이드 짝은 `WeatherLocationDialog` 의 `LazyVerticalGrid`(`WeatherRegionChip`) 다.
                     // ⚠ `LazyVGrid` 로 바꾸지 말 것 — 열 때 고른 지역으로 `scrollTo` 하려면 그 칸이 이미 만들어져 있어야 한다
                     // (`SelectionSheet` 의 `LazyVStack` 주석과 같은 이유). 69개라 모두 그려도 가볍다.
+                    // 나라의 지역 목록은 한 번만 거른다 — 예전에는 줄마다 세 번씩 전체 목록을 다시 걸렀다.
+                    let regions = WeatherRegions.byCountry(country)
                     VStack(spacing: 8) {
-                        ForEach(Array(stride(from: 0, to: WeatherRegions.byCountry(country).count, by: 3)), id: \.self) { start in
-                            let items = Array(WeatherRegions.byCountry(country)[start..<min(start + 3, WeatherRegions.byCountry(country).count)])
+                        ForEach(Array(stride(from: 0, to: regions.count, by: 3)), id: \.self) { start in
+                            let items = Array(regions[start..<min(start + 3, regions.count)])
                             HStack(spacing: 8) {
                                 ForEach(items, id: \.id) { region in
                                     chip(region)

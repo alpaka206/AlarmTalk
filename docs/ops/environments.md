@@ -106,7 +106,7 @@ OAuth client ID와 Sentry DSN은 일반적으로 앱에 포함될 수 있는 공
   `apps/ios-native/project.yml` 이다(`DEVELOPMENT_TEAM` 은 일부러 비워 두고 주입한다).
 - 백엔드가 애플 경로에서 요구하는 시크릿은 **세 갈래**이고, 단일 출처는
   `packages/backend/.dev.vars.example`(그리고 그 목록을 실제로 올리는
-  `scripts/sync-worker-secrets.ts` 의 `WORKER_SECRET_KEYS`)이다. 갈래를 섞으면 한쪽이
+  `scripts/sync-worker-secrets.ts` 가 읽는 `scripts/worker-secret-keys.ts` 의 `WORKER_SECRET_KEYS`)이다. 갈래를 섞으면 한쪽이
   통째로 죽으므로 함께 적는다:
   - **로그인 검증**: `APPLE_BUNDLE_ID`
   - **탈퇴 시 연결 해제**: `APPLE_TEAM_ID`, `APPLE_SIGNIN_KEY_ID`, `APPLE_SIGNIN_PRIVATE_KEY`

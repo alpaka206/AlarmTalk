@@ -50,19 +50,13 @@ causing bugs); see [`docs/spec/plan-gates.md`](../spec/plan-gates.md). See [`PRI
 - **Phase 1**: Android alarm engine (`AlarmManager.setAlarmClock`, full-screen ringing activity, boot restore)
 - **Phase 2**: Android local alarm app (Room storage, repeat days, snooze, vibration, modes)
 - **Phase 3**: Android audio & voice (in-app recording, TTS caching, airplane-mode playback)
-- **Phase 4**: Backend integration (email/Google auth, manual alarm metadata sync, deterministic TTS cache)
+- **Phase 4**: Backend integration (email/Google/Apple/Kakao auth, deterministic TTS cache). The server-side alarm copy was dropped on 2026-10-29 (migration #147) — the server keeps no alarms; see [`docs/spec/alarm-lifecycle.md`](../spec/alarm-lifecycle.md)
 - **Phase 5**: Social & sharing (family/couple group joined by an `INV-` voucher code, shared voice profiles) — removed on 2026-10-20 with the Couple/Family plans
 - **Phase 6**: Billing (plan tiers, subscription, expiry/downgrade cron; the invite voucher codes went with the Couple/Family plans)
-- **Free bucket rotation**: 4 system voices, 20 preset phrases per language (weather 9 + medication 2 + fortune 5 + cheer 3 alarm phrases, plus 1 greeting used only for voice preview) × ko/en/ja pre-rendered as stock clips — 240 clips in all. Free themes are derived from the catalog (`FREE_BUCKET_CATEGORIES` = every stock category except greeting), so message kinds are not gated by plan; the client picks the weather clip by condition, derives the fortune index on-device, and rotates the medication/cheer buckets locally (advance on dismiss, hold on snooze)
+- **Free bucket rotation**: 4 system voices × ko/en/ja pre-rendered as stock clips. The original set is 20 phrases per language (weather 9 + medication 2 + fortune 5 + cheer 3, plus 1 greeting used only for voice preview — 240 clips); newer sets in `packages/shared/src/stock-content.json` (cheer 14, wake-up greeting 3, saju fortune 20, weather 9, medication 2) go live per set behind a release marker — see [`stock-content-review.md`](stock-content-review.md). Free themes are derived from the catalog (`FREE_BUCKET_CATEGORIES` = every stock category except greeting), so message kinds are not gated by plan; the client picks the weather clip by condition, derives the fortune index on-device, and rotates the medication/cheer buckets locally (advance on dismiss, hold on snooze)
 - **Paid clone pre-render**: after a kept (promoted) clone, cron pre-renders 21 clips in the app language — greeting 1 / weather 9 (8 conditions + 1 "weather unresolved" notice) / fortune 5 / cheer 3 (renamed from `love` in migration #110; the old id is still accepted on read) / medication 3. Weather snapshots a server index during the 48h prep window and fires offline; fortune is device-deterministic; cheer/medication rotate
 - **FCM signals**: data-only pushes for account and billing changes (plan change, payment hold, voice access, account deletion). Family alarm delivery was removed on 2026-10-20. Ringing stays 100% local (`AlarmManager`)
 - **Google Play Billing**: subscription purchase code complete (confirm + RTDN); Toss Payments dropped
-
-### After launch — open items
-
-- Real-payment E2E verification on both stores (Google Play and App Store) — see [`docs/qa/dev-test-handoff.md`](../qa/dev-test-handoff.md)
-- ⚠ **Prod DB reset was cancelled (2026-08-01)** — beta testers have real data. Schema changes must be in-place, append-only migrations. See `CLAUDE.md` deployment section.
-- Physical-device verification of the current dev build (alarm ring paths, bucket rotation, clone pre-render playback)
 
 ## Risks
 
@@ -71,9 +65,6 @@ causing bugs); see [`docs/spec/plan-gates.md`](../spec/plan-gates.md). See [`PRI
 | Per-manufacturer Android background restrictions (Samsung One UI, Xiaomi MIUI, etc.) | In-app permission guide screens; deep links to OS settings; battery-optimization exemption flow |
 | Voice-provider pricing volatility | Deterministic TTS caching (same input → same output → same R2 object); monthly direct-input TTS quota (personal 30, KST); bounded clone pre-render manifest (21 clips per clone); ElevenLabs spend monitoring |
 | Voice rights disputes | A registered voice is usable only by the account that registered it; in-app legal notice during voice registration; account deletion cascades remove voice data |
-
-## 관련 문서
-
 
 ## Non-negotiable Rules
 

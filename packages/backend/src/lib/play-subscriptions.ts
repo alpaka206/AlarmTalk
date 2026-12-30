@@ -12,6 +12,7 @@
  */
 import type { Env } from '../types';
 import { getGoogleAccessToken, parseServiceAccountJson } from './google-oauth';
+import { externalTimeout } from './external-fetch';
 
 /**
  * 최신 성공 주문의 실제 처리 시각. 구독 만료나 조회 시각으로 결제일을 추정하지 않는다.
@@ -31,6 +32,7 @@ export async function googlePaymentAnchor(
   const response = await fetch(
     `${playApiBase(packageName)}/orders/${encodeURIComponent(orderId)}`,
     {
+      signal: externalTimeout(),
       headers: { Authorization: `Bearer ${accessToken}` },
     },
   );
@@ -86,6 +88,11 @@ export interface SubscriptionV2Response {
    * confirm 의 구매-계정 바인딩 검증(billing-google.ts)에 쓴다.
    */
   externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string };
+  /**
+   * **가입할 때 쓴 Play 프로모션 코드**(일회성 코드 또는 맞춤 코드). Play 스토어에서 코드를 넣어 시작한
+   * 구독은 앱 밖에서 생겨 `externalAccountIdentifiers` 가 없다 — 확정의 첫 연결 예외가 이 값을 본다.
+   */
+  signupPromotion?: { oneTimeCode?: Record<string, never>; vanityCode?: { promotionCode?: string } };
   /**
    * **교체 구매(업/다운그레이드)에서 대체된 옛 purchaseToken.**
    *
@@ -188,6 +195,7 @@ export function fetchPlaySubscriptionV2(
 ): Promise<Response> {
   const url = `${playApiBase(packageName)}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}${action}`;
   return fetch(url, {
+    signal: externalTimeout(),
     method: init?.method ?? 'GET',
     headers: {
       Authorization: `Bearer ${accessToken}`,

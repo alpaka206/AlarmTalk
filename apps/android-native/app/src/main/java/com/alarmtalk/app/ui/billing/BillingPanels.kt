@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -68,6 +69,10 @@ internal fun SubscriptionPanel(
     var showCrossStoreBlock by remember { mutableStateOf(false) }
     // 해지 버튼을 눌렀는데 App Store 로 결제한 구독이다 — 해지 시점을 묻지 않고 아이폰에서 해지하라고 말한다.
     var showAppStoreCancelNotice by remember { mutableStateOf(false) }
+    // 마지막으로 시작한 결제 일(시작·복원·해지) — `billingBusy` 는 셋이 함께 쓰는 한 값이라, 스피너는 시작한 그 버튼에만 세운다
+    // (2026-12-30 오너 "로딩 걸리는 버튼은 잠그고 스피너"). 일이 끝나면(`billingBusy` 가 내려가면) 비운다.
+    var pendingAction by remember { mutableStateOf<BillingPendingAction?>(null) }
+    LaunchedEffect(billingBusy) { if (!billingBusy) pendingAction = null }
     val subscription = subscriptionResponse?.subscription
     val currentPlan = subscriptionResponse?.plan
     val nextPlan = subscriptionResponse?.nextPlan
@@ -191,12 +196,14 @@ internal fun SubscriptionPanel(
                         .heightIn(min = 52.dp),
                     shape = WakerButtonShape,
                 ) {
-                    Text(
+                    BusyButtonLabel(
                         text = if (trial != null) {
                             stringResource(R.string.billing_plan_trial_start, trial)
                         } else {
                             stringResource(R.string.billing_select_button)
                         },
+                        busy = billingBusy && pendingAction == BillingPendingAction.Purchase,
+                        busyText = stringResource(R.string.busy_purchasing),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -220,9 +227,17 @@ internal fun SubscriptionPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                TextButton(onClick = onRestorePurchases, enabled = !billingBusy) {
-                    Text(
+                TextButton(
+                    onClick = {
+                        pendingAction = BillingPendingAction.Restore
+                        onRestorePurchases()
+                    },
+                    enabled = !billingBusy,
+                ) {
+                    BusyButtonLabel(
                         text = stringResource(R.string.billing_restore_purchases),
+                        busy = billingBusy && pendingAction == BillingPendingAction.Restore,
+                        busyText = stringResource(R.string.busy_restoring),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
@@ -239,8 +254,10 @@ internal fun SubscriptionPanel(
                         },
                         enabled = !billingBusy,
                     ) {
-                        Text(
+                        BusyButtonLabel(
                             text = stringResource(R.string.billing_cancel_pass),
+                            busy = billingBusy && pendingAction == BillingPendingAction.Cancel,
+                            busyText = stringResource(R.string.busy_cancelling),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.error,
@@ -263,6 +280,7 @@ internal fun SubscriptionPanel(
                 purchaseTarget = null
                 val activity = context.findHostActivity()
                 if (productId != null && activity != null) {
+                    pendingAction = BillingPendingAction.Purchase
                     onPurchasePlay(activity, productId)
                 }
             },
@@ -275,6 +293,7 @@ internal fun SubscriptionPanel(
             onDismiss = { showCancelDialog = false },
             onConfirm = { atPeriodEnd ->
                 showCancelDialog = false
+                pendingAction = BillingPendingAction.Cancel
                 onCancelSubscription(atPeriodEnd)
             },
         )
@@ -288,6 +307,9 @@ internal fun SubscriptionPanel(
         AppStoreCancelNoticeDialog(onDismiss = { showAppStoreCancelNotice = false })
     }
 }
+
+/** 이용권 화면에서 마지막으로 시작한 결제 일 — 스피너를 그 버튼에만 세운다. */
+private enum class BillingPendingAction { Purchase, Restore, Cancel }
 
 /** 구독 응답의 `store_provider`·`store_renewal_providers` 에서 App Store 를 뜻하는 값. */
 private const val APP_STORE_PROVIDER = "apple"

@@ -230,11 +230,8 @@ export function createMockDB() {
 /**
  * 실제 authMiddleware 가 심는 세 식별자를 모두 채운다.
  *
- * userIdPK/userLoginId 를 비워 두면 라우트가 `c.get('userIdPK') || c.get('userId')` 폴백을
- * 타면서 늘 한 값으로 붕괴해, 이중 식별자 매칭이 깨져도 테스트가 초록으로 통과한다.
- *
- * loginId 를 따로 주면 '구 토큰(sub=google_id)으로 들어온 사용자' 상황을 재현할 수 있다.
- * 기본값은 셋 다 같은 값 — 실제로도 기존 계정은 users.id 와 google_id 가 같다.
+ * loginId 를 따로 주면 구글 계정(userLoginId = google_id ≠ users.id)을 재현할 수 있다 — 결제-계정 바인딩
+ * 대조가 그 값을 본다. 소유권 판정은 언제나 userIdPK 하나다. 기본값은 셋 다 같은 값.
  */
 export function fakeAuthMiddleware(
   userId = 'user-1',

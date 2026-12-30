@@ -8,7 +8,6 @@ import android.content.Context
 import android.media.MediaPlayer
 import android.net.Uri
 import com.alarmtalk.app.data.rawResUri
-import android.util.Base64
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -21,11 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.alarmtalk.app.network.StockClip
 import com.alarmtalk.app.network.TtsMessageAudioResponse
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 알람 편집기의 미리듣기 — 목소리 고르기 시트의 인사말 '듣기', '목소리 크기' 화면의 알람 크기 미리듣기,
@@ -52,6 +48,7 @@ internal class VoicePreviewController(
         private set
 
     private var mediaPlayer: MediaPlayer? = null
+    private val audioStore = com.alarmtalk.app.data.AlarmAudioStore(context.applicationContext)
 
     /**
      * 지금 재생 중인 것이 **알람 크기 미리듣기**인가. 목소리를 고르는 자리의 미리듣기는
@@ -235,13 +232,9 @@ internal class VoicePreviewController(
             stopPreview(invalidateRequest = false)
             preparingVoiceId = voiceProfileId
             runCatching {
-                val response = downloadStockAudio(clip.messageId)
-                val file = withContext(Dispatchers.IO) {
-                    val bytes = Base64.decode(response.audioBase64, Base64.DEFAULT)
-                    val ext = response.audioFormat.ifBlank { "mp3" }
-                    File(context.cacheDir, "voice_onboarding_preview.$ext").apply { writeBytes(bytes) }
-                }
-                val player = createPlayer(Uri.fromFile(file), alarmVolumePercent)
+                // 목소리 탭과 같은 인사말 캐시를 쓴다(`AlarmAudioStore.ensureGreetingCached`) — 이미 받았으면 다시 받지 않는다.
+                val audio = audioStore.ensureGreetingCached(clip) { messageId -> downloadStockAudio(messageId) }
+                val player = createPlayer(Uri.parse(audio.localAudioUri), alarmVolumePercent)
                 if (previewRequestId != requestId) {
                     player.release()
                     return@runCatching

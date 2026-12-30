@@ -5,7 +5,7 @@ import { SiteFooter } from "@/components/sections/site-footer";
 import { PricingTable } from "@/components/pricing-table";
 import { FinalCta } from "@/components/sections/final-cta";
 import { Reveal } from "@/components/motion/reveal";
-import { RevealGroup, RevealItem } from "@/components/motion/reveal-group";
+import { riseDelay } from "@/components/motion/css-rise";
 import { translatedPageMetadata } from "@/lib/page-metadata";
 
 export const generateMetadata = translatedPageMetadata("pricing");
@@ -45,14 +45,18 @@ function PricingHero() {
   return (
     <section className="relative">
       <div className="mx-auto flex max-w-site flex-col items-center px-5 pb-12 pt-16 text-center md:px-8 lg:pb-14 lg:pt-24">
-        <RevealGroup className="flex flex-col items-center" stagger={0.07} trigger="mount">
-          <RevealItem as="h1" className="t-display max-w-3xl text-text">
+        {/* 진입은 CSS 다(`components/motion/css-rise.ts`) — 제목과 리드가 정적 HTML 에서 바로 보이게. */}
+        <div className="flex flex-col items-center">
+          <h1 className="css-rise t-display max-w-3xl text-text" style={riseDelay(0)}>
             {t("headline")}
-          </RevealItem>
-          <RevealItem as="p" className="t-lead mt-6 max-w-2xl text-balance text-text-body">
+          </h1>
+          <p
+            className="css-rise t-lead mt-6 max-w-2xl text-balance text-text-body"
+            style={riseDelay(1)}
+          >
             {t("lead")}
-          </RevealItem>
-        </RevealGroup>
+          </p>
+        </div>
       </div>
     </section>
   );

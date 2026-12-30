@@ -8,8 +8,7 @@
   탭 구성·화면 구성 모두 안드로이드와 같다(알람/목소리/더보기) — 「iOS 는 안드로이드를
   원본으로 삼는다」 절 참조. 빌드·테스트는 XcodeGen(`project.yml`)으로
   `AlarmTalkNative.xcodeproj` 를 만든 뒤 시뮬레이터에서 돌린다 — 상세는 `docs/ios/`.
-  **App Store 에 있다** — 1.2.8 이 2026-09-22 에 게재됐고, 1.2.9(빌드 6)는 2026-09-23 에
-  심사 제출했다. 스토어 상태는 여기 말고 [`docs/qa/dev-test-handoff.md`](docs/qa/dev-test-handoff.md)
+  **App Store 에 있다**(첫 게재 2026-09-22). 스토어 상태는 여기 말고 [`docs/qa/dev-test-handoff.md`](docs/qa/dev-test-handoff.md)
   「스토어 상태」 절이 최신이다 — **회차마다 바뀌는 값을 이 파일에 베끼지 말 것.**
   CI 는 2026-09-08 에 복구했다(`.github/workflows/ios-build.yml` — 유닛 테스트 + Release 빌드,
   **필수 체크는 아니다**). **Apple 개발자 계정은 이미 있다**(Team `<팀 ID>` — `Local.xcconfig`,
@@ -512,6 +511,7 @@ gainMb=600`)로 확인했고, 사용자가 맞춘 음량이 첫 회만 지켜지
 | [`docs/spec/error-codes.md`](docs/spec/error-codes.md) | 에러 코드 — **목록은 하나**(shared), 나간 코드는 **바꾸지 않는다**, 기록은 전부·경보는 골라서, 앱 Sentry 묶음 키(코드 + 호출 자리) |
 | [`docs/spec/localization.md`](docs/spec/localization.md) | 앱 화면 번역 — 용어·저장값과 표시·오류·언어 변경 |
 | [`docs/spec/admin-console.md`](docs/spec/admin-console.md) | 관리자 콘솔(`/admin`) — 사용 현황, 앱 빌드 기록은 **동의 검사 앞**·90일, 알림은 **시험 발송 먼저**·걸음으로 나눠 보내고 기록에 받는 사람을 적지 않는다, 광고는 동의자·08~21시 |
+| [`docs/spec/forms-and-buttons.md`](docs/spec/forms-and-buttons.md) | 입력 검사는 **칸을 떠날 때** 처음 보인다(고치면 바로 지운다) · 기다리는 버튼은 **잠그고 스피너 + 진행 문구**(「저장 중」 — 두 앱 같은 표) |
 | [`docs/spec/tts-render-and-budget.md`](docs/spec/tts-render-and-budget.md) | 합성 렌더 지문 — 지금 설정이면 **캐시 키 그대로**, 서비스가 설정을 바꿔 다시 구우면 **세지 않는다**, 예산은 **정하지 않으면 없다**(대량 작업 dry-run), 사용량 장부·다시 구울 목록 |
 
 각 스펙 문서 끝에 **「구현 지도」** 표가 있다 — 규칙 한 줄이 세 구현의 어디에 사는지

@@ -24,6 +24,7 @@ import {
   type AscReportKind,
   type DailyMetrics,
 } from './store-reports';
+import { externalTimeout } from '../external-fetch';
 
 export type StorePlatform = 'android' | 'ios';
 
@@ -124,6 +125,7 @@ export async function fetchPlayInstalls(
     budget.take();
     const object = encodeURIComponent(playInstallsObjectPath(packageName, month));
     const res = await fetch(`https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o/${object}?alt=media`, {
+      signal: externalTimeout(),
       headers: { Authorization: `Bearer ${token}` },
     });
     if (res.status === 404) continue;
@@ -180,6 +182,7 @@ async function ascCall(
 ): Promise<{ data?: AscResource[] | AscResource }> {
   budget.take();
   const res = await fetch(`${ASC_BASE}${path}`, {
+    signal: externalTimeout(),
     method: init?.method ?? 'GET',
     headers: {
       Authorization: `Bearer ${jwt}`,
@@ -363,7 +366,7 @@ export async function fetchAscDownloads(
       if (!/^https:\/\//.test(url)) throw new StoreReportError('App Store 보고서 조각 주소가 없어요');
       budget.take();
       // 서명이 붙은 임시 주소라 인증 머리를 싣지 않는다.
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: externalTimeout() });
       if (!res.ok) throw new StoreReportError(`App Store 보고서 조각을 받지 못했어요(HTTP ${res.status})`);
       const bytes = await gunzipIfNeeded(new Uint8Array(await res.arrayBuffer()));
       mergeDaily(daily, parseAscReport(bytes, inst.kind));

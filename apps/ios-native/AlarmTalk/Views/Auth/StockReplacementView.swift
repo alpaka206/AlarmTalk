@@ -40,15 +40,13 @@ struct StockReplacementView: View {
             }
         } actions: {
             Button(action: onRetry) {
-                HStack(spacing: 10) {
-                    if working {
-                        ProgressView()
-                            .progressViewStyle(.circular)
-                            .tint(.white)
-                    }
-                    Text(working ? String(localized: "받는 중…") : String(localized: "다시 시도"))
-                        .fontWeight(.semibold)
-                }
+                BusyButtonLabel(
+                    title: Text(String(localized: "다시 시도")),
+                    busyTitle: Text("받는 중"),
+                    busy: working,
+                    spinnerTint: .white
+                )
+                .fontWeight(.semibold)
                 .frame(maxWidth: .infinity, minHeight: 50)
             }
             .buttonStyle(.borderedProminent)

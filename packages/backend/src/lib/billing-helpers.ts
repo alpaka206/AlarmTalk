@@ -26,19 +26,12 @@ export function hasPersonalVoiceAccess(plan: unknown): boolean {
   return typeof plan === 'string' && PAID_USER_PLANS.has(plan);
 }
 
-/**
- * 계정 행을 읽어 `hasPersonalVoiceAccess` 로 판정한다 — 행이 없으면 false(fail-closed).
- * `loginId` 를 넘기면 식별자 통일 전의 `google_id` 행까지 맞춘다(`callerOwnerIds` 의 두 번째 값).
- */
+/** 계정 행(users.id)을 읽어 `hasPersonalVoiceAccess` 로 판정한다 — 행이 없으면 false(fail-closed). */
 export async function loadHasPersonalVoiceAccess(
   db: Pick<DbExecutor, 'execute'>,
   userPk: string,
-  loginId?: string,
 ): Promise<boolean> {
-  const res =
-    loginId === undefined
-      ? await db.execute({ sql: `SELECT plan FROM users WHERE id = ? LIMIT 1`, args: [userPk] })
-      : await db.execute({ sql: `SELECT plan FROM users WHERE id = ? OR google_id = ? LIMIT 1`, args: [userPk, loginId] });
+  const res = await db.execute({ sql: `SELECT plan FROM users WHERE id = ? LIMIT 1`, args: [userPk] });
   return res.rows.length > 0 && hasPersonalVoiceAccess(res.rows[0]!.plan);
 }
 

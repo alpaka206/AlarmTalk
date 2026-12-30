@@ -34,6 +34,9 @@ import {
   type AppleTransactionInfo,
 } from '../lib/apple-storekit';
 
+/** App Store 오퍼 코드로 시작한 트랜잭션의 `offerType`(`AppleTransactionInfo.offerType`). */
+const APPLE_OFFER_TYPE_OFFER_CODE = 3;
+
 const billingApple = new Hono<AppEnv>();
 
 interface ConfirmRequest {
@@ -235,7 +238,21 @@ billingApple.post('/apple/confirm', async (c) => {
             WHERE provider = 'apple' AND provider_transaction_id = ?`,
       args: [info.originalTransactionId],
     });
-    if (boundRes.rows.length === 0) {
+    // ⚠ **오퍼 코드로 시작한 구독은 예외다**(2026-12-29, `docs/spec/plan-gates.md` 「스토어 오퍼 코드」).
+    //   사용자가 App Store 에서 코드를 넣으면 구독이 **앱 밖에서** 생겨 표식이 없다. 막으면 코드를 쓴
+    //   사람이 스토어에서는 체험 중인데 앱은 무료로 남는다. 첫 연결은 그 트랜잭션을 올린 계정에 준다 —
+    //   오퍼 코드 트랜잭션은 그 기기의 StoreKit 만 배달한다. 체험 뒤 갱신분만 올라오면 표식도 오퍼도
+    //   없어 여전히 막힌다(체험 기간 안에 앱을 열면 리스너가 올린다).
+    const viaOfferCode =
+      info.offerType === APPLE_OFFER_TYPE_OFFER_CODE ||
+      effective.offerType === APPLE_OFFER_TYPE_OFFER_CODE;
+    if (boundRes.rows.length === 0 && viaOfferCode) {
+      logStructured('info', {
+        at: 'billing.apple.confirm',
+        step: 'account_binding',
+        note: 'first claim via offer code',
+      });
+    } else if (boundRes.rows.length === 0) {
       logStructured('warn', {
         at: 'billing.apple.confirm',
         step: 'account_binding',

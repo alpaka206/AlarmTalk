@@ -57,11 +57,19 @@ export function localeUrl(locale: string, page = ""): string {
 }
 
 /**
- * 본문이 한국어로만 있는 페이지(법무 문서). en·ja 주소도 열리지만 같은 한국어 본문이라 색인하지 않고(noindex),
- * 사이트맵과 hreflang 에도 넣지 않는다 — noindex 페이지를 사이트맵·hreflang 으로 내밀면 Search Console 이
- * '제출했는데 noindex' 로 보고한다(2026-10-16).
+ * 본문이 한국어로만 있는 페이지(법무 문서·안내 글). 사이트맵과 hreflang 에는 ko 주소만 넣는다 — noindex 페이지를
+ * 사이트맵·hreflang 으로 내밀면 Search Console 이 '제출했는데 noindex' 로 보고한다(2026-10-16).
+ *
+ * en·ja 주소는 만들지 않고(`koOnlyStaticParams`) `vercel.json` 이 ko 주소로 308 리디렉트한다(2026-12-30). 예전에는 같은
+ * 한국어 본문을 en·ja 주소에도 noindex 로 내보냈는데, 푸터가 그 주소로 이어 색인되지 않는 사본으로 사람과 크롤러를 보냈다.
+ * 여기에 페이지를 더하면 `vercel.json` 의 리디렉트도 함께 더한다.
  */
 const KO_ONLY_PAGES: ReadonlySet<string> = new Set(["privacy", "terms", "guide/recorded-voice-alarm"]);
+
+/** 한국어로만 있는 페이지의 `generateStaticParams` — ko 한 벌만 만든다(en·ja 주소는 리디렉트). */
+export function koOnlyStaticParams(): { locale: string }[] {
+  return [{ locale: routing.defaultLocale }];
+}
 
 /** 그 페이지가 실제로 색인을 받는 로케일들. */
 export function indexedLocales(page = ""): readonly string[] {
@@ -123,22 +131,19 @@ export const OG_IMAGES = [
 export const OG_LOCALE: Record<Locale, string> = { ko: "ko_KR", en: "en_US", ja: "ja_JP" };
 
 /**
- * 하위 페이지(요금·FAQ·문의·계정 삭제)의 메타데이터 — canonical·hreflang·OG·트위터 카드.
+ * 하위 페이지(요금·FAQ·문의·계정 삭제·법무 문서·안내 글)의 메타데이터 — canonical·hreflang·OG·트위터 카드.
  * 페이지 단위 `openGraph`·`twitter` 는 레이아웃 것을 통째로 갈아 끼우므로 매번 전부 싣는다.
- * `twitter: false` 면 트위터 카드는 레이아웃 것을 그대로 물려받는다.
  */
 export function pageMetadata({
   locale,
   page,
   title,
   description,
-  twitter = true,
 }: {
   locale: Locale;
   page: string;
   title: string;
   description: string;
-  twitter?: boolean;
 }): Metadata {
   return {
     title,
@@ -156,9 +161,7 @@ export function pageMetadata({
       description,
       images: OG_IMAGES,
     },
-    ...(twitter
-      ? { twitter: { card: "summary_large_image" as const, title, description, images: OG_IMAGES } }
-      : {}),
+    twitter: { card: "summary_large_image", title, description, images: OG_IMAGES },
   };
 }
 

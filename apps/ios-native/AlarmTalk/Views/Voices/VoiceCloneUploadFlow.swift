@@ -43,6 +43,11 @@ struct VoiceCloneUploadFlow: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @EnvironmentObject private var auth: AuthViewModel
     @EnvironmentObject private var voice: VoiceStudioViewModel
+    /// 녹음기·미리듣기 플레이어는 **이 화면이 직접** 관측한다 — 녹음 경과(초마다)와 재생 상태는 이 화면만 그린다.
+    /// 뷰모델이 그 변화를 다시 쏘던 시절에는 녹음하는 동안 앱 전체가 다시 그려졌다(`VoiceStudioViewModel.init`).
+    /// 만드는 자리는 `voice.recorder`·`voice.previewPlayer` 를 넘긴다(`VoicesPanelView`).
+    @ObservedObject var recorder: VoiceRecorder
+    @ObservedObject var previewPlayer: AudioPreviewPlayer
 
     @Binding var route: VoicesRoute
 
@@ -52,7 +57,9 @@ struct VoiceCloneUploadFlow: View {
     /// 이름 상한을 넘겨 쳤다(`InputSanitizer.boundedVoiceName`) — 이름 칸 아래에 이유를 띄운다.
     @State private var profileNameTooLong = false
     @State private var previewLanguage: String = AppLanguage.current
-    @State private var submitted: Bool = false
+    /// '꼭 입력해 주세요.' — '등록' 을 눌렀을 때 이름이 비었으면 뜨고, 이름을 치면 걷힌다. 걷힌 뒤 다시 지워도 치는 동안에는
+    /// 새로 띄우지 않는다 — 다음 '등록' 이 다시 본다(`DeferredFieldError`, 2026-12-30 오너).
+    @State private var nameRequired = DeferredFieldError()
     @State private var fileImporterPresented: Bool = false
     @State private var selectedFileURL: URL?
     @State private var selectedFileName: String?
@@ -84,7 +91,7 @@ struct VoiceCloneUploadFlow: View {
     private var activeDurationMs: Int {
         switch sourceMode {
         case .record:
-            return voice.recorder.latestDurationMs ?? Int(voice.recorder.elapsedSeconds * 1000)
+            return recorder.latestDurationMs ?? Int(recorder.elapsedSeconds * 1000)
         case .file:
             return cropDurationMs
         }
@@ -103,7 +110,7 @@ struct VoiceCloneUploadFlow: View {
     private var hasPreparedSource: Bool {
         switch sourceMode {
         case .record:
-            return voice.recorder.latestRecordingURL != nil
+            return recorder.latestRecordingURL != nil
         case .file:
             return selectedFileURL != nil && selectedFileDurationMs != nil
         }
@@ -130,7 +137,7 @@ struct VoiceCloneUploadFlow: View {
 
     private var canSubmit: Bool {
         !voice.isBusy
-            && !voice.recorder.isRecording
+            && !recorder.isRecording
             && canCreateVoice
             && hasPreparedSource
             && isInValidRange
@@ -153,7 +160,7 @@ struct VoiceCloneUploadFlow: View {
     }
 
     private var canAdvanceFromSource: Bool {
-        !voice.isBusy && !voice.recorder.isRecording && hasPreparedSource && isInValidRange
+        !voice.isBusy && !recorder.isRecording && hasPreparedSource && isInValidRange
             && !(sourceMode == .record && recordingAnalyzing)
     }
 
@@ -251,8 +258,8 @@ struct VoiceCloneUploadFlow: View {
             }
         }
         // 녹음이 끝났다(사용자가 멈췄든, 전화·블루투스·백그라운드로 끝났든) — 기기에서 판정한다.
-        .onChange(of: voice.recorder.isRecording) { _, recording in
-            guard !recording, voice.recorder.latestRecordingURL != nil else { return }
+        .onChange(of: recorder.isRecording) { _, recording in
+            guard !recording, recorder.latestRecordingURL != nil else { return }
             Task { await reviewFinishedRecording() }
         }
         .alert(
@@ -275,22 +282,22 @@ struct VoiceCloneUploadFlow: View {
         .onChange(of: sourceMode) { _, newValue in
             // 거절당한 것은 앞 방식의 소리다 — 다른 방식으로 옮기면 그 이유(`rerecordReason`)는 맞지 않는다.
             rerecordReason = nil
-            voice.previewPlayer.stop()
-            if newValue == .file, voice.recorder.isRecording {
+            previewPlayer.stop()
+            if newValue == .file, recorder.isRecording {
                 voice.stopRecording()
             }
             if newValue == .file,
-               voice.recorder.latestRecordingURL != nil,
-               (voice.recorder.latestDurationMs ?? Int(voice.recorder.elapsedSeconds * 1000))
+               recorder.latestRecordingURL != nil,
+               (recorder.latestDurationMs ?? Int(recorder.elapsedSeconds * 1000))
                     < VoiceProfileLimits.minDurationMs {
-                voice.recorder.clearLatest()
+                recorder.clearLatest()
             }
         }
     }
 
     private func goBack() {
         if registrationStep == .details {
-            submitted = false
+            nameRequired.reset()
             registrationStep = .source
         } else {
             cancelRecordingOnLeave()
@@ -301,9 +308,9 @@ struct VoiceCloneUploadFlow: View {
     /// 등록 창을 떠날 때 녹음을 **취소**한다(2026-11-09 iOS 출시 검토). 녹음 중에 뒤로 가도 녹음이 계속돼(최대 2분, 마이크
     /// 켜짐) 다음 등록 창에 판정 없이 남았다. 안드로이드 `closeCreateDialog`(녹음 취소 + 고른 음원 비움)와 같다.
     private func cancelRecordingOnLeave() {
-        voice.previewPlayer.stop()
-        if voice.recorder.isRecording { voice.recorder.stop() }
-        voice.recorder.clearLatest()
+        previewPlayer.stop()
+        if recorder.isRecording { recorder.stop() }
+        recorder.clearLatest()
     }
 
     /// 이름 · 관계 · 나를 부를 이름 — 묶음마다 라벨 위, 묶음 사이 20(`detailsSection`).
@@ -314,14 +321,15 @@ struct VoiceCloneUploadFlow: View {
                 // 칸 → 오류 줄 4 — 안드로이드 `OutlinedTextField` 의 `supportingText` 자리와 같다.
                 VStack(alignment: .leading, spacing: 4) {
                     TextField(String(localized: "예: 엄마 목소리"), text: $profileName)
+                        // 뷰모델의 `cloneName` 은 여기서 글자마다 쓰지 않는다 — 보낼 때(`submit`) 한 번 넣는다. 글자마다 쓰면
+                        // 뷰모델을 관측하는 화면 전체가 타자마다 다시 그려진다.
                         .onChange(of: profileName) { _, newValue in
-                            voice.cloneName = newValue
                             let bounded = InputSanitizer.boundedVoiceName(newValue, wasTooLong: profileNameTooLong)
                             profileNameTooLong = bounded.tooLong
                             if bounded.value != newValue {
                                 profileName = bounded.value
-                                voice.cloneName = profileName
                             }
+                            nameRequired.update(invalid: Self.isBlankName(bounded.value))
                         }
                         // 오류면 테두리도 빨갛다(안드로이드 `isError = nameRequiredError || profileNameTooLong`).
                         .alarmTalkFieldStyle(isError: nameRequiredError || profileNameTooLong)
@@ -342,7 +350,11 @@ struct VoiceCloneUploadFlow: View {
 
     /// '등록' 을 눌렀는데 이름이 비었다.
     private var nameRequiredError: Bool {
-        submitted && profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        nameRequired.isShown
+    }
+
+    private static func isBlankName(_ name: String) -> Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// 칸 아래 오류 줄 — 12 · 빨간 글자, 칸 안 글자와 같은 시작선(16). 안드로이드 M3 `supportingText` 와 같다.
@@ -359,34 +371,34 @@ struct VoiceCloneUploadFlow: View {
     /// 같은 일(녹음)을 하는 화면이 앱마다·화면마다 다른 모양이었다. 이제 `RecordingCard`
     /// 하나를 두 화면이 함께 쓴다(안드로이드도 `VoiceRecordControls` 하나로 합쳤다).
     private var recordingSection: some View {
-        let hasRecording = voice.recorder.latestRecordingURL != nil
+        let hasRecording = recorder.latestRecordingURL != nil
         let recordingIsLongEnough = hasRecording
             && activeDurationMs >= VoiceProfileLimits.minDurationMs
         return RecordingCard(
-            isRecording: voice.recorder.isRecording,
+            isRecording: recorder.isRecording,
             elapsedMs: activeDurationMs,
             maxDurationMs: VoiceProfileLimits.maxDurationMs,
             hasRecording: recordingIsLongEnough,
-            isPreviewing: voice.previewPlayer.isPlaying,
+            isPreviewing: previewPlayer.isPlaying,
             statusText: hasRecording && !recordingIsLongEnough
                 ? String(localized: "12초 이상 녹음해 주세요")
                 : nil,
             note: nil,
             onRecord: {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                if voice.recorder.isRecording {
+                if recorder.isRecording {
                     voice.stopRecording()
                 } else {
                     // 짧은 녹음은 완료본이 아니다. 마이크를 누르면 그 파일을 지우고
                     // 같은 자리에서 곧바로 다시 시작한다.
                     if hasRecording && !recordingIsLongEnough {
-                        voice.recorder.clearLatest()
+                        recorder.clearLatest()
                     }
                     Task {
                         await voice.startRecording()
                         // 새로 녹음하기 시작했다 — 앞 녹음이 거절당한 이유(`rerecordReason`)를 걷는다. 남겨 두면 새 녹음도
                         // 거절당한 것처럼 읽힌다. 마이크를 열지 못했으면 그 이유는 아직 맞다(시작했을 때만 걷는다).
-                        if voice.recorder.isRecording { rerecordReason = nil }
+                        if recorder.isRecording { rerecordReason = nil }
                     }
                 }
             },
@@ -397,8 +409,8 @@ struct VoiceCloneUploadFlow: View {
 
     /// 녹음한 클립을 버린다 — '다시 녹음'(카드·품질 알럿)과 확정 거절이 같은 길을 쓴다.
     private func discardRecording() {
-        voice.previewPlayer.stop()
-        voice.recorder.clearLatest()
+        previewPlayer.stop()
+        recorder.clearLatest()
         recordingReview = nil
     }
 
@@ -406,9 +418,9 @@ struct VoiceCloneUploadFlow: View {
     /// ⚠ VAD 는 꽂혀 있지 않다(기본 신호 검사) — 화면 어디에서도 'VAD 통과' 라고 말하지 않는다.
     /// 안드로이드 `VoiceProfileManagementPanel` 의 `reviewRecordedAudio` 와 같은 규칙이다.
     private func reviewFinishedRecording() async {
-        guard let url = voice.recorder.latestRecordingURL else { return }
-        let stopReason = voice.recorder.lastStopReason ?? .finished
-        let durationMs = voice.recorder.latestDurationMs ?? 0
+        guard let url = recorder.latestRecordingURL else { return }
+        let stopReason = recorder.lastStopReason ?? .finished
+        let durationMs = recorder.latestDurationMs ?? 0
         guard durationMs >= VoiceProfileLimits.minDurationMs else {
             // 짧은 녹음은 카드가 '12초 이상' 을 말한다. 끼어들어 멈춘 것이면 왜 멈췄는지 말한다 — 사용자가 멈춘 것이 아니다.
             if stopReason != .finished {
@@ -424,7 +436,7 @@ struct VoiceCloneUploadFlow: View {
         }.value
         recordingAnalyzing = false
         // 그사이 버렸거나 다시 녹음했다 — 지난 녹음의 판정을 새 상태에 덮지 않는다.
-        guard voice.recorder.latestRecordingURL == url, !voice.recorder.isRecording else { return }
+        guard recorder.latestRecordingURL == url, !recorder.isRecording else { return }
         var diagnostics = verdict.diagnostics
         diagnostics["stop_reason"] = stopReason.rawValue
         AlarmTalkLog.breadcrumb(
@@ -647,7 +659,7 @@ struct VoiceCloneUploadFlow: View {
         )
         // 녹음 중에는 방식을 바꾸지 못한다 — 안드로이드 `VoiceCaptureModeSelector(enabled = !isRecording)`. 예전에는 녹음 중에
         // '파일' 을 누르면 녹음이 말없이 끊겼다.
-        .disabled(voice.recorder.isRecording)
+        .disabled(recorder.isRecording)
         .accessibilityLabel(Text(String(localized: "voice.capture.mode", defaultValue: "만드는 방법")))
         .accessibilityIdentifier("voice-capture-mode")
     }
@@ -830,8 +842,8 @@ struct VoiceCloneUploadFlow: View {
     // MARK: - Actions
 
     private func submit() async {
-        submitted = true
         let trimmedName = profileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        nameRequired.reveal(invalid: trimmedName.isEmpty)
         // 이름이 비었으면 칸 아래 '꼭 입력해 주세요.' 한 줄로만 말한다(`nameRequiredError`) — 아래 안내 줄에 같은 이유를 또
         // 띄우지 않는다. 안드로이드 `submitCreateProfile` 도 이름부터 보고 안내 줄을 비운다.
         guard !trimmedName.isEmpty else {
@@ -857,8 +869,8 @@ struct VoiceCloneUploadFlow: View {
         let created: VoiceProfile?
         switch sentMode {
         case .record:
-            guard voice.recorder.latestRecordingURL != nil,
-                  voice.recorder.latestDurationMs != nil else {
+            guard recorder.latestRecordingURL != nil,
+                  recorder.latestDurationMs != nil else {
                 // 안드로이드 `voices_prepare_recording_first` 와 같은 말.
                 voice.statusMessage = String(localized: "먼저 목소리를 녹음해 주세요.")
                 registrationStep = .source
@@ -917,7 +929,7 @@ struct VoiceCloneUploadFlow: View {
             // 답을 받는다. 세부 정보로 돌리지 않는다 — 고칠 것은 이름이 아니라 소리다(같은 400 을 받으러 갈 때마다 공용·
             // 한도 있는 키로 전사 한 번을 치른다). 이름·관계·호칭·언어는 그대로 둔다.
             registrationStep = .source
-            submitted = false
+            nameRequired.reset()
             // 이유(뷰모델이 안내 줄에 세운 문장)는 이 창의 거절 줄로 옮긴다 — 녹음 카드·파일 고르기 바로 아래, 오류 색
             // (`rerecordReasonLine`). 안내 줄에 남기면 맨 아래 흐린 힌트처럼 읽히고, 창을 닫은 뒤에도 목소리 탭 맨 위에
             // 남는다. 이 갈래에 닿을 때 창은 늘 떠 있다 — 만드는 중에는 닫을 수 없다(상단바를 그리지 않고, 창은
@@ -935,8 +947,8 @@ struct VoiceCloneUploadFlow: View {
     /// 셈하지 않는다.
     private func discardSentSource(_ cleanup: SentSourceCleanup) {
         if cleanup.clearsRecorder {
-            voice.previewPlayer.stop()
-            voice.recorder.clearLatest()
+            previewPlayer.stop()
+            recorder.clearLatest()
         }
         for url in cleanup.filesToDelete {
             try? FileManager.default.removeItem(at: url)

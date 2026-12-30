@@ -211,6 +211,24 @@ describe('GET / — 프로필 목록 (voice-profile)', () => {
       expect(mockDB.calls[0]!.args).toContain(st);
     }
   });
+
+  // 소유권은 users.id 하나로 판정한다(2026-12-30 — 로그인 식별자 보조 매칭 제거). 구글 계정의 google_id 가
+  // users.id 와 달라도 목록 조회에는 users.id 만 실린다.
+  it('구글 계정이어도 소유권은 users.id 하나로 판정한다 — 로그인 식별자를 싣지 않는다', async () => {
+    mockDB.pushResult([{ total: 0 }]);
+    mockDB.pushResult([]);
+    const app = new Hono<AppEnv>();
+    app.use('*', fakeAuthMiddleware('user-pk-1', 'user@test.com', 'google-sub-1'));
+    app.route('/vp', voiceProfile);
+    const res = await req(app, new Request('http://localhost/vp'));
+    expect(res.status).toBe(200);
+    for (const call of mockDB.calls.slice(0, 2)) {
+      expect(call.sql).toContain('user_id = ?');
+      expect(call.sql).not.toMatch(/user_id IN \(/);
+      expect(call.args[0]).toBe('user-pk-1');
+      expect(call.args).not.toContain('google-sub-1');
+    }
+  });
 });
 
 /* ------------------------------------------------------------------ */

@@ -15,9 +15,11 @@
 import type { Context, Next } from 'hono';
 import type { ErrorCode } from '@alarmtalk/shared';
 import type { AppEnv } from '../types';
+import type { ResultSet } from '@libsql/client';
 import { jsonError } from '../lib/api-error';
 import { verifyAppJwt } from '../lib/jwt';
 import { getDB } from '../lib/db';
+import { latestConsentsFromRows, latestConsentsStatement } from '../lib/consent';
 import { logStructured } from '../lib/logger';
 
 interface TokenPayload {
@@ -64,7 +66,7 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
     };
 
     // 토큰이 담고 있던 로그인 식별자. 아래에서 users.id 로 해석한 뒤 userId 는 PK 로
-    // 덮어쓰므로, 레거시 행 보조 매칭이 필요한 곳은 이 값을 쓴다.
+    // 덮어쓴다. 이 값은 결제-계정 바인딩 대조(옛 앱이 구매 표식에 실은 로그인 id)에만 쓴다.
     c.set('userLoginId', verified.sub);
     c.set('userId', verified.sub);
 
@@ -75,10 +77,14 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
       const db = getDB(c.env);
       // sub 은 언제나 users.id 다(2026-07-28 b05c6c195). 그 전에 sub = google_id 로 발급된 토큰을 받던 폴백
       // (`OR google_id = ?`)은 2026-12-18 에 걷었다 — 그 토큰들은 수명이 7일이던 때 발급돼 2026-08-05 에 모두 끝났다.
-      const found = await db.execute({
-        sql: 'SELECT id, google_id, deletion_status, token_epoch FROM users WHERE id = ?',
-        args: [verified.sub],
-      });
+      // 동의 미들웨어가 곧 읽을 동의 기록을 같은 왕복에 싣는다 — 요청마다 DB 를 두 번 오가던 것을 한 번으로.
+      const [found, consentRows] = (await db.batch(
+        [
+          { sql: 'SELECT id, google_id, deletion_status, token_epoch FROM users WHERE id = ?', args: [verified.sub] },
+          latestConsentsStatement(verified.sub),
+        ],
+        'read',
+      )) as [ResultSet, ResultSet];
       let pk: string;
       let googleId: string | null = null;
       let deletionStatus = 'active';
@@ -97,10 +103,11 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
         return jsonError(c, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
       }
       c.set('userIdPK', pk);
+      c.set('requestStartConsents', latestConsentsFromRows(consentRows.rows));
       // 호환 식별자는 토큰의 sub 이 아니라 DB 의 google_id 다. sub 은 이제 항상 users.id 라,
-      // 구글 사용자가 한 번 재로그인하면 sub 만으로는 옛 google_id 를 알 수 없다 — 그러면
-      // user_id 에 google_id 가 저장된 과거 알람·메시지·목소리를 영영 못 찾고, 계정 삭제도
-      // 그 행들을 남긴다. 구글 계정이 아니면(google_id 없음) sub 을 그대로 쓴다.
+      // sub 만으로는 옛 앱이 구매 표식(obfuscatedAccountId·appAccountToken)에 실었을 수 있는
+      // google_id 를 알 수 없다. 구글 계정이 아니면(google_id 없음) sub 을 그대로 쓴다.
+      // ⚠ 소유권 판정에는 쓰지 않는다 — 자식 행의 user_id 는 언제나 users.id 다(2026-12-30 dev·prod 전수 확인).
       if (googleId && googleId.trim() !== '') c.set('userLoginId', googleId);
       c.set('userId', pk);
 

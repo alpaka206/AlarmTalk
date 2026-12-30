@@ -40,6 +40,11 @@ struct BillingPanel: View {
     @State private var purchaseBlock: PurchaseBlockReason?
     /// 이 화면이 시작한 결제·복원 흐름이 도는 중인가 — 상품 다시 받기·결제 전 조회부터 결과 반영까지.
     @State private var billingTaskInFlight = false
+    /// 이 화면에서 누른 버튼 중 지금 도는 것 — 스피너와 진행 문구('결제 중'·'복원 중'·'해지 중')는 그 버튼에만 뜬다.
+    /// 잠금은 지금처럼 `billingBusy` 하나로 세 버튼이 함께 한다.
+    @State private var runningAction: BillingAction?
+
+    private enum BillingAction { case purchase, restore, cancel }
 
     private struct BillingToast: Equatable {
         let message: String
@@ -118,15 +123,18 @@ struct BillingPanel: View {
             )
         }
         .task {
-            // 시트 진입 시 제품 정보 + 이용권 동기화.
-            if subscriptions.products.isEmpty {
-                await subscriptions.fetchProducts()
-            }
+            // 시트 진입 시 제품 정보 + 이용권 동기화 — 둘은 서로 기다릴 일이 없어 **나란히** 받는다(StoreKit 과 우리 서버).
             // 진입 갱신이다 — 같은 앱 진입 안에서 1분 안에 끝난 갱신이 있으면 다시 받지 않는다
             // (`refreshOnEntry`, 스펙 plan-gates §4). 예전에는 `force` 라 더보기 탭이 막 받은
             // 것을 또 받았고, 진행 중인 갱신과 겹쳐 두 벌이 나갔다. 결제 직전에는 창과 무관하게
             // 권위 응답을 다시 받는다(`confirmAndPurchase` 의 결제 전 조회).
-            await billing.refreshOnEntry(session: auth.session)
+            let session = auth.session
+            let store = subscriptions
+            let entitlementSource = billing
+            let needsProducts = store.products.isEmpty
+            async let products: Void = needsProducts ? store.fetchProducts() : ()
+            async let entitlement: Void = entitlementSource.refreshOnEntry(session: session)
+            _ = await (products, entitlement)
             // 구독을 못 받았으면 그 이유를 위쪽에 알린다 — 안드로이드도 이용권 화면에 들어올 때 받은 조회의 실패를 띄운다.
             if let failure = billing.refreshFailureMessage, toast == nil {
                 showToast(failure, .error)
@@ -312,9 +320,11 @@ struct BillingPanel: View {
         guard !billingBusy else { return }
         if let plan = SubscriptionProduct.make(tier: tier), subscriptions.product(for: plan) == nil {
             billingTaskInFlight = true
+            runningAction = .purchase
             Task {
                 await subscriptions.fetchProducts()
                 billingTaskInFlight = false
+                runningAction = nil
                 guard subscriptions.product(for: plan) != nil else {
                     // 결제 시트를 열 수 없다 — 안드로이드 `msg_gb_google_play_start_failed` 와 같은 문장·같은 자리(위쪽 빨간 안내)다
                     // (스토어 이름만 다르다 — `SubscriptionManager.purchase` 의 같은 갈래와 같은 글자).
@@ -366,7 +376,11 @@ struct BillingPanel: View {
     private func confirmAndPurchase(_ product: SubscriptionProduct) async {
         guard !billingBusy, let requestToken = auth.session?.token else { return }
         billingTaskInFlight = true
-        defer { billingTaskInFlight = false }
+        runningAction = .purchase
+        defer {
+            billingTaskInFlight = false
+            runningAction = nil
+        }
         // ⚠ `refreshStoreState` 는 **여기서만** 켠다 — 서버가 애플에 직접 물어보므로
         //   배경 갱신에 켜면 애플이 느릴 때 일상 조회까지 같이 늦어진다.
         guard let preflight = await billing.refreshSubscriptionForPurchase(session: auth.session) else {
@@ -423,7 +437,7 @@ struct BillingPanel: View {
     private func bottomBar(showsPurchase: Bool) -> some View {
         VStack(spacing: 8) {
             if showsPurchase {
-                PlanPurchaseButton(tier: .personal, isBusy: billingBusy) {
+                PlanPurchaseButton(tier: .personal, isBusy: billingBusy, isRunning: runningAction == .purchase) {
                     beginPurchase(tier: .personal)
                 }
                 if subscriptions.freeTrialPeriod(for: .personal) != nil,
@@ -454,22 +468,39 @@ struct BillingPanel: View {
 
     /// 아래 고정 영역의 글자 버튼 — 안드로이드 `TextButton`(높이 40 · 좌우 12, 글자 bodyMedium Medium). 바쁜 동안은 잠기고
     /// 글자가 흐려진다(M3 `TextButton` 의 꺼진 글자 onSurface 38%).
-    private func billingTextButton(_ title: String, color: Color, action: @escaping () -> Void) -> some View {
+    private func billingTextButton(
+        _ title: String,
+        busyTitle: LocalizedStringKey,
+        running: Bool,
+        color: Color,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(theme.typography.bodyMedium)
-                .fontWeight(.medium)
-                .foregroundStyle(billingBusy ? theme.palette.onSurface.opacity(0.38) : color)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 40)
-                .contentShape(Rectangle())
+            // 이 버튼이 시작한 일이 도는 동안은 스피너 + 진행 문구(`BusyButtonLabel`) — 잠금은 `billingBusy` 가 한다.
+            BusyButtonLabel(
+                title: Text(verbatim: title),
+                busyTitle: Text(busyTitle),
+                busy: running,
+                spinnerTint: theme.palette.onSurface.opacity(0.38)
+            )
+            .font(theme.typography.bodyMedium)
+            .fontWeight(.medium)
+            .foregroundStyle(billingBusy ? theme.palette.onSurface.opacity(0.38) : color)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
         }
         .buttonStyle(AuthPlainButtonStyle())
         .disabled(billingBusy)
     }
 
     private var cancelSubscriptionButton: some View {
-        billingTextButton(String(localized: "이용권 해지"), color: theme.palette.error) {
+        billingTextButton(
+            String(localized: "이용권 해지"),
+            busyTitle: "해지 중",
+            running: runningAction == .cancel,
+            color: theme.palette.error
+        ) {
             // ⚠ **App Store 구독이면 곧바로 시스템 시트를 연다**(코덱스 #730 2차). 서버는 애플 구독 해지를 **항상**
             //   `STORE_CANCEL_UNSUPPORTED` 로 거절한다 — '기간 종료 해지 / 지금 해지' 를 고르게 하면 할 수 없는 일을
             //   고르게 만드는 셈이다. 모드 선택은 Play 구독에만 뜻이 있다.
@@ -486,8 +517,15 @@ struct BillingPanel: View {
     /// 해지를 보내고 결과를 말한다 — 문장은 안드로이드와 같다(종료일 해지 "이번 이용 기간까지 그대로 쓸 수 있어요. 다음 결제는
     /// 없어요" · 즉시 "이용권을 해지했어요" · 실패 "해지에 실패했어요").
     private func startCancel(mode: CancellationMode) {
+        guard !billingBusy else { return }
+        // 해지 요청이 도는 동안 세 버튼을 잠그고 '이용권 해지' 자리에 '해지 중' 을 띄운다 — 확인 알럿은 누르는 순간 닫혀
+        // (시스템 알럿) 진행을 보일 자리가 이 버튼뿐이다.
+        billingTaskInFlight = true
+        runningAction = .cancel
         Task {
             let outcome = await billing.cancelSubscription(mode: mode, session: auth.session)
+            billingTaskInFlight = false
+            runningAction = nil
             switch outcome {
             case .canceled(let message):
                 showToast(message, .success)
@@ -518,20 +556,29 @@ struct BillingPanel: View {
     // MARK: - Restore
 
     private var restorePurchasesButton: some View {
-        billingTextButton(String(localized: "이전 구매 복원"), color: theme.palette.primary) {
+        billingTextButton(
+            String(localized: "이전 구매 복원"),
+            busyTitle: "복원 중",
+            running: runningAction == .restore,
+            color: theme.palette.primary
+        ) {
             restorePurchases()
         }
     }
 
     /// 이전 구매 복원 — 스토어와 동기화하고 **서버가 확인한 결과**를 말한다(`SubscriptionManager.restorePurchases`).
     /// 확인하는 동안은 "구매를 확인하고 있어요…" 안내를 띄우고 세 버튼을 잠근다(안드로이드 `billing_restore_checking`).
-    /// 진행 표시(스피너)는 두지 않는다 — 안드로이드에도 없다.
+    /// 누른 버튼은 스피너 + '복원 중' 이다(2026-12-30 오너 — 오래 걸리는 버튼은 잠그고 스피너).
     private func restorePurchases() {
         guard !billingBusy else { return }
         billingTaskInFlight = true
+        runningAction = .restore
         showToast(String(localized: "구매를 확인하고 있어요…"), .info)
         Task {
-            defer { billingTaskInFlight = false }
+            defer {
+                billingTaskInFlight = false
+                runningAction = nil
+            }
             let result = await subscriptions.restorePurchases()
             if let message = result.userMessage {
                 showToast(message, Self.toastStyle(for: result))

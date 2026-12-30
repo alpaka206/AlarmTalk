@@ -53,13 +53,15 @@ struct VoicePreviewConfirmView: View {
     }
 
     @State private var previewText: String = ""
-    /// 등록 확정('저장하기')을 보내는 중 — **이때만** 하단 `저장하기` 가 진행 표시 + '저장 중…' 이다(안드로이드는 승격이
+    /// 등록 확정('저장하기')을 보내는 중 — **이때만** 하단 `저장하기` 가 진행 표시 + '저장 중' 이다(안드로이드는 승격이
     /// 실제로 나갔을 때만 — `promotedForPrerenderId`).
     @State private var promoting = false
     /// 등록 확정이 도는 중(잠금표의 `saving`). 문구 고치기(연필)는 2026-12-06 에 뺐다 — 그 갈래는 없다.
     private var saving: Bool { promoting }
     /// 등록 확정·초안 삭제 요청 중(서버 쓰기).
     @State private var busy = false
+    /// '다시 만들기' 가 초안을 지우는 중 — 그 버튼만 스피너 + '처리 중' 이다(`BusyButtonLabel`).
+    @State private var discarding = false
     /// 첫 미리듣기 요청이 끝났는지. 빈 문자열을 로딩과 실패로 구분한다.
     @State private var previewAttempted = false
     /// 톤 카드를 그리는가 — 첫 미리듣기 준비가 **끝난 뒤**에만 그린다(2026-11-15 오너: "목소리 등록 확인 화면 준비중일때는 톤
@@ -653,9 +655,12 @@ struct VoicePreviewConfirmView: View {
             Button {
                 Task { await discard(then: onDiscarded) }
             } label: {
-                Text(String(localized: "다시 만들기"))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                BusyButtonLabel(
+                    title: Text(String(localized: "다시 만들기")),
+                    busyTitle: Text("삭제 중"),
+                    busy: discarding,
+                    spinnerTint: theme.palette.onSurface.opacity(0.38)
+                )
             }
             .buttonStyle(EditorActionButtonStyle(kind: .outlined))
             .disabled(working)
@@ -668,20 +673,13 @@ struct VoicePreviewConfirmView: View {
                     saveGateOpen = true
                 }
             } label: {
-                if promoting {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(theme.palette.onSurfaceVariant)
-                        Text(String(localized: "저장 중…"))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                } else {
-                    Text(String(localized: "저장하기"))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
+                // 저장 중에는 잠겨 있으므로 스피너는 잠긴 글자색(onSurfaceVariant)이다 — 편집기 저장 버튼과 같다.
+                BusyButtonLabel(
+                    title: Text(String(localized: "저장하기")),
+                    busyTitle: Text("저장 중"),
+                    busy: promoting,
+                    spinnerTint: theme.palette.onSurfaceVariant
+                )
             }
             .buttonStyle(EditorActionButtonStyle(kind: .filled))
             .disabled(saveDisabled)
@@ -864,7 +862,8 @@ struct VoicePreviewConfirmView: View {
         replayAfterPlayback = false
         stopPreview()
         busy = true
-        defer { busy = false }
+        discarding = true
+        defer { busy = false; discarding = false }
         // 실패해도 되돌아간다 — 초안은 서버가 정리하고, 여기 갇히는 게 더 나쁘다.
         try? await AlarmTalkAPI.shared.deleteVoiceDraft(id: draft.id, token: token)
         await voice.refresh(session: auth.session, force: true)
