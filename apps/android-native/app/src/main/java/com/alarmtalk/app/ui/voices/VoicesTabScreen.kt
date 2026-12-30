@@ -61,7 +61,7 @@ internal fun VoicesTabScreen(
                 }
                 item { panel() }
                 if (showBannerAd) {
-                    item(key = "banner_ad_voices") { com.alarmtalk.app.ads.ListEndBannerAd() }
+                    item(key = "banner_ad_voices") { com.alarmtalk.app.ads.ListEndBannerAd(com.alarmtalk.app.ads.BannerSlot.Voices) }
                 }
             }
         }

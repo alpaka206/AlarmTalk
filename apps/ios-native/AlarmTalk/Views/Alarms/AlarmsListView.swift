@@ -67,7 +67,7 @@ struct AlarmsListView: View {
                             VoicePreviewEntryCard(hasAnyAlarm: !visibleAlarms.isEmpty, onOpen: openVoices)
                         }
                         if !selectionMode {
-                            ListEndBannerAd()
+                            ListEndBannerAd(slot: .alarms)
                         }
                     }
                     .padding(.horizontal, 20)

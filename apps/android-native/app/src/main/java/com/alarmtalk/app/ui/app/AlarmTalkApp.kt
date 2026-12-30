@@ -1055,6 +1055,31 @@ internal fun AlarmTalkApp(
         }
     }
 
+    // 목록 끝 배너(스펙 ad-rewards §2-1) — 판정은 여기 한 곳이고, 두 탭(알람·목소리)이 이 값을 받는다.
+    val showBannerAd = com.alarmtalk.app.ads.BannerAdGate.shows(
+        serverEnabled = viewModel.bannerAdsEnabled,
+        configured = com.alarmtalk.app.ads.BannerAds.configured,
+        // ⚠ `subscriptionResponse != null` 로 보지 말 것 — 그 값은 디스크에서 되살린 지난 실행의 답일 수
+        //   있다(다른 기기에서 결제한 사람에게 광고가 뜬다, Codex CLI 리뷰 P2). 이번 실행의 서버 답만 센다.
+        //   plan 답도 함께 기다린다 — 판정기는 세션의 `plan` 을 구독 행보다 먼저 읽는데, 그 값도 지난 실행의
+        //   것일 수 있다(3차 리뷰). 받았던 알람의 승격이 보는 것과 같은 한 쌍이다(`serverAnswered`).
+        //   스토어(Play)에도 물어본 뒤다 — 결제하고 서버 검증 전에 앱을 닫았다 열면 서버는 아직 free 로 답한다(5차 리뷰).
+        subscriptionLoaded = viewModel.entitlementAnsweredThisRun,
+        // 판정은 뷰모델 것을 쓴다 — plan 답은 스냅샷(`storeSnapshotUserPlan`)에 실리고 세션의 `plan` 은 그대로일 수
+        //   있다(결제 전 조회가 `/auth/me` 보다 먼저 끝난 경우, 4차 리뷰). 손으로 조립하면 그 옛 값을 읽는다.
+        access = viewModel.paidVoiceAccess(),
+    )
+    // 배너의 앱 수준 수명 — 시작 직후 동의 갱신·SDK 초기화(구독 답과 나란히), 게이트가 열리면 두 자리 미리 받기, 닫히면 없애기.
+    // 결제한 것이 확실한 계정(지금 판정이 유료 — 디스크의 지난 답 포함)은 미리 데우지 않는다. 판정이 바뀌면 다시 본다.
+    // 앱의 약관 동의를 지난 뒤에만 데운다 — 배너가 그려질 수 있는 화면(본 화면)과 같은 조건이다.
+    com.alarmtalk.app.ads.BannerAdsLifecycle(
+        warmUp = authSession != null && viewModel.consentChecked && !viewModel.showConsentScreen &&
+            com.alarmtalk.app.ads.BannerAds.configured &&
+            viewModel.paidVoiceAccess() != com.alarmtalk.app.PaidVoiceAccess.Entitled,
+        gateOpen = showBannerAd,
+        accountId = authSession?.user?.id,
+    )
+
     Scaffold(
         // 알람을 켠 순간의 "N 후에 울려요."(§7) 하나만 여기 싣는다 — 하단바 바로 위, ＋ 버튼이 떠 있으면 그 위다(Material 의
         // 배치라 버튼을 가리지 않는다). **iOS 와 같은 캡슐**이고 아이콘이 없다(2026-11-09 오너, `RingInCapsule`).
@@ -1457,19 +1482,6 @@ internal fun AlarmTalkApp(
           ) {
               NativeTab.values().forEach { tab ->
                   composable(tab.route) {
-                      val showBannerAd = com.alarmtalk.app.ads.BannerAdGate.shows(
-                          serverEnabled = viewModel.bannerAdsEnabled,
-                          configured = com.alarmtalk.app.ads.BannerAds.configured,
-                          // ⚠ `subscriptionResponse != null` 로 보지 말 것 — 그 값은 디스크에서 되살린 지난 실행의 답일 수
-                          //   있다(다른 기기에서 결제한 사람에게 광고가 뜬다, Codex CLI 리뷰 P2). 이번 실행의 서버 답만 센다.
-                          //   plan 답도 함께 기다린다 — 판정기는 세션의 `plan` 을 구독 행보다 먼저 읽는데, 그 값도 지난 실행의
-                          //   것일 수 있다(3차 리뷰). 받았던 알람의 승격이 보는 것과 같은 한 쌍이다(`serverAnswered`).
-                          //   스토어(Play)에도 물어본 뒤다 — 결제하고 서버 검증 전에 앱을 닫았다 열면 서버는 아직 free 로 답한다(5차 리뷰).
-                          subscriptionLoaded = viewModel.entitlementAnsweredThisRun,
-                          // 판정은 뷰모델 것을 쓴다 — plan 답은 스냅샷(`storeSnapshotUserPlan`)에 실리고 세션의 `plan` 은 그대로일 수
-                          //   있다(결제 전 조회가 `/auth/me` 보다 먼저 끝난 경우, 4차 리뷰). 손으로 조립하면 그 옛 값을 읽는다.
-                          access = viewModel.paidVoiceAccess(),
-                      )
                       if (tab == NativeTab.Voices) {
                           // 목소리 탭은 패널을 라우트에서 바로 그린다 — 알람 목록 화면을 거치지 않는다(`VoicesTabScreen`).
                           VoicesTabScreen(

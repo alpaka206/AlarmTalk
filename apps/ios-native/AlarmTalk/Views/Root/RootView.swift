@@ -150,6 +150,13 @@ struct RootView: View {
         // ⚠ **입력창 밖을 누르면 입력이 끝난다**(2026-08-27 지시, 안드로이드와 같다).
         // 판정은 창에 단 UIKit 탭 인식기가 한다 — 이유는 `KeyboardDismissGesture` 주석에.
         .onAppear { KeyboardDismissGesture.shared.install() }
+        // 목록 끝 배너의 앱 수준 수명(스펙 ad-rewards §2-1) — 시작 직후 동의 갱신·SDK 시작(구독 답과 나란히), 게이트가 열리면 두
+        // 자리 미리 받기, 닫히거나 계정이 바뀌면 없애기. 로그아웃해도 이 뷰는 남으니 여기 단다(본 화면에 달면 떠날 때 못 치운다).
+        // 미리 데우기는 약관 동의를 지난 뒤에만 — 배너가 그려질 수 있는 본 화면과 같은 조건이다.
+        .modifier(BannerAdsLifecycle(
+            warmUpAllowed: auth.isAuthenticated && !auth.showConsentScreen
+                && (auth.consentStatusChecked || consentCachedDone)
+        ))
         .task(id: auth.session?.user.id) {
             refreshOnboardingCompletion()
         }

@@ -91,10 +91,29 @@
 - **동의 양식을 배너가 띄우지 않는다.** 목록을 보다가 양식이 튀어나오면 안 된다 — 동의 정보만 조용히 갱신하고 `canRequestAds`
   가 거짓이면(규정이 있는 지역에서 아직 고르지 않았다) 요청하지 않는다. 양식은 보상형 광고를 고른 순간과 동의 내역 화면의
   '광고 개인정보 설정' 이 띄운다(§4). iOS 는 ATT 를 묻지 않는다(§5).
+- **배너는 자리마다 한 장을 앱이 들고 있다**(2026-12-30 오너 "리스트 밑에 뜨는 광고가 늦게 뜬다"). 예전에는 목록의 마지막
+  항목이 그려질 때 비로소 동의 갱신 → SDK 초기화 → 요청을 차례로 했고, 탭을 옮기거나 스크롤로 항목이 사라지면 배너를 없앴다가
+  돌아올 때 처음부터 다시 받았다(그동안 높이 0 이라 안 보였다).
+  - **자리(알람 탭·목소리 탭)마다 한 번 만들어 들고 있는다.** 항목이 사라지면 부모에서 떼기만 하고, 다시 그려지면 같은 배너를
+    붙인다 — 이미 받은 광고가 곧바로 보인다. AdMob 자동 새로고침은 그대로 둔다.
+  - **폭은 처음 만든 폭을 쓰고, 자리가 그보다 좁아질 때만 새로 만든다**(넓으면 가운데에 놓는다). 폭이 조금 바뀔 때마다 다시
+    받으면 지연이 돌아온다.
+  - **게이트가 닫히면 모두 없앤다** — 결제·로그아웃·계정 전환·스위치 꺼짐. 다음 계정이 앞 계정의 배너를 물려받지 않는다.
+    안드로이드는 **화면(Activity)이 주인**이다 — 그 화면이 사라지면(회전·다크 모드 전환으로 다시 만들어짐) 그 화면의 배너를
+    없애고 새 화면에서 새로 받는다. Activity 컨텍스트로 만든 배너를 다음 화면이 물려받으면 사라진 화면을 붙잡는다.
+- **동의 갱신과 SDK 초기화는 앱 시작 직후에 미리 한다** — 구독 답을 기다리는 것과 **나란히**. 광고는 요청하지 않는다(게이트가 참이
+  된 뒤에만). 로그인해 약관 동의를 지났고 결제한 것이 확실하지 않은(지금 판정이 유료가 아닌) 계정만. 양식은 띄우지 않고(위 조용한
+  갱신), SDK 초기화는 `canRequestAds` 가 참일 때만이다(§4 '앱 측정은 동의 뒤'). 겹치면 하나만 돌고, '요청해도 된다' 를 받으면 그
+  실행 동안 저장된 동의만 읽는다.
+- **게이트가 참이 되는 순간 앱 수준에서 두 자리의 첫 요청을 시작한다** — 목록 항목이 그려지기를 기다리지 않는다(목소리 탭 배너도
+  미리). 폭은 화면 폭에서 목록 좌우 여백(20씩)을 뺀 근사값이고, 실제 자리가 더 좁으면 위 폭 규칙이 다시 만든다. 이미 목록이 먼저
+  만든 배너는 갈아 치우지 않는다. 게이트(이번 실행의 서버 답을 기다린다)는 그대로다.
 - **빌드 설정**: 안드로이드 `alarmTalkProdAdmobBannerAdUnitId`(dev 는 `alarmTalkDev…`, 기본값은 Google 시험용 배너), iOS
   `ADMOB_BANNER_AD_UNIT_ID`. 비면 배너만 없다(보상형은 그대로). iOS Release 는 시험용 ID 도 없는 것으로 본다(`AdMobConfig.resolve`).
-- 구현: 안드로이드 `ads/BannerAds.kt`(`ListEndBannerAd`) · `AlarmListScreen`(알람 탭)·`VoicesTabScreen`(목소리 탭), iOS `Ads/BannerAds.swift` · `AlarmsListView` ·
-  `VoiceProfileManagementPanel`. 회귀: `BannerAdGateTest`, `AdRewardGateTests`, `test/app-version.test.ts`.
+- 구현: 안드로이드 `ads/BannerAds.kt`(`ListEndBannerAd`·`BannerSlotHolder`·`BannerAds`·`BannerAdsLifecycle` ← `AlarmTalkApp`) ·
+  `AlarmListScreen`(알람 탭)·`VoicesTabScreen`(목소리 탭), iOS `Ads/BannerAds.swift`(같은 이름들, 수명은 `RootView` 의
+  `.modifier(BannerAdsLifecycle)`) · `AlarmsListView` · `VoiceProfileManagementPanel`. 회귀: `BannerAdGateTest`·`BannerSlotHolderTest`,
+  `AdRewardGateTests`(`BannerSlotHolderTests` 포함), `test/app-version.test.ts`.
 
 ## 3. 광고를 봤다는 사실은 **AdMob 서버가** 알려 준다 — 시청 승인 세션
 
@@ -392,9 +411,10 @@ AdMob 은 200 이 아니면 다시 부른다(공식 재전송은 짧다 — 1초
 | 광고 한 번의 순서 | — | `ads/RewardedAdFlow.kt` `watch` ← `AlarmEditorScreen.watchRewardedAd` | `Ads/RewardedAdFlow.swift` `watch` ← `AlarmEditorSheet.watchRewardedAd` |
 | 광고 불러오기·SSV 옵션(계정 PK·승인 id)·표시 | — | `ads/RewardedAds.kt` `load`·`show` | `Ads/RewardedAds.swift` `load`·`show` |
 | 광고 미리 받기(제안이 나올 자리에서, 양식 없이) | — | `ads/RewardedAds.kt` `preload` · `AlarmEditorScreen` `adOfferAhead` | `Ads/RewardedAds.swift` `preload` · `AlarmEditorSheet` 의 `.task(id: planAccess)` |
+| 목록 끝 배너 — 게이트·자리별 보관·폭 규칙·미리 받기·해제(§2-1) | `GET /api/app/version` 의 `banner_ads`(`lib/banner-ads.ts`) | `ads/BannerAds.kt` `BannerAdGate`·`BannerSlotHolder`·`BannerAds.prepare`·`prefetchAll`·`release`·`BannerAdsLifecycle`(← `AlarmTalkApp`)·`ListEndBannerAd` | `Ads/BannerAds.swift` `BannerAdGate`·`BannerSlotHolder`·`BannerAds`·`BannerAdsLifecycle`(← `RootView`)·`ListEndBannerAd`, 조용한 갱신 `RewardedAds.prepareForQuietAdRequest` |
 | 동의(UMP) 먼저·광고 개인정보 설정 | — | `RewardedAds.gatherConsent`·`privacyOptionsRequired` → `ConsentHistoryScreen` 의 '광고' 카드 | `RewardedAds.gatherConsent`·`privacyOptionsRequired` → `ConsentHistoryView.adsSection` |
 | 거절 코드의 문구 | `AD_REWARD_*`(shared `error-codes.ts`) | `network/ApiErrorMessages.kt` | `APIErrorMessages.swift` |
 | 쓰는 자리·되돌리기 | `routes/tts.ts` `reserveManualGeneration`, catch 의 `refundAdRewardCredit` | — | — |
 | 관리자 대조(읽기 전용) | `lib/admin/ad-rewards.ts`, `GET /admin/ad-rewards.json`·`/admin/users/:id/ad-rewards.json` | — | — |
 | 탈퇴 파기 | `lib/account-deletion.ts`(세션·콜백·적립) | — | — |
-| 회귀 테스트 | `test/ad-reward-sessions.test.ts`, `test/ad-rewards.test.ts`, `test/tts.test.ts` 「광고 보상」, `test/account-purge-residue.test.ts` | `AdRewardGateTest`, `RewardedAdFlowTest`, `GiftCodeRemovalTest`(게이트 기본 두 버튼) | `AdRewardGateTests`, `RewardedAdFlowTests` |
+| 회귀 테스트 | `test/ad-reward-sessions.test.ts`, `test/ad-rewards.test.ts`, `test/tts.test.ts` 「광고 보상」, `test/account-purge-residue.test.ts`, `test/app-version.test.ts` | `AdRewardGateTest`, `RewardedAdFlowTest`, `GiftCodeRemovalTest`(게이트 기본 두 버튼), `BannerAdGateTest`, `BannerSlotHolderTest` | `AdRewardGateTests`(`BannerSlotHolderTests` 포함), `RewardedAdFlowTests` |
