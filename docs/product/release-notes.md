@@ -24,6 +24,45 @@ node -e "const m=require('fs').readFileSync('docs/product/release-notes.md','utf
 
 ---
 
+## 1.4.5 (versionCode 45 / iOS 빌드 21)
+
+화면 동작 회차다(2026-12-30). 기다리는 버튼은 진행 중 잠기고 스피너와 진행 문구('저장 중' 등)를 보인다(`docs/spec/forms-and-buttons.md`).
+형식 오류는 칸을 떠날 때 처음 보인다. 보상형 광고는 제안이 나올 자리에서 미리 받아 두고, 목록 끝 배너는 자리마다 한 장을 들고 있으며
+동의·SDK 준비를 앱 시작 직후로 당겼다(`docs/spec/ad-rewards.md` §2-1·§3). 그 밖은 리렌더·중복 정리. 서버는 12/30 에 먼저 나갔다(#1078). 법무 문서 변경 없음.
+
+### Play (Android 45)
+
+### ko-KR
+
+```text
+• 저장·로그인처럼 기다려야 하는 버튼은 누르면 잠기고 '저장 중'처럼 진행 상황을 보여 줘요.
+• 입력 오류는 칸을 다 쓰고 다음으로 넘어갈 때 알려 줘요.
+• 목록 아래 광고와 '광고 보고 한 번 쓰기' 광고가 더 빨리 떠요.
+• 안정성을 높였어요.
+```
+
+### en-US
+
+```text
+• Buttons that take a moment, like Save and Log in, now lock and show progress such as "Saving".
+• Input errors appear when you move on from a field, not while you type.
+• Ads at the bottom of lists and "Watch an ad to use once" load faster.
+• Stability improvements.
+```
+
+### ja-JP
+
+```text
+• 保存やログインなど少し時間がかかるボタンは、押すとロックされ「保存中」のように進み具合を表示します。
+• 入力エラーは、入力欄から次へ移るときにお知らせします。
+• リスト下の広告と「広告を見て1回使う」の広告がより速く表示されます。
+• 安定性を改善しました。
+```
+
+### App Store (iOS 21)
+
+Play 와 같은 문안(ko · en-US · ja).
+
 ## 1.4.4 (versionCode 44 / iOS 빌드 20)
 
 안정성 회차다(2026-12-29). 안드로이드의 목소리 등록 동의 창을 다른 알림 창과 같은 모양으로 합쳤고(두 앱 모두 iOS 시스템 알럿 결),

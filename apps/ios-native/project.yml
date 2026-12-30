@@ -77,8 +77,9 @@ settings:
     # 빌드 18(1.4.2). 받기 화면 단축·직접 입력 예문·미리듣기 안내 카드·한도 안내의 '이용권 보기'. 서버 변경 없음.
     # 빌드 19(1.4.3). 알람이 울린 뒤 한 줄 질문·카드 행 구분선·내부 정리(Room 32, 의존성). 서버가 먼저 나간다(옛 앱 호환 삭제는 서버 쪽 일).
     # 빌드 20(1.4.4). 목소리 등록 동의 알럿 정리(안드로이드)·옛 호칭 저장값 읽기 삭제·안 쓰는 코드 정리. 서버 변경은 따로 나간다(DB 클라이언트 요청마다).
-    MARKETING_VERSION: "1.4.4"
-    CURRENT_PROJECT_VERSION: "20"
+    # 빌드 21(1.4.5). 기다리는 버튼의 잠금·스피너·진행 문구, 칸을 떠날 때 입력 검사, 보상형 광고 미리 받기, 목록 끝 배너 자리별 재사용·선준비, 감사 수정.
+    MARKETING_VERSION: "1.4.5"
+    CURRENT_PROJECT_VERSION: "21"
     # DEVELOPMENT_TEAM must be set per-developer via xcconfig or Xcode UI.
     # Leaving empty here so xcodegen does not hard-bake a team ID into the project.
     DEVELOPMENT_TEAM: "$(DEVELOPMENT_TEAM)"
