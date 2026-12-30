@@ -75,7 +75,7 @@ struct VoicesPanelView: View {
         case .management:
             EmptyView()
         case .clone:
-            VoiceCloneUploadFlow(route: $route)
+            VoiceCloneUploadFlow(recorder: voice.recorder, previewPlayer: voice.previewPlayer, route: $route)
         case .preview(let draftID):
             if let draft = voice.profiles.first(where: { $0.id == draftID }) ?? voice.pendingDraft {
                 VoicePreviewConfirmView(

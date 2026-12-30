@@ -1373,6 +1373,18 @@ describe('POST /tts/generate — edge cases', () => {
     expect(res.status).toBe(400);
     expect((await res.json()).error_code).toBe('VOICE_AND_TEXT_REQUIRED');
   });
+
+  it('깨진 JSON 이면 500 이 아니라 400', async () => {
+    const app = buildApp();
+    const res = await app.request(
+      new Request('http://localhost/tts/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"voice_profile_id":',
+      }),
+    );
+    expect(res.status).toBe(400);
+  });
 });
 
 /* ------------------------------------------------------------------ */

@@ -14,6 +14,7 @@ import type { Env } from '../types';
 import type { HolidayItem } from './holidays';
 import { dedupeByDateName, sortByDate } from './holidays';
 import { logStructured } from './logger';
+import { externalTimeout } from './external-fetch';
 
 const KASI_ENDPOINT =
   'http://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo';
@@ -120,7 +121,7 @@ export async function fetchKasiHolidays(env: Env, year: number): Promise<Holiday
         pageNo: String(pageNo),
         _type: 'json',
       });
-      const res = await fetch(`${KASI_ENDPOINT}?${params.toString()}`);
+      const res = await fetch(`${KASI_ENDPOINT}?${params.toString()}`, { signal: externalTimeout() });
       if (!res.ok) {
         logStructured('warn', { at: 'holidays.kasi.fetch', year, status: res.status });
         return null;

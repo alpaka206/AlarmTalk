@@ -415,6 +415,22 @@
   animation: fadeup 0.6s var(--ease-paper) both;
 }
 
+/* 첫 화면 제목·리드의 진입. motion 의 'rise'(opacity 0.45s · y 16px 0.6s, `components/motion/reveal.tsx`)를
+   CSS 로 옮긴 것이다 — JS 진입은 하이드레이션이 끝날 때까지 opacity 0 으로 묶여 있어, 정적 HTML 의 H1 이
+   스크립트를 다 받을 때까지 보이지 않았다. CSS 애니메이션은 첫 페인트와 함께 돈다. 순서는 `--rise-delay` 로 준다. */
+@keyframes rise-fade {
+  from { opacity: 0; }
+}
+@keyframes rise-lift {
+  from { transform: translateY(16px); }
+}
+.css-rise {
+  animation:
+    rise-fade 0.45s var(--ease-paper) both,
+    rise-lift 0.6s var(--ease-paper) both;
+  animation-delay: var(--rise-delay, 0s);
+}
+
 /* Accessibility dual-safety-net: a global reduced-motion reset that pairs with the
    JS-level useReducedMotion() gate inside the motion primitives. Final (visible)
    states are always preserved — only the movement is removed. */
@@ -431,6 +447,11 @@
   /* Restore the final visible state of every motion-revealed node from CSS alone,
      independent of JS/hydration timing (mirrors the <noscript> override). This is
      what guarantees reduced-motion users never see the baked opacity:0 initial. */
+  /* 지연(--rise-delay) 동안 opacity 0 으로 남지 않게 아예 끈다. */
+  .css-rise {
+    animation: none !important;
+  }
+
   [data-reveal] {
     opacity: 1 !important;
     transform: none !important;

@@ -30,7 +30,7 @@ export function fmtNum(n: number): string {
 }
 
 /** DB 시각 → Date. `2026-10-22 01:10:26` 처럼 시간대가 없는 값은 UTC 다(SQLite `datetime('now')`). */
-function parseDbTime(value: string | null | undefined): Date | null {
+export function parseDbTime(value: string | null | undefined): Date | null {
   if (!value) return null;
   const v = value.trim();
   const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(v) ? `${v.replace(' ', 'T')}Z` : v;

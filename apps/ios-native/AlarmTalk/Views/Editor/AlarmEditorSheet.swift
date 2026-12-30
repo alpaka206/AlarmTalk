@@ -17,7 +17,9 @@ struct AlarmEditorSheet: View {
     @EnvironmentObject var store: LocalAlarmStore
     @EnvironmentObject var alarmKit: AlarmKitViewModel
     @EnvironmentObject var voiceStudio: VoiceStudioViewModel
-    @EnvironmentObject var prefetcher: StockClipPrefetcher
+    /// 선다운로드는 목소리를 고르는 동작에서 깨우기만 한다 — 관측하지 않는다(받는 배치마다 편집기 전체가 다시 그려졌다).
+    @Environment(\.appActionObjects) private var actionObjects
+    var prefetcher: StockClipPrefetcher { AppActionObjects.require(actionObjects).stockClipPrefetcher }
     @EnvironmentObject var billing: BillingViewModel
     @EnvironmentObject var subscriptions: SubscriptionManager
 
@@ -66,6 +68,10 @@ struct AlarmEditorSheet: View {
 
     @State var draft: AlarmEditDraft = .newDefault()
     @State var didLoadInitial = false
+    /// 진입 갱신(목소리 목록)·스톡 카탈로그 읽기가 **끝까지** 돌았는가 — 하위 화면을 열었다 닫아 다시 나타날 때 또 돌지
+    /// 않게 한다. 끝나기 전에 화면이 사라져 취소됐으면 세우지 않는다 — 다시 나타날 때 마저 받는다.
+    @State var didFinishEntryRefresh = false
+    @State var didFinishStockClipLoad = false
     @State var validationAlert: ValidationAlertContent?
     @State var duplicateAlarmConfirm: DuplicateAlarmConfirmContent?
     @State var isWorking = false
@@ -578,16 +584,25 @@ struct AlarmEditorSheet: View {
             if freeVoiceTier || lastUsedVoiceID == nil || isSystemVoiceId(lastUsedVoiceID) {
                 selectDefaultVoiceProfileIfNeeded()
             }
-            // 진입 갱신이다 — 탭 진입·앞 편집기가 1분 안에 받아 둔 목록이 있으면 다시 받지
-            // 않는다(`refreshOnEntry`, 스펙 plan-gates §4). 예전에는 편집기를 열 때마다
-            // 목소리 목록을 새로 받았다.
-            Task {
-                await voiceStudio.refreshOnEntry(session: auth.session)
-                selectDefaultVoiceProfileIfNeeded()
-            }
-            // 스톡 클립 카탈로그는 refresh 와 독립적으로 1회 로드한다(테마 클립 선택에
-            // 쓴다). 실패는 비차단.
-            Task { await voiceStudio.loadStockClips(session: auth.session) }
+        }
+        // 진입 갱신이다 — 탭 진입·앞 편집기가 1분 안에 받아 둔 목록이 있으면 다시 받지
+        // 않는다(`refreshOnEntry`, 스펙 plan-gates §4). 예전에는 편집기를 열 때마다
+        // 목소리 목록을 새로 받았다.
+        // `onAppear` 안의 `Task {}` 가 아니라 `.task` 다 — 편집기를 닫으면 함께 취소된다(취소는 두 함수가 조용히 삼킨다).
+        // 위 `onAppear` 의 첫 상태 읽기(`loadInitialState`)가 먼저 끝난다 — `.task` 의 본문은 나타나는 처리 뒤에 돈다.
+        .task {
+            guard !didFinishEntryRefresh else { return }
+            await voiceStudio.refreshOnEntry(session: auth.session)
+            guard !Task.isCancelled else { return }
+            selectDefaultVoiceProfileIfNeeded()
+            didFinishEntryRefresh = true
+        }
+        // 스톡 클립 카탈로그는 refresh 와 독립적으로 1회 로드한다(테마 클립 선택에
+        // 쓴다). 실패는 비차단.
+        .task {
+            guard !didFinishStockClipLoad else { return }
+            await voiceStudio.loadStockClips(session: auth.session)
+            if !Task.isCancelled { didFinishStockClipLoad = true }
         }
         .alert(
             String(localized: "기본 목소리로 바꿀까요?"),
@@ -638,6 +653,16 @@ struct AlarmEditorSheet: View {
                 return
             }
             manualQuota = try? await AlarmTalkAPI.shared.manualQuota(token: token)
+            // 이번 달 기본분을 다 써서 광고 제안이 나올 자리면 광고를 **미리** 받아 둔다 — 안드로이드 `adOfferAhead` 짝.
+            if planAccess == .free, RewardedAds.shared.configured,
+               AdRewardGate.route(
+                   freeTier: true,
+                   baseRemaining: manualQuota?.remaining,
+                   adReward: manualQuota?.adReward,
+                   adsConfigured: true
+               ) == .offerAd {
+                RewardedAds.shared.preload()
+            }
         }
         // 아직 못 받은 목소리의 준비 창 — 시스템 시트가 아니라 편집기 위 **가운데 카드 다이얼로그**다(`ClipPreparationDialog`,
         // 안드로이드 편집기의 `Dialog` 와 같은 모양). ⚠ `.overlay { … }` 로 여기 풀어 쓰지 말 것 — 이 긴 사슬의 타입 검사가 시간
@@ -705,11 +730,11 @@ struct AlarmEditorSheet: View {
             // 안 뜨므로 아무 문구 UI 도 없는 상태가 된다.
             coerceFreeVoiceTierConstraints()
         }
-        .onChange(of: voiceStudio.weatherCountry) { _, _ in voiceStudio.preparedAlarm = nil }
-        .onChange(of: voiceStudio.weatherCity) { _, _ in voiceStudio.preparedAlarm = nil }
-        .onChange(of: voiceStudio.fortuneGender) { _, _ in voiceStudio.preparedAlarm = nil }
-        .onChange(of: voiceStudio.fortuneBirthDate) { _, _ in voiceStudio.preparedAlarm = nil }
-        .onChange(of: voiceStudio.fortuneBirthTime) { _, _ in voiceStudio.preparedAlarm = nil }
+        .onChange(of: voiceStudio.weatherCountry) { _, _ in voiceStudio.clearPreparedAlarm() }
+        .onChange(of: voiceStudio.weatherCity) { _, _ in voiceStudio.clearPreparedAlarm() }
+        .onChange(of: voiceStudio.fortuneGender) { _, _ in voiceStudio.clearPreparedAlarm() }
+        .onChange(of: voiceStudio.fortuneBirthDate) { _, _ in voiceStudio.clearPreparedAlarm() }
+        .onChange(of: voiceStudio.fortuneBirthTime) { _, _ in voiceStudio.clearPreparedAlarm() }
         // 시각이 바뀌면 랜덤 문구용으로 준비한 음원은 발화 시각이 어긋나 stale 이 되므로 무효화한다
         // (canReuseExistingTtsAudio 의 fireAt 검사와 짝). 단 고정 문구/스톡 클립은 시각과
         // 무관하므로 건드리지 않는다 — TimeWheelPicker 스크롤 중간값이 스톡 선택을 지우지
@@ -2407,7 +2432,7 @@ struct AlarmEditorSheet: View {
     func invalidatePreparedRandomClipOnTimeChange() {
         guard voiceStudio.randomPrompt else { return }
         guard selectedBucketDraft == nil else { return }
-        voiceStudio.preparedAlarm = nil
+        voiceStudio.clearPreparedAlarm()
     }
 
     /// 내 계정의 지역·사주 — 계정 설정을 이 기기에 받아 적은 **뒤의** 기기 값이다(`DynamicPromptPreferences.current`).
@@ -2659,20 +2684,15 @@ struct AlarmEditorSheet: View {
         // `alarmKit.schedule()` 안에도 확인이 있지만 그건 서버 호출이 끝난 뒤라,
         // 결국 저장되지 않을 알람 때문에 이번 달 목소리 생성 한도만 깎인다.
         // (편집기를 연 뒤 설정에 다녀와 권한을 끄면 진입 시 검사만으로는 못 막는다.)
-        alarmKit.refreshAuthorizationState()
-        if !alarmKit.alarmAuthorized {
-            await alarmKit.requestAuthorization()
-            alarmKit.refreshAuthorizationState()
-            guard alarmKit.alarmAuthorized else {
-                validationAlert = ValidationAlertContent(
-                    title: String(localized: "알람 권한이 필요해요"),
-                    message: alarmKit.permissionRecoveryNeeded
-                        ? AlarmKitViewModel.alarmRecoveryMessage
-                        : String(localized: "알람 권한을 허용해야 알람을 저장할 수 있어요. \(AlarmKitViewModel.alarmDeniedConsequence)")
-                )
-                recordSaveBlocked("alarm_permission_missing")
-                return
-            }
+        guard await alarmKit.ensureAuthorized() else {
+            validationAlert = ValidationAlertContent(
+                title: String(localized: "알람 권한이 필요해요"),
+                message: alarmKit.permissionRecoveryNeeded
+                    ? AlarmKitViewModel.alarmRecoveryMessage
+                    : String(localized: "알람 권한을 허용해야 알람을 저장할 수 있어요. \(AlarmKitViewModel.alarmDeniedConsequence)")
+            )
+            recordSaveBlocked("alarm_permission_missing")
+            return
         }
 
         if voiceModeBlocked && draft.playMode != .alarmOnly {

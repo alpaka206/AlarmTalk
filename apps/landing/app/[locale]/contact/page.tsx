@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ArrowUpRight } from "lucide-react";
 import { setRequestLocale } from "next-intl/server";
 import { useTranslations } from "next-intl";
@@ -5,7 +6,16 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/sections/site-footer";
 import { translatedPageMetadata } from "@/lib/page-metadata";
 
-export const generateMetadata = translatedPageMetadata("contact");
+const contactMetadata = translatedPageMetadata("contact");
+
+/**
+ * 문의 페이지는 스토어 지원 URL 로만 쓰는 페이지라 사이트맵에 넣지 않는다(`app/sitemap.ts`). 사이트맵에서 뺀 페이지를
+ * 색인 대상으로 두면 신호가 엇갈리므로 noindex 로 맞춘다. 링크는 따라가게 둔다(follow).
+ */
+export async function generateMetadata(props: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const metadata = await contactMetadata(props);
+  return { ...metadata, robots: { index: false, follow: true } };
+}
 
 export default async function ContactPage({
   params,

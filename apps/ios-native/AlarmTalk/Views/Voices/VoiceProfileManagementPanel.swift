@@ -176,15 +176,19 @@ struct VoiceProfileManagementPanel: View {
         .task(id: ownVoices.map(\.id).joined(separator: ",")) {
             await pollPrerenderStatuses()
         }
-        .task(id: "\(auth.session?.user.id ?? "-")|\(ownVoices.map(\.id).joined(separator: ","))") {
-            downloadProgress = [:]
-            while !Task.isCancelled, !ownVoices.isEmpty {
+        // 받기 진행 — 덜 받은 목소리가 있거나 선다운로드가 도는 동안만 2초마다 센다. 다 받았으면 멈추고, 다시 셀 일이 생기면
+        // 키가 바뀌어 다시 돈다: 받기가 시작·끝남(`isRunning`), 생성이 끝나 매니페스트가 바뀜(`stockClips`·생성 상태).
+        // 예전에는 다 받은 뒤에도 화면이 열려 있는 내내 2초마다 디스크를 세고 같은 값을 다시 넣어 목록을 다시 그렸다.
+        .task(id: downloadProgressTaskKey) {
+            while !Task.isCancelled {
                 var next: [String: (done: Int, total: Int)] = [:]
                 for profile in ownVoices {
                     next[profile.id] = await StockClipPrefetcher.progressOffMain(voiceProfileID: profile.id)
                 }
                 guard !Task.isCancelled else { return }
-                downloadProgress = next
+                if !Self.sameProgress(downloadProgress, next) { downloadProgress = next }
+                let allDownloaded = next.values.allSatisfy { $0.done >= $0.total }
+                if next.isEmpty || (allDownloaded && !stockClipPrefetcher.isRunning) { return }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
@@ -317,7 +321,7 @@ struct VoiceProfileManagementPanel: View {
         ) {
             ForEach(Array(visibleOwnVoices.enumerated()), id: \.element.id) { index, profile in
                 if index > 0 {
-                    Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.leading, 16)
+                    AlarmSettingDivider(leadingInset: 16)
                 }
                 if let progressText = progressText(for: profile) {
                     // 만드는 중·지우는 중에는 손대지 못하게 한다 — 그 사이 이름을 바꾸거나 지우면 서버 상태와 어긋난 요청이
@@ -431,17 +435,13 @@ struct VoiceProfileManagementPanel: View {
             }
             // 안드로이드 M3 `Button` + `wakerButtonColors()` 와 같은 알약 — 하늘색 바탕에 **남색 글자**(onPrimary), 높이 40, 좌우 24,
             // labelLarge. 잠기면 surfaceVariant/onSurfaceVariant(2026-11-22 — 그전에는 시스템 `.borderedProminent` 라 글자가 흰색이었다).
-            .buttonStyle(VoiceAddButtonStyle())
+            .buttonStyle(WakerPillButtonStyle())
             // ⚠ `.controlSize(.small)` 을 쓰지 말 것 — 높이가 28pt 안팎으로 떨어져
             // **최소 터치 타깃(44pt)을 밑돈다.** 섹션 헤더에 있다고 작게 만들 이유가
             // 없다. 이 버튼이 목소리를 만드는 **유일한 진입점**이다.
             //
-            // ⚠⚠ **`.buttonStyle` **뒤에** 걸어야 한다.** 앞에 두면 그 44 는 버튼이 아니라
-            // **라벨**에 걸리고, 스타일이 제 높이로 다시 그려서 아무 효과가 없다 —
-            // 그렇게 둔 채로 주석만 "44를 지킨다" 고 적혀 있었고 **실측은 31pt** 였다
-            // (2026-08-11, XCUITest `VoiceAddButtonUITests`). 지켜 준다고 적힌 보호 장치가
-            // 실제로는 아무것도 안 하고 있었다.
-            .frame(minHeight: 44)
+            // 44 는 스타일 안에서 건다(`WakerPillButtonStyle`) — 바깥 `.frame` 은 누르는 자리를 못 넓힌다. 예전에 그렇게 둔 채
+            // 주석만 "44를 지킨다" 고 적혀 있었고 **실측은 31pt** 였다(2026-08-11, XCUITest `VoiceAddButtonUITests`).
             // ⚠ **이번 달을 다 썼으면 버튼을 끈다** — 안드로이드
             // (`ui/voices/VoiceProfileManagementPanel.kt` 의 `enabled = !voiceProfileBusy
             // && !monthlyExhausted`)와 같다. 흐려도 '왜' 가 읽히는 건 **바로 옆에
@@ -498,7 +498,7 @@ struct VoiceProfileManagementPanel: View {
         VoiceSectionCard(title: String(localized: "voice.section.default", defaultValue: "기본 목소리"), trailing: defaultVoiceDownloadBadge) {
             ForEach(Array(systemVoices.enumerated()), id: \.element.id) { index, profile in
                 if index > 0 {
-                    Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.leading, 16)
+                    AlarmSettingDivider(leadingInset: 16)
                 }
                 // ⚠ **부가설명도 ⋮ 도 두지 않는다.** 섹션 이름이 이미 '기본 목소리' 라고
                 // 말하고, 이 행에는 관리할 게 없다(안드로이드 `VoiceProfileManagementPanel.kt:1403`).
@@ -571,6 +571,30 @@ struct VoiceProfileManagementPanel: View {
         }
     }
 
+    /// 받기 진행 루프(`downloadProgress`)를 다시 돌릴 때를 정하는 키 — 계정·목소리 목록·선다운로드가 도는가·매니페스트·생성 상태.
+    private var downloadProgressTaskKey: String {
+        let statuses = ownVoices.map { prerenderStatuses[$0.id]?.status ?? "-" }.joined(separator: ",")
+        return [
+            auth.session?.user.id ?? "-",
+            ownVoices.map(\.id).joined(separator: ","),
+            stockClipPrefetcher.isRunning ? "running" : "idle",
+            String(voice.stockClips.count),
+            statuses,
+        ].joined(separator: "|")
+    }
+
+    /// 두 진행 표가 같은가 — 튜플은 `Equatable` 이 아니라 손으로 견준다. 같으면 넣지 않는다(목록을 다시 그리지 않게).
+    static func sameProgress(
+        _ lhs: [String: (done: Int, total: Int)],
+        _ rhs: [String: (done: Int, total: Int)]
+    ) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        return lhs.allSatisfy { key, value in
+            guard let other = rhs[key] else { return false }
+            return value.done == other.done && value.total == other.total
+        }
+    }
+
     /// `.alert` 는 `item:` 형태가 없어 Bool 바인딩으로 감싼다.
     private var renameAlertBinding: Binding<Bool> {
         Binding(presenting: $editTarget)
@@ -591,22 +615,5 @@ enum VoiceRowMenuAction: String, Identifiable {
         case .rename: return String(localized: "이름 수정")
         case .delete: return String(localized: "삭제")
         }
-    }
-}
-
-/// 목소리 탭 '추가' 알약 — 안드로이드 `VoiceProfileManagementPanel` 의 M3 `Button`(`wakerButtonColors()`)과 같은 값.
-private struct VoiceAddButtonStyle: ButtonStyle {
-    @Environment(\.voiceAlarmTheme) private var theme
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(theme.typography.labelLarge)
-            .foregroundStyle(isEnabled ? theme.palette.onPrimary : theme.palette.onSurfaceVariant)
-            .padding(.horizontal, 24)
-            .frame(height: 40)
-            .background(Capsule().fill(isEnabled ? theme.palette.primary : theme.palette.surfaceVariant))
-            .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
     }
 }

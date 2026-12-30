@@ -403,7 +403,8 @@ internal fun VoiceProfileManagementPanel(
     // ⚠ 유료 안내 모달의 코드 입력(`onRegisterCode`)은 2026-10-14 에 지웠다 — 되살리지 말 것
     // (선물 코드 폐지, App Store 3.1.1 두 번째 반려 — `PlanGateDialog` 머리말).
     // 기본 목소리 무료 버킷 프리페치 진행(다운로드 n to 전체). null = 진행 중 아님.
-    voicePrefetchProgress: Pair<Int, Int>? = null,
+    // 값이 아니라 읽는 함수로 받는다 — 진행이 오를 때 헤더만 다시 그리고 패널 전체를 다시 부르지 않는다.
+    voicePrefetchProgress: () -> Pair<Int, Int>? = { null },
     // 유료 클론 사전렌더(R2 21클립) 상태 조회/재시도 — 목소리 탭 준비 표시가 폴링한다.
     onGetVoicePrerenderStatus: suspend (String) -> com.alarmtalk.app.network.VoicePrerenderStatusResponse =
         { com.alarmtalk.app.network.VoicePrerenderStatusResponse() },
@@ -667,30 +668,25 @@ internal fun VoiceProfileManagementPanel(
         com.alarmtalk.app.data.greetingStockClipFor(stockClips, voiceId, previewLanguage)
 
     // greeting 클립을 캐시에서 찾고, 없으면 내려받아 캐시한다(탭 재생·시트 프리페치 공용).
-    suspend fun ensureGreetingCached(clip: com.alarmtalk.app.network.StockClip): CachedAlarmAudio {
-        val cacheKey = "greeting_${clip.messageId}"
-        withContext(Dispatchers.IO) {
-            audioStore.getCachedAudio(cacheKey, clip.audioUrl)
-        }?.let { return it }
-        val response = onDownloadStockAudio(clip.messageId)
-        // base64 디코딩도 메인 스레드가 아닌 IO 디스패처에서 수행한다.
-        return withContext(Dispatchers.IO) { audioStore.cacheMessageAudio(response, clip.messageId, cacheKey) }
-    }
+    // 본문은 `AlarmAudioStore.ensureGreetingCached` 한 곳이다 — 편집기 미리듣기도 같은 파일을 쓴다.
+    suspend fun ensureGreetingCached(clip: com.alarmtalk.app.network.StockClip): CachedAlarmAudio =
+        audioStore.ensureGreetingCached(clip) { messageId -> onDownloadStockAudio(messageId) }
 
     // 기본 목소리 시트를 여는 순간 인사말 클립을 미리 받아 둔다 — 행 탭 시 지연 없이 재생되게.
     // 실패는 조용히 넘긴다(탭 시 재시도 경로가 그대로 있음).
     // 목록에 미리듣기 버튼이 상시 노출되므로 화면에 들어올 때 미리 받아 둔다
     // (예전에는 기본 목소리 시트를 열 때만 받았다).
-    fun prefetchGreetingPreviews() {
-        scope.launch {
-            systemVoices.forEach { profile ->
-                // 내장 인사말이 있는 보이스는 다운로드가 필요 없다.
-                if (com.alarmtalk.app.data.bundledSystemGreetingRes(profile.id, previewLanguage) != null) {
-                    return@forEach
-                }
-                val clip = greetingClipFor(profile.id) ?: return@forEach
-                runCatching { ensureGreetingCached(clip) }
+    // 부르는 쪽(아래 LaunchedEffect)의 코루틴에서 돈다 — 키가 바뀌어 효과가 다시 시작되면 앞 회차는 취소된다.
+    suspend fun prefetchGreetingPreviews() {
+        systemVoices.forEach { profile ->
+            // 내장 인사말이 있는 보이스는 다운로드가 필요 없다.
+            if (com.alarmtalk.app.data.bundledSystemGreetingRes(profile.id, previewLanguage) != null) {
+                return@forEach
             }
+            val clip = greetingClipFor(profile.id) ?: return@forEach
+            // 실패는 조용히 넘긴다(탭 시 재시도 경로가 있다). 취소만은 그대로 올린다.
+            runCatching { ensureGreetingCached(clip) }
+                .onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }
         }
     }
 
@@ -2050,7 +2046,7 @@ internal fun VoiceProfileManagementPanel(
         if (systemVoices.isNotEmpty()) {
             // 기본 목소리 받기 진행은 **헤더 옆**에 둔다(2026-09-17 지시, iOS 와 같은 자리).
             // 받는 동안 알람 설정이 막히므로(`AlarmTalkApp.whenAlarmVoiceReady`) 그 이유가 목록보다 먼저 보여야 한다.
-            val downloadProgress = voicePrefetchProgress
+            val downloadProgress = voicePrefetchProgress()
                 ?.takeIf { (done, total) -> total > 0 && done < total }
             VoiceCatalogSectionHeader(
                 title = stringResource(R.string.voices_system_voices_title),

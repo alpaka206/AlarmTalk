@@ -12,6 +12,7 @@ import { addDaysToDate } from '../weather-source';
 import type { Client } from '@libsql/client/web';
 import type { Env } from '../../types';
 import { logStructured } from '../logger';
+import { externalTimeout } from '../external-fetch';
 
 /** 화면에 그대로 보여도 되는 오류(바깥 응답 본문은 싣지 않는다). */
 export class AdRevenueError extends Error {
@@ -128,6 +129,7 @@ async function fetchAdRevenue(env: AdEnv, from: string, to: string, fetchImpl: t
   const publisher = adPublisherId(env);
   if (!publisher) throw new AdRevenueError('게시자 id 가 없어요');
   const tokenRes = await fetchImpl(TOKEN_URL, {
+    signal: externalTimeout(),
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -148,6 +150,7 @@ async function fetchAdRevenue(env: AdEnv, from: string, to: string, fetchImpl: t
   const access = ((await readJson(tokenRes, 'AdMob 인증')) as { access_token?: unknown } | null)?.access_token;
   if (typeof access !== 'string' || !access) throw new AdRevenueError('AdMob 인증 응답을 읽지 못했어요');
   const reportRes = await fetchImpl(REPORT_URL(publisher), {
+    signal: externalTimeout(),
     method: 'POST',
     headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json' },
     body: JSON.stringify({

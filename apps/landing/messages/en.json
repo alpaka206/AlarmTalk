@@ -67,7 +67,7 @@
       },
       {
         "q": "How many times can I type my own line?",
-        "a": "This counts new audio made from text you write. Free gets 3 a month with the default voices, and Plus gets 30 a month, including your registered voice. The limit is shared across your account and resets on the 1st of every month, Korea time (KST). Reusing audio that’s still on this phone doesn’t use a count, but getting it again from our server when it isn’t on this phone uses one, just like making new audio. If you make the audio and then cancel saving the alarm, that one still counts, and if making it fails, we give it back. After your 3 free ones, watching an ad to the end lets you make one more with a default voice (up to 10 from ads a month)."
+        "a": "This counts new audio made from text you write. Free gets 3 a month with the default voices, and Plus gets 30 a month, including your registered voice. The limit is shared across your account and resets on the 1st of every month, Korea time (KST). After your 3 free ones, watching an ad to the end lets you make one more with a default voice (up to 10 from ads a month)."
       },
       {
         "q": "Is there a free trial?",
@@ -132,6 +132,10 @@
       {
         "q": "Do my alarms move to a new phone?",
         "a": "AlarmTalk can’t transfer alarms to a new phone. Alarms and the recordings you make for them are stored only on the phone, not on our servers, so please make them again on the new one. If old alarms show up in the list, delete them and make new ones to be safe. When you sign in with the same account, your registered voice and plan carry over."
+      },
+      {
+        "q": "When does typing my own line use a count?",
+        "a": "Making new audio uses one, and so does getting audio again from our server when it isn’t on this phone. Reusing audio that’s still on this phone doesn’t use a count. If you make the audio and then cancel saving the alarm, that one still counts, and if making it fails, we give it back."
       }
     ]
   },

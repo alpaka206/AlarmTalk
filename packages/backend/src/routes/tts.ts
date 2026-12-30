@@ -144,21 +144,14 @@ async function findUsableVoiceProfile(
   // ⚠ 두 갈래 모두 행 전체(`*`)를 읽는다 — 목소리 높이(#128, `voicePitchFromRow`)·결(#122)처럼 합성에 쓰는
   //   새 컬럼을 배포 창에도 안전하게 넘긴다. 열을 골라 적지 말 것: 높이가 빠지면 주인이 고른 높이 대신 원래
   //   소리가 나간다(실패로 보이지도 않는다).
-  const owned = await db.execute({
-    sql: 'SELECT * FROM voice_profiles WHERE id = ? AND user_id IN (?, ?) AND deleted_at IS NULL',
+  // 내 목소리 또는 시스템 스톡 보이스(모든 사용자 — 무료 포함). id 는 하나라 두 조건을 한 번에 묻는다.
+  const found = await db.execute({
+    sql: `SELECT * FROM voice_profiles
+          WHERE id = ? AND deleted_at IS NULL AND (user_id IN (?, ?) OR COALESCE(is_system, 0) = 1)
+          LIMIT 1`,
     args: [voiceProfileId, userPk, userLoginId],
   });
-  if (owned.rows.length > 0) return owned.rows[0] as Record<string, unknown>;
-
-  // 시스템 스톡 보이스는 모든 사용자가 사용할 수 있다 (무료 플랜 포함).
-  const system = await db.execute({
-    sql: `SELECT * FROM voice_profiles
-          WHERE id = ? AND COALESCE(is_system, 0) = 1 AND deleted_at IS NULL
-          LIMIT 1`,
-    args: [voiceProfileId],
-  });
-  if (system.rows.length > 0) return system.rows[0] as Record<string, unknown>;
-  return null;
+  return (found.rows[0] as Record<string, unknown> | undefined) ?? null;
 }
 
 tts.post('/generate', async (c) => {
@@ -170,7 +163,7 @@ tts.post('/generate', async (c) => {
   const ownerIds = callerOwnerIds(c);
   const db = getDB(c.env);
 
-  const body = await c.req.json<{
+  type GenerateBody = {
     voice_profile_id: string;
     text?: string;
     category?: string;
@@ -183,7 +176,9 @@ tts.post('/generate', async (c) => {
     request_id?: string;
     draft_preview?: boolean;
     draftPreview?: boolean;
-  }>();
+  };
+  // 깨진 JSON 을 그대로 두면 `app.onError` 가 500 으로 내보내고 Sentry 로 올린다 — 형식 오류는 400 이다.
+  const body = (await c.req.json<GenerateBody>().catch(() => null)) ?? ({} as GenerateBody);
 
   if (!body.voice_profile_id) {
     return jsonError(c, 400, 'VOICE_AND_TEXT_REQUIRED', 'voice_profile_id and text are required');
@@ -244,10 +239,14 @@ tts.post('/generate', async (c) => {
   // ⚠ `SELECT *` 로 두지 말 것. 여기서 쓰는 건 `plan` 하나인데, users 행에는
   // `apple_refresh_token` 같은 **비밀값**과 JSON 덩어리(`dynamic_prompt_settings_json`)가 함께 있다. 알람 저장마다 도는 경로라 필요 없는 값을
   // 메모리에 올릴 이유가 없고, 특히 토큰은 쓰지도 않으면서 끌어오면 안 된다.
-  const user = await db.execute({
-    sql: `SELECT plan FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
-    args: ownerIds,
-  });
+  // 플랜과 목소리는 서로 기다릴 것이 없다 — 함께 읽고, 판정은 예전 순서(계정 → 목소리)대로 한다.
+  const [user, vp] = await Promise.all([
+    db.execute({
+      sql: `SELECT plan FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
+      args: ownerIds,
+    }),
+    findUsableVoiceProfile(db, userLoginId, userPk, body.voice_profile_id),
+  ]);
   if (user.rows.length === 0) {
     // 계정 행을 못 찾으면 막는다. 예전에는 `else if (resolvedUserPk)` 라 식별자
     // 미해결 시 사용량 체크를 건너뛰고 그대로 진행했다(fail-open).
@@ -262,7 +261,6 @@ tts.post('/generate', async (c) => {
   // 직접 입력 미터링 폴백용(구독을 못 찾을 때 페이월과 같은 출처인 users.plan 사용) — 페이월과 한도는 같은 값을 본다.
   const callerUserPlan = (user.rows[0]!.plan as string) ?? null;
 
-  const vp = await findUsableVoiceProfile(db, userLoginId, userPk, body.voice_profile_id);
   if (!vp) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }

@@ -73,19 +73,35 @@ object AlarmTalkApiClient {
             .build()
             .create(AlarmTalkApi::class.java)
 
-    /** [create] 가 쓰는 HTTP 클라이언트. 테스트가 시간 상한을 직접 본다. */
-    internal fun httpClient(
-        unauthorizedHandler: UnauthorizedHandler? = null,
-        appVersionCode: Int = 0,
-        callTimeoutSeconds: Long = 0L,
-    ): OkHttpClient {
-        val logging = HttpLoggingInterceptor().apply {
+    /**
+     * 모든 클라이언트가 나눠 쓰는 바탕 — 연결 풀·디스패처·스레드를 하나만 둔다. [create] 를 부를 때마다
+     * `OkHttpClient.Builder()` 로 새로 만들면 클라이언트마다 연결 풀과 스레드가 따로 생기고 연결을 다시 맺는다.
+     * 호출마다 다른 것(시간 상한·헤더·인증 콜백)은 [httpClient] 가 `newBuilder()` 로 얹는다.
+     */
+    private val baseHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val loggingInterceptor: HttpLoggingInterceptor by lazy {
+        HttpLoggingInterceptor().apply {
             level = if (BuildConfig.DEBUG) {
                 HttpLoggingInterceptor.Level.BASIC
             } else {
                 HttpLoggingInterceptor.Level.NONE
             }
         }
+    }
+
+    /** [create] 가 쓰는 HTTP 클라이언트. 테스트가 시간 상한을 직접 본다. */
+    internal fun httpClient(
+        unauthorizedHandler: UnauthorizedHandler? = null,
+        appVersionCode: Int = 0,
+        callTimeoutSeconds: Long = 0L,
+    ): OkHttpClient {
         // 모든 요청에 앱 버전/플랫폼을 실어 보내 백엔드가 버전별로 응답을 분기하거나
         // 로그·통계에 활용할 수 있게 한다. (구버전 앱 식별 → 강제/권장 업데이트 판단의 토대)
         val versionHeader = okhttp3.Interceptor { chain ->
@@ -119,14 +135,12 @@ object AlarmTalkApiClient {
             }
             response
         }
-        val builder = OkHttpClient.Builder()
-            .connectTimeout(60, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(60, TimeUnit.SECONDS)
+        // 바탕에는 인터셉터가 없다 — 순서(버전 헤더 → 동의 검사 → 로그)는 여기서 정한다.
+        val builder = baseHttpClient.newBuilder()
             .callTimeout(callTimeoutSeconds, TimeUnit.SECONDS)
             .addInterceptor(versionHeader)
             .addInterceptor(consentInterceptor)
-            .addInterceptor(logging)
+            .addInterceptor(loggingInterceptor)
         if (unauthorizedHandler != null) {
             builder.authenticator(UnauthorizedAuthenticator(unauthorizedHandler))
         }

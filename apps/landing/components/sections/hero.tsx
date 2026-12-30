@@ -1,8 +1,8 @@
 import { useTranslations } from "next-intl";
 import { StoreBadges } from "../store-badges";
 import { VoicePreview } from "../voice-preview";
-import { RevealGroup, RevealItem } from "../motion/reveal-group";
 import { CyclingWord } from "../motion/cycling-word";
+import { riseDelay } from "../motion/css-rise";
 
 /**
  * 히어로에는 제품 화면을 두지 않는다.
@@ -19,33 +19,35 @@ export function Hero() {
   return (
     <section className="relative">
       <div className="mx-auto flex max-w-site flex-col items-center px-5 pb-24 pt-20 text-center md:px-8 lg:pb-32 lg:pt-28">
-        <RevealGroup
-          className="flex flex-col items-center"
-          stagger={0.07}
-          delay={0.05}
-          trigger="mount"
-        >
-          <RevealItem as="h1" className="t-display max-w-4xl text-pretty text-text">
+        {/* 진입은 CSS 다(`components/motion/css-rise.ts`) — 제목과 리드가 정적 HTML 에서 바로 보이게. */}
+        <div className="flex flex-col items-center">
+          <h1
+            className="css-rise t-display max-w-4xl text-pretty text-text"
+            style={riseDelay(0)}
+          >
             {t.rich("headline", {
               who: () => <CyclingWord words={who} className="text-accent" />,
             })}
-          </RevealItem>
+          </h1>
 
-          <RevealItem as="p" className="t-lead mt-7 max-w-3xl text-balance text-text-body">
+          <p
+            className="css-rise t-lead mt-7 max-w-3xl text-balance text-text-body"
+            style={riseDelay(1)}
+          >
             {t("description")}
-          </RevealItem>
+          </p>
 
           {/* 소리가 곧 제품이다 — 설명을 다 읽기 전에 들을 수 있어야 한다. 스토어 배지보다
               위에 두는 이유: 듣고 나서 받는 순서가 자연스럽고, 안 듣고 받는 사람은 어차피
               배지를 찾아 내려온다. */}
-          <RevealItem as="div" className="mt-10 flex w-full justify-center">
+          <div className="css-rise mt-10 flex w-full justify-center" style={riseDelay(2)}>
             <VoicePreview />
-          </RevealItem>
+          </div>
 
-          <RevealItem as="div" className="mt-9">
+          <div className="css-rise mt-9" style={riseDelay(3)}>
             <StoreBadges />
-          </RevealItem>
-        </RevealGroup>
+          </div>
+        </div>
 
       </div>
     </section>

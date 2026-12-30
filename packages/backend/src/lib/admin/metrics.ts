@@ -7,7 +7,6 @@
  * 시각 칸은 형식이 섞여 있다(`users.created_at` 은 `2026-10-22 01:10:26`, `usage_events.occurred_at` 은
  * `2026-10-23T06:25:01.652Z`). 문자열로 비교하지 말고 `julianday()` 로 비교하고, 날짜는 한국 시각으로 자른다.
  */
-import { inPlaceholders } from '../caller-ids';
 import { kstMonth, kstWallClock } from '../kst';
 import type { Client } from '@libsql/client/web';
 import { GENERAL_REQUIRED_CONSENTS, latestConsentsFromRows, missingConsentTypesFrom } from '../consent';
@@ -295,51 +294,67 @@ export interface UserRow {
   reconsentNeeded: boolean;
 }
 
-/** 사용자 찾기 — 이메일·이름 일부 또는 계정 id. 비어 있으면 최근 가입 순. 최대 50명. */
-export async function searchUsers(db: Client, query: string): Promise<UserRow[]> {
+/**
+ * 사용자 찾기 — 이메일 일부 또는 계정 id. 비어 있으면 최근 가입 순. 최대 50명.
+ *
+ * 사람 목록과 그 사람들의 동의 기록을 **한 번의 묶음 읽기**로 가져온다 — 동의 쿼리는 id 목록 대신 같은 조건·순서·상한의
+ * 하위 쿼리로 사람을 고른다(같은 묶음이라 같은 시점의 같은 행이다).
+ *
+ * 최근 30일 울림은 `occurred_at` 을 **바인딩한 ISO 시각과 문자열로** 비교한다 — `julianday()` 로 감싸면 칸이 식이 되어
+ * `idx_usage_events_user_type_time` 의 시각 범위를 못 쓰고(사람·종류까지만) 그 사람의 울림 기록을 전부 훑는다. 문자열 비교가 맞는 근거: 수집 경로
+ * (`routes/events.ts`)가 2026-10-18 부터 모든 기록을 `toISOString()`(`2026-10-23T06:25:01.652Z`, 고정 폭·UTC)으로 바꿔
+ * 적는다. 그 전 기록은 30일 창 밖이라 섞이지 않는다. 위 머리말의 "문자열로 비교하지 말 것" 은 형식이 섞인 칸끼리의 이야기다.
+ */
+export async function searchUsers(db: Client, query: string, now: Date = new Date()): Promise<UserRow[]> {
   const q = query.trim().slice(0, 100);
   const where: string[] = [HUMAN('u.')];
-  const args: (string | number)[] = [];
+  const whereArgs: (string | number)[] = [];
   if (q) {
     // LIKE 패턴은 값으로만 만들고 와일드카드는 이스케이프한다(CLAUDE.md 규약).
     const pattern = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
     // 이름으로는 찾지 않는다 — 닉네임 칸이 없다(2026-10-29, 마이그레이션 #146).
     where.push(`(lower(u.email) LIKE lower(?) ESCAPE '\\' OR u.id = ?)`);
-    args.push(pattern, q);
+    whereArgs.push(pattern, q);
   }
-  args.push(50);
-  const res = await db.execute({
-    sql: `SELECT u.id, u.email, u.plan, u.created_at, u.deletion_status,
+  const LIMIT = 50;
+  const filter = `${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+          ORDER BY u.created_at DESC
+          LIMIT ?`;
+  const ringsSince = new Date(now.getTime() - 30 * 86_400_000).toISOString();
+  const [people, consents] = await db.batch(
+    [
+      {
+        sql: `SELECT u.id, u.email, u.plan, u.created_at, u.deletion_status,
                  (SELECT app_version FROM user_app_presence p WHERE p.user_id = u.id AND p.platform = 'android') AS android,
                  (SELECT app_version FROM user_app_presence p WHERE p.user_id = u.id AND p.platform = 'ios') AS ios,
                  (SELECT MAX(last_seen_at) FROM user_app_presence p WHERE p.user_id = u.id) AS last_seen,
                  (SELECT COUNT(*) FROM push_tokens t WHERE t.user_id = u.id) AS devices,
                  (SELECT COUNT(*) FROM usage_events e
                    WHERE e.user_id = u.id AND e.type IN ('alarm_rang', 'alarm_dismissed', 'alarm_snoozed')
-                     AND julianday(e.occurred_at) >= julianday('now') - 30) AS recent_rings
+                     AND e.occurred_at >= ?) AS recent_rings
           FROM users u
-          ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-          ORDER BY u.created_at DESC
-          LIMIT ?`,
-    args,
-  });
-  const ids = res.rows.map((x) => String(x.id));
-  const consentRows = new Map<string, Array<Record<string, unknown>>>();
-  if (ids.length > 0) {
-    const c = await db.execute({
-      sql: `SELECT user_id, consent_type, policy_version, agreed, created_at FROM user_consents
-            WHERE user_id IN (${inPlaceholders(ids)})
+          ${filter}`,
+        args: [ringsSince, ...whereArgs, LIMIT],
+      },
+      {
+        sql: `SELECT user_id, consent_type, policy_version, agreed, created_at FROM user_consents
+            WHERE user_id IN (SELECT u.id FROM users u
+          ${filter})
             ORDER BY user_id, created_at DESC, rowid DESC`,
-      args: ids,
-    });
-    for (const x of c.rows) {
-      const uid = String(x.user_id);
-      const list = consentRows.get(uid) ?? [];
-      list.push(x as Record<string, unknown>);
-      consentRows.set(uid, list);
-    }
+        args: [...whereArgs, LIMIT],
+      },
+    ],
+    'read',
+  );
+  const personRows = people?.rows ?? [];
+  const consentRows = new Map<string, Array<Record<string, unknown>>>();
+  for (const x of consents?.rows ?? []) {
+    const uid = String(x.user_id);
+    const list = consentRows.get(uid) ?? [];
+    list.push(x as Record<string, unknown>);
+    consentRows.set(uid, list);
   }
-  return res.rows.map((x) => {
+  return personRows.map((x) => {
     const id = String(x.id);
     const latest = latestConsentsFromRows(consentRows.get(id) ?? []);
     return {

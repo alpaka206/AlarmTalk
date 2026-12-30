@@ -319,19 +319,15 @@ struct AlarmsListView: View {
             FirstRunSignals.record("first_alarm_started", userID: auth.session?.user.id)
         }
         alarmKit.refreshAuthorizationState()
-        if !alarmKit.alarmAuthorized {
-            // 굳은 거부에서는 프롬프트가 뜨지 않는다 — 그냥 return 하면 버튼이 무반응이다.
-            if alarmKit.permissionRecoveryNeeded {
-                actionMessage = AlarmKitViewModel.alarmRecoveryMessage
-                openAppSettings()
-                return
-            }
-            await alarmKit.requestAuthorization()
-            alarmKit.refreshAuthorizationState()
-            guard alarmKit.alarmAuthorized else {
-                actionMessage = String(localized: "알람 권한을 허용해야 알람을 만들 수 있어요. \(AlarmKitViewModel.alarmDeniedConsequence)")
-                return
-            }
+        // 굳은 거부에서는 프롬프트가 뜨지 않는다 — 그냥 return 하면 버튼이 무반응이다.
+        if !alarmKit.alarmAuthorized, alarmKit.permissionRecoveryNeeded {
+            actionMessage = AlarmKitViewModel.alarmRecoveryMessage
+            openAppSettings()
+            return
+        }
+        guard await alarmKit.ensureAuthorized() else {
+            actionMessage = String(localized: "알람 권한을 허용해야 알람을 만들 수 있어요. \(AlarmKitViewModel.alarmDeniedConsequence)")
+            return
         }
         openEditor(.create())
     }
@@ -342,16 +338,11 @@ struct AlarmsListView: View {
             // 권한이 먼저다. 켠 다음에 확인하면 schedule 실패 뒤에도 `enabled=true` 가
             // 남아 **켜진 척하는 행**이 된다 — `markFailed` 는 state 만 바꾸고 enabled 는
             // 건드리지 않는다. iOS 는 그 알람이 정말 울리지 않으므로 최악의 실패다.
-            alarmKit.refreshAuthorizationState()
-            if !alarmKit.alarmAuthorized {
-                await alarmKit.requestAuthorization()
-                alarmKit.refreshAuthorizationState()
-                guard alarmKit.alarmAuthorized else {
-                    actionMessage = alarmKit.permissionRecoveryNeeded
-                        ? AlarmKitViewModel.alarmRecoveryMessage
-                        : String(localized: "알람 권한을 허용해야 알람을 켤 수 있어요. \(AlarmKitViewModel.alarmDeniedConsequence)")
-                    return
-                }
+            guard await alarmKit.ensureAuthorized() else {
+                actionMessage = alarmKit.permissionRecoveryNeeded
+                    ? AlarmKitViewModel.alarmRecoveryMessage
+                    : String(localized: "알람 권한을 허용해야 알람을 켤 수 있어요. \(AlarmKitViewModel.alarmDeniedConsequence)")
+                return
             }
             // ⚠ 공휴일 판정은 편집기와 같은 술어로 한다 — 기본값은 한국 고정 공휴일뿐이라, 공휴일 나라가 다른 사람
             // (지역의 나라)의 '공휴일에는 끄기' 알람이 남의 나라 공휴일을 건너뛰고 서버로 받은 임시공휴일은 못 본다

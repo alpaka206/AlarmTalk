@@ -33,6 +33,26 @@
       "permanent": true
     },
     {
+      "source": "/:locale(en|ja)/:page(privacy|terms)",
+      "destination": "/:page/",
+      "permanent": true
+    },
+    {
+      "source": "/:locale(en|ja)/:page(privacy|terms)/",
+      "destination": "/:page/",
+      "permanent": true
+    },
+    {
+      "source": "/:locale(en|ja)/guide/recorded-voice-alarm",
+      "destination": "/guide/recorded-voice-alarm/",
+      "permanent": true
+    },
+    {
+      "source": "/:locale(en|ja)/guide/recorded-voice-alarm/",
+      "destination": "/guide/recorded-voice-alarm/",
+      "permanent": true
+    },
+    {
       "source": "/ko",
       "destination": "/",
       "permanent": true

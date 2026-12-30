@@ -16,6 +16,10 @@ let userTokenEpoch = 0;
 const dbCalls: Array<{ sql: string; args: unknown[] }> = [];
 vi.mock('../src/lib/db', () => ({
   getDB: () => ({
+    batch(stmts: unknown[]) {
+      // 인증 미들웨어는 계정·동의를 한 번에 읽는다 — 문장마다 execute 로 돌린다.
+      return Promise.all(stmts.map((s) => (this as { execute: (q: unknown) => unknown }).execute(s)));
+    },
     execute: async (q: { sql: string; args?: unknown[] }) => {
       dbCalls.push({ sql: q.sql, args: q.args ?? [] });
       if (/UPDATE users\s+SET token_epoch = token_epoch \+ 1/i.test(q.sql)) {

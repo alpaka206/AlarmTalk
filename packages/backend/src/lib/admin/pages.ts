@@ -21,6 +21,7 @@ import {
   fmtNum,
   hbarList,
   page,
+  parseDbTime,
   sparkline,
 } from './ui';
 
@@ -505,14 +506,14 @@ export function renderUsers(nonce: string, query: string, users: UserRow[], nowM
   return page({ title: '사용자', active: 'users', nonce, body });
 }
 
-/** 지금 권한을 덮는 활성 구독(만료 전·보류 아님). */
+/** 지금 권한을 덮는 활성 구독(만료 전·보류 아님). 만료 시각을 읽지 못하면 권한으로 보지 않는다. */
 function liveSubscriptions(detail: UserDetail, now: Date): UserDetail['subscriptions'] {
-  return detail.subscriptions.filter(
-    (s) =>
-      s.status === 'active' &&
-      s.entitlementState === 'entitled' &&
-      (s.expiresAt == null || Date.parse(s.expiresAt.includes('T') ? s.expiresAt : `${s.expiresAt.replace(' ', 'T')}Z`) > now.getTime()),
-  );
+  return detail.subscriptions.filter((s) => {
+    if (s.status !== 'active' || s.entitlementState !== 'entitled') return false;
+    if (s.expiresAt == null) return true;
+    const expires = parseDbTime(s.expiresAt);
+    return expires != null && expires.getTime() > now.getTime();
+  });
 }
 
 /** 사용자 상세(읽기 전용) — 지금 권한이 어디서 오는가(`lib/admin/user-detail.ts`). */
@@ -536,7 +537,8 @@ export function renderUserDetail(nonce: string, detail: UserDetail, now: Date): 
     <div><dt>이번 달 직접 입력</dt><dd class="num">${detail.manualUsedThisMonth}회 사용</dd></div>
     <div><dt>목소리 삭제 예정</dt><dd>${detail.retentionDeleteAfter ? escapeHtml(fmtDateTime(detail.retentionDeleteAfter)) : '<span class="muted">없음</span>'}</dd></div>
   </dl>
-</section>`;
+</section>
+<p class="note reveal" style="--d:2"><a href="/admin/users/${encodeURIComponent(detail.id)}/ad-rewards.json">광고 보상 기록(JSON)</a>: 이 사람의 광고 승인·콜백·거래·잔액을 나란히 봐요(읽기 전용).</p>`;
   return page({ title: '사용자 상세', active: 'users', nonce, body });
 }
 
@@ -781,9 +783,14 @@ export function renderPush(
     }
   };
 
+  // 숫자 칸은 타자마다 세지 않고 멈춘 뒤 300ms 에 한 번 센다(타자마다 서버에 세기를 보냈다). 체크·라디오는 곧바로.
+  let recountTimer = 0;
   form.addEventListener('input', (e) => {
     syncCopy();
-    if (!['title', 'body', 'testEmail'].includes(e.target.name)) recount();
+    if (['title', 'body', 'testEmail'].includes(e.target.name)) return;
+    clearTimeout(recountTimer);
+    if (e.target.type === 'number') recountTimer = setTimeout(recount, 300);
+    else recount();
   });
   form.addEventListener('submit', (e) => e.preventDefault());
   syncCopy();

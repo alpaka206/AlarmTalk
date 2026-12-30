@@ -1,3 +1,4 @@
+import { externalTimeout } from './external-fetch';
 interface ExternalTokenPayload {
   sub: string;
   email?: string;
@@ -14,7 +15,7 @@ export async function verifyGoogleIdToken(
   idToken: string,
   expectedClientId: string,
 ): Promise<ExternalTokenPayload> {
-  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${idToken}`);
+  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`, { signal: externalTimeout() });
   if (!res.ok) throw new Error('Google token verification failed');
 
   const payload = (await res.json()) as ExternalTokenPayload & { exp: number | string };

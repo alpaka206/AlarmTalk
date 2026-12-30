@@ -9,12 +9,17 @@ struct MainTabsView: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var auth: AuthViewModel
-    @EnvironmentObject private var alarmKit: AlarmKitViewModel
-    @EnvironmentObject private var voiceStudio: VoiceStudioViewModel
-    @EnvironmentObject private var billing: BillingViewModel
     @EnvironmentObject private var store: LocalAlarmStore
-    @EnvironmentObject private var stockClipPrefetcher: StockClipPrefetcher
-    @EnvironmentObject private var subscriptions: SubscriptionManager
+    /// 아래 다섯은 본문에서 그리지 않고 **동작(갱신·관문·안내)에서만** 부른다 — 관측하지 않는다(`AppActionObjects`).
+    /// 예전에는 선다운로드의 배치마다, 이용권·목소리 갱신마다 탭 껍데기 전체가 다시 그려졌다.
+    /// ⚠ 본문에서 이 값을 읽게 되면 그 객체는 `@EnvironmentObject` 로 되돌릴 것 — 여기서 읽으면 바뀌어도 다시 그려지지 않는다.
+    @Environment(\.appActionObjects) private var actionObjects
+    private var objects: AppActionObjects { AppActionObjects.require(actionObjects) }
+    private var alarmKit: AlarmKitViewModel { objects.alarmKit }
+    private var voiceStudio: VoiceStudioViewModel { objects.voiceStudio }
+    private var billing: BillingViewModel { objects.billing }
+    private var stockClipPrefetcher: StockClipPrefetcher { objects.stockClipPrefetcher }
+    private var subscriptions: SubscriptionManager { objects.subscriptions }
 
     /// 기본 목소리를 다 받기 전에 알람 설정을 열려고 했다 — 그 이유를 말하는 알럿.
     @State private var voicesNotReadyProgress: (done: Int, total: Int)?
@@ -237,11 +242,7 @@ struct MainTabsView: View {
                     },
                     onRequestBilling: {
                         editorTarget = nil
-                        Task { @MainActor in
-                            // 편집기가 팝되는 애니메이션과 겹치지 않게 짧게 지연한다.
-                            try? await Task.sleep(nanoseconds: 300_000_000)
-                            billingPresented = true
-                        }
+                        presentBillingAfterTransition()
                     },
                     onSchedulingDidFinish: {
                         editorTarget = nil
@@ -322,12 +323,7 @@ struct MainTabsView: View {
             // Settings sheet dismiss animation 과 BillingPanel present 가 겹치지
             // 않도록 직접 라우팅은 짧게 지연한다.
             VoicesPanelView(
-                onRequestBilling: {
-                    Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 300_000_000)
-                        billingPresented = true
-                    }
-                },
+                onRequestBilling: { presentBillingAfterTransition() },
                 onCreateAlarmWithVoice: { voiceID in
                     // 알람 탭으로 옮긴 **뒤에** 만들기를 요청한다 — 목록은 요청 값이 바뀔 때만 반응하고(`onChange`), 같은
                     // 프레임에 바꾸면 새로 그려지는 목록이 그 변화를 못 본다. 만들기는 목록의 권한 확인을 그대로 탄다.
@@ -344,6 +340,14 @@ struct MainTabsView: View {
                 onOpenSettings: { settingsPresented = true },
                 onOpenBilling: { billingPresented = true }
             )
+        }
+    }
+
+    /// 이용권 화면을 **짧게 늦춰** 연다 — 앞 화면(편집기 팝·게이트 알럿)이 닫히는 애니메이션과 겹치지 않게.
+    private func presentBillingAfterTransition() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            billingPresented = true
         }
     }
 

@@ -12,7 +12,11 @@ vi.mock('../src/lib/jwt', () => ({
 // 미들웨어는 해석 실패 시 fail-closed(503) 하므로 테스트도 DB 를 모킹해야 한다.
 const mockDbExecute = vi.fn();
 vi.mock('../src/lib/db', () => ({
-  getDB: () => ({ execute: (...args: unknown[]) => mockDbExecute(...args) }),
+  getDB: () => ({
+    execute: (...args: unknown[]) => mockDbExecute(...args),
+    // 인증 미들웨어는 계정·동의를 한 번에 읽는다 — 문장마다 execute 로 돌린다.
+    batch: (stmts: unknown[]) => Promise.all(stmts.map((s) => mockDbExecute(s))),
+  }),
 }));
 
 import { authMiddleware } from '../src/middleware/auth';

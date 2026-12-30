@@ -5,16 +5,40 @@ import { routing } from "@/i18n/routing";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/sections/site-footer";
 import { StoreBadges } from "@/components/store-badges";
-import { indexedLocales, pageMetadata } from "@/lib/site";
+import {
+  OG_IMAGES,
+  ORGANIZATION,
+  SITE_URL,
+  indexedLocales,
+  koOnlyStaticParams,
+  localeUrl,
+  pageMetadata,
+} from "@/lib/site";
 
 const PAGE = "guide/recorded-voice-alarm";
+
+// 본문이 한국어뿐이라 ko 한 벌만 만든다. en·ja 주소는 vercel.json 이 ko 주소로 넘긴다.
+export const generateStaticParams = koOnlyStaticParams;
 const TITLE = "녹음한 목소리를 알람 소리로 쓰는 방법(갤럭시·아이폰)";
 const DESCRIPTION =
   "엄마 목소리, 내 목소리처럼 녹음한 소리로 알람을 맞추는 방법을 갤럭시·구글 시계·아이폰·알람톡으로 나눠 정리했어요. 녹음 길이와 미리 파일을 저장해야 하는지도 비교해요.";
 
 /**
+ * 글을 처음 낸 날·본문을 마지막으로 고친 날(git 기록 기준). 본문(제목·표·순서·질문)을 고치면 MODIFIED 를 그날로 올린다 —
+ * 구조화 데이터와 화면의 날짜가 같은 값을 쓴다. 코드만 바꾼 날에는 올리지 않는다.
+ */
+const PUBLISHED = "2026-12-24";
+const MODIFIED = "2026-12-24";
+
+/** 화면에 보이는 날짜(한국어 본문이라 한국어로만 적는다). */
+function koreanDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${y}년 ${m}월 ${d}일`;
+}
+
+/**
  * "내 목소리로 알람" 같은 방법을 묻는 검색에 답하는 안내 글(2026-12-24 검색 노출 진단 P3-7, 오너 승인).
- * 본문이 한국어뿐이라 en·ja 주소는 noindex 이고 사이트맵·hreflang 에서 빠진다(`KO_ONLY_PAGES`).
+ * 본문이 한국어뿐이라 en·ja 주소는 만들지 않고 ko 주소로 리디렉트하며, 사이트맵·hreflang 에서 빠진다(`KO_ONLY_PAGES`).
  * 다른 앱의 순서는 공식 안내가 말하는 만큼만 적고 링크를 단다 — 화면 이름은 기종·버전마다 달라 단계별로 베끼지 않는다.
  * 검색어만 바꾼 비슷한 글을 여러 개 만들지 않는다(구글이 스팸으로 본다).
  */
@@ -83,14 +107,47 @@ export default async function RecordedVoiceAlarmGuide({
   const { locale } = await params;
   setRequestLocale(locale);
 
+  // 본문이 한국어 한 벌이라 대표 주소는 언제나 ko 주소다(en·ja 주소는 그쪽으로 넘긴다 — vercel.json).
+  const articleLd = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: TITLE,
+    description: DESCRIPTION,
+    inLanguage: "ko",
+    datePublished: PUBLISHED,
+    dateModified: MODIFIED,
+    mainEntityOfPage: localeUrl(routing.defaultLocale, PAGE),
+    image: OG_IMAGES.map((image) => `${SITE_URL}${image.url}`),
+    author: { "@type": "Organization", name: ORGANIZATION.name, url: ORGANIZATION.url },
+    publisher: {
+      "@type": "Organization",
+      name: ORGANIZATION.name,
+      url: ORGANIZATION.url,
+      logo: { "@type": "ImageObject", url: ORGANIZATION.logo },
+    },
+  };
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleLd) }}
+      />
       <SiteHeader />
       <main id="main" className="relative">
         <article lang="ko" className="mx-auto max-w-3xl px-5 pb-24 pt-16 md:px-8 lg:pb-32 lg:pt-24">
           <h1 className="text-[34px] font-bold leading-[1.2] tracking-[-0.02em] text-text sm:text-[44px]">
             {TITLE}
           </h1>
+          <p className="mt-4 text-[14px] text-text-muted">
+            <time dateTime={PUBLISHED}>{koreanDate(PUBLISHED)}</time> 작성
+            {MODIFIED !== PUBLISHED && (
+              <>
+                {" · "}
+                <time dateTime={MODIFIED}>{koreanDate(MODIFIED)}</time> 수정
+              </>
+            )}
+          </p>
 
           <div className="mt-8 grid gap-3 rounded-3xl border border-line bg-surface p-6 text-[17px] leading-[1.7] text-text-body md:p-7">
             <p>

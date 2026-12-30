@@ -199,31 +199,71 @@ internal object RingFeedbackGate {
     fun shows(hasRung: Boolean, done: Boolean, hasAnyAlarm: Boolean): Boolean = hasRung && !done && hasAnyAlarm
 }
 
-/** 알람 목록 맨 위의 질문 카드 — 그릴지까지 스스로 정한다(부르는 쪽은 자리와 알람 유무만 준다). */
+/**
+ * 질문 카드의 상태 — 그릴지를 **목록이** 먼저 알아야 해서 카드 밖으로 올렸다. 카드가 스스로 아무것도 안 그리는 자리에
+ * 목록 항목을 넣어 두면 `spacedBy` 가 빈 항목 몫의 간격을 더해 목록 위가 벌어진다.
+ */
+@androidx.compose.runtime.Stable
+internal class RingFeedbackState(
+    private val store: com.alarmtalk.app.data.RingFeedbackStore,
+    val accountId: String?,
+) {
+    var done by mutableStateOf(store.isDone(accountId))
+        private set
+
+    // 답한 직후에는 같은 자리에서 고맙다고 말하고, 화면을 떠나면 사라진다.
+    var thanked by mutableStateOf(false)
+        private set
+
+    // ⚠ '울렸다' 는 울림 서비스가 디스크에 적는다 — Compose 가 지켜보지 않는 값이라 화면으로 돌아올 때 다시 읽는다
+    //   ([rememberRingFeedbackState] 의 재개 효과). 안 그러면 목록을 띄워 둔 채 첫 알람이 울린 사람은 탭을 오갈 때까지
+    //   질문을 못 본다.
+    var hasRung by mutableStateOf(store.hasRung())
+        private set
+
+    fun refreshHasRung() {
+        hasRung = store.hasRung()
+    }
+
+    fun asking(hasAnyAlarm: Boolean): Boolean =
+        RingFeedbackGate.shows(hasRung = hasRung, done = done, hasAnyAlarm = hasAnyAlarm)
+
+    /** 카드가 무엇이든 그리는가 — 묻는 중이거나, 방금 답해 고맙다고 말하는 중. */
+    fun visible(hasAnyAlarm: Boolean): Boolean = asking(hasAnyAlarm) || thanked
+
+    fun finish(thank: Boolean) {
+        store.markDone(accountId)
+        done = true
+        thanked = thank
+    }
+}
+
 @Composable
-internal fun RingFeedbackCard(accountId: String?, hasAnyAlarm: Boolean) {
+internal fun rememberRingFeedbackState(accountId: String?): RingFeedbackState {
     val context = LocalContext.current
     val store = remember { com.alarmtalk.app.data.RingFeedbackStore(context) }
-    var done by remember(accountId) { mutableStateOf(store.isDone(accountId)) }
-    // 답한 직후에는 같은 자리에서 고맙다고 말하고, 화면을 떠나면 사라진다.
-    var thanked by remember(accountId) { mutableStateOf(false) }
-    // ⚠ '울렸다' 는 울림 서비스가 디스크에 적는다 — Compose 가 지켜보지 않는 값이라 화면으로 돌아올 때 다시 읽는다.
-    //   안 그러면 목록을 띄워 둔 채 첫 알람이 울린 사람은 탭을 오갈 때까지 질문을 못 본다.
-    var hasRung by remember { mutableStateOf(store.hasRung()) }
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        hasRung = store.hasRung()
+    val state = remember(accountId) { RingFeedbackState(store, accountId) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(state) {
+        state.refreshHasRung()
         onPauseOrDispose {}
     }
-    val asking = RingFeedbackGate.shows(hasRung = hasRung, done = done, hasAnyAlarm = hasAnyAlarm)
+    return state
+}
+
+/** 알람 목록 맨 위의 질문 카드 — 그릴지는 부르는 쪽이 [RingFeedbackState.visible] 로 먼저 정한다. */
+@Composable
+internal fun RingFeedbackCard(state: RingFeedbackState, hasAnyAlarm: Boolean) {
+    val context = LocalContext.current
+    val accountId = state.accountId
+    val asking = state.asking(hasAnyAlarm)
+    val thanked = state.thanked
     if (!asking && !thanked) return
     LaunchedEffect(asking) {
         if (asking) com.alarmtalk.app.data.FirstRunSignals.record(context, "ring_feedback_offered", accountId)
     }
     val finish = { step: String, thank: Boolean ->
         com.alarmtalk.app.data.FirstRunSignals.record(context, step, accountId)
-        store.markDone(accountId)
-        done = true
-        thanked = thank
+        state.finish(thank)
     }
     Card(
         shape = WakerCardShape,

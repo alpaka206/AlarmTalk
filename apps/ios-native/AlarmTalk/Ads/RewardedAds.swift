@@ -32,6 +32,14 @@ final class RewardedAds: NSObject {
     private var earnedDuringShow = false
     /// 이번 표시가 실제로 뜰 때 한 번 부를 것(`show` 의 `onPresented`).
     private var presentedHandler: (@MainActor () -> Void)?
+    /// 미리 받아 둔(받는 중인) 광고 한 장 — 안드로이드 `RewardedAds.preloaded` 짝. 광고를 고른 뒤에 받기 시작하면 서버 승인·
+    /// 동의 확인·받기를 차례로 기다려 몇 초가 걸렸다(2026-12-30 오너). SSV 옵션은 표시 전이면 언제 실어도 되므로 받은 뒤에 싣는다.
+    /// (광고 객체는 Sendable 이 아니라 작업의 결과로 넘기지 않고 이 칸에 둔다 — 작업과 칸 모두 메인 액터에서만 만진다.)
+    private var preloadTask: Task<Void, Never>?
+    private var preloadedAd: RewardedAd?
+    private var preloadedAt = Date.distantPast
+    /// 받아 둔 광고는 1시간이 지나면 띄울 수 없다(AdMob) — 여유를 두고 50분에서 버린다.
+    private static let preloadMaxAge: TimeInterval = 50 * 60
 
     // MARK: 동의(UMP)
 
@@ -92,14 +100,46 @@ final class RewardedAds: NSObject {
 
     // MARK: 불러오기·표시
 
+    /// 광고 제안이 나올 자리일 때 부른다 — 동의 **양식은 띄우지 않는다**(조용히 갱신해 요청할 수 있을 때만 받는다). 이미 받았거나
+    /// 받는 중이면 아무것도 하지 않는다. 실패해도 `load` 가 처음부터 다시 받으니 잃는 것이 없다.
+    func preload() {
+        guard let config = AdMobConfig.current else { return }
+        if preloadTask != nil, Date().timeIntervalSince(preloadedAt) < Self.preloadMaxAge { return }
+        preloadedAt = Date()
+        preloadedAd = nil
+        preloadTask = Task { @MainActor in
+            guard await self.prepareForQuietAdRequest() else { return }
+            self.preloadedAd = try? await RewardedAd.load(with: config.rewardedAdUnitID, request: Request())
+        }
+    }
+
+    /// 받아 둔(받는 중인) 광고를 꺼낸다 — 한 장은 한 번만 쓴다. 못 받았거나 낡았으면 nil.
+    private func takePreloaded() async -> RewardedAd? {
+        guard let task = preloadTask else { return nil }
+        preloadTask = nil
+        guard Date().timeIntervalSince(preloadedAt) < Self.preloadMaxAge else {
+            task.cancel()
+            preloadedAd = nil
+            return nil
+        }
+        await task.value
+        defer { preloadedAd = nil }
+        return preloadedAd
+    }
+
     /// 동의를 거쳐 광고를 불러오고 SSV 옵션을 싣는다. 서버의 시작 승인은 이 **뒤**, [show] **앞**에 받는다.
     func load(ssvUserID: String, ssvCustomData: String) async -> AdLoadResult<RewardedAdHandle> {
         guard let config = AdMobConfig.current, !ssvUserID.isEmpty, !ssvCustomData.isEmpty else { return .failed }
         guard let presenter = Self.topViewController() else { return .failed }
-        guard await gatherConsent(from: presenter) else { return .consentUnavailable }
-        await ensureStarted()
         do {
-            let ad = try await RewardedAd.load(with: config.rewardedAdUnitID, request: Request())
+            let ad: RewardedAd
+            if let ready = await takePreloaded() {
+                ad = ready
+            } else {
+                guard await gatherConsent(from: presenter) else { return .consentUnavailable }
+                await ensureStarted()
+                ad = try await RewardedAd.load(with: config.rewardedAdUnitID, request: Request())
+            }
             let options = ServerSideVerificationOptions()
             options.userIdentifier = ssvUserID
             options.customRewardText = ssvCustomData

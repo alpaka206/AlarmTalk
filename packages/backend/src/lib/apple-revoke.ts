@@ -22,6 +22,7 @@ const APPLE_TOKEN_URL = 'https://appleid.apple.com/auth/token';
 const APPLE_REVOKE_URL = 'https://appleid.apple.com/auth/revoke';
 
 import { signEs256Jwt } from './jose';
+import { externalTimeout } from './external-fetch';
 
 interface AppleSignInSecretConfig {
   teamId: string;
@@ -94,6 +95,7 @@ export async function exchangeAppleAuthorizationCode(
 ): Promise<{ refreshToken: string | null }> {
   const clientSecret = await signAppleClientSecret(config);
   const res = await fetchImpl(APPLE_TOKEN_URL, {
+    signal: externalTimeout(),
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -123,6 +125,7 @@ export async function revokeAppleToken(
 ): Promise<void> {
   const clientSecret = await signAppleClientSecret(config);
   const res = await fetchImpl(APPLE_REVOKE_URL, {
+    signal: externalTimeout(),
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
