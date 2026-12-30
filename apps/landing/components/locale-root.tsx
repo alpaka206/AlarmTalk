@@ -43,6 +43,8 @@ export async function rootMetadata(locale: Locale): Promise<Metadata> {
     },
     twitter: { card: "summary_large_image", title, description, images: OG_IMAGES },
     robots: { index: true, follow: true },
+    // 네이버 서치어드바이저 소유 확인. HTML 파일 방식은 Vercel 이 `.html` 을 떼고 서빙해 확인 주소가 404 라 메타 태그로 한다.
+    verification: { other: { "naver-site-verification": "07925c79058171804cda3a2e94f3eb68244682c8" } },
   };
 }
 
