@@ -168,6 +168,10 @@ internal object RewardedAds {
         return info
     }
 
+    /** 저장된 동의만 읽어 광고를 요청해도 되는지 — 네트워크를 타지 않는다(이번 실행에 이미 갱신한 뒤에 쓴다, `BannerAds.prepare`). */
+    fun storedCanRequestAds(activity: Activity): Boolean =
+        UserMessagingPlatform.getConsentInformation(activity).canRequestAds()
+
     /**
      * 광고 개인정보 선택을 다시 열 자리가 필요한가 — 규정이 있는 지역에서 Google 이 요구한다. 동의 내역 화면이 이 값이
      * 참일 때만 '광고 개인정보 설정' 행을 그린다. 광고 단위가 없는 빌드는 광고를 요청하지 않으므로 거짓이다.

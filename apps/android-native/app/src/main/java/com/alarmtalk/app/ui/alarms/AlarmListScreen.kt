@@ -308,7 +308,7 @@ internal fun AlarmListScreen(
                 // 목록 **끝**의 배너 — 스위치·삭제 같은 행의 조작과 떨어져 있고, 목록이 길면 화면 밖이다. 고르는 중(선택
                 // 모드)에는 그리지 않는다 — 상단의 삭제를 누르려는 손이 광고를 건드리지 않게.
                 if (showBannerAd && alarmsLoaded && !selectionMode) {
-                    item(key = "banner_ad_alarms") { com.alarmtalk.app.ads.ListEndBannerAd() }
+                    item(key = "banner_ad_alarms") { com.alarmtalk.app.ads.ListEndBannerAd(com.alarmtalk.app.ads.BannerSlot.Alarms) }
                 }
             }
 

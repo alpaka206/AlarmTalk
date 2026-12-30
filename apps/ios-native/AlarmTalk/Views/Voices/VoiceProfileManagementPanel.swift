@@ -125,7 +125,7 @@ struct VoiceProfileManagementPanel: View {
                 systemVoicesSection
             }
             // 목록 끝의 배너 — 무료가 확인된 계정에만(`BannerAdGate`, 스펙 ad-rewards §2-1).
-            ListEndBannerAd()
+            ListEndBannerAd(slot: .voices)
         }
         // ⚠ **다른 화면이 남긴 문장을 이 탭에 띄우지 않는다**(2026-10-29 두 앱 비교). `statusMessage` 는 편집기도 쓴다 —
         //   직접 입력 알람을 저장하고 이 탭에 오면 "새 음성을 생성하고 로컬에 저장했어요." 가 맨 위에 남아 있었다. 안드로이드는
