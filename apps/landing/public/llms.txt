@@ -22,8 +22,8 @@ Android 8.0 이상, iOS 26 이상 iPhone 에서 쓸 수 있고 로그인이 필�
 
 ## 홈에서 바로 할 수 있는 것
 
-- **미리 들어보기**: 홈 첫 화면의 재생 버튼 하나로 기본 목소리(시우·미나·도현·애니)의
-  인사말을 차례로 들을 수 있다. 앱이 실제로 쓰는 클립 그대로다.
+- **미리 들어보기**: 홈 첫 화면의 플레이어에서 이전·재생·다음 버튼으로 기본 목소리(시우·미나·도현·애니)를
+  골라 인사말을 들을 수 있다. 화살표를 누르면 고른 목소리가 바로 재생된다. 앱이 실제로 쓰는 클립 그대로다.
 
 ## 무료로 되는 것
 
@@ -74,7 +74,8 @@ Android 8.0 이상, iOS 26 이상 iPhone 에서 쓸 수 있고 로그인이 필�
 | 무료 | 0원 | Free | 無料 |
 | 플러스 | 3,900원 | App Store $1.99 · Google Play $2.49 | App Store 300円 · Google Play 450円 |
 
-유료 이용권은 플러스 하나뿐이다. 연간 요금제는 없다. 코드를 입력해 유료 기능을 여는 방법은 없다. 실제 청구 금액은 나라별 통화로 스토어에 표시되며, 위 값은
+유료 이용권은 플러스 하나뿐이다. 연간 요금제는 없다. 앱에는 코드를 입력하는 칸이 없다. 제휴 혜택은 App Store·Google Play 의
+스토어 오퍼 코드로만 제공되고, 각 스토어에서 입력한다. 실제 청구 금액은 나라별 통화로 스토어에 표시되며, 위 값은
 2026년 12월 24일 두 스토어에 설정된 금액이다.
 
 ## 링크
@@ -84,6 +85,7 @@ Android 8.0 이상, iOS 26 이상 iPhone 에서 쓸 수 있고 로그인이 필�
 - App Store: https://apps.apple.com/app/id6799711245
 - 요금: https://alarm-talk.com/pricing/
 - 자주 묻는 질문: https://alarm-talk.com/faq/
+- 녹음한 목소리를 알람 소리로 쓰는 방법: https://alarm-talk.com/guide/recorded-voice-alarm/
 - 개인정보 처리방침: https://alarm-talk.com/privacy/
 - 이용약관: https://alarm-talk.com/terms/
 - 계정 삭제 안내: https://alarm-talk.com/account-deletion/

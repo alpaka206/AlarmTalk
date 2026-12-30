@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import { Reveal } from "../motion/reveal";
 import { RevealGroup, RevealItem } from "../motion/reveal-group";
+import { riseDelay } from "../motion/css-rise";
 import { StoreBadges } from "../store-badges";
 
 /**
@@ -20,9 +21,10 @@ export function Faq() {
   return (
     <section id="faq" className="relative">
       <div className="mx-auto max-w-site px-5 pb-24 pt-16 md:px-8 lg:pb-32 lg:pt-24">
-        <Reveal as="h1" className="t-display text-text">
+        {/* 페이지 제목은 CSS 진입이다(`components/motion/css-rise.ts`) — 정적 HTML 에서 바로 보이게. */}
+        <h1 className="css-rise t-display text-text" style={riseDelay(0)}>
           {t("headline")}
-        </Reveal>
+        </h1>
 
         <RevealGroup
           className="mt-12 divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface"

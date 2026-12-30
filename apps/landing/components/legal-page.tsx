@@ -4,11 +4,13 @@ import { LegalMarkdown } from '@/components/legal-markdown';
 import { SiteFooter } from '@/components/sections/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { type LegalDoc, readLegalDoc } from '@/lib/legal-docs';
-import { indexedLocales, localePath, languageAlternates } from '@/lib/site';
+import { hasLocale } from 'next-intl';
+import { routing } from '@/i18n/routing';
+import { indexedLocales, pageMetadata } from '@/lib/site';
 
 // 개인정보 처리방침·이용약관 페이지 공용. 두 페이지는 제목·설명·문서만 다르다.
-// ⚠ `pageMetadata` 를 쓰지 않는다 — 그쪽은 OG 태그를 더 싣는다. 법무 문서는 지금 머리말(제목·설명·canonical·hreflang·robots)
-//   그대로 둔다.
+// 메타데이터는 다른 하위 페이지와 같은 `pageMetadata` 로 만든다 — 예전에는 머리말만 싣고 OG 를 빠뜨려, 레이아웃의
+// 홈 OG(og:url = 홈 주소)를 그대로 물려받았다. 색인 여부(robots)만 이 문서가 덮는다.
 
 const LEGAL_TEXT: Record<LegalDoc, { title: string; description: string }> = {
   privacy: {
@@ -22,12 +24,9 @@ const LEGAL_TEXT: Record<LegalDoc, { title: string; description: string }> = {
 };
 
 export function legalPageMetadata(locale: string, doc: LegalDoc): Metadata {
+  if (!hasLocale(routing.locales, locale)) return {};
   return {
-    ...LEGAL_TEXT[doc],
-    alternates: {
-      canonical: localePath(locale, doc),
-      languages: languageAlternates(doc),
-    },
+    ...pageMetadata({ locale, page: doc, ...LEGAL_TEXT[doc] }),
     // 법무 문서 본문은 한국어로만 제공되므로 ko 로케일만 색인한다.
     robots: { index: indexedLocales(doc).includes(locale), follow: true },
   };

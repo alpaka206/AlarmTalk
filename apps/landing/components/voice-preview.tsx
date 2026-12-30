@@ -78,6 +78,8 @@ export function VoicePreview({ className }: { className?: string }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  /** 분석기 샘플을 받는 버퍼. 프레임마다 새로 만들지 않고 한 번 만든 것을 다시 쓴다(fftSize 가 바뀌면 다시 만든다). */
+  const sampleBufRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const barRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const capturedRef = useRef<number[]>([...REST_LEVELS]);
   const rafRef = useRef<number>(0);
@@ -152,7 +154,11 @@ export function VoicePreview({ className }: { className?: string }) {
     const analyser = analyserRef.current;
     let level: number;
     if (analyser) {
-      const buf = new Uint8Array(analyser.fftSize);
+      let buf = sampleBufRef.current;
+      if (!buf || buf.length !== analyser.fftSize) {
+        buf = new Uint8Array(analyser.fftSize);
+        sampleBufRef.current = buf;
+      }
       analyser.getByteTimeDomainData(buf);
       level = rmsLevel(buf);
     } else {
@@ -226,16 +232,17 @@ export function VoicePreview({ className }: { className?: string }) {
     [ensureAudio, locale, resetWave, stopLoop],
   );
 
-  // 재생 이벤트는 요소에 한 번만 건다(재생마다 걸면 핸들러가 쌓인다).
+  // 떠날 때 정리한다. 오디오 요소는 첫 재생에서 생기므로 마운트 시점이 아니라 **정리하는 순간의** ref 를 읽는다 —
+  // 마운트 때 읽어 두면 언제나 null 이라, 재생 중에 페이지를 떠나도 소리가 멈추지 않았다.
   useEffect(() => {
-    const audio = audioRef.current;
     return () => {
       stopLoop();
-      audio?.pause();
+      audioRef.current?.pause();
       ctxRef.current?.close().catch(() => undefined);
     };
   }, [stopLoop]);
 
+  // 재생 이벤트는 요소에 한 번만 건다(재생마다 걸면 핸들러가 쌓인다).
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;

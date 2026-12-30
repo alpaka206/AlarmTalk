@@ -1,5 +1,7 @@
 ﻿import { useLocale, useTranslations } from "next-intl";
+import NextLink from "next/link";
 import { Link } from "@/i18n/navigation";
+import { localePath } from "@/lib/site";
 import { BrandMark } from "../brand-mark";
 import { RevealGroup, RevealItem } from "../motion/reveal-group";
 
@@ -71,7 +73,7 @@ export function SiteFooter() {
                     {t("linkFaq")}
                   </Link>
                 </li>
-                {/* 안내 글은 한국어뿐이라 한국어 화면에서만 잇는다(en·ja 주소는 noindex). */}
+                {/* 안내 글은 한국어뿐이라 한국어 화면에서만 잇는다(라벨도 한국어다). */}
                 {locale === "ko" && (
                   <li>
                     <Link
@@ -88,22 +90,24 @@ export function SiteFooter() {
               <h2 className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
                 {t("legal")}
               </h2>
+              {/* 처리방침·약관은 한국어 한 벌뿐이라 어느 언어 화면에서든 ko 주소로 바로 잇는다(en·ja 주소는
+                  리디렉트 — `lib/site.ts` 의 KO_ONLY_PAGES). next-intl Link 는 현재 언어 접두사를 붙이므로 쓰지 않는다. */}
               <ul className="mt-4 space-y-2.5 text-[14px]">
                 <li>
-                  <Link
-                    href="/privacy"
+                  <NextLink
+                    href={localePath("ko", "privacy")}
                     className="whitespace-nowrap text-text-muted hover:text-text"
                   >
                     {t("linkPrivacy")}
-                  </Link>
+                  </NextLink>
                 </li>
                 <li>
-                  <Link
-                    href="/terms"
+                  <NextLink
+                    href={localePath("ko", "terms")}
                     className="whitespace-nowrap text-text-muted hover:text-text"
                   >
                     {t("linkTerms")}
-                  </Link>
+                  </NextLink>
                 </li>
                 <li>
                   <Link

@@ -17,6 +17,8 @@ import { SiteFooter } from "@/components/sections/site-footer";
 import { routing, type Locale } from "@/i18n/routing";
 import { APP_STORE_LIVE, BRAND_NAME, STORE_LINKS, localeUrl } from "@/lib/site";
 
+const FREE_OFFER_CURRENCY: Record<Locale, string> = { ko: "KRW", en: "USD", ja: "JPY" };
+
 export async function HomeContent({ locale }: { locale: string }) {
   const tMeta = await getTranslations({ locale, namespace: "meta" });
   const brandName = BRAND_NAME[locale as Locale];
@@ -31,7 +33,8 @@ export async function HomeContent({ locale }: { locale: string }) {
     operatingSystem: "Android, iOS",
     url: localeUrl(locale),
     inLanguage: locale,
-    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    // 무료 다운로드. 통화는 페이지 언어의 시장을 따른다(요금 페이지가 그 언어로 보여 주는 통화와 같다).
+    offers: { "@type": "Offer", price: "0", priceCurrency: FREE_OFFER_CURRENCY[locale as Locale] ?? "KRW" },
     downloadUrl: [
       STORE_LINKS.googlePlay,
       ...(APP_STORE_LIVE ? [STORE_LINKS.appStore] : []),
