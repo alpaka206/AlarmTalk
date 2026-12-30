@@ -12,6 +12,7 @@
  */
 import type { Env } from '../types';
 import { getGoogleAccessToken, parseServiceAccountJson } from './google-oauth';
+import { externalTimeout } from './external-fetch';
 
 /**
  * 최신 성공 주문의 실제 처리 시각. 구독 만료나 조회 시각으로 결제일을 추정하지 않는다.
@@ -31,6 +32,7 @@ export async function googlePaymentAnchor(
   const response = await fetch(
     `${playApiBase(packageName)}/orders/${encodeURIComponent(orderId)}`,
     {
+      signal: externalTimeout(),
       headers: { Authorization: `Bearer ${accessToken}` },
     },
   );
@@ -193,6 +195,7 @@ export function fetchPlaySubscriptionV2(
 ): Promise<Response> {
   const url = `${playApiBase(packageName)}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}${action}`;
   return fetch(url, {
+    signal: externalTimeout(),
     method: init?.method ?? 'GET',
     headers: {
       Authorization: `Bearer ${accessToken}`,

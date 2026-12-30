@@ -21,6 +21,7 @@ const SANDBOX_BASE = 'https://api.storekit-sandbox.itunes.apple.com/inApps/v1';
 const AUDIENCE = 'appstoreconnect-v1';
 
 import { base64UrlDecode, signEs256Jwt } from './jose';
+import { externalTimeout } from './external-fetch';
 
 export interface AppleStoreKitConfig {
   issuerId: string;
@@ -138,6 +139,7 @@ export async function fetchAppleTransaction(
   let authFailure: number | null = null;
   for (const base of [PRODUCTION_BASE, SANDBOX_BASE]) {
     const res = await fetchImpl(`${base}${path}`, {
+      signal: externalTimeout(),
       headers: { Authorization: `Bearer ${jwt}` },
     });
     if (res.status === 404) continue; // 다음 환경에서 다시 본다
@@ -231,6 +233,7 @@ export async function fetchAppleSubscriptionStatus(
   let authFailure: number | null = null;
   for (const base of [PRODUCTION_BASE, SANDBOX_BASE]) {
     const res = await fetchImpl(`${base}${path}`, {
+      signal: externalTimeout(),
       headers: { Authorization: `Bearer ${jwt}` },
     });
     if (res.status === 404) continue;

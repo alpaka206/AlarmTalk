@@ -21,6 +21,7 @@ import {
   googlePlanKeyFromProductId,
   selectAuthoritativeLineItem,
 } from '../lib/play-subscriptions';
+import { externalTimeout } from '../lib/external-fetch';
 
 // MARK: - POST /billing/google/confirm
 //
@@ -82,6 +83,7 @@ export async function acknowledgeGoogleSubscription(params: {
     }
     try {
       const ackRes = await fetch(ackUrl, {
+        signal: externalTimeout(),
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,

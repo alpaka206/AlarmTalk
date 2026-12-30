@@ -520,13 +520,12 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
       before: now.toISOString(),
     },
   ];
-  for (const prune of retentionPrunes) {
-    try {
-      await db.execute({ sql: prune.sql, args: [prune.before] });
-    } catch (err) {
-      captureCron(prune.at, err);
-    }
-  }
+  // 서로 다른 테이블이라 기다릴 순서가 없다 — 함께 보낸다. 하나가 실패해도 나머지는 지운다.
+  await Promise.all(
+    retentionPrunes.map((prune) =>
+      db.execute({ sql: prune.sql, args: [prune.before] }).catch((err) => captureCron(prune.at, err)),
+    ),
+  );
 
   // 구독 만료 / 결제일 도달 정리. 알람 푸시보다 먼저 처리해 plan 다운그레이드를 반영.
   // env 를 넘겨 만료 처리 전 Play 실상태 재조회(RTDN 유실 대비 reconciliation)를 켠다.

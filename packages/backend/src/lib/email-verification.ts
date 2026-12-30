@@ -2,6 +2,7 @@ import { sha256Hex } from './jose';
 import { normalizeEmail } from '@alarmtalk/shared';
 
 import type { Env } from '../types';
+import { externalTimeout } from './external-fetch';
 
 export const EMAIL_VERIFICATION_TTL_SECONDS = 10 * 60;
 export const EMAIL_VERIFICATION_MAX_ATTEMPTS = 5;
@@ -51,6 +52,7 @@ async function sendAuthEmail(
   }
 
   const res = await fetch('https://api.resend.com/emails', {
+    signal: externalTimeout(),
     method: 'POST',
     headers: {
       Authorization: `Bearer ${env.RESEND_API_KEY}`,

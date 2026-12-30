@@ -22,6 +22,7 @@ const PRODUCTION_HOST = 'https://api.push.apple.com';
 const SANDBOX_HOST = 'https://api.sandbox.push.apple.com';
 
 import { signEs256Jwt } from './jose';
+import { externalTimeout } from './external-fetch';
 
 export interface ApnsConfig {
   keyId: string;
@@ -181,6 +182,7 @@ export async function sendApnsNotifications(
         };
     try {
       const res = await fetchImpl(`${host}/3/device/${encodeURIComponent(message.token)}`, {
+        signal: externalTimeout(),
         method: 'POST',
         headers: {
           authorization: `bearer ${jwt}`,

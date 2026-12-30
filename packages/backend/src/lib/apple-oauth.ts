@@ -9,6 +9,7 @@
 // 플로우**(authorization code 교환, 토큰 폐기)에서만 쓴다 — 둘을 헷갈리지 말 것.
 // 그래서 이 파일은 유료 개발자 계정 없이도 단위 테스트가 가능하다.
 import { base64UrlDecode, sha256Hex } from './jose';
+import { externalTimeout } from './external-fetch';
 
 interface AppleTokenPayload {
   sub: string;
@@ -73,7 +74,7 @@ async function fetchAppleJwks(fetchImpl: typeof fetch, force = false): Promise<A
   }
   jwksRefreshAllowedAt = now + JWKS_REFRESH_COOLDOWN_MS;
   const request = (async () => {
-    const res = await fetchImpl(APPLE_JWKS_URL);
+    const res = await fetchImpl(APPLE_JWKS_URL, { signal: externalTimeout() });
     if (!res.ok) throw new Error('Apple JWKS fetch failed');
     const body = (await res.json()) as { keys?: AppleJwk[] };
     if (!body.keys || body.keys.length === 0) throw new Error('Apple JWKS is empty');
