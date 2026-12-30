@@ -28,6 +28,10 @@ final class RewardedAds: NSObject {
     var adUnitID: String { AdMobConfig.current?.rewardedAdUnitID ?? "" }
 
     private var started = false
+    /// 이번 실행에 조용한 갱신으로 '요청해도 된다' 를 받았는가(`prepareForQuietAdRequest`).
+    private var quietRequestAllowed = false
+    /// 돌고 있는 조용한 갱신 — 겹치면 이걸 기다린다.
+    private var quietPrepareTask: Task<Bool, Never>?
     private var showContinuation: CheckedContinuation<RewardedAdOutcome, Never>?
     private var earnedDuringShow = false
     /// 이번 표시가 실제로 뜰 때 한 번 부를 것(`show` 의 `onPresented`).
@@ -89,13 +93,30 @@ final class RewardedAds: NSObject {
         }
     }
 
-    /// 양식을 띄우지 않고 광고를 요청해도 되는지 — 배너용. 동의 정보만 갱신하고, 요청할 수 있으면 SDK 를 시작한다.
+    /// 양식을 띄우지 않고 광고를 요청해도 되는지 — 배너·보상형 미리 받기용. 동의 정보만 갱신하고, 요청할 수 있으면 SDK 를
+    /// 시작한다. 광고는 요청하지 않는다.
+    ///
+    /// - 앱 시작 직후(`BannerAdsLifecycle` — 구독 답을 기다리는 것과 나란히)와 광고 자리에서 부른다. 겹치면 하나만 돈다.
+    /// - '요청해도 된다' 를 한 번 받으면 이번 실행 동안 다시 갱신하지 않고 저장된 동의만 읽는다(안드로이드 `BannerAds.prepare`
+    ///   짝). '안 된다' 는 남겨 두지 않는다 — 다음 부름이 다시 갱신한다.
+    /// - SDK 시작(앱 측정 시작)은 `canRequestAds` 가 참일 때만이다 — Info.plist 의 `GADDelayAppMeasurementInit` 와 같은 약속.
     func prepareForQuietAdRequest() async -> Bool {
         guard configured else { return false }
-        await refreshConsentInfo()
-        guard ConsentInformation.shared.canRequestAds else { return false }
-        await ensureStarted()
-        return true
+        if quietRequestAllowed {
+            if ConsentInformation.shared.canRequestAds { return true }
+            quietRequestAllowed = false
+        }
+        if let running = quietPrepareTask { return await running.value }
+        let task = Task { @MainActor () -> Bool in
+            await self.refreshConsentInfo()
+            let allowed = ConsentInformation.shared.canRequestAds
+            if allowed { await self.ensureStarted() }
+            self.quietRequestAllowed = allowed
+            self.quietPrepareTask = nil
+            return allowed
+        }
+        quietPrepareTask = task
+        return await task.value
     }
 
     // MARK: 불러오기·표시

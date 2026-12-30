@@ -239,3 +239,74 @@ final class RewardedAdFlowTests: XCTestCase {
         XCTAssertEqual(result, .earned)
     }
 }
+
+/// 목록 끝 배너는 자리마다 한 장을 들고 있다가 다시 붙인다(스펙 ad-rewards §2-1) — 탭을 옮길 때마다 새로 만들면 처음부터 다시
+/// 받아 늦게 뜬다. 안드로이드 `BannerSlotHolderTest` 와 같은 표(주인 축은 안드로이드에만 있다).
+final class BannerSlotHolderTests: XCTestCase {
+    private final class FakeBanner {
+        let width: CGFloat
+        var destroyed = false
+        init(width: CGFloat) { self.width = width }
+    }
+
+    private var created: [FakeBanner] = []
+    private lazy var holder = BannerSlotHolder<FakeBanner>(
+        create: { [unowned self] _, width in
+            let banner = FakeBanner(width: width)
+            self.created.append(banner)
+            return banner
+        },
+        destroy: { $0.destroyed = true }
+    )
+
+    func test_sameSlotReturnsSameBanner() {
+        let first = holder.obtain(.alarms, width: 360)
+        XCTAssertTrue(first === holder.obtain(.alarms, width: 360))
+        XCTAssertEqual(created.count, 1)
+        XCTAssertFalse(first.destroyed)
+    }
+
+    func test_slotsAreHeldSeparately() {
+        let alarms = holder.obtain(.alarms, width: 360)
+        let voices = holder.obtain(.voices, width: 360)
+        XCTAssertFalse(alarms === voices)
+        XCTAssertTrue(alarms === holder.obtain(.alarms, width: 360))
+    }
+
+    func test_widerSlotKeepsBannerNarrowerSlotRecreates() {
+        let first = holder.obtain(.alarms, width: 360)
+        XCTAssertTrue(first === holder.obtain(.alarms, width: 400))
+        XCTAssertEqual(holder.width(of: .alarms), 360)
+
+        let narrower = holder.obtain(.alarms, width: 340)
+        XCTAssertFalse(first === narrower)
+        XCTAssertTrue(first.destroyed)
+        XCTAssertEqual(holder.width(of: .alarms), 340)
+    }
+
+    func test_prefetchDoesNotReplaceExistingBanner() {
+        let shown = holder.obtain(.alarms, width: 372)
+        holder.prefetch(.alarms, width: 370)
+        XCTAssertTrue(shown === holder.obtain(.alarms, width: 372))
+        XCTAssertFalse(shown.destroyed)
+        XCTAssertEqual(created.count, 1)
+    }
+
+    func test_listReusesPrefetchedBanner() {
+        holder.prefetch(.voices, width: 370)
+        let listed = holder.obtain(.voices, width: 372)
+        XCTAssertEqual(created.count, 1)
+        XCTAssertTrue(listed === created.first)
+    }
+
+    func test_releaseDestroysAllAndNextObtainCreates() {
+        let alarms = holder.obtain(.alarms, width: 360)
+        let voices = holder.obtain(.voices, width: 360)
+        XCTAssertTrue(holder.release())
+        XCTAssertTrue(alarms.destroyed)
+        XCTAssertTrue(voices.destroyed)
+        XCTAssertNil(holder.current(.alarms))
+        XCTAssertFalse(holder.release())
+        XCTAssertFalse(alarms === holder.obtain(.alarms, width: 360))
+    }
+}
