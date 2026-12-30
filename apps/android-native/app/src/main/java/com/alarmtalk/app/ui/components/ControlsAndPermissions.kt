@@ -40,6 +40,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -170,7 +172,18 @@ internal fun AlarmRow(
     val rowNotice = alarmRowNotice(alarm)
     val warningText = rowNotice?.let { stringResource(it.textResId) }
     // 스와이프 외에 접근성(TalkBack/지체장애) 대체 삭제 수단: 길게 눌러 메뉴 노출.
-    val deleteVisible = offsetX.value < -0.5f
+    // 드러남 여부·제자리 여부는 `derivedStateOf` 로 읽는다 — 이 두 판정은 값이 바뀔 때만 무효화한다.
+    // (아래 모서리 변형은 여전히 스와이프 매 프레임 위치를 읽는다 — 카드의 테두리·바탕·잘라내기가 한 모양을 써야 해서
+    //  `graphicsLayer` 로만 옮기면 테두리가 직각으로 남는다.)
+    val deleteVisible by remember(offsetX) { derivedStateOf { offsetX.value < -0.5f } }
+    val offsetAtRest by remember(offsetX) { derivedStateOf { offsetX.value == 0f } }
+    // 선택 모드에 들어가면 열어 둔 삭제를 닫는다 — 열린 채로 두면 선택 모드에서도 행 뒤의 삭제 버튼이 눌린다.
+    LaunchedEffect(selectionMode) {
+        if (selectionMode && !offsetAtRest) {
+            deleteRevealed = false
+            offsetX.animateTo(0f, settleSpec)
+        }
+    }
     // 우측 모서리는 드러난 정도에 비례해 22→0dp 로 연속 변형(불연속 형태 전환 방지).
     val revealFraction = (-offsetX.value / deleteWidthPx).coerceIn(0f, 1f)
     val endCornerRadius = 22.dp * (1f - revealFraction)
@@ -194,7 +207,7 @@ internal fun AlarmRow(
     val rowInteractionSource = remember { MutableInteractionSource() }
     val rowPressed by rowInteractionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (rowPressed && offsetX.value == 0f) 0.98f else 1f,
+        targetValue = if (rowPressed && offsetAtRest) 0.98f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "alarmRowPressScale",
     )
@@ -329,7 +342,7 @@ internal fun AlarmRow(
                         }
                         // 날짜 뒤에 '누구 목소리로 울리는지'를 붙인다 — 홈에서 알람을 구분하는
                         // 이 앱 고유의 정보라, 라벨 없는 리스트에서 구분자 역할도 겸한다.
-                        val dateLabel = nextFireDateLabel(context, nextFireMillis)
+                        val dateLabel = remember(nextFireMillis) { nextFireDateLabel(context, nextFireMillis) }
                         Text(
                             text = if (voiceName.isNullOrBlank()) {
                                 dateLabel

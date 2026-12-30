@@ -582,15 +582,24 @@ internal fun AlarmEditorScreen(
         return true
     }
 
+    // 테마 붙이기는 **마지막 한 번만** 산다. 목소리 A 의 테마를 받는 사이 목소리 B 를 고르면 A 쪽 일은 취소하고,
+    // 취소가 늦어도 묶기 직전에 목소리가 그대로인지 본다 — 안 그러면 늦게 끝난 A 가 `setBucketAudio` 로
+    // 목소리를 A 로 되돌린다.
+    var bucketBindJob by remember { mutableStateOf<Job?>(null) }
+
     fun selectBucket(bucket: String) {
         if (busy || voicePreview.uriPreviewPreparing) return
         val profileId = editor.voiceProfileId ?: return
-        scope.launch {
-            runCatching { bindStockBucketClips(bucket, profileId) }
-                .onFailure { error ->
-                    AlarmTalkLog.reportError("Failed to select free bucket in alarm editor bucket=$bucket", error)
-                    audioMessage = userFacingError(error, resources.getString(R.string.editor_error_stock_clip_select_failed))
-                }
+        bucketBindJob?.cancel()
+        bucketBindJob = scope.launch {
+            try {
+                bindStockBucketClips(bucket, profileId, applyIf = { editor.voiceProfileId == profileId })
+            } catch (error: kotlin.coroutines.cancellation.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AlarmTalkLog.reportError("Failed to select free bucket in alarm editor bucket=$bucket", error)
+                audioMessage = userFacingError(error, resources.getString(R.string.editor_error_stock_clip_select_failed))
+            }
         }
     }
 
@@ -967,8 +976,9 @@ internal fun AlarmEditorScreen(
                 //    서버에 남은 내 결과를 다시 받는 것도 한 번이라(2026-10-27) 다 썼으면 그것도 서버가 429
                 //    `MANUAL_TTS_QUOTA_EXCEEDED` 로 막고, 그 응답은 아래 생성 실패 갈래가 같은 알럿으로 말한다. 여기서는 화면
                 //    숫자만 새로 받아 둔다. 폰에 있는 결과(위 ① 로컬 확인)는 서버를 부르지 않아 세지 않는다.
+                // 화면 숫자는 표시용이라 생성을 기다리게 하지 않는다 — 따로 받아 둔다.
                 if (onLoadManualQuota != null) {
-                    runCatching { onLoadManualQuota() }.getOrNull()?.let { manualQuota = it }
+                    scope.launch { runCatching { onLoadManualQuota() }.getOrNull()?.let { manualQuota = it } }
                 }
                 // 진행 안내는 저장 버튼의 스피너(EditorActionButtons)가 맡는다 — 방금 누른
                 // 자리에서 도는 게 화면 위쪽 카드에 뜬 '준비하는 중이에요' 한 줄보다 직관적이고,
@@ -1012,6 +1022,27 @@ internal fun AlarmEditorScreen(
                         language = editor.activeVoiceLanguage(),
                         serverCacheKey = response.cacheKey,
                     )
+                    // 다음에 같은 문구를 넣으면 이 파일을 바로 찾을 수 있게 화살표를 남긴다.
+                    // 서버 표시 문구(response.text)도 함께 — 입력 원문과 다를 수 있다(아래).
+                    // 키는 편집기 상태를 읽으므로 여기(메인)서 정하고, 파일 쓰기는 아래 IO 블록에서 한다.
+                    val displayTextKey = ttsInputKey?.let { inputKey ->
+                        // **표시 문구로도 화살표를 남긴다.** 알람에 저장되는 건 입력 원문이 아니라
+                        // 서버 표시 문구이고(setGeneratedTtsAudio — 잠금화면 문구와 음성을 맞추려고),
+                        // '마지막에 쓴 직접 입력 문구' 로 기억되는 것도 그 값이다. 둘이 다르면 입력 원문 키만
+                        // 남길 때 다음 새 알람이 표시 문구로 열려 캐시를 빗나간다 — 재생성도 없고 한도도 안
+                        // 깎인다던 약속이 조용히 깨진다(Codex #685). 처음 이 갈래를 만든 이유는 번역이었는데,
+                        // 번역은 2026-12-06 에 없어졌다(서버가 친 글 그대로 읽는다). 그래도 둘은 여전히 갈릴 수
+                        // 있다 — 서버가 표시 문구를 다듬고(`deriveAlarmDisplayText` — 대괄호 지시를 벗긴다), 같은
+                        // 요청의 재시도는 저장된 문구를 돌려준다. 같은 값이면 굳이 두 번 쓰지 않는다.
+                        AlarmAudioStore.ttsInputKey(
+                            userId = reuseUserId!!,
+                            profileId = profileId,
+                            text = response.text,
+                            category = editor.activeVoiceCategory(),
+                            language = editor.activeVoiceLanguage(),
+                            listenerTitle = listenerTitleForSave,
+                        ).takeIf { it != inputKey }
+                    }
                     val cachedAudio = withContext(Dispatchers.IO) {
                         // base64 디코딩도 메인 스레드가 아닌 IO 디스패처에서 수행한다.
                         val audioBytes = Base64.decode(response.audioBase64, Base64.DEFAULT)
@@ -1021,30 +1052,9 @@ internal fun AlarmEditorScreen(
                             rawAudioUri = rawAudioUri,
                             cacheKey = cacheKey,
                             messageId = response.messageId,
-                        )
-                    }
-                    // 다음에 같은 문구를 넣으면 이 파일을 바로 찾을 수 있게 화살표를 남긴다.
-                    // 서버 표시 문구(response.text)도 함께 — 입력 원문과 다를 수 있다(아래).
-                    ttsInputKey?.let { inputKey ->
-                        audioStore.linkTtsInput(inputKey, cacheKey, response.text)
-                        // **표시 문구로도 화살표를 남긴다.** 알람에 저장되는 건 입력 원문이 아니라
-                        // 서버 표시 문구이고(setGeneratedTtsAudio — 잠금화면 문구와 음성을 맞추려고),
-                        // '마지막에 쓴 직접 입력 문구' 로 기억되는 것도 그 값이다. 둘이 다르면 입력 원문 키만
-                        // 남길 때 다음 새 알람이 표시 문구로 열려 캐시를 빗나간다 — 재생성도 없고 한도도 안
-                        // 깎인다던 약속이 조용히 깨진다(Codex #685). 처음 이 갈래를 만든 이유는 번역이었는데,
-                        // 번역은 2026-12-06 에 없어졌다(서버가 친 글 그대로 읽는다). 그래도 둘은 여전히 갈릴 수
-                        // 있다 — 서버가 표시 문구를 다듬고(`deriveAlarmDisplayText` — 대괄호 지시를 벗긴다), 같은
-                        // 요청의 재시도는 저장된 문구를 돌려준다. 같은 값이면 굳이 두 번 쓰지 않는다.
-                        val displayTextKey = AlarmAudioStore.ttsInputKey(
-                            userId = reuseUserId!!,
-                            profileId = profileId,
-                            text = response.text,
-                            category = editor.activeVoiceCategory(),
-                            language = editor.activeVoiceLanguage(),
-                            listenerTitle = listenerTitleForSave,
-                        )
-                        if (displayTextKey != inputKey) {
-                            audioStore.linkTtsInput(displayTextKey, cacheKey, response.text)
+                        ).also {
+                            ttsInputKey?.let { inputKey -> audioStore.linkTtsInput(inputKey, cacheKey, response.text) }
+                            displayTextKey?.let { key -> audioStore.linkTtsInput(key, cacheKey, response.text) }
                         }
                     }
                     if (editor.toDraft() != draftAtStart) {
@@ -1865,7 +1875,7 @@ internal fun AlarmEditorScreen(
                                 },
                                 onCreateVoiceProfileClick = onCreateVoiceProfile,
                                 usesStockClips = usesStockClips,
-                                onOpenRandomPromptSettings = ::openRandomPromptSettings,
+                                onOpenRandomPromptSettings = { openRandomPromptSettings() },
                                 onOpenVoiceOutputSettings = { settingsDetailPanel = "voice_output" },
                                 // 직접 녹음 → 목소리로 옮겼는데 문구가 비어 있으면 직전 선택을 잇는다
                                 // (알람 전용 → 목소리와 같은 규칙, `AlarmEditorState.selectTtsVoice`).
@@ -2217,13 +2227,7 @@ internal fun AlarmEditorScreen(
             },
             // 새로 만들어야 하는데 기본분·보상이 없는 저장(429)이 연 무료 게이트에만 — 광고를 볼 수 있을 때
             // (`AdRewardGate.route` 가 `OFFER_AD`).
-            rewardedAdAction = if (
-                gateReason == VoiceGateReason.PLAN_REQUIRED &&
-                manualGateFromLockedRow &&
-                !adRewardBusy &&
-                adRewardSessions != null &&
-                AdRewardGate.canOfferAd(freeVoiceTier, manualQuota?.adReward, RewardedAds.configured)
-            ) {
+            rewardedAdAction = if (offeringRewardedAd && !adRewardBusy) {
                 IosAlertAction(
                     label = stringResource(R.string.editor_ad_reward_watch),
                     onClick = {

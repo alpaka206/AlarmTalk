@@ -1823,16 +1823,13 @@ class AlarmRepository(
         // withTimeoutOrNull 은 이미 취소된 코루틴의 반환값을 버리고 null 을 준다.
         val outcome = withTimeoutOrNull(WEATHER_RESOLVE_TIMEOUT_MILLIS) {
             runCatching {
-                api.getPrerenderVariant(
-                    authorization = AlarmTalkApiClient.bearer(token),
-                    context = "wake_weather",
-                    country = draft.voiceWeatherCountry?.trim()?.takeIf { it.isNotBlank() },
-                    city = draft.voiceWeatherCity?.trim()?.takeIf { it.isNotBlank() },
-                    // 행은 옛 앱용 글자를 들고 있고 키는 그 글자에서 되짚는다(`weatherRegionFor`).
-                    region = weatherRegionFor(draft.voiceWeatherCountry, draft.voiceWeatherCity)?.key,
+                api.weatherVariantIndex(
+                    token = token,
+                    country = draft.voiceWeatherCountry?.trim().orEmpty(),
+                    city = draft.voiceWeatherCity?.trim().orEmpty(),
                     targetDate = targetDate,
                     timezone = zone.id,
-                ).variantIndex
+                )
             }
         }
         if (outcome == null) {
@@ -1875,15 +1872,13 @@ class AlarmRepository(
             val fireDateStartMillis = targetLocalDate.atStartOfDay(zone).toInstant().toEpochMilli()
             val fireDateEndMillis = targetLocalDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
             val index = runCatching {
-                api.getPrerenderVariant(
-                    authorization = AlarmTalkApiClient.bearer(token),
-                    context = "wake_weather",
-                    country = country.takeIf { it.isNotBlank() },
-                    city = city.takeIf { it.isNotBlank() },
-                    region = weatherRegionFor(country, city)?.key,
+                api.weatherVariantIndex(
+                    token = token,
+                    country = country,
+                    city = city,
                     targetDate = targetDate,
                     timezone = timezone,
-                ).variantIndex
+                )
             }.getOrElse { error ->
                 Log.w(TAG, "Failed to resolve weather variant", error)
                 null
@@ -2201,6 +2196,27 @@ internal fun weatherVariantNeedsRefresh(alarm: AlarmEntity, nowMillis: Long): Bo
 
 /** 준비창: 며칠 뒤 예보로 조건을 굳히면 엉뚱해지므로 곧 울릴 알람만 대상으로 삼는다. */
 private const val WEATHER_PREPARE_WINDOW_MILLIS = 48 * 60 * 60 * 1000L
+
+/**
+ * 날씨 조건 하나를 서버에 묻는다(`/tts/prerender-variant`) — 저장 전 해결([AlarmRepository.resolveWeatherVariantForDraft])과
+ * 주기 갱신([AlarmRepository.resolveDueCloneBucketVariants])이 같은 인자를 만든다. 국가·도시는 앞뒤 공백을 벗긴 값을 받고,
+ * 빈 값은 보내지 않는다. 행은 옛 앱용 글자를 들고 있고 지역 키는 그 글자에서 되짚는다(`weatherRegionFor`).
+ */
+private suspend fun AlarmTalkApi.weatherVariantIndex(
+    token: String,
+    country: String,
+    city: String,
+    targetDate: String,
+    timezone: String,
+): Int? = getPrerenderVariant(
+    authorization = AlarmTalkApiClient.bearer(token),
+    context = "wake_weather",
+    country = country.takeIf { it.isNotBlank() },
+    city = city.takeIf { it.isNotBlank() },
+    region = weatherRegionFor(country, city)?.key,
+    targetDate = targetDate,
+    timezone = timezone,
+).variantIndex
 
 /** 이 발사분의 조건으로 인정하는 범위 — 발사 24시간 이내에 받은 값. */
 private const val WEATHER_RESOLVE_VALID_WINDOW_MILLIS = 24 * 60 * 60 * 1000L

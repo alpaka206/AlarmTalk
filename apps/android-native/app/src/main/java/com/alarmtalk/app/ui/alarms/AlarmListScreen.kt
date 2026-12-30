@@ -133,12 +133,18 @@ internal fun AlarmListScreen(
     }
     // 목록에서 사라진 알람(삭제·동기화)은 선택에서도 빼 준다 — 안 그러면 '3개 선택'인데
     // 실제로는 2개만 지워진다.
-    val presentAlarmIds = sortedAlarms.map { it.id }.toSet()
-    if (selectionMode && !presentAlarmIds.containsAll(selectedAlarmIds)) {
-        selectedAlarmIds = selectedAlarmIds intersect presentAlarmIds
+    // 상태는 그리는 중에 바꾸지 않고 효과에서 고친다.
+    val presentAlarmIds = remember(sortedAlarms) { sortedAlarms.map { it.id }.toSet() }
+    LaunchedEffect(presentAlarmIds, selectionMode) {
+        if (selectionMode && !presentAlarmIds.containsAll(selectedAlarmIds)) {
+            selectedAlarmIds = selectedAlarmIds intersect presentAlarmIds
+        }
     }
     // 탭을 옮기면 선택을 유지할 이유가 없다(다른 탭엔 삭제 바가 없어 빠져나올 길이 없다).
-    if (selectedTab != NativeTab.Alarms && selectionMode) selectedAlarmIds = emptySet()
+    LaunchedEffect(selectedTab, selectionMode) {
+        if (selectedTab != NativeTab.Alarms && selectionMode) selectedAlarmIds = emptySet()
+    }
+    val ringFeedback = rememberRingFeedbackState(firstRunAccountId)
     BackHandler(enabled = selectionMode) { selectedAlarmIds = emptySet() }
     LaunchedEffect(selectionMode) { onAlarmSelectionModeChange(selectionMode) }
     // 화면을 떠날 때(탭 이동·로그아웃) FAB 가 숨은 채로 남지 않게 되돌린다.
@@ -252,8 +258,9 @@ internal fun AlarmListScreen(
                 // 권한 안내 배너는 없앴다(2026-11-16 오너) — 알람 권한이 모자라면 앱에 들어오기 전에 권한 게이트가 막는다
                 // (`AlarmTalkApp` 의 진입 게이트). 그래서 이 목록이 그려질 때는 셋이 다 있다.
                 // 알람이 울린 뒤 한 번 묻는 한 줄 질문 — 목록 맨 위(끝에 두면 못 본다). 고르는 중에는 그리지 않는다.
-                if (alarmsLoaded && !selectionMode) {
-                    item(key = "ring_feedback") { RingFeedbackCard(accountId = firstRunAccountId, hasAnyAlarm = hasAnyAlarm) }
+                // 카드가 아무것도 안 그릴 때는 항목을 넣지 않는다 — 빈 항목에도 `spacedBy` 간격이 붙어 목록 위가 벌어진다.
+                if (alarmsLoaded && !selectionMode && ringFeedback.visible(hasAnyAlarm)) {
+                    item(key = "ring_feedback") { RingFeedbackCard(state = ringFeedback, hasAnyAlarm = hasAnyAlarm) }
                 }
                 items(sortedAlarms, key = { it.id }) { alarm ->
                     // TTS 알람만 프로필 이름을 찾는다(녹음·파일 알람은 이름 없이 날짜만).

@@ -37,6 +37,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
@@ -707,17 +708,23 @@ internal fun AlarmTalkApp(
     }
 
     // 선다운로드 워커의 진행(받는 중일 때만). 목소리 탭 '기본 목소리' 헤더 옆에 뜬다.
-    val backgroundPrefetchInfo by com.alarmtalk.app.sync.StockClipPrefetchWorker
-        .observe(context)
-        .collectAsState(initial = null)
-    val backgroundPrefetchProgress = backgroundPrefetchInfo
-        ?.takeIf { it.state == androidx.work.WorkInfo.State.RUNNING }
-        ?.progress
-        ?.let {
-            it.getInt(com.alarmtalk.app.sync.StockClipPrefetchWorker.KEY_DONE, 0) to
-                it.getInt(com.alarmtalk.app.sync.StockClipPrefetchWorker.KEY_TOTAL, 0)
+    // ⚠ `observe()` 는 부를 때마다 새 Flow 다 — `remember` 없이 두면 다시 그릴 때마다 구독을 새로 시작한다.
+    // 값은 State 로 들고 있다가 **쓰는 자리에서** 읽는다 — 진행이 오를 때마다 앱 전체를 다시 그리지 않는다.
+    val backgroundPrefetchInfoState = remember(context) {
+        com.alarmtalk.app.sync.StockClipPrefetchWorker.observe(context)
+    }.collectAsState(initial = null)
+    val backgroundPrefetchProgressState = remember(backgroundPrefetchInfoState) {
+        derivedStateOf {
+            backgroundPrefetchInfoState.value
+                ?.takeIf { it.state == androidx.work.WorkInfo.State.RUNNING }
+                ?.progress
+                ?.let {
+                    it.getInt(com.alarmtalk.app.sync.StockClipPrefetchWorker.KEY_DONE, 0) to
+                        it.getInt(com.alarmtalk.app.sync.StockClipPrefetchWorker.KEY_TOTAL, 0)
+                }
+                ?.takeIf { (done, total) -> total > 0 && done < total }
         }
-        ?.takeIf { (done, total) -> total > 0 && done < total }
+    }
 
     // 교체 차단 화면의 퍼센트. 워커가 진행을 안 내보내는 동안에도 값이 보이게 캐시를 센다.
     // 파일 검사라 값싸고, 차단 화면이 떠 있는 동안에만 돈다.
@@ -1253,7 +1260,7 @@ internal fun AlarmTalkApp(
               working = stockReplacementWorking,
               onRetry = { com.alarmtalk.app.sync.StockClipPrefetchWorker.enqueue(context) },
               // 워커 진행이 있으면 그걸, 없으면(막 시작·재시도 대기) 캐시를 세어 보여 준다.
-              progress = backgroundPrefetchProgress ?: stockReplacementProgress,
+              progress = backgroundPrefetchProgressState.value ?: stockReplacementProgress,
           )
           return@Scaffold
       }
@@ -1262,9 +1269,8 @@ internal fun AlarmTalkApp(
           // 다운로드는 WorkManager 가 하므로 화면은 진행 상황만 구독한다 — 나가도 이어진다.
           // observe() 가 유니크 작업 이력에서 '지금 볼 것' 하나를 이미 골라 준다
           // (재시도가 도는 동안 끝난 옛 FAILED 를 붙잡지 않도록).
-          val prefetchInfo by com.alarmtalk.app.sync.StockClipPrefetchWorker
-              .observe(context)
-              .collectAsState(initial = null)
+          // 위 `backgroundPrefetchInfoState` 와 같은 구독이다 — 두 번 구독하지 않는다.
+          val prefetchInfo = backgroundPrefetchInfoState.value
           val prefetchDone = prefetchInfo?.progress
               ?.getInt(com.alarmtalk.app.sync.StockClipPrefetchWorker.KEY_DONE, 0) ?: 0
           val prefetchTotal = prefetchInfo?.progress
@@ -1458,8 +1464,7 @@ internal fun AlarmTalkApp(
                           //   plan 답도 함께 기다린다 — 판정기는 세션의 `plan` 을 구독 행보다 먼저 읽는데, 그 값도 지난 실행의
                           //   것일 수 있다(3차 리뷰). 받았던 알람의 승격이 보는 것과 같은 한 쌍이다(`serverAnswered`).
                           //   스토어(Play)에도 물어본 뒤다 — 결제하고 서버 검증 전에 앱을 닫았다 열면 서버는 아직 free 로 답한다(5차 리뷰).
-                          subscriptionLoaded = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun &&
-                              viewModel.storeEntitlementChecked && !viewModel.purchaseStartedThisRun,
+                          subscriptionLoaded = viewModel.entitlementAnsweredThisRun,
                           // 판정은 뷰모델 것을 쓴다 — plan 답은 스냅샷(`storeSnapshotUserPlan`)에 실리고 세션의 `plan` 은 그대로일 수
                           //   있다(결제 전 조회가 `/auth/me` 보다 먼저 끝난 경우, 4차 리뷰). 손으로 조립하면 그 옛 값을 읽는다.
                           access = viewModel.paidVoiceAccess(),
@@ -1506,7 +1511,7 @@ internal fun AlarmTalkApp(
                                   voiceDraftQuota = viewModel.voiceDraftQuota,
                                   // 워커(온보딩·앱 시작의 선다운로드)가 받는 중이면 그 진행을 먼저 보여 준다.
                                   // '백그라운드에서 계속' 으로 받기 화면을 닫은 뒤 진행을 볼 곳이 여기다.
-                                  voicePrefetchProgress = backgroundPrefetchProgress ?: viewModel.voicePrefetchProgress,
+                                  voicePrefetchProgress = { backgroundPrefetchProgressState.value ?: viewModel.voicePrefetchProgress },
                                   onGetVoicePrerenderStatus = viewModel::fetchVoicePrerenderStatus,
                                   onRetryVoicePrerender = viewModel::retryVoicePrerender,
                                   // 목소리 탭이 '서버는 다 만들었는데 목록에 없다' 를 볼 때 부른다 — 그 뒤에
@@ -1536,8 +1541,7 @@ internal fun AlarmTalkApp(
                               subscriptionResponse = subscriptionResponse,
                               showVoicePreviewCard = com.alarmtalk.app.VoicePreviewEntryGate.shows(
                                   // 무료 확인은 배너와 같은 신호다 — 이번 실행의 서버·스토어 답만 센다(위 `showBannerAd` 주석).
-                                  confirmedFree = viewModel.subscriptionAnsweredThisRun && viewModel.planAnsweredThisRun &&
-                                      viewModel.storeEntitlementChecked && !viewModel.purchaseStartedThisRun &&
+                                  confirmedFree = viewModel.entitlementAnsweredThisRun &&
                                       viewModel.paidVoiceAccess() == com.alarmtalk.app.PaidVoiceAccess.NotEntitled,
                                   // 목록은 번들 기본 목소리로 시작한다 — 비어 있지 않다고 받은 것이 아니다. 이번 실행의 서버 답만 센다.
                                   voicesLoaded = viewModel.voiceProfilesLoadedFresh,
