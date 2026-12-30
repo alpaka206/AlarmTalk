@@ -148,20 +148,16 @@ describe('목소리 등록 게이트 — 확정은 무료 403·플러스 통과,
 
   it('제자리 교체(replaceVoiceInPlace)', async () => {
     const free = await replaceVoiceInPlace(db as never, {
-      targetUserIds: [FREE],
       draftProfileId: VP_FREE_DRAFT,
       language: 'ko',
       ownerPk: FREE,
-      loginId: FREE,
     });
     expect(free.ok).toBe(false);
     if (!free.ok) expect(free.errorCode).toBe(PAID_REQUIRED);
     const paid = await replaceVoiceInPlace(db as never, {
-      targetUserIds: [PAID],
       draftProfileId: VP_PAID_DRAFT,
       language: 'ko',
       ownerPk: PAID,
-      loginId: PAID,
     });
     expect(paid.ok).toBe(false);
     if (!paid.ok) expect(paid.errorCode).toBe(PASSED);

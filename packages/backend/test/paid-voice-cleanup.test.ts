@@ -141,11 +141,6 @@ describe('paid voice cleanup — 내 목소리 데이터만 정리한다', () =>
     expect(await countRows(db, `SELECT id FROM voice_profiles WHERE id = 'vp-B'`)).toBe(1);
   });
 
-  // 참고: 실데이터에서 voice_profiles.user_id 가 로그인 id(google_id)로 저장된 케이스는
-  // deletePaidVoiceDataForUser 와 동일하게 [userPk, loginId] 두 id 를 모두 매칭해 덮는다(PR #536 P1).
-  // 이 인메모리 테스트는 FK(user_id REFERENCES users(id))를 강제해 login-id 저장 자체를 못 만드므로
-  // 별도 재현 대신 코드 정합(두 id 매칭)으로 보장한다.
-
   it('purgeUserAccount(A, 계정 삭제): A 의 행만 사라지고 B 의 문구·목소리는 남는다', async () => {
     await purgeUserAccount(db, 'A', 'google-A');
 

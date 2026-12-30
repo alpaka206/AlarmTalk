@@ -76,7 +76,7 @@ const PEPPER = 'test-pepper';
 const NOW = new Date('2026-09-30T00:00:00.000Z');
 const PERSONAL = '70000000-0000-4000-8000-000000000002';
 
-// 떠나는 사람. 계정 id 와 로그인 id 를 일부러 다르게 둔다(통일 이전 행이 로그인 id 를 담는다).
+// 떠나는 사람. 계정 id 와 로그인 id(google_id) 를 일부러 다르게 둔다 — 로그인 id 도 남으면 안 되는 직접 식별자다.
 const A_PK = 'a0000000-0000-4000-8000-00000000000a';
 const A_LOGIN = 'google-sub-purged-000001';
 const A_EMAIL = 'purged.person@example.com';
@@ -285,9 +285,8 @@ async function seed(): Promise<void> {
      VALUES ('vcl-a', ?, '2026-09', 'create', 'succeeded')`,
     [A_PK],
   );
-  // 직접 입력 월 한도 장부 — 개인 풀(키 = 계정 id, 통일 이전 행은 로그인 id).
+  // 직접 입력 월 한도 장부 — 개인 풀(키 = 계정 id).
   await run(`INSERT INTO manual_tts_usage (pool_key, usage_month, used_count) VALUES (?, '2026-09', 5)`, [A_PK]);
-  await run(`INSERT INTO manual_tts_usage (pool_key, usage_month, used_count) VALUES (?, '2026-08', 2)`, [A_LOGIN]);
   await run(`INSERT INTO manual_tts_usage (pool_key, usage_month, used_count) VALUES (?, '2026-09', 3)`, [B_PK]);
 
   await run(`INSERT INTO ad_reward_credits (transaction_id, user_id, ad_unit, grant_month) VALUES ('adr-a', ?, 'unit', '2026-09')`, [A_PK]);
@@ -421,7 +420,7 @@ describe('탈퇴 파기 뒤 잔존물 (실제 SQLite)', () => {
       expect(resolvable).toEqual([]);
     });
 
-    it('직접 입력 월 한도 장부 — A 의 개인 풀(옛 로그인 id 키 포함)만 지우고 남의 풀은 남긴다', async () => {
+    it('직접 입력 월 한도 장부 — A 의 개인 풀만 지우고 남의 풀은 남긴다', async () => {
       expect(await ids(`SELECT pool_key FROM manual_tts_usage`)).toEqual([B_PK]);
     });
 

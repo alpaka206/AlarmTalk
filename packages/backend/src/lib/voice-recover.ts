@@ -49,13 +49,12 @@ export async function recloneEvictedVoiceProfile(
   // voice_id 가 NULL(evicted)이라 활성 카운트에 안 들어가 있어 별도 제외가 필요 없다.
   if (!(await hasCloneSlotCapacity(db))) return null;
 
-  // 소유자 동의 재검증(Codex #599 5차 P1): enroll 직전에 '프로필 소유자'의 민감 동의를 확인한다.
-  // voice_profiles.user_id 는 로그인 id(google_id) 또는 users.id 로 저장돼 있어 둘 다로 PK 를
-  // 해석하고, 소유자 행이 없으면(탈퇴 경합 등) 업로드 없이 안전하게 포기한다.
+  // 소유자 동의 재검증(Codex #599 5차 P1): enroll 직전에 '프로필 소유자'(users.id)의 민감 동의를 확인한다.
+  // 소유자 행이 없으면(탈퇴 경합 등) 업로드 없이 안전하게 포기한다.
   const ownerRow = (
     await db.execute({
       sql: `SELECT u.id AS pk FROM voice_profiles vp
-            JOIN users u ON u.google_id = vp.user_id OR u.id = vp.user_id
+            JOIN users u ON u.id = vp.user_id
             WHERE vp.id = ? LIMIT 1`,
       args: [profileId],
     })

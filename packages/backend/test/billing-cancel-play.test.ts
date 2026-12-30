@@ -513,7 +513,7 @@ describe('cancelSubscriptionImmediate — plan 재정렬 (E2)', () => {
 // ---------------------------------------------------------------------------
 describe('clonedVoiceReleaseStatements (해지 시 클론 반납)', () => {
   it('evicted_at 과 evicted_provider_voice_id 를 함께 남기고, 제공자 보이스는 큐에 올린다', () => {
-    const stmts = clonedVoiceReleaseStatements(['user-pk', 'login-id'], ['el-voice-1']);
+    const stmts = clonedVoiceReleaseStatements('user-pk', ['el-voice-1']);
     const sqlOf = (stmt: (typeof stmts)[number]) => (typeof stmt === 'string' ? stmt : stmt.sql);
     const argsOf = (stmt: (typeof stmts)[number]) =>
       typeof stmt === 'string' ? [] : ((stmt.args ?? []) as unknown[]);
@@ -534,7 +534,7 @@ describe('clonedVoiceReleaseStatements (해지 시 클론 반납)', () => {
   });
 
   it('주인 id 가 없으면 아무것도 쓰지 않는다', () => {
-    expect(clonedVoiceReleaseStatements([null, undefined], ['el-voice-1'])).toEqual([]);
+    expect(clonedVoiceReleaseStatements('', ['el-voice-1'])).toEqual([]);
   });
 });
 

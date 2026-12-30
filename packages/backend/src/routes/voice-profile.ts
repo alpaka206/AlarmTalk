@@ -1,4 +1,3 @@
-import { callerOwnerIds, inPlaceholders } from '../lib/caller-ids';
 import { Hono, type Context } from 'hono';
 import type { ErrorCode } from '@alarmtalk/shared';
 import type { AppEnv, Env } from '../types';
@@ -123,22 +122,22 @@ function monthlyVoiceChangeLimitResponse(c: Context<AppEnv>) {
 }
 
 /**
- * 호출자 계정(`ownerIds` — users.id 와 옛 google_id)의 목소리 한 행 — 지워지지 않았을 때만(IDOR 게이트, CLAUDE.md
+ * 호출자 계정(`userPk` — users.id)의 목소리 한 행 — 지워지지 않았을 때만(IDOR 게이트, CLAUDE.md
  * 「입력/SQL 보안 규약」). `columns`·`where` 는 **개발자 고정 조각**만 넣는다 — 값은 언제나 `?`-바인딩이다.
  */
 async function findOwnedVoiceProfile(
   db: DbExecutor,
   id: string,
-  ownerIds: string[],
+  userPk: string,
   options: { columns?: string; where?: string } = {},
 ): Promise<Row | undefined> {
   const result = await db.execute({
     sql: `SELECT ${options.columns ?? 'id'} FROM voice_profiles
-          WHERE id = ? AND user_id IN (${inPlaceholders(ownerIds)}) AND deleted_at IS NULL${
+          WHERE id = ? AND user_id = ? AND deleted_at IS NULL${
             options.where ? ` AND ${options.where}` : ''
           }
           LIMIT 1`,
-    args: [id, ...ownerIds],
+    args: [id, userPk],
   });
   return result.rows[0];
 }
@@ -154,13 +153,12 @@ async function findOwnedVoiceProfile(
  * 필요 없다. 지울 것은 프로필 행·프리렌더 큐·원본 업로드·미리듣기로 만든 오디오뿐이다.
  * 외부 자원(provider 보이스·R2 오브젝트)은 큐에 적어 cron 이 거둔다.
  */
-async function discardAbandonedDrafts(tx: DbExecutor, ownerIds: string[]): Promise<number> {
-  const ph = inPlaceholders(ownerIds);
+async function discardAbandonedDrafts(tx: DbExecutor, userPk: string): Promise<number> {
   const drafts = await tx.execute({
     sql: `SELECT id, elevenlabs_voice_id FROM voice_profiles
-          WHERE user_id IN (${ph}) AND deleted_at IS NULL
+          WHERE user_id = ? AND deleted_at IS NULL
             AND COALESCE(is_draft, 0) = 1 AND status != 'failed'`,
-    args: ownerIds,
+    args: [userPk],
   });
   let discarded = 0;
   for (const row of drafts.rows) {
@@ -266,16 +264,15 @@ async function readMonthlyRegistrationUsage(
 
 async function activeOfficialVoiceProfileCount(
   db: DbExecutor,
-  ids: string[],
+  userPk: string,
   excludeId?: string,
 ): Promise<number> {
-  const ph = inPlaceholders(ids);
   const excludeClause = excludeId ? 'AND id != ?' : '';
   const count = await db.execute({
     sql: `SELECT COUNT(*) as count FROM voice_profiles
-          WHERE user_id IN (${ph}) AND deleted_at IS NULL AND status != 'failed'
+          WHERE user_id = ? AND deleted_at IS NULL AND status != 'failed'
             AND COALESCE(is_draft, 0) = 0 ${excludeClause}`,
-    args: excludeId ? [...ids, excludeId] : ids,
+    args: excludeId ? [userPk, excludeId] : [userPk],
   });
   return Number(count.rows[0]?.count ?? 0);
 }
@@ -296,15 +293,14 @@ const PRERENDER_CLAIM_LEASE_SQL = '-2 minutes';
 const PRERENDER_CLAIM_LEASE_MS = 2 * 60 * 1000;
 
 voiceProfile.get('/', async (c) => {
-  const ids = callerOwnerIds(c);
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const { limit, offset } = parsePageParams(c.req.query('limit'), c.req.query('offset'));
   const status = c.req.query('status');
 
-  const ph = inPlaceholders(ids);
   const validStatuses = ['ready', 'processing', 'failed'];
   let statusClause = '';
-  const baseArgs: (string | number)[] = [...ids];
+  const baseArgs: (string | number)[] = [userPk];
   if (status && validStatuses.includes(status)) {
     statusClause = ' AND status = ?';
     baseArgs.push(status);
@@ -314,7 +310,7 @@ voiceProfile.get('/', async (c) => {
   // 내 목소리가 먼저, 시스템 보이스가 뒤에 오도록 정렬한다.
   const [countRes, result] = await Promise.all([
     db.execute({
-      sql: `SELECT COUNT(*) as total FROM voice_profiles WHERE (user_id IN (${ph}) OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause}`,
+      sql: `SELECT COUNT(*) as total FROM voice_profiles WHERE (user_id = ? OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause}`,
       args: baseArgs,
     }),
     db.execute({
@@ -324,7 +320,7 @@ voiceProfile.get('/', async (c) => {
       // (`elevenlabs_voice_id`) 처럼 **클라가 쓰지도 않고 나가서도 안 되는** 컬럼이 있다.
       // 같은 파일이 users 조회에는 이미 컬럼을 나열하고 있었다 — 여기만 빠져 있었다.
       // 목록은 두 앱의 모델(`VoiceProfileApi.kt` / `AlarmTalkAPIModels.swift`)이 읽는 것.
-      sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, previewed_at, custom_audio_invalidated_at FROM voice_profiles WHERE (user_id IN (${ph}) OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause} ORDER BY COALESCE(is_system, 0) ASC, created_at DESC LIMIT ? OFFSET ?`,
+      sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, previewed_at, custom_audio_invalidated_at FROM voice_profiles WHERE (user_id = ? OR COALESCE(is_system, 0) = 1) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 0${statusClause} ORDER BY COALESCE(is_system, 0) ASC, created_at DESC LIMIT ? OFFSET ?`,
       args: [...baseArgs, limit, offset],
     }),
   ]);
@@ -343,16 +339,15 @@ voiceProfile.get('/', async (c) => {
 });
 
 voiceProfile.get('/draft', async (c) => {
-  const ids = callerOwnerIds(c);
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
-  const ph = inPlaceholders(ids);
   const result = await db.execute({
     // 위 목록과 같은 이유로 컬럼을 나열한다 — 아래에서 `...row` 로 그대로 나간다.
     sql: `SELECT id, user_id, name, status, created_at, updated_at, is_draft, is_system, previewed_at FROM voice_profiles
-          WHERE user_id IN (${ph}) AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 1
+          WHERE user_id = ? AND deleted_at IS NULL AND COALESCE(is_draft, 0) = 1
             AND status != 'failed'
           ORDER BY created_at DESC LIMIT 1`,
-    args: ids,
+    args: [userPk],
   });
   const row = result.rows[0];
   return c.json({
@@ -386,7 +381,7 @@ voiceProfile.get('/draft-quota', async (c) => {
 });
 
 voiceProfile.post('/:id/preview-played', async (c) => {
-  const ids = callerOwnerIds(c);
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -405,15 +400,14 @@ voiceProfile.post('/:id/preview-played', async (c) => {
     return jsonError(c, 400, 'INVALID_PREVIEW_TOKEN', 'Valid preview playback token required');
   }
 
-  const ph = inPlaceholders(ids);
   const confirmed = await db.execute({
     sql: `UPDATE voice_profiles
           SET previewed_at = datetime('now'), preview_claim_token = NULL,
               updated_at = datetime('now')
-          WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
+          WHERE id = ? AND user_id = ? AND deleted_at IS NULL
             AND COALESCE(is_draft, 0) = 1 AND status = 'ready'
             AND preview_claimed_at IS NULL AND preview_claim_token = ?`,
-    args: [id, ...ids, token],
+    args: [id, userPk, token],
   });
   if ((confirmed.rowsAffected ?? 0) === 0) {
     return jsonError(c, 409, 'VOICE_PREVIEW_CONFIRMATION_CONFLICT', 'Preview playback token is stale or the draft changed.');
@@ -427,7 +421,7 @@ voiceProfile.post('/:id/preview-played', async (c) => {
 // 합성은 태그 없이 그 문구 그대로다(2026-09-30). `voice_profiles.preview_tag` 는 더 읽지도 쓰지도 않는다 —
 // 컬럼은 마이그레이션 125 가 DROP 한다 — 그 뒤에는 칸이 없으니 이 파일에 참조를 되살리지 말 것.
 voiceProfile.patch('/:id/preview-text', async (c) => {
-  const ids = callerOwnerIds(c);
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -456,20 +450,19 @@ voiceProfile.patch('/:id/preview-text', async (c) => {
   //   차감 없이 합성한다 — 미리듣기는 저장된 `preview_text` 를 그대로 읽는다. 새 앱은 이 라우트를 부르지 않는다(연필을 뺐다).
   //   남은 것은 옛 앱(1.3)의 유료 사용자다. 조건을 UPDATE 안에 둬 한 문장으로 판정한다 — 무료는 404 다.
   const ownerPaid = paidUserPlanSql('u.plan');
-  const ph = inPlaceholders(ids);
   const updated = await db.execute({
     sql: `UPDATE voice_profiles
           SET preview_text = ?, previewed_at = NULL,
               preview_claimed_at = NULL, preview_claim_token = NULL,
               updated_at = datetime('now')
-          WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL
+          WHERE id = ? AND user_id = ? AND deleted_at IS NULL
             AND COALESCE(is_draft, 0) = 1 AND status = 'ready'
             AND EXISTS (
               SELECT 1 FROM users u
-               WHERE (u.id = voice_profiles.user_id OR u.google_id = voice_profiles.user_id)
+               WHERE u.id = voice_profiles.user_id
                  AND ${ownerPaid.sql}
             )`,
-    args: [previewText, id, ...ids, ...ownerPaid.args],
+    args: [previewText, id, userPk, ...ownerPaid.args],
   });
   if ((updated.rowsAffected ?? 0) === 0) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice draft not found');
@@ -515,18 +508,10 @@ type ReplaceResult =
 export async function replaceVoiceInPlace(
   db: ReturnType<typeof getDB>,
   params: {
-    targetUserIds: string[];
     draftProfileId: string;
     language: string;
-    /**
-     * `users.id` — 월 원장·동의·플랜 조회와 사전렌더 큐 소유자의 기준.
-     * ⚠ `voice_profiles.user_id` 를 대신 쓰지 말 것. 구 토큰 계정은 거기에 google_id 가
-     * 들어 있어, 승격(`userPk`)과 **다른 달력**으로 원장을 세고, cron 이 동의 행을 못 찾아
-     * 재렌더가 통째로 실패한다.
-     */
+    /** `users.id` — 초안·교체 대상의 소유권 판정과 월 원장·동의·플랜 조회, 사전렌더 큐 소유자의 기준. */
     ownerPk: string;
-    /** 토큰의 로그인 식별자(구 토큰이면 google_id) — 플랜 조회 보조 매칭(승격과 같은 조건). */
-    loginId?: string;
     /**
      * 등록 미리듣기에서 고른 목소리 높이(반음, 0 = 원래 소리). 교체는 **새 목소리**라(2026-10-07 사용자) 옛
      * 목소리의 높이를 물려받지 않는다 — 언제나 덮어쓴다(0 이면 비운다). 스펙 voice-and-message §4-3.
@@ -534,15 +519,14 @@ export async function replaceVoiceInPlace(
     pitchSemitones?: number;
   },
 ): Promise<ReplaceResult> {
-  const { targetUserIds, draftProfileId, language, ownerPk, loginId } = params;
+  const { draftProfileId, language, ownerPk } = params;
   const pitchSemitones = params.pitchSemitones ?? 0;
-  const ph = inPlaceholders(targetUserIds);
 
   const replacementState = await withWriteTransaction(db, async (tx) => {
     // ⚠ **조회도 이 트랜잭션 안이다.** 밖에서 읽으면 읽은 뒤 쓰기 전에 같은 초안이
     // 다른 요청에 소비되거나 플랜·동의가 바뀔 수 있다. 단일 writer 안에서 읽고 써야
     // 게이트 판정과 쓰기가 같은 스냅샷이 된다.
-    const draft = await findOwnedVoiceProfile(tx, draftProfileId, targetUserIds, {
+    const draft = await findOwnedVoiceProfile(tx, draftProfileId, ownerPk, {
       columns: 'id, user_id, name, elevenlabs_voice_id, preview_text, preview_language, previewed_at, status',
       where: 'COALESCE(is_draft, 0) = 1',
     });
@@ -560,9 +544,9 @@ export async function replaceVoiceInPlace(
     const targetRes = await tx.execute({
       sql: `SELECT id, elevenlabs_voice_id
             FROM voice_profiles
-            WHERE user_id IN (${ph}) AND deleted_at IS NULL AND status != 'failed'
+            WHERE user_id = ? AND deleted_at IS NULL AND status != 'failed'
               AND COALESCE(is_draft, 0) = 0 AND id != ?`,
-      args: [...targetUserIds, draftProfileId],
+      args: [ownerPk, draftProfileId],
     });
     if (targetRes.rows.length !== 1) return { status: 'ambiguous' as const };
 
@@ -576,7 +560,7 @@ export async function replaceVoiceInPlace(
     // 보류되거나(`ON_HOLD/PAUSED` → `users.plan` 회수) 생체정보 동의가 철회될 수 있고,
     // **월 1회 등록 한도는 교체로 풀리지 않는다** — 앱이 보여 주는 `등록 n/1` 이 그 숫자다.
     // 예전에는 이 갈래가 승격 트랜잭션(아래)에 닿기 전에 return 해서 셋 다 건너뛰었다.
-    if (!(await loadHasPersonalVoiceAccess(tx, ownerPk, loginId ?? ownerPk))) {
+    if (!(await loadHasPersonalVoiceAccess(tx, ownerPk))) {
       return { status: 'paid_required' as const };
     }
     const missingConsent = await missingConsentType(tx, ownerPk, SENSITIVE_REQUIRED_CONSENTS);
@@ -697,11 +681,9 @@ export async function replaceVoiceInPlace(
     // 프리셋 클립 재렌더 예약도 프로필 교체와 같은 커밋이다. #101 배포 창이나 큐 쓰기
     // 실패 시 현역 프로필 덮어쓰기와 드래프트 소비까지 전부 롤백한다.
     await tx.execute({
-      // ⚠ **소유자는 `users.id`(ownerPk)여야 한다.** cron 이 이 값으로 동의를 확인하는데
-      // (`missingConsentType` 는 PK 키다) 옛 행에는 로그인 id(구글 계정은 google_id)가
-      // 들어 있을 수 있다. 그러면 동의 행을 못 찾아 **재렌더가 실패로 내려앉고** 모든 프리셋
-      // 클립이 옛 목소리에 남는다. 재렌더 완료 통지도 같은 값으로 주인을 찾는다.
-      // 충돌 시 `owner_user_id` 도 갱신해 옛 행을 고쳐 둔다(승격 경로와 같은 기준).
+      // ⚠ **소유자는 `users.id`(ownerPk)여야 한다.** cron 이 이 값으로 동의를 확인하고
+      // (`missingConsentType` 는 PK 키다) 재렌더 완료 통지도 같은 값으로 주인을 찾는다.
+      // 충돌 시 `owner_user_id` 도 갱신한다(승격 경로와 같은 기준).
       sql: `INSERT INTO voice_prerender_queue
               (voice_profile_id, owner_user_id, language, status, attempts, refresh_existing)
             VALUES (?, ?, ?, 'pending', 0, 1)
@@ -807,8 +789,6 @@ export async function replaceVoiceInPlace(
 }
 
 voiceProfile.patch('/:id', async (c) => {
-  const ids = callerOwnerIds(c);
-  const userId = c.get('userId') as string;
   const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
@@ -905,8 +885,7 @@ voiceProfile.patch('/:id', async (c) => {
     );
   }
 
-  const ph = inPlaceholders(ids);
-  const existing = await findOwnedVoiceProfile(db, id, ids, {
+  const existing = await findOwnedVoiceProfile(db, id, userPk, {
     columns: 'id, COALESCE(is_draft, 0) as is_draft, previewed_at, status, elevenlabs_voice_id',
   });
   if (!existing) {
@@ -931,7 +910,7 @@ voiceProfile.patch('/:id', async (c) => {
     //   이전 동작) — 막으면 등록은 됐는데 앱은 실패를 띄운다. 다른 값이면 바꾸려는 것이라 409 다.
     //   적힌 값은 이 갈래에서만 읽는다 — 위 조회에 넣으면 #128 배포 창에 모든 PATCH 가 500 이 된다.
     if (hasDraft && isDraftUpdate === false && Number(existing.is_draft ?? 0) === 0) {
-      const stored = await findOwnedVoiceProfile(db, id, ids, { columns: 'pitch_semitones' });
+      const stored = await findOwnedVoiceProfile(db, id, userPk, { columns: 'pitch_semitones' });
       const storedPitch = Number(stored?.pitch_semitones ?? 0);
       pitchRetryOfRegistration = storedPitch === pitchSemitones;
     }
@@ -961,8 +940,8 @@ voiceProfile.patch('/:id', async (c) => {
                               AND COALESCE(is_draft, 0) = 0 AND id != ?
                        THEN 1 ELSE 0 END) as active_count
             FROM voice_profiles
-            WHERE user_id IN (${ph})`,
-      args: [id, ...ids],
+            WHERE user_id = ?`,
+      args: [id, userPk],
     });
     const row = nonDraftCount.rows[0]!;
     const existingCount = Number(row.active_count ?? row.count ?? 0);
@@ -983,11 +962,9 @@ voiceProfile.patch('/:id', async (c) => {
       // 앉히고, 프리셋 클립은 재렌더로 덮어쓴다(`refresh_existing`).
       // 알람은 `voice_profile_id`·`message_id` 가 안 바뀌므로 아무것도 눈치채지 못한다.
       const replaced = await replaceVoiceInPlace(db, {
-        targetUserIds: ids,
         draftProfileId: id,
         language: prerenderLanguage,
         ownerPk: userPk,
-        loginId: userId,
         pitchSemitones,
       });
       if (!replaced.ok) {
@@ -1033,7 +1010,7 @@ voiceProfile.patch('/:id', async (c) => {
     args.push(TTS_MODEL_ID);
   }
   updates.push("updated_at = datetime('now')");
-  args.push(id, ...ids);
+  args.push(id, userPk);
 
   // deleted_at IS NULL 재확인: 위 존재 확인과 이 UPDATE 사이에 cron 의 고아 draft
   // 스윕(cleanupStaleDraftVoices)이 행을 소프트 삭제했을 수 있다. 가드 없이 쓰면
@@ -1041,19 +1018,19 @@ voiceProfile.patch('/:id', async (c) => {
   const updateProfile = (tx: DbExecutor, extraWhere = '') =>
     tx.execute({
       sql: `UPDATE voice_profiles SET ${updates.join(', ')}
-            WHERE id = ? AND user_id IN (${ph}) AND deleted_at IS NULL ${extraWhere}`,
+            WHERE id = ? AND user_id = ? AND deleted_at IS NULL ${extraWhere}`,
       args,
     });
   const updateRes = promotesDraftToOfficial
     ? await withWriteTransaction(db, async (tx) => {
-        if (!(await loadHasPersonalVoiceAccess(tx, userPk, userId))) {
+        if (!(await loadHasPersonalVoiceAccess(tx, userPk))) {
           return { status: 'paid_required' as const, rowsAffected: 0 };
         }
         const missingConsent = await missingConsentType(tx, userPk, SENSITIVE_REQUIRED_CONSENTS);
         if (missingConsent) {
           return { status: 'consent_required' as const, consent: missingConsent, rowsAffected: 0 };
         }
-        const existingCount = await activeOfficialVoiceProfileCount(tx, ids, id);
+        const existingCount = await activeOfficialVoiceProfileCount(tx, userPk, id);
         if (existingCount >= MAX_VOICE_PROFILES) {
           return { status: 'voice_limit' as const, rowsAffected: 0 };
         }
@@ -1134,7 +1111,6 @@ voiceProfile.patch('/:id', async (c) => {
 
 // 옛 앱(1.3)의 관계·호칭 저장 — 2026-12-06 에 없앴다. 내 목소리인지만 보고, 받은 값은 버린다(쓰지 않는다).
 voiceProfile.patch('/:id/relationship', async (c) => {
-  const userId = c.get('userId');
   const db = getDB(c.env);
   const id = c.req.param('id');
   const userPk = c.get('userIdPK');
@@ -1142,7 +1118,7 @@ voiceProfile.patch('/:id/relationship', async (c) => {
   if (!UUID_RE.test(id)) {
     return invalidVoiceProfileId(c);
   }
-  if (!(await findOwnedVoiceProfile(db, id, [userPk, userId]))) {
+  if (!(await findOwnedVoiceProfile(db, id, userPk))) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
   return c.json({ profile: { id } });
@@ -1172,8 +1148,8 @@ voiceProfile.post('/clone', async (c) => {
     // 있어서, 식별자를 해석하지 못하면 플랜 확인 없이 클론이 진행됐다(fail-open).
     // 같은 파일의 promote 경로는 무조건 확인하고 있어 두 경로의 강도도 어긋나 있었다.
     const userPlan = await db.execute({
-      sql: `SELECT plan FROM users WHERE id = ? OR google_id = ? LIMIT 1`,
-      args: [userPk, userId],
+      sql: `SELECT plan FROM users WHERE id = ? LIMIT 1`,
+      args: [userPk],
     });
     // 계정 행을 못 찾으면 막는다(fail-closed).
     if (userPlan.rows.length === 0) {
@@ -1187,13 +1163,12 @@ voiceProfile.post('/clone', async (c) => {
     //   공용 키)을 쓰므로, 무료 계정 하나가 끝없이 만들고 버리지 못하게 24시간에 몇 번으로 묶는다. 삭제된 초안도 센다.
     //   엄밀한 한도가 아니다(동시에 온 요청은 함께 지날 수 있다) — 남용의 크기를 묶는 것이 목적이다.
     if (!hasPersonalVoiceAccess(userPlan.rows[0]!.plan)) {
-      const ids = callerOwnerIds(c);
       const recent = await db.execute({
         sql: `SELECT COUNT(*) AS recent_drafts FROM voice_profiles
-              WHERE user_id IN (${inPlaceholders(ids)})
+              WHERE user_id = ?
                 AND status != 'failed'
                 AND datetime(created_at) > datetime('now', ?)`,
-        args: [...ids, `-${FREE_PREVIEW_WINDOW_HOURS} hours`],
+        args: [userPk, `-${FREE_PREVIEW_WINDOW_HOURS} hours`],
       });
       if (Number(recent.rows[0]?.recent_drafts ?? 0) >= FREE_PREVIEW_DRAFTS_PER_WINDOW) {
         return jsonError(
@@ -1246,8 +1221,6 @@ voiceProfile.post('/clone', async (c) => {
     // 클라 정리를 못 거친 고아 draft(앱 강제종료 등)는 cron 의 cleanupStaleDraftVoices 가
     // DRAFT_VOICE_TTL_HOURS 경과 시 소프트 삭제하므로 이 한도가 영구히 잠기지 않는다.
     {
-      const ids = callerOwnerIds(c);
-      const phCount = inPlaceholders(ids);
       // draft 생성도 official 슬롯이 꽉 차 있으면 거부한다: 안 그러면 promote(활성 official 한도)에서 막혀
       // 월간 draft attempt 만 소모한 채 keep 할 수 없는 stranded draft 가 된다. draft/official 슬롯을 함께 센다.
       const profileCount = await db.execute({
@@ -1255,8 +1228,8 @@ voiceProfile.post('/clone', async (c) => {
                 SUM(CASE WHEN deleted_at IS NULL AND status != 'failed' AND COALESCE(is_draft, 0) = 1 THEN 1 ELSE 0 END) as draft_count,
                 SUM(CASE WHEN deleted_at IS NULL AND status != 'failed' AND COALESCE(is_draft, 0) = 0 THEN 1 ELSE 0 END) as official_count
               FROM voice_profiles
-              WHERE user_id IN (${phCount})`,
-        args: ids,
+              WHERE user_id = ?`,
+        args: [userPk],
       });
       const row = profileCount.rows[0]!;
       const draftCount = Number(row.draft_count ?? 0);
@@ -1365,7 +1338,6 @@ voiceProfile.post('/clone', async (c) => {
       if (registration.remaining <= 0) {
         return { status: 'monthly_limit' as const, ledgerId: null };
       }
-      const ids = callerOwnerIds(c);
       // draft 슬롯과 official 슬롯을 한 스냅샷으로 함께 센다(둘 사이 TOCTOU 없음). 둘 중 하나라도 한도면 차단.
       // ⚠ **official 슬롯은 여기서 보지 않는다**(2026-08-12 확정 — 위 선검사와 같은 이유).
       // 슬롯이 찼어도 초안을 만들 수 있어야 사용자가 마지막 확정 화면에서 '교체' 를 고를
@@ -1376,9 +1348,9 @@ voiceProfile.post('/clone', async (c) => {
                 SUM(CASE WHEN COALESCE(is_draft, 0) = 1 THEN 1 ELSE 0 END) AS draft_count,
                 SUM(CASE WHEN COALESCE(is_draft, 0) = 0 THEN 1 ELSE 0 END) AS official_count
               FROM voice_profiles
-              WHERE user_id IN (${inPlaceholders(ids)}) AND deleted_at IS NULL
+              WHERE user_id = ? AND deleted_at IS NULL
                 AND status != 'failed'`,
-        args: ids,
+        args: [userPk],
       });
       const slotRow = slotCounts.rows[0];
       if (Number(slotRow?.draft_count ?? 0) >= MAX_DRAFT_VOICE_PROFILES) {
@@ -1394,7 +1366,7 @@ voiceProfile.post('/clone', async (c) => {
         //
         // 월 등록 한도는 여기서 풀리지도 깎이지도 않는다 — **소모**는 확정에서만이다
         // (다 쓴 달의 요청은 위 자격 확인에서 이미 돌아갔다 — 여기까지 오지 않는다).
-        await discardAbandonedDrafts(tx, ids);
+        await discardAbandonedDrafts(tx, userPk);
       }
       // F1(Codex #599 3차): 전역 슬롯이 꽉 찼는데 evict 후보가 전부 보호 대상(draft)이면
       // 등록 후 eviction 이 후보 부족으로 짧게 끝나 상한 초과가 지속된다 → enroll 전에 조기 거부.
@@ -1760,7 +1732,7 @@ function validateCloneDuration(value: unknown): {
 
 // 옛 앱(1.3)의 '말투 분석 다시 시도' — 분석은 2026-12-06 에 없앴고 상태 칸도 지웠다(#161). 내 목소리면 '끝났다' 고만 답한다.
 voiceProfile.post('/:id/speech-style/retry', async (c) => {
-  const ids = callerOwnerIds(c);
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -1768,7 +1740,7 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const profileRes = await findOwnedVoiceProfile(db, id, ids, { where: 'COALESCE(is_system, 0) = 0' });
+  const profileRes = await findOwnedVoiceProfile(db, id, userPk, { where: 'COALESCE(is_system, 0) = 0' });
   if (!profileRes) {
     return jsonError(c, 404, 'VOICE_PROFILE_NOT_FOUND', 'Voice profile not found');
   }
@@ -1778,7 +1750,7 @@ voiceProfile.post('/:id/speech-style/retry', async (c) => {
 // 유료 프리셋(사전렌더) 준비 상태 — 클론 목소리별 클립 생성 진행(n/total)·실패를 클라가 조회한다.
 // 시스템 보이스/타인 목소리는 소유권 게이트에서 404.
 voiceProfile.get('/:id/prerender-status', async (c) => {
-  const ids = callerOwnerIds(c);
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -1786,7 +1758,7 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const profileRes = await findOwnedVoiceProfile(db, id, ids, {
+  const profileRes = await findOwnedVoiceProfile(db, id, userPk, {
     where: 'COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0',
   });
   if (!profileRes) {
@@ -1858,7 +1830,6 @@ voiceProfile.get('/:id/prerender-status', async (c) => {
 // 다음 cron 이 빠진 클립만 다시 채우게 한다(findMissingStockTargets 가 기존 클립은 스킵).
 // 행이 아예 없으면(promote 이전 큐 유실 등) 확정 언어(preview_language)로 재적재한다.
 voiceProfile.post('/:id/prerender-retry', async (c) => {
-  const ids = callerOwnerIds(c);
   const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
@@ -1868,7 +1839,7 @@ voiceProfile.post('/:id/prerender-retry', async (c) => {
   }
 
   // 사전렌더 대상은 확정(공식)·ready 클론뿐 — draft/시스템/타인은 404.
-  const profileRes = await findOwnedVoiceProfile(db, id, ids, {
+  const profileRes = await findOwnedVoiceProfile(db, id, userPk, {
     columns: 'id, preview_language',
     where: "COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0 AND status = 'ready'",
   });
@@ -1902,7 +1873,6 @@ voiceProfile.post('/:id/prerender-retry', async (c) => {
  * `requestCloneContentSupplement` 가 한 번 더 한다.
  */
 voiceProfile.post('/:id/content-supplement', async (c) => {
-  const ids = callerOwnerIds(c);
   const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
@@ -1920,7 +1890,7 @@ voiceProfile.post('/:id/content-supplement', async (c) => {
   if (!(await loadHasPersonalVoiceAccess(db, userPk))) {
     return jsonError(c, 403, 'VOICE_FEATURE_REQUIRES_PAID_PLAN', 'Voice alarms require a paid plan.');
   }
-  const profileRes = await findOwnedVoiceProfile(db, id, ids, {
+  const profileRes = await findOwnedVoiceProfile(db, id, userPk, {
     where: "COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0 AND status = 'ready'",
   });
   if (!profileRes) {
@@ -1940,7 +1910,6 @@ voiceProfile.post('/:id/content-supplement', async (c) => {
 // 루프를 돈다. 앱이 중간에 죽거나 화면을 닫으면 남은 몫은 기존 cron 드레인이 이어받는다
 // (advance 의 claim 은 완료/부분 진행 시 즉시 release, 비정상 종료 시 15분 임대 만료로 회수).
 voiceProfile.post('/:id/prerender/advance', async (c) => {
-  const ids = callerOwnerIds(c);
   const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
@@ -1949,7 +1918,7 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
     return invalidVoiceProfileId(c);
   }
 
-  const profileRes = await findOwnedVoiceProfile(db, id, ids, {
+  const profileRes = await findOwnedVoiceProfile(db, id, userPk, {
     columns: 'id, preview_language',
     where: "COALESCE(is_system, 0) = 0 AND COALESCE(is_draft, 0) = 0 AND status = 'ready'",
   });
@@ -2163,7 +2132,7 @@ voiceProfile.post('/:id/prerender/advance', async (c) => {
 });
 
 voiceProfile.delete('/:id', async (c) => {
-  const ids = callerOwnerIds(c);
+  const userPk = c.get('userIdPK');
   const db = getDB(c.env);
   const id = c.req.param('id');
 
@@ -2175,7 +2144,7 @@ voiceProfile.delete('/:id', async (c) => {
   const noRevocation = { voiceAccessRevokedUserIds: [] };
 
   const deletionState = await withWriteTransaction(db, async (tx) => {
-    const current = await findOwnedVoiceProfile(tx, id, ids, { columns: '*' });
+    const current = await findOwnedVoiceProfile(tx, id, userPk, { columns: '*' });
     if (!current) {
       return {
         status: 'not_found' as const,
@@ -2249,7 +2218,7 @@ voiceProfile.delete('/:id', async (c) => {
     // 있어야 한다. 프로필만 먼저 사라지면 재시도는 404다.
     const revocation = await revokeDeletedVoices(tx, {
       voiceProfileIds: [id],
-      ownerUserIds: ids,
+      ownerUserIds: [userPk],
     });
     await tx.execute({
       sql: 'DELETE FROM generated_audio_assets WHERE voice_profile_id = ?',
