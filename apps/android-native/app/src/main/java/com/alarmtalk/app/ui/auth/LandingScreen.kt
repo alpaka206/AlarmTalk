@@ -451,17 +451,28 @@ private fun MiniWaveform(levels: List<Float>, progress: Float) {
     }
 }
 
-/** 블루 그라데이션 CTA(랜딩 브랜드 비주얼 예외). 랜딩·인증 플로우 공용. */
+/**
+ * 블루 그라데이션 CTA(랜딩 브랜드 비주얼 예외). 랜딩·인증 플로우 공용.
+ *
+ * [busy] 면 잠기고(두 번 눌러도 아무 일 없다) 라벨 자리에 스피너 + [busyText] 가 선다([BusyButtonLabel]). 진행 중에는 흐리게
+ * 하지 않는다 — 꺼진 버튼이 아니라 일하는 버튼이라, 스피너와 진행 문구가 또렷해야 눌린 줄 안다.
+ */
 @Composable
-internal fun GradientCta(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+internal fun GradientCta(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    busyText: String = text,
+) {
     Surface(
         onClick = onClick,
-        enabled = enabled,
+        enabled = enabled && !busy,
         modifier = Modifier
             .fillMaxWidth()
             // ⚠ 0.45 는 흰 글자까지 함께 흐려져 대비 3.4:1 이었다 — 0.6 으로 올린다
             // (2026-08-17). iOS `GradientCta` 도 같은 값이다.
-            .alpha(if (enabled) 1f else 0.6f),
+            .alpha(if (enabled || busy) 1f else 0.6f),
         shape = WakerButtonShape,
         color = Color.Transparent,
     ) {
@@ -487,13 +498,17 @@ internal fun GradientCta(text: String, onClick: () -> Unit, enabled: Boolean = t
                 .background(BrandAccentOnScene),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
+            BusyButtonLabel(
                 text = text,
+                busy = busy,
+                busyText = busyText,
                 // 자랐을 때 글자가 위아래에 닿지 않도록.
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.titleMedium,
                 color = TextOnBrandAccent,
                 fontWeight = FontWeight.Bold,
+                // 큰 글꼴에서는 두 줄로 자란다(위 `heightIn` 주석) — 한 줄로 자르지 않는다.
+                maxLines = Int.MAX_VALUE,
             )
         }
     }

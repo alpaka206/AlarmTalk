@@ -8,6 +8,8 @@ import SwiftUI
 struct KakaoLoginButton: View {
     @Environment(\.voiceAlarmTheme) private var theme
     let enabled: Bool
+    /// 서버와 로그인을 주고받는 중 — 스피너 + '로그인 중'(`BusyButtonLabel`). 잠금은 `enabled` 가 한다.
+    var busy: Bool = false
     let action: () -> Void
 
     // 브랜드 색(구글·애플 버튼과 같은 예외) — 테마 팔레트가 아니라 카카오가 정한 값이다. ⚠ 공식 리소스 이미지는 심볼·글자를
@@ -21,16 +23,19 @@ struct KakaoLoginButton: View {
             // 심볼은 글자 **바로 앞**, 둘을 한 덩어리로 가운데 둔다(2026-11-22 오너 "애플만 아이콘이 붙어 있는 게 맞아?").
             // 옆의 Apple 버튼은 시스템 버튼이라 로고가 글자 옆에 붙는 모양만 있어 이쪽을 맞췄다. 카카오 가이드: "심볼은 좌측
             // 정렬하거나, 레이블과 함께 가운데 정렬할 수 있습니다." 안드로이드 짝 `ui/auth/KakaoLogin.kt` 의 `KakaoLoginButton`.
-            HStack(spacing: AuthSignInIconGap) {
-                KakaoSymbolShape()
-                    .fill(Self.symbol)
-                    .frame(width: 20, height: 20)
-                Text("카카오 로그인")
-                    .font(.system(.body, weight: .medium))
-                    .foregroundStyle(Self.label)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
+            BusyButtonLabel(
+                title: HStack(spacing: AuthSignInIconGap) {
+                    KakaoSymbolShape()
+                        .fill(Self.symbol)
+                        .frame(width: 20, height: 20)
+                    Text("카카오 로그인")
+                },
+                busyTitle: Text("로그인 중"),
+                busy: busy,
+                spinnerTint: Self.label
+            )
+            .font(.system(.body, weight: .medium))
+            .foregroundStyle(Self.label)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: AuthControlHeight)
             .background(Self.container, in: RoundedRectangle(cornerRadius: theme.shapes.extraSmall, style: .continuous))

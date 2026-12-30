@@ -286,15 +286,14 @@ internal fun ConsentScreen(
                     // '계속하기'(선택뿐일 때)로 갈랐다 — 선택은 체크 없이 눌러도 눌리고 그때 기록되는 값은 '거절' 이라,
                     // 동의한다고 말하면 기록과 어긋났다. '확인' 은 동의도 거절도 말하지 않아 가를 일이 없다.
                     // iOS `ConsentView` 와 같다.
-                    text = if (busy) {
-                        stringResource(R.string.auth_consent_processing)
-                    } else {
-                        stringResource(R.string.auth_confirm)
-                    },
+                    text = stringResource(R.string.auth_confirm),
                     onClick = { onAgree(agreedOptional) },
                     // 그릴 항목이 하나도 없으면 동의할 대상도 없다 — 빈 화면에서 버튼이
                     // 눌려 사용자가 못 본 동의가 기록되는 일이 없게 막는다.
                     enabled = shownCount > 0 && allRequiredChecked && !busy,
+                    // 동의를 내는 동안 잠그고 스피너 + '확인 중'(2026-12-30 오너 — 기다리는 버튼은 모두 같은 모양).
+                    busy = busy,
+                    busyText = stringResource(R.string.busy_confirming),
                 )
             }
         }

@@ -236,6 +236,7 @@ internal fun AlarmEditorScreen(
     clipReadiness: List<com.alarmtalk.app.data.ClipReadiness.VoiceProgress> = emptyList(),
     /** 서버 생성이 실패한 목소리를 다시 큐에 올린다. */
     onRetryClipRenders: () -> Unit = {},
+    clipRetryBusy: Boolean = false,
     /** 준비 화면을 열 때 준비도를 다시 세라고 알린다. */
     onPrepareClipsFor: () -> Unit = {},
     /**
@@ -404,6 +405,8 @@ internal fun AlarmEditorScreen(
     var manualGateFromLockedRow by remember { mutableStateOf(false) }
     // 광고를 띄우고 보상을 확인하는 동안 — 그 사이 잠긴 행을 또 눌러 광고를 겹쳐 띄우지 않는다.
     var adRewardBusy by remember { mutableStateOf(false) }
+    // 광고를 끝까지 보고 서버 적립을 기다리는 구간 — 게이트의 광고 버튼 문구가 '광고 불러오는 중' 에서 '보상 확인 중' 으로 바뀐다.
+    var adRewardVerifying by remember { mutableStateOf(false) }
     // 보상이 들어오면 올린다 — 문구 화면이 이걸 보고 '직접 입력' 을 고른다(`RandomPromptSettingsPane`).
     var selectManualRequest by remember { mutableStateOf(0) }
     // 진행 중인 TTS 생성 Job 을 추적해, 사용자가 도중에 시각을 변경하면 취소한다.
@@ -656,9 +659,10 @@ internal fun AlarmEditorScreen(
      * 서버는 그 세션을 정산 대기로 두고 늦은 콜백도 받는다. 다시 들어오면 현황(`ad_reward.pending`)이 같은 말을 한다.
      * ⚠ 광고를 봤다고 문장을 자동으로 만들지 않는다 — 보상은 사용자가 다시 저장할 때 한 번 쓴다.
      */
-    fun watchRewardedAd() {
-        val sessions = adRewardSessions ?: return
-        val activity = context.findHostActivity() ?: return
+    // [onFinished] 는 무엇으로 끝났든(못 시작한 경우 포함) 한 번 불린다 — 광고를 기다리는 동안 띄워 둔 게이트를 거기서 닫는다.
+    fun watchRewardedAd(onFinished: () -> Unit) {
+        val sessions = adRewardSessions ?: return onFinished()
+        val activity = context.findHostActivity() ?: return onFinished()
         val creditsBefore = manualQuota?.adReward?.credits ?: 0
         adRewardBusy = true
         scope.launch {
@@ -677,6 +681,7 @@ internal fun AlarmEditorScreen(
                 when (val result = flow.watch()) {
                     RewardedWatchResult.Earned -> {
                         // 끝까지 봤다 — 서버 확인(SSV)을 기다린다. 적립은 서버만 한다.
+                        adRewardVerifying = true
                         com.alarmtalk.app.data.AdRewardAttempts.pending(context)
                         var credited = false
                         for (attempt in 0 until AD_REWARD_POLL_ATTEMPTS) {
@@ -722,6 +727,8 @@ internal fun AlarmEditorScreen(
                 onLoadManualQuota?.let { load -> runCatching { load() }.getOrNull()?.let { manualQuota = it } }
             } finally {
                 adRewardBusy = false
+                adRewardVerifying = false
+                onFinished()
             }
         }
     }
@@ -2227,13 +2234,24 @@ internal fun AlarmEditorScreen(
             },
             // 새로 만들어야 하는데 기본분·보상이 없는 저장(429)이 연 무료 게이트에만 — 광고를 볼 수 있을 때
             // (`AdRewardGate.route` 가 `OFFER_AD`).
-            rewardedAdAction = if (offeringRewardedAd && !adRewardBusy) {
+            // ⚠ **누르면 게이트를 닫지 않고 이 버튼이 기다린다**(2026-12-30 오너 — 기다리는 버튼은 잠그고 스피너). 광고를
+            // 불러오는 동안·끝까지 본 뒤 서버 적립을 확인하는 동안 스피너 + '광고 불러오는 중'/'보상 확인 중' 이고, 알럿 전체가 잠긴다
+            // ([IosAlertAction.busy] — 그 사이 다시 눌러 광고를 겹쳐 띄우지 않는다). 끝나면(무엇으로든) 게이트를 닫고 결과 알럿이 뜬다.
+            // 예전에는 누르는 순간 닫혀, 광고가 뜨기 전·적립을 기다리는 몇 초 동안 편집기만 보였다.
+            rewardedAdAction = if (offeringRewardedAd || adRewardBusy) {
                 IosAlertAction(
                     label = stringResource(R.string.editor_ad_reward_watch),
+                    busy = adRewardBusy,
+                    busyLabel = stringResource(
+                        if (adRewardVerifying) R.string.busy_ad_verifying else R.string.busy_ad_loading,
+                    ),
                     onClick = {
-                        voicePlanGateOpen = false
-                        manualGateFromLockedRow = false
-                        watchRewardedAd()
+                        watchRewardedAd(
+                            onFinished = {
+                                voicePlanGateOpen = false
+                                manualGateFromLockedRow = false
+                            },
+                        )
                     },
                 )
             } else {
@@ -2284,6 +2302,7 @@ internal fun AlarmEditorScreen(
                     // 때문에 100% 에 닿지 못한 채 멈춘다(코덱스 #952). 그 목소리가 목록에 아직 없으면 전부를 보여 준다.
                     voices = shownReadiness,
                     onRetry = onRetryClipRenders,
+                    retrying = clipRetryBusy,
                     onDismiss = { preparationVoiceId = null; preparationAppliesVoice = false },
                     modifier = Modifier.padding(vertical = 32.dp),
                 )

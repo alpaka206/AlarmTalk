@@ -50,6 +50,9 @@ struct VoiceProfileManagementPanel: View {
     /// 지우는 중인 내 목소리 — 그 행을 '삭제 중' 진행 행으로 그린다(안드로이드는 같은 자리에서 그 행의 `status` 를
     /// `deleting` 으로 바꿔 둔다 — `MainViewModelVoiceActions.deleteVoiceProfile`).
     @State private var deletingProfileID: String?
+    /// 이름 수정을 보내는 중인 목소리 — 알럿은 '저장' 을 누르는 순간 닫히므로(시스템 알럿) 진행은 그 목소리 행이 보인다
+    /// (스피너 + '저장 중', 지우는 중과 같은 진행 행). 그동안 그 행은 손대지 못한다.
+    @State private var renamingProfileID: String?
 
     /// 사전렌더(알람 음성 준비) 상태 — 목소리 id → 상태. 5초 폴링으로 채운다.
     @State private var prerenderStatuses: [String: VoicePrerenderStatus] = [:]
@@ -212,7 +215,11 @@ struct VoiceProfileManagementPanel: View {
                 let newName = InputSanitizer.clampVoiceName(editName)
                 editTarget = nil
                 guard !newName.isEmpty, newName != profile.name else { return }
-                Task { await voice.renameProfile(profile, newName: newName, session: auth.session) }
+                Task {
+                    renamingProfileID = profile.id
+                    defer { renamingProfileID = nil }
+                    await voice.renameProfile(profile, newName: newName, session: auth.session)
+                }
             }
             .keyboardShortcut(.defaultAction)
             .disabled(
@@ -455,10 +462,11 @@ struct VoiceProfileManagementPanel: View {
         }
     }
 
-    /// 진행 알약 글자 — 지우는 중이면 '삭제 중', 만드는 중이면 '생성 중', 아니면 nil(보통 행). ⚠ **실패는 보통 행이다** —
+    /// 진행 알약 글자 — 지우는 중이면 '삭제 중', 이름을 고치는 중이면 '저장 중', 만드는 중이면 '만드는 중', 아니면 nil(보통 행). ⚠ **실패는 보통 행이다** —
     /// '만들지 못했어요' 를 따로 그리지 않는다(안드로이드 `VoiceProfileRow` 도 `processing`·`deleting` 만 가른다).
     private func progressText(for profile: VoiceProfile) -> String? {
         if deletingProfileID == profile.id { return String(localized: "삭제 중") }
+        if renamingProfileID == profile.id { return String(localized: "저장 중") }
         if normalizedStatus(profile.status) == "processing" { return String(localized: "만드는 중") }
         return nil
     }

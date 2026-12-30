@@ -197,3 +197,78 @@ final class InputSanitizerTests: XCTestCase {
         XCTAssertFalse(InputSanitizer.boundedVoiceName("엄마 목소리", wasTooLong: true).tooLong, "짧아지면 끈다")
     }
 }
+
+/// 규칙 오류는 **칸을 떠날 때·제출할 때만** 처음 뜬다(`DeferredFieldError`, 2026-12-30 오너 "다음 칸으로 넘어갈 때만").
+/// 이메일 형식(로그인·가입·비밀번호 재설정)·비밀번호 확인 불일치·목소리 이름 비움이 이 한 벌을 쓴다.
+final class DeferredFieldErrorTests: XCTestCase {
+
+    func testTypingAloneNeverShowsAnError() {
+        var error = DeferredFieldError()
+        // 치는 동안은 틀린 값이 이어져도 뜨지 않는다.
+        error.update(invalid: true)
+        error.update(invalid: true)
+        XCTAssertFalse(error.isShown)
+    }
+
+    func testLeavingOrSubmittingWithInvalidValueShowsIt() {
+        var error = DeferredFieldError()
+        error.reveal(invalid: true)
+        XCTAssertTrue(error.isShown)
+    }
+
+    func testLeavingWithValidValueShowsNothing() {
+        var error = DeferredFieldError()
+        error.reveal(invalid: false)
+        XCTAssertFalse(error.isShown)
+    }
+
+    func testShownErrorStaysWhileStillInvalidAndClearsOnceValid() {
+        var error = DeferredFieldError()
+        error.reveal(invalid: true)
+        // 틀린 채 고쳐 치는 동안은 남는다.
+        error.update(invalid: true)
+        XCTAssertTrue(error.isShown)
+        // 맞아지는 순간 걷힌다.
+        error.update(invalid: false)
+        XCTAssertFalse(error.isShown)
+    }
+
+    func testClearedErrorIsNotRevivedByTyping() {
+        var error = DeferredFieldError()
+        error.reveal(invalid: true)
+        error.update(invalid: false)
+        // 다시 틀려져도 치는 동안에는 새로 띄우지 않는다 — 다음에 떠날 때 본다.
+        error.update(invalid: true)
+        XCTAssertFalse(error.isShown)
+        error.reveal(invalid: true)
+        XCTAssertTrue(error.isShown)
+    }
+
+    func testResetClears() {
+        var error = DeferredFieldError()
+        error.reveal(invalid: true)
+        error.reset()
+        XCTAssertFalse(error.isShown)
+    }
+
+    /// 비밀번호 보기/숨기기를 누른 것은 칸을 떠난 것이 아니다 — 그 탭이 낸 초점 잃음은 오류를 띄우지 않는다
+    /// (`FieldBlurGrace`, `VocaSecureField.toggleVisibility`). 예전에는 확인 칸에서 이 아이콘을 누르면 불일치가 곧바로 떴다.
+    func testVisibilityToggleIsNotLeavingTheField() {
+        let tap = Date(timeIntervalSince1970: 1_000)
+        var grace = FieldBlurGrace()
+        // 아무것도 안 눌렀으면 초점 잃음은 곧 떠남이다.
+        XCTAssertFalse(grace.ignoresBlur(now: tap))
+
+        grace.keepEditing(now: tap)
+        var error = DeferredFieldError()
+        // 같은 탭이 낸 초점 잃음(바깥 탭 인식기·칸 바뀜) — 떠남으로 세지 않으니 오류도 뜨지 않는다.
+        let blurFromToggle = tap.addingTimeInterval(0.05)
+        if !grace.ignoresBlur(now: blurFromToggle) { error.reveal(invalid: true) }
+        XCTAssertFalse(error.isShown)
+
+        // 창이 지난 뒤 바깥을 누르면 다시 떠남이다 — 틀렸으면 그때 뜬다.
+        let laterOutsideTap = tap.addingTimeInterval(FieldBlurGrace.window + 0.1)
+        if !grace.ignoresBlur(now: laterOutsideTap) { error.reveal(invalid: true) }
+        XCTAssertTrue(error.isShown)
+    }
+}

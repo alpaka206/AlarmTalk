@@ -335,6 +335,9 @@ internal fun DeleteAccountConfirmDialog(
                 emphasized = true,
                 destructive = true,
                 enabled = !busy,
+                // 신청이 도는 동안 스피너 + '탈퇴하는 중'(2026-12-30 오너).
+                busy = busy,
+                busyLabel = stringResource(R.string.busy_deleting_account),
                 onClick = onConfirm,
             ),
         ),

@@ -20,25 +20,23 @@ struct GradientCta: View {
     // 여기서 변수가 되어 카탈로그를 못 탄다 — 실제로 en 기기 로그인 화면이
     // 제목·부제만 영어고 **버튼은 '로그인' 인 채**였다(2026-08-10 시뮬레이터 확인).
     let title: LocalizedStringKey
+    /// 도는 동안 스피너 옆에 보일 진행 문구(「로그인」 → 「로그인 중」). `loading` 을 켜는 자리는 반드시 넘긴다.
+    var busyTitle: LocalizedStringKey? = nil
     var enabled: Bool = true
     var loading: Bool = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            ZStack {
-                Text(title)
-                    .font(theme.typography.titleMedium)
-                    .fontWeight(.bold)
-                    .foregroundStyle(AuthSceneColors.onAccent)
-                    .opacity(loading ? 0 : 1)
-
-                if loading {
-                    ProgressView()
-                        .progressViewStyle(.circular)
-                        .tint(AuthSceneColors.onAccent)
-                }
-            }
+            BusyButtonLabel(
+                title: Text(title),
+                busyTitle: busyTitle.map { Text($0) },
+                busy: loading,
+                spinnerTint: AuthSceneColors.onAccent
+            )
+            .font(theme.typography.titleMedium)
+            .fontWeight(.bold)
+            .foregroundStyle(AuthSceneColors.onAccent)
             .frame(maxWidth: .infinity, minHeight: AuthControlHeight)
             // ⚠ **없으면 '로그인' 글자만 눌린다**(2026-08-18 실기기 지적). 채움
             // (`.background`)은 **Button 바깥**에 붙어 있어 히트테스트에 안 잡히고,
@@ -54,6 +52,50 @@ struct GradientCta: View {
         // 대비가 3.4:1 까지 떨어졌다. 0.6 이면 비활성으로 읽히면서 글자는 남는다.
         .opacity(enabled && !loading ? 1 : 0.6)
         .disabled(!enabled || loading)
+    }
+}
+
+/// **오래 걸리는 버튼의 라벨** — 쉴 때는 제목, 도는 동안은 작은 스피너 + 진행 문구(「저장」 → 「저장 중」).
+/// 2026-12-30 오너: "버튼 눌렀을 때 로딩 걸리는 곳들은 버튼을 잠그고 스피너 로딩을 넣어줘(예로 저장 → 스피너 돌면서 저장 중)".
+///
+/// 두 상태를 **겹쳐 그리고 하나만 보인다** — 버튼 크기가 도는 동안에도 그대로다(라벨이 바뀌며 버튼이 출렁이지 않는다).
+/// 잠그는 것은 버튼 쪽 일이다(`.disabled(busy)`) — 이 라벨은 모양만 맡는다. 잠금은 **진행 중일 때만**이다('저장할 수 없는
+/// 사유' 로는 버튼을 죽이지 않는다 — CLAUDE.md 「저장 뒤 검은 화면」).
+///
+/// 글꼴·글자색은 버튼 스타일이 준 것을 그대로 쓴다. 스피너는 글자색을 따르지 않으므로(`ProgressView` 는 `tint` 를 본다)
+/// 버튼이 그 색을 `spinnerTint` 로 넘긴다.
+struct BusyButtonLabel<Title: View>: View {
+    let title: Title
+    /// 없으면 제목을 그대로 쓴다(스피너 + 제목).
+    var busyTitle: Text? = nil
+    let busy: Bool
+    var spinnerTint: Color? = nil
+    /// 한 줄에 맞춰 줄이는가. 줄바꿈으로 흐를 수 있는 자리(이용권 시작 버튼처럼 높이가 함께 자라는 버튼)는 false 를 넘긴다
+    /// (CLAUDE.md 「글자 크기가 자리를 넘칠 때」).
+    var singleLine: Bool = true
+
+    var body: some View {
+        ZStack {
+            title
+                .opacity(busy ? 0 : 1)
+                .accessibilityHidden(busy)
+            HStack(spacing: 8) {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .controlSize(.small)
+                    .tint(spinnerTint)
+                if let busyTitle {
+                    busyTitle
+                } else {
+                    title
+                }
+            }
+            .opacity(busy ? 1 : 0)
+            .accessibilityHidden(!busy)
+        }
+        // ⚠ 큰 글꼴에서 라벨이 두 줄로 번지지 않게 줄어든다(편집기 저장 버튼과 같은 규칙 — 안드로이드 `fitToWidthScale`).
+        .lineLimit(singleLine ? 1 : nil)
+        .minimumScaleFactor(singleLine ? 0.7 : 1)
     }
 }
 

@@ -265,7 +265,8 @@ class EmailCodeFailureMessageTest {
         assertTrue(reset.contains("codeSent = codeSent,"))
         assertTrue(reset.contains("enabled = !busy && canRequestEmailCode(email) && !verified,"))
         // 코드를 먼저 확인하고(코드를 쓰지 않는 `/password-reset/verify`) 그다음 새 비밀번호다.
-        assertTrue(reset.contains("onConfirm = { onVerifyCode(email, code) }"))
+        // (2026-12-30) `확인` 을 누르면 그 버튼에 스피너를 세우려고 누른 버튼을 먼저 적는다(`pendingAction`) — 부르는 것은 그대로다.
+        assertTrue(Regex("""onConfirm = \{[^}]*onVerifyCode\(email, code\)\s*\}""").containsMatchIn(reset))
         assertTrue(reset.indexOf("if (verified) {") > reset.indexOf("if (codeSent && !verified) {"))
     }
 

@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -98,17 +97,12 @@ internal fun StockReplacementScreen(
                 .fillMaxWidth()
                 .heightIn(min = 50.dp),
         ) {
-            if (working) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.size(10.dp))
-                Text(stringResource(R.string.r3app_stock_replacement_working))
-            } else {
-                Text(stringResource(R.string.r3app_stock_replacement_button))
-            }
+            // 다시 받는 동안 잠기고 스피너 + '받는 중' — 앱 공용 라벨([BusyButtonLabel]).
+            BusyButtonLabel(
+                text = stringResource(R.string.r3app_stock_replacement_button),
+                busy = working,
+                busyText = stringResource(R.string.r3app_stock_replacement_working),
+            )
         }
     }
 }

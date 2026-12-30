@@ -1392,6 +1392,7 @@ internal fun AlarmTalkApp(
               expectedVariants = viewModel.expectedVariants,
               clipReadiness = viewModel.clipReadiness,
               onRetryClipRenders = viewModel::retryFailedClipRendersAsync,
+              clipRetryBusy = viewModel.clipRetryBusy,
               onPrepareClipsFor = { viewModel.refreshClipReadinessAsync() },
               systemVoiceDownload = systemVoiceDownload,
               onPrioritizeVoice = { voiceId ->

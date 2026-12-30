@@ -43,7 +43,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -2392,6 +2391,9 @@ internal fun VoiceProfileManagementPanel(
                                                 val (bounded, tooLong) = boundedNameInput(raw, VoiceNameMaxLength, profileNameTooLong)
                                                 profileName = bounded
                                                 profileNameTooLong = tooLong
+                                                // '이름을 입력해 주세요' 는 등록을 눌렀을 때만 뜨고, 이름을 치는 순간 접는다 — 다시 지워도 다음
+                                                // 등록 전에는 꾸짖지 않는다(늦게 꾸짖고 일찍 칭찬 — [DeferredFieldError], 2026-12-30 오너).
+                                                if (bounded.isNotBlank()) createSubmitAttempted = false
                                             },
                                             placeholder = { Text(stringResource(R.string.voices_name_placeholder)) },
                                             singleLine = true,
@@ -2632,12 +2634,11 @@ internal fun VoiceProfileManagementPanel(
                                             R.string.voices2_select_file_min_duration
                                         else -> null
                                     }
-                                    Text(
-                                        when {
-                                            createPreparing -> stringResource(R.string.voices_preparing)
-                                            tooShortRes != null -> stringResource(tooShortRes)
-                                            else -> stringResource(R.string.voices_next)
-                                        },
+                                    // 음원을 준비하는 동안은 스피너 + '준비 중'([BusyButtonLabel]) — 잠금은 `canAdvanceFromSource` 가 한다.
+                                    BusyButtonLabel(
+                                        text = tooShortRes?.let { stringResource(it) } ?: stringResource(R.string.voices_next),
+                                        busy = createPreparing,
+                                        busyText = stringResource(R.string.voices_preparing),
                                     )
                                 }
                             }
@@ -2660,12 +2661,12 @@ internal fun VoiceProfileManagementPanel(
                                     modifier = Modifier.weight(1f),
                                     shape = WakerButtonShape,
                                 ) {
-                                    Text(
-                                        if (createPreparing) {
-                                            stringResource(R.string.voices_preparing)
-                                        } else {
-                                            stringResource(R.string.voices_register)
-                                        },
+                                    // 음원 준비가 남았으면 스피너 + '준비 중'([BusyButtonLabel]). 등록을 보낸 뒤의 기다림은 '만드는 중'
+                                    // 전체 화면(`VoiceRegistrationStep.Creating`)이 말한다 — 버튼에 또 두지 않는다.
+                                    BusyButtonLabel(
+                                        text = stringResource(R.string.voices_register),
+                                        busy = createPreparing,
+                                        busyText = stringResource(R.string.voices_preparing),
                                     )
                                 }
                             }
@@ -2696,15 +2697,11 @@ internal fun VoiceProfileManagementPanel(
                                 ) {
                                     // 지우는 동안은 **이 버튼**이 진행을 말한다 — 옆의 저장 버튼이
                                     // 아니라(위 주석 참조).
-                                    if (voiceProfileBusy && promotedForPrerenderId == null) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = LocalContentColor.current,
-                                        )
-                                    } else {
-                                        Text(text = stringResource(R.string.voices_confirm_new_delete))
-                                    }
+                                    BusyButtonLabel(
+                                        text = stringResource(R.string.voices_confirm_new_delete),
+                                        busy = voiceProfileBusy && promotedForPrerenderId == null,
+                                        busyText = stringResource(R.string.voicesr_status_deleting),
+                                    )
                                 }
                                 Button(
                                     onClick = {
@@ -2746,18 +2743,12 @@ internal fun VoiceProfileManagementPanel(
                                     // 버튼이 '저장 중…' 이라고 말했다(2026-08-13 지적 "저장한 거야?").
                                     // 지우는 중인데 저장한다고 하면 되돌릴 수 없는 일을 한 줄 안다.
                                     // 승격이 실제로 나갔을 때만(`promotedForPrerenderId`) 표시한다.
-                                    if (voiceProfileBusy && promotedForPrerenderId != null) {
-                                        // 저장 중에는 버튼이 잠겨 있다 — 진행 표시는 잠긴 글자색을 따른다(iOS 도 onSurfaceVariant).
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = LocalContentColor.current,
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(stringResource(R.string.voices_confirm_new_keep_saving))
-                                    } else {
-                                        Text(stringResource(R.string.voices_confirm_new_keep))
-                                    }
+                                    // 저장 중에는 버튼이 잠겨 있다 — 진행 표시는 잠긴 글자색을 따른다(iOS 도 onSurfaceVariant).
+                                    BusyButtonLabel(
+                                        text = stringResource(R.string.voices_confirm_new_keep),
+                                        busy = voiceProfileBusy && promotedForPrerenderId != null,
+                                        busyText = stringResource(R.string.editor_saving),
+                                    )
                                 }
                             }
                         }
@@ -2848,6 +2839,8 @@ internal fun VoiceProfileManagementPanel(
                 val (bounded, tooLong) = boundedNameInput(raw, VoiceNameMaxLength, renameNameTooLong)
                 renameName = bounded
                 renameNameTooLong = tooLong
+                // 빈 이름 오류는 저장을 눌렀을 때만 뜨고 이름을 치는 순간 접는다 — 다시 지워도 다음 저장 전에는 꾸짖지 않는다.
+                if (bounded.isNotBlank()) renameSubmitAttempted = false
             },
             nameTooLong = renameNameTooLong,
             onDismiss = { renameTarget = null },

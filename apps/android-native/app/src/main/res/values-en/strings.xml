@@ -11,7 +11,6 @@
     <string name="auth_consent_overseas_transfer">[Required] Agree to overseas transfer for voice AI processing</string>
     <string name="auth_consent_overseas_transfer_desc">Voice and alarm text may be sent to overseas processors such as ElevenLabs for voice AI processing.</string>
     <string name="auth_consent_privacy">[Required] Agree to Privacy Policy</string>
-    <string name="auth_consent_processing">Processing…</string>
     <string name="auth_consent_terms">[Required] Agree to Terms of Service</string>
     <string name="msg_cross_store_renewal_active">This account is billed through the App Store. Cancel it in App Store subscriptions first, then try again.</string>
     <string name="auth_consent_document_unavailable">Couldn\'t load the document. Please update to the latest version of the app and try again.</string>
@@ -57,7 +56,6 @@
     <string name="auth_password_rule_match">Passwords match</string>
     <string name="auth_password_rule_min">8+ characters</string>
     <string name="auth_password_show">Show password</string>
-    <string name="auth_processing">Processing</string>
     <string name="auth_title_login">Log in</string>
     <string name="auth_title_register">Sign up</string>
     <string name="auth_verification_code_hint">Enter the 6-digit code from your email.</string>
@@ -435,7 +433,6 @@
     <string name="voices_confirm_new_title">Save this voice?</string>
     <string name="voices_confirm_replace_body">Your saved voice will be deleted and this voice will be registered instead.</string>
     <string name="voices_confirm_new_keep">Save</string>
-    <string name="voices_confirm_new_keep_saving">Saving…</string>
     <string name="voices_confirm_new_delete">Make another</string>
     <string name="voices_creating_title">Creating your voice</string>
     <string name="voices_creating_body">Just a moment.\nWe\'ll play it for you as soon as it\'s ready.</string>
@@ -708,4 +705,19 @@
     <string name="voices_tuning_word_much_lower">Much lower</string>
     <string name="voices_tuning_origin">Original</string>
     <string name="voices_tuning_suggested_tag">Suggested</string>
+
+    <!-- 기다리는 버튼의 진행 문구(스피너 옆, `BusyButtonLabel`). 2026-12-30. -->
+    <string name="busy_logging_in">Logging in</string>
+    <string name="busy_signing_up">Signing up</string>
+    <string name="busy_sending">Sending</string>
+    <string name="busy_confirming">Checking</string>
+    <string name="busy_changing_password">Updating</string>
+    <string name="busy_purchasing">Processing payment</string>
+    <string name="busy_restoring">Restoring</string>
+    <string name="busy_cancelling">Canceling</string>
+    <string name="busy_deleting_account">Deleting</string>
+    <string name="busy_withdrawing">Withdrawing</string>
+    <string name="busy_ad_loading">Loading ad</string>
+    <string name="busy_ad_verifying">Checking reward</string>
+    <string name="busy_retrying">Retrying</string>
 </resources>

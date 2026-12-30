@@ -338,8 +338,10 @@ struct SettingsValueButton: View {
     var note: String? = nil
     /// 행의 위아래 여백 — 설정 행 6, 더보기 행 8(둘 다 안드로이드 `SettingsRow` 의 `verticalPadding`). 한 줄 행은 최소 높이 52 가 정한다.
     var verticalPadding: CGFloat = 6
-    /// 이 행이 시작한 일이 도는 중이면 꺾쇠 자리에 진행 표시를 그린다(더보기의 회원 탈퇴 신청).
+    /// 이 행이 시작한 일이 도는 중이면 꺾쇠 자리에 진행 표시를 그린다(설정의 회원 탈퇴 신청).
     var showsProgress: Bool = false
+    /// 도는 동안 값 자리에 보일 진행 문구(「탈퇴 신청 중」) — 스피너만 돌면 무엇을 기다리는지 모른다.
+    var progressLabel: LocalizedStringKey? = nil
     let action: () -> Void
 
     var body: some View {
@@ -356,7 +358,12 @@ struct SettingsValueButton: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .layoutPriority(1)
                     Spacer(minLength: 0)
-                    if let value {
+                    if showsProgress, let progressLabel {
+                        Text(progressLabel)
+                            .font(theme.typography.bodyMedium)
+                            .foregroundStyle(theme.palette.onSurfaceVariant)
+                            .lineLimit(1)
+                    } else if let value {
                         // ⚠ **값은 primary 로 강조한다.** 라벨과 값이 둘 다 무채색이면
                         // 어느 쪽이 현재 설정값인지 안 읽힌다(안드로이드 `SettingsRow` 도 primary + SemiBold).
                         Text(value)

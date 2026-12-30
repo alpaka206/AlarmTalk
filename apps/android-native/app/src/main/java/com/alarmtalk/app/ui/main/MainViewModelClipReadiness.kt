@@ -133,7 +133,16 @@ private val FREE_BUCKET_CATEGORIES: Set<String> = com.alarmtalk.app.FreeBucketOr
 
 /** 화면에서 부르는 비-suspend 진입점. */
 internal fun MainViewModel.retryFailedClipRendersAsync() {
-    viewModelScope.launch { retryFailedClipRenders() }
+    // 도는 동안 다시 누르면 같은 목소리를 두 번 큐에 올린다 — 버튼이 잠기지만([clipRetryBusy]) 여기서도 한 번 더 막는다.
+    if (clipRetryBusy) return
+    clipRetryBusy = true
+    viewModelScope.launch {
+        try {
+            retryFailedClipRenders()
+        } finally {
+            clipRetryBusy = false
+        }
+    }
 }
 
 /** 화면에서 부르는 비-suspend 진입점. */

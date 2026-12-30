@@ -57,7 +57,9 @@ struct VoiceCloneUploadFlow: View {
     /// 이름 상한을 넘겨 쳤다(`InputSanitizer.boundedVoiceName`) — 이름 칸 아래에 이유를 띄운다.
     @State private var profileNameTooLong = false
     @State private var previewLanguage: String = AppLanguage.current
-    @State private var submitted: Bool = false
+    /// '꼭 입력해 주세요.' — '등록' 을 눌렀을 때 이름이 비었으면 뜨고, 이름을 치면 걷힌다. 걷힌 뒤 다시 지워도 치는 동안에는
+    /// 새로 띄우지 않는다 — 다음 '등록' 이 다시 본다(`DeferredFieldError`, 2026-12-30 오너).
+    @State private var nameRequired = DeferredFieldError()
     @State private var fileImporterPresented: Bool = false
     @State private var selectedFileURL: URL?
     @State private var selectedFileName: String?
@@ -295,7 +297,7 @@ struct VoiceCloneUploadFlow: View {
 
     private func goBack() {
         if registrationStep == .details {
-            submitted = false
+            nameRequired.reset()
             registrationStep = .source
         } else {
             cancelRecordingOnLeave()
@@ -327,6 +329,7 @@ struct VoiceCloneUploadFlow: View {
                             if bounded.value != newValue {
                                 profileName = bounded.value
                             }
+                            nameRequired.update(invalid: Self.isBlankName(bounded.value))
                         }
                         // 오류면 테두리도 빨갛다(안드로이드 `isError = nameRequiredError || profileNameTooLong`).
                         .alarmTalkFieldStyle(isError: nameRequiredError || profileNameTooLong)
@@ -347,7 +350,11 @@ struct VoiceCloneUploadFlow: View {
 
     /// '등록' 을 눌렀는데 이름이 비었다.
     private var nameRequiredError: Bool {
-        submitted && profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        nameRequired.isShown
+    }
+
+    private static func isBlankName(_ name: String) -> Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// 칸 아래 오류 줄 — 12 · 빨간 글자, 칸 안 글자와 같은 시작선(16). 안드로이드 M3 `supportingText` 와 같다.
@@ -835,8 +842,8 @@ struct VoiceCloneUploadFlow: View {
     // MARK: - Actions
 
     private func submit() async {
-        submitted = true
         let trimmedName = profileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        nameRequired.reveal(invalid: trimmedName.isEmpty)
         // 이름이 비었으면 칸 아래 '꼭 입력해 주세요.' 한 줄로만 말한다(`nameRequiredError`) — 아래 안내 줄에 같은 이유를 또
         // 띄우지 않는다. 안드로이드 `submitCreateProfile` 도 이름부터 보고 안내 줄을 비운다.
         guard !trimmedName.isEmpty else {
@@ -922,7 +929,7 @@ struct VoiceCloneUploadFlow: View {
             // 답을 받는다. 세부 정보로 돌리지 않는다 — 고칠 것은 이름이 아니라 소리다(같은 400 을 받으러 갈 때마다 공용·
             // 한도 있는 키로 전사 한 번을 치른다). 이름·관계·호칭·언어는 그대로 둔다.
             registrationStep = .source
-            submitted = false
+            nameRequired.reset()
             // 이유(뷰모델이 안내 줄에 세운 문장)는 이 창의 거절 줄로 옮긴다 — 녹음 카드·파일 고르기 바로 아래, 오류 색
             // (`rerecordReasonLine`). 안내 줄에 남기면 맨 아래 흐린 힌트처럼 읽히고, 창을 닫은 뒤에도 목소리 탭 맨 위에
             // 남는다. 이 갈래에 닿을 때 창은 늘 떠 있다 — 만드는 중에는 닫을 수 없다(상단바를 그리지 않고, 창은
