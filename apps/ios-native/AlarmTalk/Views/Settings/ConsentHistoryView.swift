@@ -134,7 +134,10 @@ struct ConsentHistoryView: View {
                 onOpen: onOpenPrivacy,
                 // 재동의는 이 화면이 아니라 목소리를 다시 등록할 때 받는다 — 그래서 토글이
                 // 아니라 단방향 '철회' 액션이다(켜지지 않는 스위치는 버그로 보인다).
-                onWithdraw: withdrawBusy ? nil : { withdrawConfirmOpen = true }
+                onWithdraw: { withdrawConfirmOpen = true },
+                // 철회가 도는 동안은 '동의 철회' 자리에 스피너 + '철회 중' — 알럿은 누르는 순간 닫혀(시스템 알럿) 진행을 보일
+                // 자리가 이 행뿐이다. 예전에는 버튼이 사라지기만 해서 무엇이 도는지 말하지 않았다.
+                withdrawing: withdrawBusy
             )
             if let message = auth.actionErrorMessage(for: .withdrawal) { inlineError(message) }
             AlarmSettingDivider(leadingInset: 12, trailingInset: 12)
@@ -243,6 +246,8 @@ private struct ConsentRow: View {
     let record: ConsentRecord?
     let onOpen: (() -> Void)?
     var onWithdraw: (() -> Void)?
+    /// 철회를 보내는 중 — '동의 철회' 가 잠기고 스피너 + '철회 중' 이다(`BusyButtonLabel`).
+    var withdrawing: Bool = false
     /// 날짜 칸을 그리는가 — 동의 기록이 아닌 행(광고 개인정보 설정)은 그리지 않는다.
     var showStatus: Bool = true
 
@@ -272,15 +277,21 @@ private struct ConsentRow: View {
             // 철회는 동의한 상태에서만 뜻이 있다.
             if let onWithdraw, record?.agreed == true {
                 Button(action: onWithdraw) {
-                    Text(String(localized: "동의 철회"))
-                        .font(theme.typography.bodyMedium)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(theme.palette.error)
-                        // 안드로이드 `ConsentRow` 의 철회 글자와 같은 4 여백 — 누르는 자리를 글자보다 조금 넓힌다.
-                        .padding(4)
-                        .contentShape(Rectangle())
+                    BusyButtonLabel(
+                        title: Text(String(localized: "동의 철회")),
+                        busyTitle: Text("철회 중"),
+                        busy: withdrawing,
+                        spinnerTint: theme.palette.error
+                    )
+                    .font(theme.typography.bodyMedium)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(theme.palette.error)
+                    // 안드로이드 `ConsentRow` 의 철회 글자와 같은 4 여백 — 누르는 자리를 글자보다 조금 넓힌다.
+                    .padding(4)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(withdrawing)
             }
 
             if onOpen != nil {

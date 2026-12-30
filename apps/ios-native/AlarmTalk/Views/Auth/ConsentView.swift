@@ -170,8 +170,10 @@ struct ConsentView: View {
             // **본 적 없는 가입 필수 4종을 동의로 기록**한다(안드로이드는 같은 자리에서
             // `shownCount > 0` 을 함께 본다).
             GradientCta(
-                title: busy ? "처리 중…" : "확인",
-                enabled: !shownTypes.isEmpty && allRequiredChecked && !busy
+                title: "확인",
+                busyTitle: "확인 중",
+                enabled: !shownTypes.isEmpty && allRequiredChecked && !busy,
+                loading: busy
             ) {
                 // 화면에서 실제로 체크한 '선택' 유형만 넘긴다.
                 onAgree(checked.intersection(optionalTypes))

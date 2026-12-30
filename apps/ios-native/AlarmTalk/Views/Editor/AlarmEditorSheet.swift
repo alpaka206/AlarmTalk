@@ -266,10 +266,14 @@ struct AlarmEditorSheet: View {
             // [취소][저장]이 화면 중간까지 따라 올라오면 **누르려던 자리가 사라진다.**
             EditorActionBar(
                 saveTitle: saveButtonTitle,
-                saving: isWorking || voiceStudio.isBusy,
+                // 광고 보상(`watchRewardedAd`)을 받는 동안도 잠근다 — 알럿의 '광고 보고 한 번 쓰기' 는 누르는 순간 닫혀 진행을
+                // 보일 자리가 없고(시스템 알럿), 그 사이 저장을 또 누르면 같은 게이트가 다시 뜬다. 광고를 불러오고 서버가
+                // 보상을 확인하는 데 몇 초(최대 8초)가 걸린다.
+                saving: isWorking || voiceStudio.isBusy || adRewardBusy,
                 // ⚠ **'저장 중' 하나다**(안드로이드 `editor_saving`) — 음성을 만드는 동안에도 같다. 버튼은 무엇을 하는지만
-                //   말한다(안드로이드 `EditorActionButtons` 주석 — 덧붙인 말이 길면 라벨이 줄어든다).
-                savingLabel: "저장 중",
+                //   말한다(안드로이드 `EditorActionButtons` 주석 — 덧붙인 말이 길면 라벨이 줄어든다). 광고 보상을 받는 동안만
+                //   '광고 확인 중' 이다 — 저장이 도는 것이 아니다.
+                savingLabel: adRewardBusy && !(isWorking || voiceStudio.isBusy) ? "광고 확인 중" : "저장 중",
                 // 저장할 수 없는 사유로는 끄지 않는다 — 누르면 이유를 말한다(`editorSaveBlockReason`).
                 saveEnabled: true,
                 onCancel: onClose,

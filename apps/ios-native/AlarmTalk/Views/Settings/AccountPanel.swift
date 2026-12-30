@@ -10,6 +10,9 @@ struct AccountPanel: View {
     let onSignOut: () -> Void
     @State private var logoutConfirming = false
     @State private var deleteConfirming = false
+    /// 탈퇴 신청을 보내는 중 — 그 행만 스피너 + '탈퇴 신청 중' 이다. 잠금은 지금처럼 `auth.isBusy` 다(다른 계정 일이 도는
+    /// 동안에도 신청이 끼어들지 않게) — 스피너까지 `isBusy` 로 띄우면 이 행이 시작하지 않은 일에도 '탈퇴 신청 중' 이라고 한다.
+    @State private var deletionRunning = false
     @Environment(\.voiceAlarmTheme) private var theme
 
     var body: some View {
@@ -30,7 +33,8 @@ struct AccountPanel: View {
             // 진행을 보일 자리가 없다.
             SettingsValueButton(
                 label: "회원 탈퇴",
-                showsProgress: auth.isBusy,
+                showsProgress: deletionRunning,
+                progressLabel: "탈퇴 신청 중",
                 action: { deleteConfirming = true }
             )
             .disabled(auth.isBusy)
@@ -58,7 +62,11 @@ struct AccountPanel: View {
         // 30일 유예 탈퇴. 즉시 삭제가 아니라는 것을 문구가 분명히 말해야 한다.
         .alert(String(localized: "정말 탈퇴할까요?"), isPresented: $deleteConfirming) {
             Button(String(localized: "탈퇴"), role: .destructive) {
-                Task { await auth.requestAccountDeletion() }
+                Task {
+                    deletionRunning = true
+                    defer { deletionRunning = false }
+                    await auth.requestAccountDeletion()
+                }
             }
             Button(String(localized: "취소"), role: .cancel) {}
         } message: {

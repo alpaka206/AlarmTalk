@@ -23,6 +23,8 @@ struct ClipPreparationView: View {
     /// 하나의 진행률. 전체 준비도(`readiness`)는 시스템 목소리까지 함께 세므로, 방금 만든
     /// 목소리가 매니페스트에 아직 없는 동안 100% 로 보인다 — 등록 화면은 그걸 쓰지 않는다.
     @StateObject private var drive = ClonePrerenderDrive()
+    /// '다시 시도하기' 를 보내는 중 — 버튼을 잠그고 스피너 + '다시 시도 중' 을 보인다(`BusyButtonLabel`).
+    @State private var retrying = false
 
     /// 닫기(백그라운드에서 계속). nil 이면 닫기 줄을 그리지 않는다.
     var onDismiss: (() -> Void)?
@@ -129,13 +131,23 @@ struct ClipPreparationView: View {
             if !shownFailedVoiceIDs.isEmpty {
                 // 서버가 만들다 실패한 목소리 — 다시 큐에 올린다. 다운로드 실패는
                 // 선다운로드가 다음 회차에 부족분만 다시 받으므로 버튼이 필요 없다.
-                Button(String(localized: "다시 시도하기")) {
+                Button {
                     Task {
+                        retrying = true
+                        defer { retrying = false }
                         await readiness.retryFailedRenders(session: auth.session)
                         await refresh()
                     }
+                } label: {
+                    BusyButtonLabel(
+                        title: Text(String(localized: "다시 시도하기")),
+                        busyTitle: Text("다시 시도 중"),
+                        busy: retrying,
+                        spinnerTint: theme.palette.onSurfaceVariant
+                    )
                 }
                 .buttonStyle(WakerPillButtonStyle())
+                .disabled(retrying)
                 .padding(.top, 24)
             }
 

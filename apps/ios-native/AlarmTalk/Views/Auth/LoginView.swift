@@ -25,10 +25,15 @@ struct LoginView: View {
     @State private var password: String = ""
     @State private var confirmPassword: String = ""
     @State private var verificationCode: String = ""
-    /// 로그인 제출을 눌렀는데 이메일이 형식에 안 맞았는가 — **누른 뒤에만** 뜬다.
-    /// 치는 도중에 빨갛게 만들면 아직 다 치지도 않은 주소를 틀렸다고 하는 셈이다.
-    /// 안드로이드 `ui/auth/AuthScreen.kt` 의 `emailFormatError` 와 같은 규칙이다.
-    @State private var emailFormatError = false
+    /// 이메일 형식 오류 — **이메일 칸을 떠날 때·제출('로그인'·'인증 받기')을 눌렀을 때** 처음 뜨고, 맞는 주소가 되면 걷힌다
+    /// (`DeferredFieldError`, 2026-12-30 오너 "다음 칸으로 넘어갈 때만"). 치는 도중에 빨갛게 만들면 아직 다 치지도 않은
+    /// 주소를 틀렸다고 하는 셈이다. 안드로이드 `ui/auth/AuthScreen.kt` 의 `emailFormatError` 와 같은 자리다.
+    @State private var emailFormatError = DeferredFieldError()
+    /// 이 화면에서 누른 버튼 중 지금 도는 것 — 스피너와 진행 문구는 그 버튼에만 뜬다. 잠금은 지금처럼 `auth.isBusy` 하나로
+    /// 모든 버튼이 함께 한다(따로 잠그면 코드 확인 중에 가입이 끼어든다).
+    @State private var runningAction: RunningAction?
+
+    private enum RunningAction { case requestCode, verifyCode, submit }
     @State private var verificationSent: Bool = false
     @State private var verificationCompleted: Bool = false
     @State private var verifiedEmail: String = ""
@@ -48,6 +53,20 @@ struct LoginView: View {
     /// (아포스트로피 거부) 정당한 주소를 가진 사람의 로그인을 막았다.
     private var normalizedEmail: String {
         AuthEmailFormat.normalize(email)
+    }
+
+    /// 칸을 떠날 때 지적할 형식 오류가 있는가 — 빈 칸은 형식 오류가 아니다(제출 버튼이 빈 칸에서는 잠긴다).
+    private var emailFormatInvalid: Bool {
+        !normalizedEmail.isEmpty && !AuthEmailFormat.isValid(email)
+    }
+
+    /// 버튼을 눌러 `body` 를 도는 동안 그 버튼에 스피너를 띄운다 — 성공·실패 모두에서 내린다.
+    private func run(_ action: RunningAction, _ body: @escaping @MainActor () async -> Void) {
+        Task {
+            runningAction = action
+            defer { if runningAction == action { runningAction = nil } }
+            await body()
+        }
     }
 
     // 규칙은 `PasswordPolicy` 한 벌이다. 화면은 체크리스트를 그리려고 조각으로 나눠 본다.
@@ -247,7 +266,8 @@ struct LoginView: View {
                     enabled: !auth.isBusy,
                     isError: showsEmailFormatError,
                     // 로그인은 칸 안 안내 글자만, 가입은 칸 위 이름표(안드로이드 `AuthTextField.placeholderOnly` 와 같다).
-                    placeholderOnly: mode == .login
+                    placeholderOnly: mode == .login,
+                    onBlur: { emailFormatError.reveal(invalid: emailFormatInvalid) }
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -256,8 +276,8 @@ struct LoginView: View {
                 }
             }
             .onChange(of: email) { _, _ in
-                // 고쳐 치기 시작하면 형식 경고를 지운다(안드로이드의 `onValueChange` 와 같은 시점).
-                emailFormatError = false
+                // 뜬 형식 경고는 맞는 주소가 되는 순간 걷는다 — 틀린 채 고쳐 치는 동안은 남는다(`DeferredFieldError`).
+                emailFormatError.update(invalid: emailFormatInvalid)
                 // 서버가 준 로그인 오류는 화면 바깥 `.onChange(of: email)` 이 지운다.
                 // 이메일이 바뀌면 인증 상태를 초기화.
                 verificationSent = false
@@ -281,7 +301,7 @@ struct LoginView: View {
     /// 켜지므로, 로그인에서만 그리면 가입 쪽은 눌러도 아무 말이 없다. 서버 갈래
     /// (`loginErrorIsEmailFormat`)는 로그인 응답이라 로그인 모드에서만 온다.
     private var showsEmailFormatError: Bool {
-        emailFormatError || loginErrorIsEmailFormat
+        emailFormatError.isShown || loginErrorIsEmailFormat
     }
 
     /// 서버가 이메일 형식을 지적한 것(`AUTH_EMAIL_INVALID`)인가.
@@ -306,13 +326,14 @@ struct LoginView: View {
         return AuthEmailVerifyButton(
             verified: verified,
             codeSent: verificationSent,
-            enabled: !auth.isBusy && AuthEmailFormat.canRequestEmailCode(email) && !verified
+            enabled: !auth.isBusy && AuthEmailFormat.canRequestEmailCode(email) && !verified,
+            busy: runningAction == .requestCode
         ) {
             guard AuthEmailFormat.submitOutcome(email: email) == .submit else {
-                emailFormatError = true
+                emailFormatError.reveal(invalid: true)
                 return
             }
-            Task {
+            run(.requestCode) {
                 // 발송이 성공했을 때만 코드 입력 단계를 노출한다. 중복 이메일(AUTH_EMAIL_TAKEN)
                 // 등으로 발송이 실패하면 verificationSent 가 켜지지 않아 6자리 코드 입력칸이
                 // 뜨지 않는다. Android 는 codeSentForEmail 을 발송 성공 시에만 세팅한다.
@@ -338,11 +359,12 @@ struct LoginView: View {
             AuthCodeConfirmRow(
                 code: $verificationCode,
                 busy: auth.isBusy,
+                confirming: runningAction == .verifyCode,
                 // 고쳐 치기 시작하면 옛 경고를 지운다. ⚠ 빈 값에서는 지우지 않는다 — 거절된 숫자를 화면이
                 // 비운 것(`emailCodeFieldClearTick`)이지 고쳐 친 것이 아니다. 거기서 지우면 문장이 뜨자마자 사라진다.
                 onEdited: { auth.clearEmailCodeError() }
             ) {
-                Task {
+                run(.verifyCode) {
                     let success = await auth.verifyEmailCode(
                         email: normalizedEmail,
                         code: verificationCode
@@ -428,18 +450,19 @@ struct LoginView: View {
         GradientCta(
             // 가입 버튼 글자는 안드로이드 `auth_create_account` 와 같은 '회원가입' 이다(2026-11-22 — 예전에는 iOS 만 '계정 만들기').
             title: mode == .login ? "로그인" : "회원가입",
+            busyTitle: mode == .login ? "로그인 중" : "가입 중",
             enabled: canSubmit,
-            loading: auth.isBusy
+            loading: runningAction == .submit
         ) {
             // ⚠ **버튼을 죽이지 않는다**(CLAUDE.md) — 누를 수는 있고, 누르면 왜 안 되는지
             // 말한다. 이메일 형식은 서버에 물어볼 것도 없는 실패라 네트워크를 타기 전에
             // 여기서 끊는다(서버 판정과 같은 갈래 = `AUTH_EMAIL_INVALID`).
             // 판정은 **두 모드가 같은 함수**를 쓴다 — 안드로이드 `authEmailSubmitOutcome` 과 짝이다.
             guard AuthEmailFormat.submitOutcome(email: email) == .submit else {
-                emailFormatError = true
+                emailFormatError.reveal(invalid: true)
                 return
             }
-            Task {
+            run(.submit) {
                 if mode == .login {
                     await auth.loginWithEmail(email: normalizedEmail, password: password)
                 } else {
@@ -513,7 +536,7 @@ struct LoginView: View {
             verificationCompleted = true
             verifiedEmail = normalizedEmail
         case "invalid":
-            emailFormatError = true
+            emailFormatError.reveal(invalid: true)
         default:
             break
         }
@@ -530,7 +553,7 @@ struct LoginView: View {
         // 그대로라, 안 지우면 로그인에서 띄운 경고가 가입에 다녀온 뒤에도 **아무것도
         // 안 했는데** 살아 있다. 안드로이드 `ui/auth/AuthScreen.kt` 의
         // `LaunchedEffect(mode)` 와 같은 자리다.
-        emailFormatError = false
+        emailFormatError.reset()
         // 모드 전환 시 인증/오류 메시지를 살짝 리셋해 혼동을 줄인다.
         if next == .login {
             verificationSent = false
@@ -558,6 +581,8 @@ struct AuthMethodsView: View {
 
     @State private var pendingRawNonce: String?
     @State private var showEmailLogin = false
+    /// 카카오 로그인을 이 화면에서 시작해 아직 끝나지 않았다 — 카카오 버튼에만 스피너를 띄운다.
+    @State private var kakaoRunning = false
 
     var body: some View {
         AuthBackdrop {
@@ -572,8 +597,14 @@ struct AuthMethodsView: View {
 
                 ScrollView {
                     VStack(spacing: 12) {
-                        KakaoLoginButton(enabled: !auth.isBusy) {
-                            Task { await auth.loginWithKakao() }
+                        // 스피너는 카카오에서 돌아와 서버와 주고받는 동안만이다 — 카카오톡·웹으로 넘어가 있는 동안은 `isBusy` 가 꺼져
+                        // 있다(`AuthViewModel.loginWithKakao`). Apple 버튼은 시스템 버튼이라 진행 표시를 넣을 수 없다.
+                        KakaoLoginButton(enabled: !auth.isBusy, busy: kakaoRunning && auth.isBusy) {
+                            Task {
+                                kakaoRunning = true
+                                defer { kakaoRunning = false }
+                                await auth.loginWithKakao()
+                            }
                         }
                         appleSignInButton
                         emailButton
@@ -686,6 +717,8 @@ struct VocaTextField: View {
     // `AuthTextField(isError:)` 가 같은 일을 한다(`ui/auth/AuthScreen.kt`).
     var isError: Bool = false
     var placeholderOnly: Bool = false
+    /// 이 칸에서 초점이 떠날 때 — 규칙 오류는 여기서 처음 보인다(`DeferredFieldError`).
+    var onBlur: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -695,6 +728,7 @@ struct VocaTextField: View {
                     .foregroundStyle(AuthSceneColors.textMuted)
             }
             TextField(title, text: $text, prompt: authFieldPrompt(title, shown: placeholderOnly))
+                .onFieldBlur(onBlur)
                 .keyboardType(keyboardType)
                 .submitLabel(submitLabel)
                 .disabled(!enabled)
@@ -732,6 +766,15 @@ struct VocaSecureField: View {
     var enabled: Bool = true
     var isError: Bool = false
     var placeholderOnly: Bool = false
+    /// 이 칸에서 초점이 떠날 때 — 규칙 오류는 여기서 처음 보인다(`DeferredFieldError`).
+    /// ⚠ **보기/숨기기 아이콘을 누른 것은 떠난 것이 아니다**(아래 `toggleVisibility`).
+    var onBlur: () -> Void = {}
+
+    @FocusState private var focused: Bool
+    /// 보기/숨기기를 누른 직후의 초점 잃음을 '떠남' 에서 빼는 짧은 창(`FieldBlurGrace`).
+    @State private var blurGrace = FieldBlurGrace()
+    /// 초점을 잃었다 — 곧 `onBlur` 를 부른다. 같은 탭이 보기/숨기기였으면 그 버튼이 이걸 거둔다.
+    @State private var pendingBlur: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -748,6 +791,15 @@ struct VocaSecureField: View {
                         SecureField(title, text: $text, prompt: authFieldPrompt(title, shown: placeholderOnly))
                     }
                 }
+                // `onFieldBlur` 대신 이 칸이 직접 초점을 본다 — 보기/숨기기 아이콘이 칸 **안**에 있어서다.
+                .focused($focused)
+                .onChange(of: focused) { was, now in
+                    if was && !now { focusLost() }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .alarmTalkEndEditing)) { _ in
+                    // 보기/숨기기를 누른 그 탭이면 초점을 놓지 않는다(아래 `toggleVisibility`). 그 밖의 바깥 탭은 편집을 끝낸다.
+                    if !blurGrace.ignoresBlur() { focused = false }
+                }
                 .disabled(!enabled)
                 .foregroundStyle(AuthSceneColors.text)
                 .tint(AuthSceneColors.accent)
@@ -755,7 +807,7 @@ struct VocaSecureField: View {
                 .autocorrectionDisabled()
 
                 Button {
-                    isVisible.toggle()
+                    toggleVisibility()
                 } label: {
                     Image(systemName: isVisible ? "eye.slash" : "eye")
                         .foregroundStyle(AuthSceneColors.textMuted)
@@ -766,6 +818,40 @@ struct VocaSecureField: View {
             .frame(minHeight: AuthControlHeight)
             .padding(.horizontal, 14)
             .authFieldChrome(radius: theme.shapes.vocaButton, isError: isError)
+        }
+    }
+
+    /// 초점을 잃었다 — **한 박자 뒤에** `onBlur` 를 부른다. 같은 탭이 보기/숨기기였으면 그 사이 `toggleVisibility` 가 거둔다.
+    private func focusLost() {
+        guard !blurGrace.ignoresBlur() else { return }
+        pendingBlur?.cancel()
+        pendingBlur = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            pendingBlur = nil
+            onBlur()
+        }
+    }
+
+    /// 보기/숨기기 — **편집 중이었으면 이 칸에 그대로 남는다.**
+    ///
+    /// ⚠ 이 아이콘은 칸 테두리 **안**에 있는 칸의 일부다 — 눌러도 그 칸을 떠난 것이 아니다. 그런데 두 가지가 초점을 뺏는다:
+    /// ① 창의 바깥 탭 인식기(`KeyboardDismissGesture`)는 UIKit 입력 뷰(`UITextField`) 위의 탭만 빼는데, SwiftUI 버튼은 UIKit
+    /// 뷰가 아니라 이 탭에도 편집 끝을 보낸다. ② 보기와 숨기기는 서로 다른 칸(`TextField`↔`SecureField`)이라 바꾸면 초점이
+    /// 사라진다. 그래서 그 둘이 낸 초점 잃음을 짧은 창(`FieldBlurGrace`) 동안 '떠남' 에서 빼고, 바뀐 칸에 초점을 되돌린다.
+    /// 예전에는 확인 칸에서 이 아이콘을 누르면 다 치지도 않았는데 '비밀번호가 일치하지 않아요' 가 떴다(2026-12-30).
+    /// 바깥 탭 인식기의 판정 자체는 그대로다 — 다른 버튼·빈 자리를 누르면 여전히 편집이 끝난다.
+    private func toggleVisibility() {
+        let wasEditing = focused || pendingBlur != nil
+        pendingBlur?.cancel()
+        pendingBlur = nil
+        isVisible.toggle()
+        guard wasEditing else { return }
+        blurGrace.keepEditing()
+        Task { @MainActor in
+            // 바뀐 칸이 그려진 뒤에 초점을 준다.
+            try? await Task.sleep(for: .milliseconds(100))
+            focused = true
         }
     }
 }
@@ -797,17 +883,24 @@ struct AuthEmailVerifyButton: View {
     let verified: Bool
     let codeSent: Bool
     let enabled: Bool
+    /// 코드를 보내는 중 — 스피너 + '보내는 중'(`BusyButtonLabel`). 잠금은 `enabled` 가 한다(보내는 동안 `auth.isBusy`).
+    var busy: Bool = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                if verified {
-                    Image(systemName: "checkmark.circle")
-                }
-                Text(label)
-                    .lineLimit(1)
-            }
+            BusyButtonLabel(
+                title: HStack(spacing: 4) {
+                    if verified {
+                        Image(systemName: "checkmark.circle")
+                    }
+                    Text(label)
+                },
+                busyTitle: Text("보내는 중"),
+                busy: busy,
+                // 보내는 동안은 잠겨 있다(`enabled` = false) — 스피너도 꺼진 글자색을 따른다.
+                spinnerTint: AuthSceneColors.textDisabled
+            )
             .font(theme.typography.labelLarge)
             // 인증됨은 눌리지 않지만 '꺼진 버튼' 이 아니라 '마친 상태' 로 읽혀야 한다 — 강조색.
             .foregroundStyle(verified ? AuthSceneColors.accent : (enabled ? AuthSceneColors.text : AuthSceneColors.textDisabled))
@@ -849,6 +942,8 @@ struct AuthCodeConfirmRow: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @Binding var code: String
     let busy: Bool
+    /// 이 줄의 `확인` 이 도는 중 — 스피너 + '확인 중'(`BusyButtonLabel`). `busy` 는 화면 전체의 잠금이다.
+    var confirming: Bool = false
     /// 새니타이저를 거친 값이 비어 있지 않게 바뀔 때.
     var onEdited: () -> Void = {}
     let onConfirm: () -> Void
@@ -877,7 +972,7 @@ struct AuthCodeConfirmRow: View {
             }
 
             Button(action: onConfirm) {
-                Text("확인")
+                BusyButtonLabel(title: Text("확인"), busyTitle: Text("확인 중"), busy: confirming, spinnerTint: AuthSceneColors.textDisabled)
                     .font(theme.typography.labelLarge)
                     // 꺼진 글자는 55% — 다른 인증 버튼(`AuthEmailVerifyButton`)·안드로이드 `authOutlinedButtonColors` 와 같다.
                     // 35% 는 대비 3.15:1 로 읽기 어려워 2026-08-17 에 올렸는데 이 버튼만 빠져 있었다(2026-11-22).
@@ -899,12 +994,18 @@ struct AuthCodeConfirmRow: View {
 }
 
 /// 비밀번호 확인 칸 — 가입·비밀번호 재설정 두 화면이 같은 모양으로 쓴다(안드로이드 `auth_label_confirm_password`).
+///
+/// 불일치는 **이 칸을 떠날 때** 처음 보인다(`DeferredFieldError`, 2026-12-30 오너) — 예전에는 첫 글자부터 빨갰다. 뜬 뒤에는
+/// 두 칸 중 어느 쪽을 고쳐서든 맞아지는 순간 걷힌다. 위의 규칙 세 줄(`PasswordRules`)은 오류가 아니라 안내라 치는 동안 그대로 체크된다.
 struct ConfirmPasswordField: View {
     @Environment(\.voiceAlarmTheme) private var theme
     @Binding var text: String
     @Binding var isVisible: Bool
     let enabled: Bool
     let matches: Bool
+    @State private var mismatchError = DeferredFieldError()
+
+    private var mismatched: Bool { !text.isEmpty && !matches }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -913,14 +1014,17 @@ struct ConfirmPasswordField: View {
                 text: $text,
                 isVisible: $isVisible,
                 enabled: enabled,
-                isError: !text.isEmpty && !matches
+                isError: mismatchError.isShown,
+                onBlur: { mismatchError.reveal(invalid: mismatched) }
             )
-            if !text.isEmpty && !matches {
+            if mismatchError.isShown {
                 Text("비밀번호가 일치하지 않아요.")
                     .font(theme.typography.bodySmall)
                     .foregroundStyle(theme.palette.error)
             }
         }
+        // 새 비밀번호 칸을 고쳐 맞춘 것도 '맞아졌다' 다 — 판정 결과를 본다.
+        .onChange(of: mismatched) { _, now in mismatchError.update(invalid: now) }
     }
 }
 
