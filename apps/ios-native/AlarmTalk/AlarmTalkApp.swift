@@ -81,6 +81,14 @@ struct AlarmTalkApp: App {
                     .environmentObject(stockClipPrefetcher)
                     .environmentObject(billing)
                     .environmentObject(subscriptions)
+                    // 같은 객체를 **관측하지 않고** 건네는 길 — 동작에서만 부르는 화면이 쓴다(`AppActionObjects`).
+                    .environment(\.appActionObjects, AppActionObjects(
+                        alarmKit: alarmKit,
+                        voiceStudio: voiceStudio,
+                        billing: billing,
+                        subscriptions: subscriptions,
+                        stockClipPrefetcher: stockClipPrefetcher
+                    ))
                     .environmentObject(versionGate)
                     // Phase 2: 앱 전역 단일 공휴일 국가 설정을 SettingsView 등이 공유.
                     .environmentObject(holidayStore)
@@ -1151,4 +1159,39 @@ final class BackgroundExecutionGrant {
         UIApplication.shared.endBackgroundTask(identifier)
         identifier = .invalid
     }
+}
+
+/// 화면이 **동작(버튼·task) 안에서만** 부르는 앱 전역 객체 — `@EnvironmentObject` 와 달리 **관측하지 않는다.**
+///
+/// `@EnvironmentObject` 로 받으면 본문에서 한 번도 읽지 않아도 그 객체가 바뀔 때마다 화면 전체가 다시 그려진다 — 예전에는
+/// 편집기와 탭 껍데기(`MainTabsView`)가 선다운로드의 배치마다, 이용권 갱신마다 통째로 다시 그려졌다. 그리는 데 쓰는
+/// 객체는 지금대로 `@EnvironmentObject` 로 받는다 — 여기로 옮기면 그 값이 바뀌어도 화면이 그대로 남는다.
+/// 같은 인스턴스를 `AlarmTalkApp` 이 주입한다(미리보기는 `PreviewEnvironment`).
+struct AppActionObjects: Equatable {
+    let alarmKit: AlarmKitViewModel
+    let voiceStudio: VoiceStudioViewModel
+    let billing: BillingViewModel
+    let subscriptions: SubscriptionManager
+    let stockClipPrefetcher: StockClipPrefetcher
+
+    /// 같은 인스턴스면 같다 — 앱 본문이 다시 그려질 때마다 새로 만든 값이 환경을 바꾼 것으로 읽히지 않게.
+    nonisolated static func == (lhs: AppActionObjects, rhs: AppActionObjects) -> Bool {
+        lhs.alarmKit === rhs.alarmKit
+            && lhs.voiceStudio === rhs.voiceStudio
+            && lhs.billing === rhs.billing
+            && lhs.subscriptions === rhs.subscriptions
+            && lhs.stockClipPrefetcher === rhs.stockClipPrefetcher
+    }
+
+    /// 주입된 값 — 없으면 배선이 틀린 것이라 곧바로 멈춘다(조용히 아무 일도 안 하는 버튼보다 낫다).
+    static func require(_ objects: AppActionObjects?) -> AppActionObjects {
+        guard let objects else {
+            preconditionFailure("AppActionObjects is not injected (see AlarmTalkApp / PreviewEnvironment)")
+        }
+        return objects
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var appActionObjects: AppActionObjects? = nil
 }

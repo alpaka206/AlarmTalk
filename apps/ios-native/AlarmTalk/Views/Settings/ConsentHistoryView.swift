@@ -89,11 +89,11 @@ struct ConsentHistoryView: View {
     private var requiredSection: some View {
         ConsentSectionCard(title: String(localized: "필수 동의 내용")) {
             ConsentRow(label: "서비스 이용약관", record: records["terms"], onOpen: onOpenTerms)
-            Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.horizontal, 12)
+            AlarmSettingDivider(leadingInset: 12, trailingInset: 12)
             ConsentRow(label: "개인정보 처리방침", record: records["privacy"], onOpen: onOpenPrivacy)
-            Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.horizontal, 12)
+            AlarmSettingDivider(leadingInset: 12, trailingInset: 12)
             ConsentRow(label: "만 14세 이상 확인", record: records["age14"], onOpen: nil)
-            Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.horizontal, 12)
+            AlarmSettingDivider(leadingInset: 12, trailingInset: 12)
             // 국외 이전은 서비스 이용에 필수라 철회 액션을 두지 않는다. 철회하면 등록
             // 데이터가 지워지는 데다 다음 실행에 동의 게이트로 앱이 잠긴다 — 30일 유예로
             // 되돌릴 수 있는 회원 탈퇴가 더 안전하고 정직한 경로라 그쪽으로 안내한다.
@@ -137,7 +137,7 @@ struct ConsentHistoryView: View {
                 onWithdraw: withdrawBusy ? nil : { withdrawConfirmOpen = true }
             )
             if let message = auth.actionErrorMessage(for: .withdrawal) { inlineError(message) }
-            Rectangle().fill(theme.palette.rowDivider).frame(height: 1).padding(.horizontal, 12)
+            AlarmSettingDivider(leadingInset: 12, trailingInset: 12)
             // 읽기 전용 이력이 아니라 실제로 켜고 끄는 토글 — 설정에 있던 마케팅 카드를
             // 이 법적 정보 화면으로 통합했다(안드로이드와 같은 위치).
             ConsentToggleRow(
@@ -310,12 +310,16 @@ private struct ConsentRow: View {
     /// "2026-07-06 04:12:33"(UTC) → "26. 07. 06." (KST 보정, 안드로이드와 같은 표기)
     static func formatConsentDate(_ value: String?) -> String? {
         guard let date = ServerTimestamp.parse(value) else { return nil }
-        let out = DateFormatter()
-        out.dateFormat = "yy. MM. dd."
-        out.timeZone = TimeZone(identifier: "Asia/Seoul")
-        out.locale = Locale(identifier: "en_US_POSIX")
-        return out.string(from: date)
+        return date.formatted(consentDateStyle)
     }
+
+    /// 위 표기의 서식 — 한 번만 만든다(예전에는 행을 그릴 때마다 `DateFormatter` 를 새로 만들었다).
+    private static let consentDateStyle = Date.VerbatimFormatStyle(
+        format: "\(year: .twoDigits). \(month: .twoDigits). \(day: .twoDigits).",
+        locale: Locale(identifier: "en_US_POSIX"),
+        timeZone: TimeZone(identifier: "Asia/Seoul") ?? .gmt,
+        calendar: Calendar(identifier: .gregorian)
+    )
 }
 
 /// 동의 이력 행과 같은 레이아웃이되, 우측이 날짜·화살표 대신 스위치다(선택 동의 켜고 끄기).

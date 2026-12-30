@@ -118,15 +118,18 @@ struct BillingPanel: View {
             )
         }
         .task {
-            // 시트 진입 시 제품 정보 + 이용권 동기화.
-            if subscriptions.products.isEmpty {
-                await subscriptions.fetchProducts()
-            }
+            // 시트 진입 시 제품 정보 + 이용권 동기화 — 둘은 서로 기다릴 일이 없어 **나란히** 받는다(StoreKit 과 우리 서버).
             // 진입 갱신이다 — 같은 앱 진입 안에서 1분 안에 끝난 갱신이 있으면 다시 받지 않는다
             // (`refreshOnEntry`, 스펙 plan-gates §4). 예전에는 `force` 라 더보기 탭이 막 받은
             // 것을 또 받았고, 진행 중인 갱신과 겹쳐 두 벌이 나갔다. 결제 직전에는 창과 무관하게
             // 권위 응답을 다시 받는다(`confirmAndPurchase` 의 결제 전 조회).
-            await billing.refreshOnEntry(session: auth.session)
+            let session = auth.session
+            let store = subscriptions
+            let entitlementSource = billing
+            let needsProducts = store.products.isEmpty
+            async let products: Void = needsProducts ? store.fetchProducts() : ()
+            async let entitlement: Void = entitlementSource.refreshOnEntry(session: session)
+            _ = await (products, entitlement)
             // 구독을 못 받았으면 그 이유를 위쪽에 알린다 — 안드로이드도 이용권 화면에 들어올 때 받은 조회의 실패를 띄운다.
             if let failure = billing.refreshFailureMessage, toast == nil {
                 showToast(failure, .error)

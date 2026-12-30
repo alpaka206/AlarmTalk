@@ -129,8 +129,10 @@ final class AuthViewModel: ObservableObject {
     /// 화면을 로그인으로 돌리라는 신호(`LoginView` 가 받는다). 문장이 아니라 숫자로 준다 — 같은 이메일로 두 번 와도 다시 돌린다.
     @Published private(set) var redirectToLoginTick: UInt = 0
 
+    /// 있을 때만 지운다 — 입력창이 글자마다 부른다. `@Published` 는 nil 에 nil 을 넣어도 변경을 알려, 타자마다 이 뷰모델을
+    /// 관측하는 화면 전체가 다시 그려졌다(아래 두 `clear…Error` 도 같다).
     func clearAuthNotice() {
-        authNotice = nil
+        if authNotice != nil { authNotice = nil }
     }
 
     /// 이미 가입된 이메일로 가입을 시도했을 때의 답 — 그 밖의 실패면 nil(호출부가 원래 문장을 쓴다).
@@ -167,8 +169,8 @@ final class AuthViewModel: ObservableObject {
     /// ⚠ 둘 중 하나만 지우면 코드는 남고 문구만 사라져, 이메일 칸이 아무 문구도 없이
     /// 빨갛게 남는다. 지우는 자리를 한 곳으로 모아 그 어긋남 자체를 없앤다.
     func clearLoginError() {
-        loginError = nil
-        loginErrorCode = nil
+        if loginError != nil { loginError = nil }
+        if loginErrorCode != nil { loginErrorCode = nil }
     }
 
     /// 가입 화면의 **이메일 인증 묶음 안**(인라인 오류 자리)에 붙는 실패 문장 — 코드 요청(다시 받기
@@ -206,7 +208,7 @@ final class AuthViewModel: ObservableObject {
     /// 코드·이메일·비밀번호를 고쳐 치기 시작하면 화면이 부른다 — 이미 고친 값 곁에 옛 경고를
     /// 남기지 않는다(`clearLoginError` 와 같은 시점이다).
     func clearEmailCodeError() {
-        emailCodeError = nil
+        if emailCodeError != nil { emailCodeError = nil }
     }
 
     /// 진행 중인 **서버 쪽 로그아웃 뒷정리**. 로그인은 이게 끝난 뒤에 세션을 심는다.

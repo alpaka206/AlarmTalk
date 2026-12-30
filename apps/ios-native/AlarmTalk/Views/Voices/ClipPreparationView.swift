@@ -135,7 +135,7 @@ struct ClipPreparationView: View {
                         await refresh()
                     }
                 }
-                .buttonStyle(PreparationRetryButtonStyle())
+                .buttonStyle(WakerPillButtonStyle())
                 .padding(.top, 24)
             }
 
@@ -440,30 +440,5 @@ private struct PreparationIndeterminateBar: View {
             }
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// '다시 시도하기' — 안드로이드 M3 `Button` 과 같은 채움 캡슐(높이 40 · 좌우 24 · labelLarge · primary 위 onPrimary).
-private struct PreparationRetryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        PreparationRetryButtonBody(label: configuration.label, isPressed: configuration.isPressed)
-    }
-}
-
-private struct PreparationRetryButtonBody: View {
-    @Environment(\.voiceAlarmTheme) private var theme
-    let label: ButtonStyleConfiguration.Label
-    let isPressed: Bool
-
-    var body: some View {
-        label
-            .font(theme.typography.labelLarge)
-            .foregroundStyle(theme.palette.onPrimary)
-            .padding(.horizontal, 24)
-            .frame(minHeight: 40)
-            .background(theme.palette.primary, in: Capsule())
-            .opacity(isPressed ? 0.8 : 1)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
     }
 }

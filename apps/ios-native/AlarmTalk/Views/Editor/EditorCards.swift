@@ -93,15 +93,18 @@ struct AlarmSettingRow: View {
 ///
 /// 문구 목록처럼 행이 자기 좌우 여백을 갖는 카드(좌우 여백 0)에서는 `leadingInset` 으로 **글자 시작선부터 카드 끝까지**
 /// 긋는다 — 안드로이드 `SnoozeOptionDivider`(start 44)와 같다(`RadioRow.textInset`).
+/// 행이 좌우 여백을 갖는 다른 카드(동의 내역·목소리 목록)도 이것을 쓴다 — 선 색(`rowDivider`)을 자리마다 베끼지 않는다.
 struct AlarmSettingDivider: View {
     @Environment(\.voiceAlarmTheme) private var theme
     var leadingInset: CGFloat = 0
+    var trailingInset: CGFloat = 0
 
     var body: some View {
         Rectangle()
             .fill(theme.palette.rowDivider)
             .frame(height: 1)
             .padding(.leading, leadingInset)
+            .padding(.trailing, trailingInset)
     }
 }
 

@@ -44,16 +44,29 @@ extension HolidayStore {
 /// 한 곳에서 본 앱이 환경에 주입하는 ViewModel 을 모두 attach 해 주는 헬퍼 modifier.
 struct PreviewEnvironment: ViewModifier {
     func body(content: Content) -> some View {
-        content
+        // 관측하는 길(`environmentObject`)과 관측하지 않는 길(`AppActionObjects`)이 **같은 인스턴스**를 건네게 한 번만 만든다.
+        let alarmKit = AlarmKitViewModel.preview
+        let voiceStudio = VoiceStudioViewModel.preview
+        let billing = BillingViewModel.preview
+        let subscriptions = SubscriptionManager.preview
+        let prefetcher = StockClipPrefetcher()
+        return content
             .environmentObject(AuthViewModel.preview)
-            .environmentObject(AlarmKitViewModel.preview)
-            .environmentObject(VoiceStudioViewModel.preview)
-            .environmentObject(BillingViewModel.preview)
+            .environmentObject(alarmKit)
+            .environmentObject(voiceStudio)
+            .environmentObject(billing)
             .environmentObject(LocalAlarmStore.preview)
-            .environmentObject(SubscriptionManager.preview)
+            .environmentObject(subscriptions)
             .environmentObject(AppVersionGate.preview)
             .environmentObject(HolidayStore.preview)
-            .environmentObject(StockClipPrefetcher())
+            .environmentObject(prefetcher)
+            .environment(\.appActionObjects, AppActionObjects(
+                alarmKit: alarmKit,
+                voiceStudio: voiceStudio,
+                billing: billing,
+                subscriptions: subscriptions,
+                stockClipPrefetcher: prefetcher
+            ))
     }
 }
 
