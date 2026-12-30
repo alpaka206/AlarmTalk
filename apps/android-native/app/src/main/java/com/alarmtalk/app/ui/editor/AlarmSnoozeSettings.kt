@@ -26,9 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -255,27 +253,16 @@ internal fun EditorActionButtons(
         ) {
             // 저장 진행은 **누른 그 버튼 위에서** 보여준다. 예전엔 목소리 카드에 '준비하는
             // 중이에요' 한 줄이 떴는데, 방금 누른 곳에서 멀어 눌리긴 한 건지 알기 어려웠다.
-            // 스피너는 텍스트 왼쪽에 두고 폭은 weight(1f) 로 고정돼 있어 버튼이 튀지 않는다.
-            if (isSaving) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    // 비활성 상태의 흐린 라벨색을 그대로 따라간다(색을 새로 박지 않는다).
-                    color = LocalContentColor.current,
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(
-                // ⚠ **버튼은 무엇을 하는지만 말한다**(2026-08-24 지시) — 덧붙인 말이 길면
-                // 버튼 라벨이 잘린다(`Ellipsis`).
-                text = if (isSaving) {
-                    stringResource(R.string.editor_saving)
-                } else {
-                    stringResource(R.string.editor_save)
-                },
-                fontSize = LocalTextStyle.current.fontSize * actionLabelScale,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            // 스피너 + '저장 중' 은 앱 공용 라벨이다([BusyButtonLabel] — 두 라벨을 겹쳐 재므로 버튼이 튀지 않는다).
+            // ⚠ **버튼은 무엇을 하는지만 말한다**(2026-08-24 지시) — 덧붙인 말이 길면
+            // 버튼 라벨이 잘린다(`Ellipsis`).
+            BusyButtonLabel(
+                text = stringResource(R.string.editor_save),
+                busy = isSaving,
+                busyText = stringResource(R.string.editor_saving),
+                style = LocalTextStyle.current.copy(
+                    fontSize = LocalTextStyle.current.fontSize * actionLabelScale,
+                ),
             )
         }
     }

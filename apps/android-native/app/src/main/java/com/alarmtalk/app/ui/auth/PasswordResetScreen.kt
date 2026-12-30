@@ -51,10 +51,14 @@ internal fun PasswordResetScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
-    // `인증 받기` 를 눌렀는데 이메일이 형식에 안 맞았는가 — **누른 뒤에만** 뜬다.
-    // 치는 도중에 빨갛게 만들면 아직 다 치지도 않은 주소를 틀렸다고 하는 셈이다.
-    // 로그인 화면(`AuthScreen` 의 `emailFormatError`)과 같은 규칙이다.
-    var emailFormatError by remember { mutableStateOf(false) }
+    // 이메일 형식 오류는 **칸을 떠날 때나 `인증 받기` 를 눌렀을 때** 처음 뜨고, 맞게 고치는 순간 사라진다([DeferredFieldError]).
+    // 치는 도중에 빨갛게 만들면 아직 다 치지도 않은 주소를 틀렸다고 하는 셈이다. 로그인 화면(`AuthScreen` 의 `emailFormatError`)과
+    // 같은 규칙이다.
+    val emailInvalid = email.isNotBlank() && !isValidAuthEmail(email)
+    val emailFormatError = rememberDeferredFieldError(emailInvalid)
+    // 마지막으로 누른 기다리는 버튼 — 스피너는 그 버튼에만 선다(`AuthScreen` 과 같다).
+    var pendingAction by remember { mutableStateOf<AuthPendingAction?>(null) }
+    LaunchedEffect(busy) { if (!busy) pendingAction = null }
 
     // 형식 규칙의 단일 출처는 `ui/auth/AuthEmail.kt` — 로그인 화면과 **같은 판정**이다.
     // 여기만 `Patterns.EMAIL_ADDRESS` 로 두면 로그인은 되는데 비밀번호 재설정만 막히는
@@ -95,17 +99,14 @@ internal fun PasswordResetScreen(
             AuthTextField(
                 label = stringResource(R.string.auth_label_email),
                 value = email,
-                onValueChange = {
-                    email = it
-                    // 고쳐 치기 시작하면 경고를 지운다 — 남겨 두면 이미 고친 값 아래에
-                    // 옛 경고가 붙어 있다(로그인 화면과 같은 시점).
-                    emailFormatError = false
-                },
+                // 경고는 맞게 고치는 순간 저절로 사라진다(`rememberDeferredFieldError`) — 로그인 화면과 같은 시점.
+                onValueChange = { email = it },
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next,
                 enabled = !busy,
-                isError = emailFormatError,
-                supportingText = if (emailFormatError) {
+                isError = emailFormatError.shows(emailInvalid),
+                onFocusLeave = { emailFormatError.reveal(emailInvalid) },
+                supportingText = if (emailFormatError.shows(emailInvalid)) {
                     { Text(stringResource(R.string.auth_error_email_invalid), color = AuthErrorText) }
                 } else {
                     null
@@ -121,10 +122,14 @@ internal fun PasswordResetScreen(
                         verified = verified,
                         codeSent = codeSent,
                         enabled = !busy && canRequestEmailCode(email) && !verified,
+                        busy = busy && pendingAction == AuthPendingAction.SendCode,
                         onClick = {
                             when (authEmailSubmitOutcome(email)) {
-                                AuthEmailSubmitOutcome.ShowEmailFormatError -> emailFormatError = true
-                                AuthEmailSubmitOutcome.Submit -> onRequestCode(email)
+                                AuthEmailSubmitOutcome.ShowEmailFormatError -> emailFormatError.reveal(true)
+                                AuthEmailSubmitOutcome.Submit -> {
+                                    pendingAction = AuthPendingAction.SendCode
+                                    onRequestCode(email)
+                                }
                             }
                         },
                     )
@@ -137,8 +142,12 @@ internal fun PasswordResetScreen(
                     code = code,
                     onCodeChange = { code = it },
                     busy = busy,
+                    confirmBusy = busy && pendingAction == AuthPendingAction.ConfirmCode,
                     imeAction = ImeAction.Done,
-                    onConfirm = { onVerifyCode(email, code) },
+                    onConfirm = {
+                        pendingAction = AuthPendingAction.ConfirmCode
+                        onVerifyCode(email, code)
+                    },
                 )
             }
 
@@ -170,8 +179,13 @@ internal fun PasswordResetScreen(
                 Box(Modifier.padding(top = 4.dp)) {
                     GradientCta(
                         text = stringResource(R.string.auth_reset_submit),
-                        onClick = { onConfirm(email, code, password) },
+                        onClick = {
+                            pendingAction = AuthPendingAction.Submit
+                            onConfirm(email, code, password)
+                        },
                         enabled = !busy && canConfirm,
+                        busy = busy && pendingAction == AuthPendingAction.Submit,
+                        busyText = stringResource(R.string.busy_changing_password),
                     )
                 }
             }

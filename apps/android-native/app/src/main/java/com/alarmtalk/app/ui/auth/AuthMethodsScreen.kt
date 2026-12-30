@@ -2,6 +2,7 @@ package com.alarmtalk.app
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,10 +17,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,6 +57,9 @@ internal fun AuthMethodsScreen(
     onGoogleSignIn: () -> Unit,
     onContinueWithEmail: () -> Unit,
 ) {
+    // 마지막으로 누른 간편 로그인 — `busy` 는 화면 전체가 함께 쓰는 한 값이라, 스피너는 누른 그 버튼에만 세운다.
+    var pendingMethod by remember { mutableStateOf<PendingSignInMethod?>(null) }
+    LaunchedEffect(busy) { if (!busy) pendingMethod = null }
     AuthBackdrop {
         Column(
             modifier = Modifier
@@ -67,12 +77,20 @@ internal fun AuthMethodsScreen(
             ) {
                 KakaoLoginButton(
                     enabled = !busy,
-                    onClick = onKakaoSignIn,
+                    busy = busy && pendingMethod == PendingSignInMethod.Kakao,
+                    onClick = {
+                        pendingMethod = PendingSignInMethod.Kakao
+                        onKakaoSignIn()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 GoogleSignInButton(
                     enabled = !busy,
-                    onClick = onGoogleSignIn,
+                    busy = busy && pendingMethod == PendingSignInMethod.Google,
+                    onClick = {
+                        pendingMethod = PendingSignInMethod.Google
+                        onGoogleSignIn()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 EmailContinueButton(
@@ -91,6 +109,8 @@ internal fun AuthMethodsScreen(
  * 맞췄다. 10 은 구글 가이드의 로고 뒤 여백(Android·Web)이다. iOS 는 Apple 시스템 버튼에 가깝게 8(`AuthSignInIconGap`).
  */
 internal val AuthSignInIconGap = 10.dp
+
+private enum class PendingSignInMethod { Kakao, Google }
 
 /**
  * '이메일로 계속하기' — 카카오·구글 버튼과 같은 골격(아이콘 + 글자를 한 덩어리로 가운데, 높이·모서리 같음)이라 세 버튼이 한
@@ -134,18 +154,32 @@ internal fun AuthMethodButton(
     contentColor: Color,
     modifier: Modifier = Modifier,
     border: BorderStroke? = null,
+    // 이 버튼이 시작한 로그인이 도는 중이다 — 잠기고 오른쪽 끝에 작은 스피너가 돈다(2026-12-30 오너 "로딩 걸리는 버튼은 잠그고
+    // 스피너"). ⚠ 글자·심볼은 바꾸지 않는다 — 카카오·구글 가이드가 버튼 글자와 로고를 정해 두었다(그래서 '로그인 중' 글자 대신
+    // 끝자리 스피너다). 흐리지도 않는다 — 꺼진 버튼이 아니라 일하는 버튼이다.
+    busy: Boolean = false,
     icon: @Composable (iconModifier: Modifier, contentAlpha: Float) -> Unit,
 ) {
-    val contentAlpha = if (enabled) 1f else 0.38f
+    val contentAlpha = if (enabled || busy) 1f else 0.38f
     Surface(
         onClick = onClick,
-        enabled = enabled,
+        enabled = enabled && !busy,
         modifier = modifier.height(AuthControlHeight),
         shape = WakerTileShape,
         color = containerColor,
         contentColor = contentColor,
         border = border,
     ) {
+        Box(contentAlignment = Alignment.CenterEnd) {
+        if (busy) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .padding(end = 16.dp)
+                    .size(BusySpinnerSize),
+                strokeWidth = 2.dp,
+                color = contentColor,
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -165,6 +199,7 @@ internal fun AuthMethodButton(
                 lineHeight = 22.sp,
                 maxLines = 1,
             )
+        }
         }
     }
 }

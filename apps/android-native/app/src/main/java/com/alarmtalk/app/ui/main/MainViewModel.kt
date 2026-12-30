@@ -483,6 +483,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var authBusy by mutableStateOf(false)
         internal set
 
+    /** 실패한 목소리 클립 생성을 다시 큐에 올리는 중 — 준비 화면의 '다시 시도하기' 가 잠기고 스피너를 돌린다. */
+    var clipRetryBusy by mutableStateOf(false)
+        internal set
+
     var registerEmailVerificationSentTo by mutableStateOf<String?>(null)
         internal set
 
