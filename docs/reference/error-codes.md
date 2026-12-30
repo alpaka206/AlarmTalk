@@ -14,8 +14,9 @@
 > `packages/backend/test/error-codes.test.ts` 가 맡는다(목록 중복 / 소스 리터럴이 목록에
 > 있는지 / 안 쓰는 코드 / 코드 없는 4xx·5xx).
 >
-> **아래 표에 없는 코드가 `ERROR_CODES` 에는 있을 수 있다**(2026-09-08 기준 19개).
-> 분기하려는 코드는 목록을 먼저 본다.
+> **아래 표에 없는 코드가 `ERROR_CODES` 에는 있을 수 있다**(2026-12-30 기준 43개 — 관리자 알림 `ADMIN_PUSH_*`,
+> 광고 보상 `AD_REWARD_*`, 애플 서버 알림 `APPLE_NOTIFICATION_*`, 애플·카카오 로그인 등). 분기하려는 코드는 목록을 먼저 본다.
+> `VOICE_PREVIEW_REQUIRED` 는 2026-12-14 에 서버가 더 내보내지 않아 목록에서 빠졌다(앱의 문구 표에는 옛 서버용으로 남아 있다).
 
 ## 원칙: 앱 = 안내 문구 / 관리자 = 코드 + 위치
 
@@ -34,7 +35,7 @@
 
 1. **모든 에러 응답에 `error_code` 부여.** 클라가 HTTP status 만으로 분기하지 않게 안정적인 문자열 코드를 준다.
 2. **표기법은 `SCREAMING_SNAKE_CASE`.**
-3. **도메인 접두 권장.** 계정/인증은 `AUTH_`, 결제 검증은 `GOOGLE_`/`PLAY_`, 코드 등록은 `CODE_`,
+3. **도메인 접두 권장.** 계정/인증은 `AUTH_`, 결제 검증은 `GOOGLE_`/`PLAY_`,
    목소리는 `VOICE_`. 전역 공통 코드(`USER_NOT_FOUND`,
    `INVALID_REQUEST`)는 접두 없이 둔다.
 4. **코드는 안정적 계약.** 클라가 매핑한 코드의 철자를 함부로 바꾸지 않는다(문구는 코드와 분리해 바꾼다).
@@ -151,20 +152,10 @@
 | `TRANSACTION_REVOKED` | 환불·취소된 트랜잭션 | 400 | `routes/billing-apple.ts` |
 | `TRANSACTION_NOT_SUBSCRIPTION` | 만료일이 없는 트랜잭션(구독 아님) | 400 | `routes/billing-apple.ts` |
 
-## 4. 코드 등록 (옛 앱 호환)
+## 4. 코드 등록 — 폐지
 
-`routes/code.ts`. 코드로 유료 기능을 여는 길은 **없다** — 마지막으로 남았던 초대 코드(`INV-`, 커플·가족 그룹 합류)도
-2026-10-20 에 커플·가족 이용권과 함께 없앴다(`docs/spec/plan-gates.md` 「커플·가족 이용권 — 폐지」). 옛 앱의 '초대 코드
-등록' 이 부르는 `POST /code/register` 는 본문을 읽지 않고 언제나 아래 404 를 돌려준다 — 두 앱이 이미 '잘못된 코드' 로
-읽는 예상된 거절이라 옛 앱에서도 이슈가 생기지 않는다. 그 갈래의 코드(`CODE_REQUIRED`·`CODE_TOO_LONG`·`INVALID_FORMAT`·
-`CODE_EXPIRED`·`CODE_ALREADY_USED`·`CODE_ALREADY_REDEEMED_BY_YOU`·`SELF_ISSUED`·`INVALID_INVITE_PLAN`·`OWNS_ACTIVE_GROUP`)는
-목록에서 지웠다. 선물 코드(`GIFT-`)는 2026-10-14 에(`INVALID_GIFT_PLAN`·`GIFT_PERSONAL_ONLY`·`PURCHASE_NOT_COMPLETED`),
-프로모 코드는 2026-10-12 에(`ACTIVE_SUBSCRIPTION_EXISTS`·`CODE_EXHAUSTED`·`CODE_GROUP_ALREADY_REDEEMED`·`CODE_INACTIVE`·
-`CODE_MISCONFIGURED`·`CODE_NOT_IN_WINDOW`·`PROMO_REDEEM_FAILED`) 같은 이유로 없앴다 — App Store 심사 지침 3.1.1
-(`plan-gates.md` 「선물 코드 — 폐지」·「프로모 코드 — 폐지」).
-
-| 코드 | 의미 | HTTP | 위치 |
-|---|---|---|---|
+코드로 유료 기능을 여는 길은 없다. 옛 앱 호환으로 남겼던 `POST /code/register` 와 그 갈래의 코드(`CODE_*`·`CODE_NOT_FOUND` 등)는
+2026-10-26 강제 업데이트 뒤 지웠다 — 지금은 다른 없는 경로처럼 404 `NOT_FOUND` 다(`docs/spec/plan-gates.md` 「선물 코드 — 폐지」).
 
 ## 5. 알람
 
@@ -226,7 +217,6 @@
 | `AUDIO_AND_NAME_REQUIRED` | 클로닝: audio·name 필요 | 400 | `routes/voice-profile.ts` |
 | `INVALID_PREVIEW_TOKEN` | preview_playback_token 이 UUID 아님 | 400 | `routes/voice-profile.ts` |
 | `VOICE_PREVIEW_TEXT_INVALID` | 미리듣기 문구가 1~200자/대괄호 규칙 위반 | 400 | `routes/voice-profile.ts` |
-| `VOICE_PREVIEW_REQUIRED` | 등록 전 미리듣기 청취 필요 | 409 | `routes/voice-profile.ts` |
 | `VOICE_PREVIEW_CONFIRMATION_CONFLICT` | 재생 토큰이 낡았거나 초안이 바뀜 | 409 | `routes/voice-profile.ts` |
 | `VOICE_DRAFT_REQUIRED` | 등록 전 비공개 초안 생성·미리듣기 필요 | 409 | `routes/voice-profile.ts` |
 | `VOICE_FREE_PREVIEW_LIMIT_REACHED` | 무료 계정이 24시간에 만든 초안(결제 전 미리듣기)이 안전 한도를 넘음 | 429 | `routes/voice-profile.ts` |

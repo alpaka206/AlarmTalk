@@ -740,7 +740,7 @@ describe('POST /billing/google/confirm — 계정 바인딩 (C4)', () => {
   // 2026-12-29: Play 스토어에서 프로모션 코드를 넣어 시작한 구독은 앱 밖에서 생겨 식별자가 없다.
   // 막으면 승인을 못 해 Play 가 3일 뒤 취소한다 — 코드가 붙은 구독만 첫 연결을 받는다.
   it('식별자 부재라도 Play 프로모션 코드로 시작한 구독은 첫 청구를 받는다', async () => {
-    stubPlayFetch(200, { ...CONFIRM_SUB, signupPromotion: { vanityCode: { promotionCode: 'ALARMTALKMANGO' } } });
+    stubPlayFetch(200, { ...CONFIRM_SUB, signupPromotion: { vanityCode: { promotionCode: 'PARTNERCODE' } } });
     mockDB.pushResult([]); // store_transactions 바인딩 조회 — 없음(첫 청구)
     pushConfirmHappyPathResults();
 

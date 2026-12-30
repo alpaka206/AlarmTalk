@@ -8,8 +8,7 @@
   탭 구성·화면 구성 모두 안드로이드와 같다(알람/목소리/더보기) — 「iOS 는 안드로이드를
   원본으로 삼는다」 절 참조. 빌드·테스트는 XcodeGen(`project.yml`)으로
   `AlarmTalkNative.xcodeproj` 를 만든 뒤 시뮬레이터에서 돌린다 — 상세는 `docs/ios/`.
-  **App Store 에 있다** — 1.2.8 이 2026-09-22 에 게재됐고, 1.2.9(빌드 6)는 2026-09-23 에
-  심사 제출했다. 스토어 상태는 여기 말고 [`docs/qa/dev-test-handoff.md`](docs/qa/dev-test-handoff.md)
+  **App Store 에 있다**(첫 게재 2026-09-22). 스토어 상태는 여기 말고 [`docs/qa/dev-test-handoff.md`](docs/qa/dev-test-handoff.md)
   「스토어 상태」 절이 최신이다 — **회차마다 바뀌는 값을 이 파일에 베끼지 말 것.**
   CI 는 2026-09-08 에 복구했다(`.github/workflows/ios-build.yml` — 유닛 테스트 + Release 빌드,
   **필수 체크는 아니다**). **Apple 개발자 계정은 이미 있다**(Team `<팀 ID>` — `Local.xcconfig`,
