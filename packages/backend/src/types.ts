@@ -198,6 +198,11 @@ type AuthVariables = {
    * **그 사이 폐기되지 않았는지** 같은 문장에서 다시 볼 때 쓴다(`/push/register` — 코덱스 #904).
    */
   tokenEpoch?: number;
+  /**
+   * 인증 미들웨어가 계정 조회와 **한 번에** 읽어 둔 유형별 최신 동의(요청 시작 시점). 동의 미들웨어가 다시 읽지 않으려고 쓴다.
+   * ⚠ 동의를 **쓴 뒤**의 판정에는 쓰지 말 것 — 쓰기 전 값이다(그 라우트들은 `loadLatestConsents` 로 다시 읽는다).
+   */
+  requestStartConsents?: import('./lib/consent').LatestConsentMap;
   sentry: SentryClient;
   /**
    * 이 요청의 에러를 `logRouteError` 가 이미 Sentry 로 보냈는가.

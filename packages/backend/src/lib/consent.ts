@@ -231,7 +231,7 @@ type LatestConsent = {
   /** [USAGE_EVENT_DETAIL_MIN_PRIVACY_VERSION] 이상 동의를 연속으로 충족하기 시작한 시각(그 유형 기준). */
   detailSinceMs: number | null;
 };
-type LatestConsentMap = ReadonlyMap<string, LatestConsent>;
+export type LatestConsentMap = ReadonlyMap<string, LatestConsent>;
 
 /** 정책 버전 문자열('1'…'4') → 정수. 파싱 불가/빈 값은 0 으로 떨어뜨려 재동의를 요구한다. */
 function parsePolicyVersion(raw: string): number {
@@ -278,14 +278,19 @@ export async function loadLatestConsents(
   db: DbExecutor,
   userIdPK: string,
 ): Promise<LatestConsentMap> {
-  const res = await db.execute({
+  const res = await db.execute(latestConsentsStatement(userIdPK));
+  return latestConsentsFromRows(res.rows);
+}
+
+/** [loadLatestConsents] 의 조회문 — 인증 미들웨어가 계정 조회와 한 번에(batch) 보낼 때 쓴다. 결과는 [latestConsentsFromRows] 로. */
+export function latestConsentsStatement(userIdPK: string): { sql: string; args: string[] } {
+  return {
     // 옛 created_at 은 초 단위이고 새 기록도 같은 밀리초에 겹칠 수 있다.
     // rowid(삽입 순서)를 보조 정렬로 두어 동점이면 마지막 삽입을 최신으로 선택한다.
     sql: `SELECT consent_type, policy_version, agreed, created_at
           FROM user_consents WHERE user_id = ? ORDER BY created_at DESC, rowid DESC`,
     args: [userIdPK],
-  });
-  return latestConsentsFromRows(res.rows);
+  };
 }
 
 /**

@@ -15,9 +15,11 @@
 import type { Context, Next } from 'hono';
 import type { ErrorCode } from '@alarmtalk/shared';
 import type { AppEnv } from '../types';
+import type { ResultSet } from '@libsql/client';
 import { jsonError } from '../lib/api-error';
 import { verifyAppJwt } from '../lib/jwt';
 import { getDB } from '../lib/db';
+import { latestConsentsFromRows, latestConsentsStatement } from '../lib/consent';
 import { logStructured } from '../lib/logger';
 
 interface TokenPayload {
@@ -75,10 +77,14 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
       const db = getDB(c.env);
       // sub 은 언제나 users.id 다(2026-07-28 b05c6c195). 그 전에 sub = google_id 로 발급된 토큰을 받던 폴백
       // (`OR google_id = ?`)은 2026-12-18 에 걷었다 — 그 토큰들은 수명이 7일이던 때 발급돼 2026-08-05 에 모두 끝났다.
-      const found = await db.execute({
-        sql: 'SELECT id, google_id, deletion_status, token_epoch FROM users WHERE id = ?',
-        args: [verified.sub],
-      });
+      // 동의 미들웨어가 곧 읽을 동의 기록을 같은 왕복에 싣는다 — 요청마다 DB 를 두 번 오가던 것을 한 번으로.
+      const [found, consentRows] = (await db.batch(
+        [
+          { sql: 'SELECT id, google_id, deletion_status, token_epoch FROM users WHERE id = ?', args: [verified.sub] },
+          latestConsentsStatement(verified.sub),
+        ],
+        'read',
+      )) as [ResultSet, ResultSet];
       let pk: string;
       let googleId: string | null = null;
       let deletionStatus = 'active';
@@ -97,6 +103,7 @@ export async function authMiddleware(c: Context<AppEnv>, next: Next) {
         return jsonError(c, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
       }
       c.set('userIdPK', pk);
+      c.set('requestStartConsents', latestConsentsFromRows(consentRows.rows));
       // 호환 식별자는 토큰의 sub 이 아니라 DB 의 google_id 다. sub 은 이제 항상 users.id 라,
       // 구글 사용자가 한 번 재로그인하면 sub 만으로는 옛 google_id 를 알 수 없다 — 그러면
       // user_id 에 google_id 가 저장된 과거 알람·메시지·목소리를 영영 못 찾고, 계정 삭제도
