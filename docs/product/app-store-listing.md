@@ -27,9 +27,8 @@ ko 의 `/ko/…` 두 칸은 한 번 이동(308)한 뒤 열린다. 한국어 정�
 - 게재 중인 버전은 [`docs/qa/dev-test-handoff.md`](../qa/dev-test-handoff.md) 「스토어 상태」 가 최신이다(여기 베끼지 않는다).
 - 저작권은 `© 2026 Vailen`(ASC 입력값 `2026 Vailen` — `©` 는 애플이 붙인다).
 - 프로모션 문구는 비워 둔다(2026-10-16 오너 결정). en-GB 로컬라이제이션은 만들지 않았다.
-- **(E) 는 v1.4 레코드용 원문**이다(2026-12-14 — 「설명 — (E)」. 이 파일의 (D) 원문 자리를 (E) 로 고쳤다).
-- **(D) 는 v1.3 레코드용 원문**이다(1.3.0 레코드에 넣어 2026-11-30 게재). 원문은 git(「설명 — (E)」 머리말).
-- (B)(1.2.15 레코드)의 설명·부제·검색어 원문은 이 파일에서 뺐다 — `git show 9e4fda54:docs/product/app-store-listing.md`.
+- 게재 중인 설명은 **(E) v1.4** 다(원문 `git show 079180e0d:docs/product/app-store-listing.md`).
+- **(F) 는 v1.5(로그인 없음) 레코드용 원문**이다 — 아래 「설명 — (F)」. 그보다 앞의 판은 git 에만 둔다.
 
 ## 언제 무엇을 올리나
 
@@ -38,34 +37,22 @@ ko 의 `/ko/…` 두 칸은 한 번 이동(308)한 뒤 열린다. 한국어 정�
 | 프로모션 문구 | 게시하지 않음(2026-10-16 오너 결정) | — |
 | 이름·부제 | 다음 버전 레코드(앱 정보) | 이름이 이미 쓰이고 있으면 막힌다(「게시 전 확인」) |
 | 검색어 | 다음 버전 레코드 | K |
-| 설명 | 다음 버전 레코드 — v1.3 에서 (D), v1.4 에서 (E) | v1.3 은 F·T 를 지키면 (D) |
+| 설명 | 다음 버전 레코드 — v1.5 에서 (F) | — |
 | 저작권 | 다음 버전 레코드 — 새 레코드에 `2026 Vailen` 이 따라왔는지만 본다 | — |
 | en-GB 로컬라이제이션(선택) | 다음 버전 레코드 | K |
 
-- 설명은 버전과 함께만 바뀐다. INTERIM 으로 나가면 날씨 문장은 **그다음 버전**에서야 들어간다.
+- 설명은 버전과 함께만 바뀐다.
 - 새 버전 레코드에도 프로모션 칸이 있다 — 레코드를 만들 때 게재 시점에 맞는 판인지 본다.
 
 ### 게시 조건
 
-- **W — 날씨 문장.** 날씨 문구가 그날 그 지역의 날씨에 맞는다고 말하는 문장은 날씨 지역 서버 변경이
-  **prod 에 배포되고 확인된 뒤에만** 올린다. 제품 판단으로 앞당기는 항목이 아니다 — 메타데이터는 앱의 실제
-  기능을 정확히 반영해야 하고(App Store 심사 지침 2.3·2.3.1), 문구를 고쳐도 기능이 참이 되지는 않는다.
-  그 전에는 INTERIM 을 쓴다.
-  - 확인(prod): 앱이 지금 주는 **나라 → 지역 목록 전부**(대한민국 17·일본 47·미국 69, `@alarmtalk/shared` 의
-    `WeatherRegions`)에 다가오는 날짜의 공식 예보가 prod `weather_region_daily_official` 에 있는지 본다 — 나라마다
-    원천이 다르므로(기상청·일본 기상청·NWS) 한 나라만 보고 넘기지 않는다. 목록이 늘면 그 지역까지 본다. 2026-10-16 에
-    세 나라 모두 확인했다(Play 와 같다 — `play-store-listing.md` 「판과 게시 조건」). (옛 확인법은 국내 9개 프리셋이었다 —
-    1.2.11 전의 지역 고르기다.)
-  - 2026-09-30 로컬 실행 기록(운영 서버·실기기 아님): 서울·제주는 해석에 실패해 안내 클립이 나오고, 나머지
-    7곳은 60~265km 떨어진 같은 이름의 다른 지점으로 풀렸다. 원인은 서버 지오코딩(`language=ko` 검색, 나라
-    이름 부분 일치, 못 찾으면 첫 결과를 쓰는 규칙)이다.
-  - 확인한 결과는 [`dev-test-handoff.md`](../qa/dev-test-handoff.md) 「스토어 상태」 에 적는다.
+- **W — 날씨 문장.** 날씨 문구가 그날 그 지역의 날씨에 맞는다고 말하는 문장은 앱이 주는 **나라 → 지역 목록 전부**
+  (`@alarmtalk/shared` 의 `WeatherRegions`)의 다가오는 날짜 공식 예보가 prod `weather_region_daily_official` 에 있을 때만 참이다
+  (심사 지침 2.3·2.3.1). 2026-10-16 에 세 나라(기상청·일본 기상청·NWS) 모두 확인했다. 목록이 늘면 그 지역까지 다시 본다.
 - **K — 검색어.** 애플 문서가 서로 다르다(레퍼런스는 100바이트, 검색 안내는 100자). 본안(100자 이내, 바이트는
   넘는다)을 먼저 넣고 저장한 뒤 다시 열어 한 글자씩 비교한다. 거절되거나 잘려 있으면 대체안(100바이트 이내)으로
   바꾼다. 본안은 대체안과 같은 단어를 같은 순서로 맨 앞에 둔다. 저장돼도 뒤쪽 단어가 색인되는지는 게재 뒤
   검색해 봐야 안다.
-- **P — 프로모션 기간판은 은퇴했다.** 기간 한정 개인 플랜이 2026-10-31 에 끝났고 그 코드도 2026-11-23 에 지웠다 — 아래
-  기간판은 기록으로만 남긴다. 넣는다면 상시판만 넣는다.
 
 ## 이름 · 부제
 
@@ -133,30 +120,7 @@ alarmtalk,アラーム,ボイス,音声,録音,声アラーム,音声アラー�
 
 ## 프로모션 문구
 
-### 기간판 — 2026-10-31 15:00 UTC 전까지 (P) — 은퇴(기록)
-
-170자로는 계정별 조건을 다 담을 수 없어 규칙만 말한다. 계정마다의 판정과 정확한 삭제 시각은 앱의 종료 안내와
-푸시가 알린다.
-
-**ko** (138/170)
-
-```text
-10월 31일(한국 시간)까지 무료 계정도 플러스 기능을 써요. 내 목소리나 허락받은 목소리로, 직접 쓴 문장을 AI가 읽어 줘요. 끝나면 그 목소리는 3일 보관 후 삭제돼요. 단, 삭제 전에 이용권(결제 보류 중 포함)이 있으면 삭제되지 않아요.
-```
-
-**en-US** (162/170)
-
-```text
-Free accounts get Plus until Oct 31 KST: AI reads your text in a voice you may use. Then that voice is deleted after 3 days unless you have a plan (even on hold).
-```
-
-**ja** (126/170)
-
-```text
-10月31日(韓国時間)まで、無料アカウントでもプラスの機能を使えます。自分の声や許可を得た声で、入力した文をAIが読み上げます。終了後、その声は3日間保管したあと削除されます。ただし、削除される前にプラン(支払い保留中を含む)があれば削除されません。
-```
-
-### 상시판 — 그 뒤
+### 상시판(넣는다면 이것)
 
 **ko** (82/170)
 
@@ -176,182 +140,14 @@ Start the day with a familiar voice. Default-voice and recorded alarms are free;
 なじみの声で始まる朝。基本の声のアラームと録音アラームは無料。登録した声が新しいメッセージを読み上げる機能はプランで追加できます。
 ```
 
-## 설명 — (C) 1.2.16 레코드(커플·가족 이용권 폐지판)
+## 설명 — (F) v1.5 레코드(로그인 없음)
 
-(B) 에서 커플·가족 이용권 소개 줄과 「커플·가족 이용권」 절을 빼고, 공유를 말하던 줄(개인정보·인터넷·결제)을 고쳤다.
-나머지는 (B) 와 한 글자도 다르지 않다.
+**1.5 레코드에 넣을 원문이다**(2026-12-30). (E)(1.4 게시본)에서 세 줄만 다르다 — 표는 [`play-store-listing.md`](play-store-listing.md)
+「전체 설명 — (F)」 와 같고, 스토어별 줄은 「iPhone에서」 첫 줄(Apple로 로그인 → '이전 구매 복원')이다. App Store 설명은 버전과 함께만
+바뀌므로 1.5 가 게재될 때 함께 나간다. 심사 메모에 '로그인 없음 — 첫 실행에 약관 동의만 받는다' 를 적는다(심사관용 데모 계정이
+더는 필요 없다). 개인정보 라벨 변경은 `docs/legal/store-disclosures.ko.md` §0-1.
 
-### ko (2206/4000)
-
-```text
-좋아하는 목소리로 깨는 아침.
-
-알람톡(AlarmTalk · アラームトーク)은 목소리로 깨워 주는 알람이에요.
-• 무료: 기본 목소리 4종이 날씨·운세 같은 문구를 읽어 주고, 알람마다 30초까지 녹음해 두면 그 녹음 그대로 울려요.
-• 플러스: 내 목소리나 허락받은 목소리를 등록하면, AI 음성 합성으로 그 목소리가 녹음에 없던 새 문장도 읽어 줘요.
-수학 문제나 흔들기 같은 해제 미션 없이, 듣고 싶은 목소리로 일어나요.
-
-■ 무료: 기본 목소리와 녹음 알람
-• 알람은 요일마다 반복하거나 한 번만 울리게 만들 수 있어요.
-• 기본 목소리 4종(시우·미나·도현·애니)이 앱 언어(한국어·영어·일본어)로 알람을 읽어 줘요. 목소리 대신 알람음으로 울리게 할 수도 있어요.
-• 문구는 날씨·운세·응원·약 중에서 골라요.
-  ◦ 날씨: 그날 날씨(맑음·비·눈·미세먼지·더위·추위 등)에 맞는 문구. 지역은 대한민국·일본·미국의 지역 목록에서 골라요.
-  ◦ 운세: 성별·생년월일·태어난 시간으로 고르는, 재미로 보는 오늘의 운세
-  ◦ 응원·약: 울릴 때마다 미리 준비된 다음 문구로 바뀌어요.
-• 녹음 알람: 알람마다 최대 30초까지 녹음하면 울릴 때 녹음한 그대로 재생돼요. 그 알람에만 쓰는 소리라서 다른 문장을 읽게 할 수는 없어요.
-• 공휴일에는 끄기(대체·임시 공휴일 포함, 한국·일본·미국 달력), 다시 울림, 목소리 크기 조절도 있어요.
-
-■ 플러스: 등록한 목소리로 새 문장까지
-• 앱에서 녹음하거나 음성 파일(12초~2분)을 올려 목소리 1개를 등록해요. 본인 목소리이거나, 권리를 가진 사람에게 허락받은 목소리만 등록할 수 있어요.
-• 등록한 목소리는 AI 음성 합성으로 녹음에 없던 문장을 읽어요. 기상 인사·날씨·운세·응원·약 문구는 서버에서 미리 만들어 폰에 받아 두고, 나와의 관계(예: 딸)와 나를 부를 이름(예: 엄마)을 적으면(둘 다 선택) 거기에 맞춰 만들어요.
-• 직접 입력: 내가 쓴 문장을 AI가 그 목소리로 읽어 줘요. 새로 만들기는 월 30회이고, 같은 목소리로 같은 문장을 쓰는 알람이 이 폰에 남아 있으면 다시 써도 횟수가 줄지 않아요.
-• 알람을 읽어 줄 언어는 한국어·영어·일본어 중에서 골라요.
-• 목소리는 한 계정에 1개, 등록·교체는 한 달에 한 번 할 수 있어요.
-
-■ 믿고 맡기는 알람
-• 울리는 순간에는 인터넷이 필요 없어요. 소리를 미리 폰에 받아 두어 비행기 모드에서도 제시간에 울려요.
-• 잠금 화면에서도 울리고, 알람이 울리는 동안 목소리를 반복해서 들려줘요.
-
-■ 목소리와 개인정보
-• 등록한 목소리는 내 알람에만 쓰이고, 원본 음성을 앱 밖으로 내려받는 기능은 없어요.
-• 이용권이 끝나 무료로 돌아가도 알람은 남아요. 등록한 목소리는 3일 보관한 뒤 삭제돼요(3일 안에 이용권을 다시 시작하면 삭제되지 않아요).
-• 탈퇴를 신청하면 30일 뒤 계정과 서버에 저장된 데이터(알람·목소리 등)가 삭제되고, 그 전에 다시 로그인해 탈퇴를 취소할 수 있어요. 단, 법령이나 처리방침에 따라 따로 보관하는 기록(결제·거래 기록은 최대 5년 등)과 백업·로그는 각 보관 기간이 끝나면 삭제돼요. 폰에 저장된 알람과 소리 파일은 알람이나 앱을 지울 때까지 남을 수 있어요.
-• 음성 생체정보 처리 동의를 철회하면 등록한 목소리와 녹음 원본이 삭제돼요.
-
-■ 이용 안내
-• 로그인이 필요해요(이메일 또는 간편 로그인).
-• 목소리 등록, 문구 준비, 동기화에는 인터넷이 필요해요.
-• 알람 권한을 허용해야 제시간에 울려요.
-• 앱 화면은 한국어·영어·일본어를 지원해요.
-
-■ iPhone에서
-• Apple로 로그인 또는 이메일로 시작해요.
-• 울리는 알람은 잠금 화면과 다이내믹 아일랜드(지원 기기)에서도 바로 끄거나 다시 울림으로 넘길 수 있어요.
-
-■ 이용권과 결제
-플러스는 매월 자동 갱신되는 구독이에요. 결제 금액과 갱신 조건은 구매 화면에서 확인할 수 있어요. 결제는 구매를 확정할 때 Apple 계정으로 청구되고, 현재 기간이 끝나기 24시간 전까지 자동 갱신을 끄지 않으면 다음 기간이 자동으로 결제돼요. 구독 관리와 취소는 Apple 계정 설정에서 할 수 있어요.
-
-이용약관: https://alarm-talk.com/terms/
-개인정보 처리방침: https://alarm-talk.com/privacy/
-Apple 표준 사용권 계약(EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-```
-
-### en-US (3070/4000)
-
-```text
-Wake up to a voice you love.
-
-AlarmTalk (알람톡 · アラームトーク) wakes you with a voice.
-• Free: default voices read messages like weather and fortune, and a recording plays exactly as recorded.
-• Plus: AI speech synthesis lets a voice you register read new messages it never recorded.
-No math, no shaking.
-
-■ Free
-• Repeating or one-time alarms
-• Four default voices speak the app language (English, Korean or Japanese), or use an alarm sound
-• Messages: Weather (the day's weather, from rain to poor air; regions in Korea, Japan and the US), Fortune (for fun, from gender, birth date and time), Encouragement and Meds (each ring plays the next prepared one)
-• Recorded alarm: up to 30 seconds per alarm, played exactly as recorded; it can't read other text
-• Turn off on holidays (incl. substitute and temporary holidays; Korea, Japan or US), snooze, voice volume
-
-■ Plus
-• Register one voice per account, once a month, by recording or uploading audio (12 sec to 2 min): yours, or one you have permission to use
-• Wake-up, weather, fortune, encouragement and meds messages in that voice are made in advance on our servers and downloaded to your phone, tailored to who the voice is to you and what it calls you (both optional)
-• Type it yourself: AI reads your text in that voice (30 new a month; free if an alarm on this phone has the same text and voice)
-• Messages in Korean, English or Japanese
-
-■ Reliable and private
-• Rings on time offline (sounds are saved in advance, even in airplane mode), on the lock screen, repeating the voice while it rings
-• Your registered voice is used only for your own alarms, and original recordings can't be downloaded from the app
-• If your plan ends, alarms stay; your voice is deleted after 3 days unless you restart a plan
-• Deleting your account removes it and its server data (alarms, voices, etc.) after 30 days unless you sign in and cancel first. Records kept by law or our Privacy Policy (e.g., payment records, up to 5 years), backups and logs are deleted when retention ends; files on your phone may stay until you delete them or the app
-• Withdrawing voice biometric consent deletes your voice and original recordings
-
-■ Good to know
-• Sign-in required; registering a voice, preparing messages and sync need internet
-• Allow alarm permission so alarms ring on time
-
-■ On iPhone
-• Sign in with Apple or with email.
-• A ringing alarm also appears on the Lock Screen and in the Dynamic Island (on supported models), where you can stop or snooze it.
-
-■ Plans and billing
-Plus is a monthly auto-renewing subscription. The price and renewal terms are shown on the purchase screen. Payment is charged to your Apple Account when you confirm the purchase, and the subscription renews automatically unless auto-renew is turned off at least 24 hours before the end of the current period. You can manage or cancel it in your Apple Account settings.
-
-Terms of Service: https://alarm-talk.com/en/terms/
-Privacy Policy: https://alarm-talk.com/en/privacy/
-Apple Standard EULA: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-```
-
-### ja (2091/4000)
-
-```text
-好きな声で目覚める朝を。
-
-アラームトーク(AlarmTalk・알람톡)は、声で起こしてくれるアラームです。
-• 無料：基本の声4種類が天気・運勢などのメッセージを読み上げます。アラームごとに30秒まで録音すれば、録音したそのままの音で鳴ります。
-• プラス：自分の声や許可を得た声を登録すると、AI音声合成で、録音にない新しいメッセージもその声が読み上げます。
-計算問題やシェイクのようなミッションはなく、聞きたい声で目を覚ませます。
-
-■ 無料：基本の声と録音アラーム
-• 曜日ごとの繰り返しも、1回だけのアラームも設定できます。
-• 基本の声4種類が、アプリの言語(日本語・韓国語・英語)でアラームを読み上げます。声の代わりにアラーム音で鳴らすこともできます。
-• メッセージは天気・運勢・応援・薬から選べます。
-  ◦ 天気：その日の天気(晴れ・雨・雪・PM2.5・暑さ・寒さなど)に合わせたメッセージ。地域は韓国・日本・アメリカの地域一覧から選びます。
-  ◦ 運勢：性別・生年月日・生まれた時間から選ぶ、お楽しみの今日の運勢
-  ◦ 応援・薬：鳴るたびに、あらかじめ用意された次のメッセージに切り替わります。
-• 録音アラーム：アラームごとに最大30秒まで録音すると、鳴るときに録音したそのままの音が流れます。そのアラーム専用の音なので、別の文を読み上げさせることはできません。
-• 祝日はオフにする(振替休日・臨時祝日を含む。日本・韓国・米国のカレンダー)、スヌーズ、声の音量調整も使えます。
-
-■ プラス：登録した声で新しいメッセージも
-• アプリで録音するか、音声ファイル(12秒〜2分)をアップロードして、声を1つ登録します。登録できるのは、本人の声か、権利を持つ人から許可を得た声だけです。
-• 登録した声は、AI音声合成で録音にない文を読み上げます。起床のあいさつ・天気・運勢・応援・薬のメッセージはサーバーであらかじめ作ってスマホにダウンロードし、あなたとの関係(例：娘)と、あなたを呼ぶ名前(例：ママ)を入れると(どちらも任意)、それに合わせて作ります。
-• 自分で入力：書いた文をAIがその声で読み上げます。新しく作れるのは月30回まで。同じ声・同じ文を使うアラームがこのスマホに残っていれば、回数に数えません。
-• 読み上げる言語は、日本語・韓国語・英語から選べます。
-• 声は1アカウントに1つ。登録・変更は月1回までです。
-
-■ 安心して任せられるアラーム
-• 鳴る瞬間にインターネットは不要です。音をあらかじめスマホに保存するので、機内モードでも時間どおりに鳴ります。
-• ロック画面でも鳴り、アラームが鳴っている間は声を繰り返し流します。
-
-■ 声とプライバシー
-• 登録した声は自分のアラームにだけ使われます。元の音声をアプリの外にダウンロードする機能はありません。
-• プランが終わって無料に戻ってもアラームは残ります。登録した声は3日間保管したあと削除されます(3日以内にプランを再開すれば削除されません)。
-• 退会を申請すると、30日後にアカウントとサーバーに保存されたデータ(アラーム・声など)が削除されます。それまでに再ログインすれば退会を取り消せます。ただし、法令やプライバシーポリシーに基づき別途保管する記録(決済・取引記録は最長5年など)とバックアップ・ログは、それぞれの保管期間が終わると削除されます。スマホに保存したアラームや音声ファイルは、アラームやアプリを削除するまで残ることがあります。
-• 音声の生体情報の処理への同意を撤回すると、登録した声と元の録音が削除されます。
-
-■ ご利用にあたって
-• ログインが必要です(メールまたは簡単ログイン)。
-• 声の登録、メッセージの準備、同期にはインターネット接続が必要です。
-• 時間どおりに鳴らすには、アラームの権限を許可してください。
-• アプリは日本語・韓国語・英語に対応しています。
-
-■ iPhoneでは
-• Appleでサインイン、またはメールで始められます。
-• 鳴っているアラームは、ロック画面とダイナミックアイランド(対応機種)からもすぐに止めたりスヌーズしたりできます。
-
-■ プランとお支払い
-プラスは毎月自動更新されるサブスクリプションです。料金と更新条件は購入画面でご確認いただけます。お支払いは購入の確定時にAppleアカウントに請求され、現在の期間が終わる24時間前までに自動更新をオフにしない限り、次の期間が自動的に更新されます。管理や解約はAppleアカウントの設定から行えます。
-
-利用規約: https://alarm-talk.com/ja/terms/
-プライバシーポリシー: https://alarm-talk.com/ja/privacy/
-Apple 標準使用許諾契約 (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-```
-
-## 설명 — (E) v1.4 레코드(결제 전 미리 들어 보기 · 광고 · 등록 목소리는 기본 문구)
-
-**1.4.0 레코드에 넣을 원문이다**(2026-12-14, 새 문장은 GPT 초안). (D)(1.3.0 레코드 — `git show fee6fb2c5:docs/product/app-store-listing.md`)
-에서 아래 다섯 군데만 다르다. 본문은 [`play-store-listing.md`](play-store-listing.md) 「전체 설명 — (E)」 와 같다.
-
-- 「플러스」 등록한 목소리 줄: 관계·호칭에 맞춰 만든다는 말을 빼고 '기본 목소리와 같은 준비된 문구' 로.
-- 「무료」 직접 입력 줄 끝: 광고 보상 문장(`docs/spec/ad-rewards.md` §6 「공개 문구」 — 운영 스위치 2026-12-06).
-- 「무료」: 결제 전 미리 들어 보기(저장하지 않으면 1시간 뒤 삭제), 무료 계정의 목록 아래 배너 광고(울림 화면에는 없음).
-- 「플러스」: 광고 없음.
-
-App Store 설명은 버전과 함께만 바뀐다 — **1.4.0 이 게재될 때까지 게재본(D)은 관계·호칭에 맞춘 문구를 계속 말한다**(운영 서버는
-main 배포부터 그 값을 받고 버린다). 게시 조건 T(무료 체험 오퍼)와 심사 지침 메모는 (D) 와 같다. 배너 광고가 들어가므로 심사 메모의
-광고 위치 설명과 개인정보 라벨을 함께 본다(`docs/legal/store-disclosures.ko.md`).
-
-### ko (2666/4000)
+### ko (2663/4000)
 
 ```text
 좋아하는 목소리로 깨는 아침.
@@ -389,18 +185,18 @@ main 배포부터 그 값을 받고 버린다). 게시 조건 T(무료 체험 �
 ■ 목소리와 개인정보
 • 등록한 목소리는 내 알람에만 쓰이고, 원본 음성을 앱 밖으로 내려받는 기능은 없어요.
 • 이용권이 끝나 무료로 돌아가도 알람은 남고, 등록한 목소리를 쓰던 알람은 기본 목소리(미나)로 울려요. 등록한 목소리는 3일 보관한 뒤 삭제돼요(3일 안에 이용권을 다시 시작하면 원래 목소리로 돌아와요).
-• 탈퇴를 신청하면 30일 뒤 계정과 서버에 저장된 데이터(목소리·직접 입력 문구와 그 음성 등)가 삭제되고, 그 전에 다시 로그인해 탈퇴를 취소할 수 있어요. 단, 법령이나 처리방침에 따라 따로 보관하는 기록(결제·거래 기록은 최대 5년 등)과 백업·로그는 각 보관 기간이 끝나면 삭제돼요. 폰에 저장된 알람과 소리 파일은 알람이나 앱을 지울 때까지 남을 수 있어요.
+• 설정에서 '데이터 삭제'를 누르면 이 폰의 알람과 설정이 지워지고, 서버에 저장된 데이터(목소리·직접 입력 문구와 그 음성 등)는 30일 뒤 삭제돼요. 단, 법령이나 처리방침에 따라 따로 보관하는 기록(결제·거래 기록은 최대 5년 등)과 백업·로그는 각 보관 기간이 끝나면 삭제돼요.
 • 음성 생체정보 처리 동의를 철회하면 등록한 목소리와 녹음 원본이 삭제돼요.
 
 ■ 이용 안내
-• 로그인이 필요해요(이메일 또는 간편 로그인).
+• 로그인 없이 바로 써요. 이메일이나 SNS 계정을 받지 않아요.
 • 목소리 등록과 문구 준비에는 인터넷이 필요해요.
 • 알람 권한을 허용해야 제시간에 울려요.
 • 직접 입력 횟수는 한국 시간 매월 1일에 다시 채워지고, 이 폰에 남아 있는 음성을 다시 쓰면 줄지 않아요.
 • 앱 화면은 한국어·영어·일본어를 지원해요.
 
 ■ iPhone에서
-• Apple로 로그인 또는 이메일로 시작해요.
+• 폰을 바꾸거나 다시 설치하면 이용권 화면의 '이전 구매 복원'으로 플러스와 등록한 목소리를 이어 써요.
 • 울리는 알람은 잠금 화면과 다이내믹 아일랜드(지원 기기)에서도 바로 끄거나 다시 울림으로 넘길 수 있어요.
 
 ■ 이용권과 결제
@@ -411,7 +207,7 @@ main 배포부터 그 값을 받고 버린다). 게시 조건 T(무료 체험 �
 Apple 표준 사용권 계약(EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 ```
 
-### en-US (3829/4000)
+### en-US (3831/4000)
 
 ```text
 Wake up to a voice you love.
@@ -442,16 +238,16 @@ No math, no shaking.
 • Rings on time offline (sounds are saved in advance, even in airplane mode), on the lock screen, repeating the voice while it rings
 • Your registered voice is used only for your own alarms, and original recordings can't be downloaded from the app
 • If your plan ends, alarms stay, and those that used your registered voice ring in a default voice (Mina); your voice is deleted after 3 days unless you restart a plan
-• Deleting your account removes it and its server data (voices, typed messages and their audio, etc.) after 30 days unless you sign in and cancel first. Records kept by law or our Privacy Policy (e.g., payment records, up to 5 years), backups and logs are deleted when retention ends; files on your phone may stay until you delete them or the app
+• Delete data in Settings erases the alarms and settings on this phone; your server data (voices, typed messages and their audio, etc.) is deleted after 30 days. Records kept by law or our Privacy Policy (e.g., payment records, up to 5 years), backups and logs are deleted when retention ends
 • Withdrawing voice biometric consent deletes your voice and original recordings
 
 ■ Good to know
-• Sign-in required; registering a voice and preparing messages need internet
+• No sign-in needed; registering a voice and preparing messages need internet
 • Allow alarm permission so alarms ring on time
 • Typed-message counts refill on the 1st of each month (Korea time); reusing audio that's still on this phone doesn't count
 
 ■ On iPhone
-• Sign in with Apple or with email.
+• New phone or reinstall? Restore purchases on the plan screen to keep Plus and your voice
 • A ringing alarm also appears on the Lock Screen and in the Dynamic Island (on supported models), where you can stop or snooze it.
 
 ■ Plans and billing
@@ -462,7 +258,7 @@ Privacy Policy: https://alarm-talk.com/en/privacy/
 Apple Standard EULA: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 ```
 
-### ja (2519/4000)
+### ja (2500/4000)
 
 ```text
 好きな声で目覚める朝を。
@@ -500,18 +296,18 @@ Apple Standard EULA: https://www.apple.com/legal/internet-services/itunes/dev/st
 ■ 声とプライバシー
 • 登録した声は自分のアラームにだけ使われます。元の音声をアプリの外にダウンロードする機能はありません。
 • プランが終わって無料に戻ってもアラームは残り、登録した声を使っていたアラームは基本の声(ミナ)で鳴ります。登録した声は3日間保管したあと削除されます(3日以内にプランを再開すれば元の声に戻ります)。
-• 退会を申請すると、30日後にアカウントとサーバーに保存されたデータ(声・入力したメッセージとその音声など)が削除されます。それまでに再ログインすれば退会を取り消せます。ただし、法令やプライバシーポリシーに基づき別途保管する記録(決済・取引記録は最長5年など)とバックアップ・ログは、それぞれの保管期間が終わると削除されます。スマホに保存したアラームや音声ファイルは、アラームやアプリを削除するまで残ることがあります。
+• 設定の「データを削除」を押すと、このスマホのアラームと設定が消え、サーバーに保存されたデータ(声・入力したメッセージとその音声など)は30日後に削除されます。ただし、法令やプライバシーポリシーに基づき別途保管する記録(決済・取引記録は最長5年など)とバックアップ・ログは、それぞれの保管期間が終わると削除されます。
 • 音声の生体情報の処理への同意を撤回すると、登録した声と元の録音が削除されます。
 
 ■ ご利用にあたって
-• ログインが必要です(メールまたは簡単ログイン)。
+• ログインは不要です。メールやSNSアカウントは受け取りません。
 • 声の登録とメッセージの準備にはインターネット接続が必要です。
 • 時間どおりに鳴らすには、アラームの権限を許可してください。
 • 自分で入力の回数は韓国時間の毎月1日にまた使えるようになり、このスマホに残っている音声をもう一度使っても減りません。
 • アプリは日本語・韓国語・英語に対応しています。
 
 ■ iPhoneでは
-• Appleでサインイン、またはメールで始められます。
+• 機種変更や再インストールのときは、プラン画面の「以前の購入を復元」でプラスと登録した声を引き継げます。
 • 鳴っているアラームは、ロック画面とダイナミックアイランド(対応機種)からもすぐに止めたりスヌーズしたりできます。
 
 ■ プランとお支払い
@@ -520,47 +316,6 @@ Apple Standard EULA: https://www.apple.com/legal/internet-services/itunes/dev/st
 利用規約: https://alarm-talk.com/ja/terms/
 プライバシーポリシー: https://alarm-talk.com/ja/privacy/
 Apple 標準使用許諾契約 (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-```
-
-## 설명 — INTERIM (W 전에 다음 버전을 낼 때)
-
-(C) 에서 날씨를 말하는 줄만 바꾼다(`-` 줄을 `+` 줄로, `+` 가 없으면 그 줄을 지운다). 나머지는 (C) 와 한 글자도
-다르지 않다. 날씨 줄은 Play 의 INTERIM 과 같다 — Play INTERIM 은 번역이 들어간 Android 버전보다 먼저 올리므로 앱
-화면 언어 문장도 빼지만, 여기 설명은 다음 버전과 함께 게재되므로 그 문장을 둔다.
-
-**ko** (결과 2128/4000)
-
-```diff
--• 무료: 기본 목소리 4종이 날씨·운세 같은 문구를 읽어 주고, 알람마다 30초까지 녹음해 두면 그 녹음 그대로 울려요.
-+• 무료: 기본 목소리 4종이 운세·응원 같은 문구를 읽어 주고, 알람마다 30초까지 녹음해 두면 그 녹음 그대로 울려요.
--• 문구는 날씨·운세·응원·약 중에서 골라요.
-+• 문구는 운세·응원·약 등에서 골라요.
--  ◦ 날씨: 그날 날씨(맑음·비·눈·미세먼지·더위·추위 등)에 맞는 문구. 지역은 대한민국·일본·미국의 지역 목록에서 골라요.
--• 등록한 목소리는 AI 음성 합성으로 녹음에 없던 문장을 읽어요. 기상 인사·날씨·운세·응원·약 문구는 서버에서 미리 만들어 폰에 받아 두고, 나와의 관계(예: 딸)와 나를 부를 이름(예: 엄마)을 적으면(둘 다 선택) 거기에 맞춰 만들어요.
-+• 등록한 목소리는 AI 음성 합성으로 녹음에 없던 문장을 읽어요. 기상 인사·운세·응원·약 문구는 서버에서 미리 만들어 폰에 받아 두고, 나와의 관계(예: 딸)와 나를 부를 이름(예: 엄마)을 적으면(둘 다 선택) 거기에 맞춰 만들어요.
-```
-
-**en-US** (결과 2986/4000)
-
-```diff
--• Free: default voices read messages like weather and fortune, and a recording plays exactly as recorded.
-+• Free: default voices read messages like fortune and encouragement, and a recording plays exactly as recorded.
--• Messages: Weather (the day's weather, from rain to poor air; regions in Korea, Japan and the US), Fortune (for fun, from gender, birth date and time), Encouragement and Meds (each ring plays the next prepared one)
-+• Messages include Fortune (for fun, from gender, birth date and time), Encouragement and Meds (each ring plays the next prepared one)
--• Wake-up, weather, fortune, encouragement and meds messages in that voice are made in advance on our servers and downloaded to your phone, tailored to who the voice is to you and what it calls you (both optional)
-+• Wake-up, fortune, encouragement and meds messages in that voice are made in advance on our servers and downloaded to your phone, tailored to who the voice is to you and what it calls you (both optional)
-```
-
-**ja** (결과 2015/4000)
-
-```diff
--• 無料：基本の声4種類が天気・運勢などのメッセージを読み上げます。アラームごとに30秒まで録音すれば、録音したそのままの音で鳴ります。
-+• 無料：基本の声4種類が運勢・応援などのメッセージを読み上げます。アラームごとに30秒まで録音すれば、録音したそのままの音で鳴ります。
--• メッセージは天気・運勢・応援・薬から選べます。
-+• メッセージは運勢・応援・薬などから選べます。
--  ◦ 天気：その日の天気(晴れ・雨・雪・PM2.5・暑さ・寒さなど)に合わせたメッセージ。地域は韓国・日本・アメリカの地域一覧から選びます。
--• 登録した声は、AI音声合成で録音にない文を読み上げます。起床のあいさつ・天気・運勢・応援・薬のメッセージはサーバーであらかじめ作ってスマホにダウンロードし、あなたとの関係(例：娘)と、あなたを呼ぶ名前(例：ママ)を入れると(どちらも任意)、それに合わせて作ります。
-+• 登録した声は、AI音声合成で録音にない文を読み上げます。起床のあいさつ・運勢・応援・薬のメッセージはサーバーであらかじめ作ってスマホにダウンロードし、あなたとの関係(例：娘)と、あなたを呼ぶ名前(例：ママ)を入れると(どちらも任意)、それに合わせて作ります。
 ```
 
 ## en-GB 로컬라이제이션 (선택)
@@ -589,12 +344,7 @@ alarmtalk,alarm-talk,alarm,voice,talking,custom,record,message,morning,ai,ringto
 | 부제 | 30자 | 15 | 27 | 10 |
 | 검색어 본안 — 글자 / 바이트 | K | 88 / 196 | 92 / 98 | 84 / 206 |
 | 검색어 대체안 — 글자 / 바이트 | 100바이트 | 48 / 92 | 92 / 98 | 44 / 100 |
-| 프로모션 — 기간판 | 170자 | 141 | 166 | 131 |
 | 프로모션 — 상시판 | 170자 | 82 | 133 | 65 |
-| 설명 — (C) | 4000자 | 2206 | 3070 | 2091 |
-| 설명 — INTERIM | 4000자 | 2128 | 2986 | 2015 |
-| 설명 — (E) | 4000자 | 2666 | 3829 | 2519 |
+| 설명 — (F) | 4000자 | 2663 | 3831 | 2500 |
 
-글자 수는 유니코드 코드 포인트 수, 바이트는 UTF-8 이다. 이 표는 위 문구에서 센 값이다 — 문구를 고치면 다시 센다.
-(2026-10-26: (C)·INTERIM 의 설명 글자 수가 이용권 이름을 '플러스' 로 바꾸기 전 값으로 남아 있어 다시 셌다. 줄바꿈은 1자로 센다.)
-(2026-11-09: (D) 의 탈퇴·인터넷 두 문장을 서버 알람 사본 삭제(#147)에 맞춰 고치고 다시 셌다.)
+글자 수는 유니코드 코드 포인트 수(줄바꿈 1자), 바이트는 UTF-8 이다. 문구를 고치면 다시 센다.

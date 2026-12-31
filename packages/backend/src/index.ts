@@ -59,6 +59,7 @@ import { BANNER_ADS_ENABLED } from './lib/banner-ads';
 import { processSubscriptionExpiry } from './lib/billing-cancel';
 import { notifyDowngradedAlarms } from './lib/fcm';
 import { unlinkKakaoUser } from './lib/kakao-oauth';
+import { markAbandonedAccounts, probeIdleDevices } from './lib/abandoned-accounts';
 import { pruneManualRequests } from './lib/manual-tts-requests';
 import { migrationMaxId, runMigrationsRange } from './lib/migrations';
 import { deleteStockClips, findMissingStockTargets, generateStockClip, runPrerenderBatch } from './lib/stock-clips';
@@ -550,6 +551,19 @@ async function scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext)
     await pruneManualRequests(db, now);
   } catch (err) {
     captureCron('scheduled.manual_request_prune', err);
+  }
+
+  // 앱을 지운 사람의 계정 정리(`lib/abandoned-accounts.ts`) — 확인 신호로 등록이 해제된 기기를 걸러 낸 뒤, 기기가 하나도
+  // 남지 않고 90일 동안 연결이 없는 무료 계정을 파기 대상으로 바꾼다. 실제 삭제는 바로 아래 파기가 평소 절차로 한다.
+  try {
+    await probeIdleDevices(db, env, now);
+  } catch (err) {
+    captureCron('scheduled.abandoned_probe', err);
+  }
+  try {
+    await markAbandonedAccounts(db, now);
+  } catch (err) {
+    captureCron('scheduled.abandoned_mark', err);
   }
 
   // 탈퇴 유예(30일) 경과 계정 영구파기 (개인정보보호법 제21조). 파기 전 결제·구독 기록은

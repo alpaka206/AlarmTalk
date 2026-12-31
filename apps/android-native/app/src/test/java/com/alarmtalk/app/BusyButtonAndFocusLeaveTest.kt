@@ -37,17 +37,13 @@ class BusyButtonAndFocusLeaveTest {
     @Test
     fun `기다리는 버튼은 진행 중으로 바뀌어도 크기가 같다`() {
         val sizes = measure(
-            "인증 받기" to { EmailVerifyButton(verified = false, codeSent = false, enabled = true, onClick = {}) },
-            "인증 받기·보내는 중" to {
-                EmailVerifyButton(verified = false, codeSent = false, enabled = false, onClick = {}, busy = true)
-            },
-            "주 버튼" to { GradientCta(text = "로그인", onClick = {}) },
-            "주 버튼·로그인 중" to { GradientCta(text = "로그인", onClick = {}, busy = true, busyText = "로그인 중") },
+            // 인증 받기 버튼(`EmailVerifyButton`)은 로그인 화면과 함께 없앴다(2026-12-30). 주 버튼은 시작 화면의 '다시 시도' 다.
+            "주 버튼" to { GradientCta(text = "다시 시도", onClick = {}) },
+            "주 버튼·다시 시도 중" to { GradientCta(text = "다시 시도", onClick = {}, busy = true, busyText = "다시 시도 중") },
             "라벨" to { BusyButtonLabel(text = "이전 구매 복원", busy = false, busyText = "복원하는 중") },
             "라벨·복원하는 중" to { BusyButtonLabel(text = "이전 구매 복원", busy = true, busyText = "복원하는 중") },
         )
-        assertEquals(sizes.getValue("인증 받기"), sizes.getValue("인증 받기·보내는 중"))
-        assertEquals(sizes.getValue("주 버튼"), sizes.getValue("주 버튼·로그인 중"))
+        assertEquals(sizes.getValue("주 버튼"), sizes.getValue("주 버튼·다시 시도 중"))
         assertEquals(sizes.getValue("라벨"), sizes.getValue("라벨·복원하는 중"))
     }
 

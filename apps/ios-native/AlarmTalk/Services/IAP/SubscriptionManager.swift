@@ -104,6 +104,8 @@ final class SubscriptionManager: ObservableObject {
         let confirmed: Bool
         /// 서버가 **인정하지 않은** 이유. 있으면 성공이라고 말하지 않는다.
         let rejection: String?
+        /// 구매 복원이 결제한 계정을 데려왔다(`account_moved`) — 복원 결과가 그것을 말한다.
+        var accountMoved: Bool = false
 
         static let notConfirmed = ConfirmOutcome(confirmed: false, rejection: nil)
     }
@@ -112,6 +114,9 @@ final class SubscriptionManager: ObservableObject {
     /// AlarmTalkApp 이 기존 구독 fetch 경로(`BillingViewModel` 의
     /// `GET /api/billing/subscription`)를 연결해 서버 구독 상태를 새로고침한다.
     var onServerEntitlementUpdated: (@MainActor () async -> Void)?
+    /// '이전 구매 복원' 이 결제한 계정을 데려왔을 때(`account_moved`) — (그 계정의 세션, 확정을 보낸 토큰).
+    /// `AlarmTalkApp` 이 `AuthViewModel.adoptMovedAccount` 를 꽂는다.
+    var onAccountMoved: (@MainActor (AuthSession, String) async -> Void)?
 
     init(
         api: AlarmTalkAPI,
@@ -395,7 +400,7 @@ final class SubscriptionManager: ObservableObject {
             return .failure(reason: String(localized: "결제가 진행 중이에요. 잠시 후 다시 시도해 주세요."))
         }
         guard authProvider() != nil else {
-            return .failure(reason: String(localized: "로그인 후 사용할 수 있어요"))
+            return .failure(reason: String(localized: "잠시 후 다시 시도해 주세요."))
         }
         isPurchasing = true
         purchaseStartedThisRun = true
@@ -418,12 +423,16 @@ final class SubscriptionManager: ObservableObject {
         await flushPendingRevocations()
         var sent = 0
         var confirmed = false
+        var moved = false
         var rejection: String?
         for await result in Transaction.currentEntitlements {
             guard let transaction = try? checkVerified(result),
                   SubscriptionProduct(rawValue: transaction.productID) != nil else { continue }
             sent += 1
-            let outcome = await syncWithBackend(transaction: transaction)
+            // ⚠ **계정 이동은 여기서만 허락한다**(`allow_account_move`) — 사용자가 누른 복원이다. 구매·리스너·배경
+            //   재동기화는 싣지 않는다: 모르는 사이 계정이 바뀌면 안 된다(`docs/spec/session-and-auth.md` 「구매 복원」).
+            let outcome = await syncWithBackend(transactionID: String(transaction.id), allowAccountMove: true)
+            if outcome.accountMoved { moved = true }
             if outcome.confirmed {
                 confirmed = true
             } else if rejection == nil {
@@ -431,6 +440,7 @@ final class SubscriptionManager: ObservableObject {
             }
         }
         await refreshPurchasedProducts()
+        if moved { return .accountMoved }
         if confirmed { return .restored }
         if let rejection { return .failure(reason: rejection) }
         if sent == 0 { return .nothingToRestore }
@@ -741,8 +751,10 @@ final class SubscriptionManager: ObservableObject {
     }
 
     // StoreKit 객체를 만들지 않고 실제 HTTP 응답부터 confirm 결과까지 확인할 수 있는 경계.
+    /// - Parameter allowAccountMove: '이전 구매 복원' 만 true 다(`restorePurchases`). 결제의 주인이 살아 있는 다른 계정이면
+    ///   서버가 이 설치를 그 계정으로 옮기고 세션을 준다 — 그 세션으로 갈아 끼우는 일은 `onAccountMoved` 가 한다.
     @discardableResult
-    func syncWithBackend(transactionID: String) async -> ConfirmOutcome {
+    func syncWithBackend(transactionID: String, allowAccountMove: Bool = false) async -> ConfirmOutcome {
         guard let session = authProvider() else {
             // 로그아웃 상태에서 애플 가족 공유 등으로 들어온 트랜잭션. 재로그인 후
             // resyncEntitlements 로 catch-up 한다.
@@ -752,14 +764,21 @@ final class SubscriptionManager: ObservableObject {
             // 서버는 이 id 로 애플에 직접 물어본다 — 상품·만료·환불은 그 응답이 권위다.
             let response = try await api.confirmAppleSubscription(
                 transactionID: transactionID,
-                token: session.token
+                token: session.token,
+                allowAccountMove: allowAccountMove
             )
+            // 결제가 계정을 데려왔다 — 그 계정의 세션으로 갈아 끼운 뒤 권한을 다시 읽는다. 허락하지 않은 요청에 온 이동은 받지 않는다.
+            var accountMoved = false
+            if allowAccountMove, let moved = response.movedSession {
+                await onAccountMoved?(moved, session.token)
+                accountMoved = true
+            }
             if response.success {
                 // 서버가 entitlement 를 갱신했으므로 기존 구독 fetch 경로로
                 // 클라이언트 측 서버 구독 상태도 새로고침한다.
                 await onServerEntitlementUpdated?()
             }
-            return ConfirmOutcome(confirmed: response.success, rejection: nil)
+            return ConfirmOutcome(confirmed: response.success || accountMoved, rejection: nil, accountMoved: accountMoved)
         } catch APIError.server(let status, _, _) where status == 503 {
             // 서버 구성값(APPLE_ISSUER_ID/KEY_ID/PRIVATE_KEY/BUNDLE_ID) 미설정 또는 일시
             // 점검 — 비파괴 처리. StoreKit 영수증이 권위이므로 로컬 entitlement 는 그대로
@@ -793,16 +812,17 @@ final class SubscriptionManager: ObservableObject {
             && code == "TRANSACTION_OWNED_BY_OTHER_USER" {
             // ⚠ **재시도해도 결과가 같다 — "잠시 후 자동 재시도" 라고 말하면 안 된다.**
             //   같은 영수증이 다른 계정에 이미 묶여 있다(`lib/store-billing.ts` 의 409).
-            //   재설치·계정 갈아타기에서 실제로 나오고, 사용자가 할 수 있는 일이 있다:
-            //   그 계정으로 로그인하면 된다. 안드로이드도 같은 코드에 같은 문구를 쓴다
-            //   (`MainViewModelBillingActions.billingFailureMessage`).
-            let message = String(localized: "이 결제는 다른 계정에 이미 연결돼 있어요. 그 계정으로 로그인해 주세요")
+            //   재설치·기기 변경에서 실제로 나온다. 로그인이 없으니(2026-12-30) 할 수 있는 일은 '이전 구매 복원' 이다 —
+            //   서버가 이 설치를 결제한 계정으로 옮긴다(`allow_account_move`).
+            let message = String(localized: "이 결제는 다른 계정에 연결돼 있어요. '이전 구매 복원'을 눌러 주세요.")
             return ConfirmOutcome(confirmed: false, rejection: message)
         } catch APIError.server(let status, _, let code) where status == 403
             && code == "TRANSACTION_ACCOUNT_MISMATCH" {
-            // 이 결제는 **살아 있는 다른 계정**이 산 것이다(서버가 주인 없는 표식은 이어받는다).
-            // 재시도해도 결과가 같으니 무엇을 해야 하는지 말한다.
-            let message = String(localized: "이 결제는 다른 계정으로 구매한 거예요. 그 계정으로 로그인해 주세요.")
+            // 이 결제는 **살아 있는 다른 계정**이 산 것이다(서버가 주인 없는 표식은 이어받는다). 복원(`allow_account_move`)에도
+            // 이 코드면 옮길 수 없는 결제다 — 가족 공유로 받은 결제 등(`docs/spec/session-and-auth.md` 「구매 복원」).
+            let message = allowAccountMove
+                ? String(localized: "이 결제는 다른 계정으로 구매해 여기로 옮길 수 없어요.")
+                : String(localized: "이 결제는 다른 계정으로 구매한 거예요. '이전 구매 복원'을 눌러 주세요.")
             return ConfirmOutcome(confirmed: false, rejection: message)
         } catch APIError.server(let status, _, let code) where (400...499).contains(status)
             && status != 401 && status != 408 && status != 429 {
@@ -859,13 +879,15 @@ enum PurchaseResult: Equatable {
 /// - `failure`: 스토어·서버에 닿지 못했거나 서버가 거절했다(그 이유).
 enum RestoreResult: Equatable {
     case restored
+    /// 결제한 계정을 불러왔다 — 이 설치가 그 계정으로 옮겨 갔다(`allow_account_move`).
+    case accountMoved
     case nothingToRestore
     case cancelled
     case failure(reason: String)
 
     var isSuccess: Bool {
         switch self {
-        case .restored, .nothingToRestore: return true
+        case .restored, .accountMoved, .nothingToRestore: return true
         case .cancelled, .failure:         return false
         }
     }
@@ -876,6 +898,8 @@ enum RestoreResult: Equatable {
     func localizedUserMessage(bundle: Bundle = .main) -> String? {
         switch self {
         case .restored:         return String(localized: "이용권을 적용했어요", bundle: bundle)
+        // 안드로이드 `msg_gb_restore_account_moved` 와 같은 문장이다.
+        case .accountMoved:     return String(localized: "구매한 계정을 불러왔어요. 그 계정의 이용권과 목소리를 쓸 수 있어요.", bundle: bundle)
         case .nothingToRestore: return String(localized: "복원할 구매가 없어요. 스토어 계정을 확인해 주세요.", bundle: bundle)
         case .cancelled:        return nil
         case .failure(let r):   return r

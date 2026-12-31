@@ -23,7 +23,7 @@ struct VoiceLocalizationTests {
             vm.beginVoiceCreation()
             #expect(vm.cloneName.isEmpty)
         }
-        let session = AuthSession(token: "unused-test-token", user: AuthUser(id: "voice-localization", email: "test@example.test"))
+        let session = AuthSession(token: "unused-test-token", user: AuthUser(id: "voice-localization"))
         #expect(await vm.uploadRecordingForClone(session: session) == nil)
         #expect(vm.statusMessage == String(localized: "목소리 이름을 입력해 주세요."))
     }

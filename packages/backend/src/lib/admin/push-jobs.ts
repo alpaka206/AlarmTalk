@@ -13,6 +13,7 @@
  * - 같은 기록을 두 창이 동시에 걷지 않도록 커서를 **비교 후 교체**로 넘긴다 — 진 쪽은 보내지 않는다.
  */
 import { kstHour } from '../kst';
+import { UUID_RE } from '../validate';
 import type { Client } from '@libsql/client/web';
 import { normalizeEmail, type ErrorCode } from '@alarmtalk/shared';
 import type { Env } from '../../types';
@@ -193,11 +194,14 @@ async function deliver(
   return { sent, failed };
 }
 
-/** 시험 발송 — 한 계정의 모든 기기로. 기록은 남기되 받는 사람은 적지 않는다. */
+/**
+ * 시험 발송 — 한 계정의 모든 기기로. 기록은 남기되 받는 사람은 적지 않는다. 받는 사람은 **계정 ID**(익명 계정 — 1.5 부터
+ * 이메일이 없다, 회원 상세의 ID) 또는 옛 로그인 계정의 이메일로 찾는다.
+ */
 export async function sendTestPush(
   db: Client,
   env: PushEnv,
-  email: string,
+  recipient: string,
   copy: PushCopy,
   nowMs: number = Date.now(),
 ): Promise<{ jobId: string; sent: number; failed: number; devices: number }> {
@@ -206,14 +210,15 @@ export async function sendTestPush(
   if (copy.kind === 'ad' && !isWithinAdHours(nowMs)) {
     throw new AdminPushError('ADMIN_PUSH_OUTSIDE_AD_HOURS', '광고 알림은 오전 8시부터 오후 9시 전까지만 보낼 수 있어요.');
   }
-  const normalized = normalizeEmail(email);
-  if (!normalized) throw new AdminPushError('ADMIN_PUSH_TEST_RECIPIENT_NOT_FOUND', '받을 계정의 이메일을 적어 주세요.');
-  const user = await db.execute({
-    sql: `SELECT id FROM users WHERE lower(email) = ? LIMIT 1`,
-    args: [normalized],
-  });
+  const trimmed = recipient.trim();
+  if (!trimmed) throw new AdminPushError('ADMIN_PUSH_TEST_RECIPIENT_NOT_FOUND', '받을 계정의 ID나 이메일을 적어 주세요.');
+  const user = await db.execute(
+    UUID_RE.test(trimmed)
+      ? { sql: `SELECT id FROM users WHERE id = ? LIMIT 1`, args: [trimmed.toLowerCase()] }
+      : { sql: `SELECT id FROM users WHERE lower(email) = ? LIMIT 1`, args: [normalizeEmail(trimmed)] },
+  );
   const userId = user.rows[0]?.id;
-  if (!userId) throw new AdminPushError('ADMIN_PUSH_TEST_RECIPIENT_NOT_FOUND', '그 이메일로 가입한 계정이 없어요.');
+  if (!userId) throw new AdminPushError('ADMIN_PUSH_TEST_RECIPIENT_NOT_FOUND', '그 ID나 이메일의 계정이 없어요.');
   const tokens = await db.execute({
     sql: `SELECT token, platform FROM push_tokens WHERE user_id = ? AND platform IN ('android', 'ios')`,
     args: [String(userId)],
@@ -221,7 +226,7 @@ export async function sendTestPush(
   if (tokens.rows.length === 0) {
     throw new AdminPushError(
       'ADMIN_PUSH_TEST_RECIPIENT_NO_DEVICE',
-      '그 계정에 알림을 받을 기기가 없어요. 앱에 로그인해 알림을 허용한 뒤 다시 보내 주세요.',
+      '그 계정에 알림을 받을 기기가 없어요. 앱을 열어 알림을 허용한 뒤 다시 보내 주세요.',
     );
   }
   const targets = tokens.rows.map((r) => ({

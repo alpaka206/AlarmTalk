@@ -38,31 +38,11 @@ enum UIPreviewSeed {
         #endif
     }
 
-    /// 비밀번호 재설정 화면을 그 단계로 띄운다 — `-UIPreviewResetStep code|password`(함께 `-UIPreviewAuthScreen reset`).
-    /// 서버 없이 코드 줄·새 비밀번호 단계를 보려고 둔다.
-    static var resetStep: String? {
+    /// 첫 화면을 바로 띄우는 실행 인자 — `-UIPreviewStartScreen consent|failure`. `consent` 는 동의 화면, `failure` 는 세션을 받지
+    /// 못한 첫 화면(`SessionStartView`)이다. 시뮬레이터에는 스크립트로 탭할 방법이 없어, 화면 확인용 진입점을 인자로 연다.
+    static var startScreen: String? {
         #if DEBUG
-        return argValue("-UIPreviewResetStep")
-        #else
-        return nil
-        #endif
-    }
-
-    /// 가입 화면의 인증 줄을 그 단계로 띄운다 — `-UIPreviewRegisterStep code|rejected|verified|invalid`(함께
-    /// `-UIPreviewAuthScreen register`). 서버 없이 코드 줄·거절 문장·`✓ 인증됨`·형식 오류를 보려고 둔다.
-    static var registerStep: String? {
-        #if DEBUG
-        return argValue("-UIPreviewRegisterStep")
-        #else
-        return nil
-        #endif
-    }
-
-    /// 인증 화면을 바로 띄우는 실행 인자 — `-UIPreviewAuthScreen methods|login|register|reset|consent`(`methods` 는 수단 고르기).
-    /// 시뮬레이터에는 스크립트로 탭할 방법이 없어, 화면 확인용 진입점을 인자로 연다.
-    static var authScreen: String? {
-        #if DEBUG
-        return argValue("-UIPreviewAuthScreen")
+        return argValue("-UIPreviewStartScreen")
         #else
         return nil
         #endif
@@ -85,16 +65,6 @@ enum UIPreviewSeed {
         #if DEBUG
         guard let raw = argValue("-UIPreviewConsentSheet") else { return nil }
         return raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        #else
-        return nil
-        #endif
-    }
-
-    /// 인증 화면의 위쪽 토스트(`AuthToastModifier`)를 바로 띄우는 실행 인자 — `-UIPreviewAuthToast "<문장>"`.
-    /// `-UIPreviewAuthScreen` 과 함께 쓴다. 코드 발송 같은 서버 응답 없이 토스트 모양을 확인하려고 둔다.
-    static var authToast: String? {
-        #if DEBUG
-        return argValue("-UIPreviewAuthToast")
         #else
         return nil
         #endif
@@ -240,7 +210,6 @@ enum UIPreviewSeed {
             token: "ui-preview-token",
             user: AuthUser(
                 id: "ui-preview-user",
-                email: "preview@alarm-talk.com",
                 plan: previewPlan,
                 dynamicPromptSettings: previewWeather.map { DynamicPromptSettings(weather: $0) }
             )

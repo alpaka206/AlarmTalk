@@ -150,6 +150,27 @@ final class LocalAlarmStore: ObservableObject {
         return claimed
     }
 
+    /// **이 기기의 알람을 새 계정으로 옮긴다** — 설치가 다른 계정의 세션을 받았을 때(옛 로그인 계정을 바꾸지 못해 새 익명
+    /// 계정을 받았다 · 세션을 되찾았는데 계정이 파기돼 새 계정이 됐다 · 구매 복원이 결제한 계정을 데려왔다). 로그인이 없으니
+    /// 알람의 주인은 이 기기를 쓰는 사람 하나다 — 옮기지 않으면 소유자 필터가 알람을 감추고 계정이 바뀐 직후의 정리
+    /// (`AlarmKitViewModel.cancelScheduledAlarmsNotOwnedBy`)가 예약을 내린다. 소유자 미기록 행도 새 계정 것으로 새긴다.
+    /// 안드로이드 `AlarmRepository.transferAlarmOwnership` 의 짝이다.
+    ///
+    /// ⚠ **데이터 삭제 뒤에는 부르지 않는다** — 그때는 알람을 지우고 처음부터 시작한다(`AuthViewModel.onAccountResetDeleteAlarms`).
+    @discardableResult
+    func transferOwnership(from previousUserId: String?, to nextUserId: String?) -> Int {
+        guard let from = previousUserId?.nilIfBlank, let to = nextUserId?.nilIfBlank, from != to else { return 0 }
+        var moved = 0
+        for index in alarms.indices {
+            let owner = alarms[index].ownerUserId?.nilIfBlank
+            guard owner == from || owner == nil else { continue }
+            alarms[index].ownerUserId = to
+            moved += 1
+        }
+        if moved > 0 { persist() }
+        return moved
+    }
+
     /// 이 캐시 키를 쓰는 알람 수 — 지워도 되는지 볼 때 쓴다.
     ///
     /// ⚠ **무료 잠금 보관본이 붙든 키도 센다**(Codex #820, 안드로이드 `AlarmDao.countByAudioCacheKey`

@@ -34,7 +34,8 @@ data class DynamicPromptFortuneSettings(
 
 data class AuthUser(
     val id: String,
-    val email: String,
+    /** 익명 계정은 서버가 null 을 준다(로그인 없음). 저장할 때 빈 문자열로 고친다(`AuthSessionStore.normalizeUser`). 화면에 쓰지 않는다. */
+    val email: String = "",
     val name: String = "",
     /** 서버에 저장된 `users.plan` 그대로다(계산값이 아니다). 유료 판정은 `resolvePaidVoiceAccess` 가 한다. */
     val plan: String = "free",
@@ -60,53 +61,21 @@ data class AuthMeResponse(
     val token: String? = null,
 )
 
-data class LoginRequest(
-    val email: String,
-    val password: String,
+/**
+ * 설치 식별자로 세션을 받는다 — 로그인이 없다(`docs/spec/session-and-auth.md` 「로그인 없음 — 설치 식별자로 계정을 만든다」).
+ * [installId] 는 이 앱이 처음 열릴 때 만든 무작위 UUID(v4)다(`AuthSessionStore.installIdOrCreate`). 비밀번호처럼 다룬다 —
+ * 로그에 남기지 않는다.
+ */
+data class InstallRequest(
+    @SerializedName("install_id") val installId: String,
+    val platform: String = "android",
 )
 
-// 닉네임은 받지 않는다(2026-10-29 오너 — 혼자 쓰는 앱이라 부를 이름이 필요 없다). 서버는 옛 앱이 보낸 이름만 받아 둔다.
-data class RegisterRequest(
-    val email: String,
-    val password: String,
-    @SerializedName("email_verification_code") val emailVerificationCode: String,
-)
-
-data class EmailVerificationRequest(
-    val email: String,
-)
-
-data class EmailVerificationResponse(
-    val success: Boolean,
-    @SerializedName("debug_code") val debugCode: String? = null,
-)
-
-data class EmailVerificationConfirmRequest(
-    val email: String,
-    val code: String,
-)
-
-data class EmailVerificationConfirmResponse(
-    val success: Boolean,
-)
-
-data class PasswordResetRequest(
-    val email: String,
-)
-
-data class PasswordResetConfirmRequest(
-    val email: String,
-    val code: String,
-    val password: String,
-)
-
-data class GoogleLoginRequest(
-    @SerializedName("id_token") val idToken: String,
-)
-
-/** 카카오 로그인 — 카카오 SDK 가 준 **액세스 토큰**(ID 토큰이 아니다). 서버가 카카오에 직접 묻는다. */
-data class KakaoLoginRequest(
-    @SerializedName("access_token") val accessToken: String,
+/** `POST /auth/install` 의 답. [created] 는 이번에 새 익명 계정을 만들었는가(앱은 읽지 않아도 된다 — 동의는 서버의 `collect` 가 정한다). */
+data class InstallResponse(
+    val token: String,
+    val user: AuthUser,
+    val created: Boolean = false,
 )
 
 data class UpdateProfileRequest(
@@ -116,10 +85,6 @@ data class UpdateProfileRequest(
 data class UpdateProfileResponse(
     val success: Boolean,
     @SerializedName("dynamic_prompt_settings") val dynamicPromptSettings: DynamicPromptSettings? = null,
-)
-
-data class LogoutResponse(
-    val success: Boolean = false,
 )
 
 /** 서버는 `status`·`purge_at`·`grace_days` 도 싣지만 앱은 읽지 않는다 — 신청이 성공했는지만 본다(유예 화면이 없다). */
@@ -213,42 +178,19 @@ data class AppVersionResponse(
 )
 
 interface AuthApi {
-    @POST("auth/email-code")
-    suspend fun requestEmailVerification(@Body request: EmailVerificationRequest): EmailVerificationResponse
+    /** 설치 식별자로 세션을 받는다(인증 없음). 없던 설치면 서버가 익명 계정을 만든다. */
+    @POST("auth/install")
+    suspend fun install(@Body request: InstallRequest): InstallResponse
 
-    @POST("auth/email-code/verify")
-    suspend fun confirmEmailVerification(
-        @Body request: EmailVerificationConfirmRequest,
-    ): EmailVerificationConfirmResponse
-
-    @POST("auth/password-reset")
-    suspend fun requestPasswordReset(@Body request: PasswordResetRequest): EmailVerificationResponse
-
-    // 재설정 코드 확인 — 코드를 쓰지 않는다(소모는 확정). 2026-11-16 서버에 생겼다: 이 호출을 싣은 앱은 서버 배포 뒤에 낸다.
-    @POST("auth/password-reset/verify")
-    suspend fun verifyPasswordResetCode(
-        @Body request: EmailVerificationConfirmRequest,
-    ): EmailVerificationConfirmResponse
-
-    @POST("auth/password-reset/confirm")
-    suspend fun confirmPasswordReset(
-        @Body request: PasswordResetConfirmRequest,
-    ): EmailVerificationConfirmResponse
-
-    @POST("auth/register")
-    suspend fun register(@Body request: RegisterRequest): AuthTokenResponse
-
-    @POST("auth/login")
-    suspend fun login(@Body request: LoginRequest): AuthTokenResponse
-
-    @POST("auth/google")
-    suspend fun loginGoogle(@Body request: GoogleLoginRequest): AuthTokenResponse
-
-    @POST("auth/kakao")
-    suspend fun loginKakao(@Body request: KakaoLoginRequest): AuthTokenResponse
-
-    @POST("auth/logout")
-    suspend fun logout(@Header("Authorization") authorization: String): LogoutResponse
+    /**
+     * 옛 로그인 계정을 이 설치의 익명 계정으로 바꾼다(앱 JWT 필요). 409 `INSTALL_ALREADY_LINKED`·400 `INSTALL_ID_INVALID` 면
+     * 부르는 쪽이 [install] 로 새 계정을 받는다.
+     */
+    @POST("auth/install/adopt")
+    suspend fun adoptInstall(
+        @Header("Authorization") authorization: String,
+        @Body request: InstallRequest,
+    ): AuthTokenResponse
 
     @GET("auth/me")
     suspend fun me(@Header("Authorization") authorization: String): AuthMeResponse

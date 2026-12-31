@@ -17,20 +17,20 @@ const CONTENT = {
     eyebrow: "Account deletion",
     headline: "알람톡(AlarmTalk) 계정과 데이터를 삭제할 수 있습니다.",
     intro:
-      "앱에서 직접 회원 탈퇴를 진행하거나, 앱에 접근할 수 없는 경우 개인정보 담당자에게 삭제 요청을 보낼 수 있습니다.",
+      "앱에서 직접 데이터를 삭제하거나, 앱을 쓸 수 없는 경우 개인정보 담당자에게 삭제 요청을 보낼 수 있습니다.",
     appTitle: "앱에서 삭제",
     appBody:
-      "알람톡(AlarmTalk) 앱을 열고 더보기 탭 맨 위의 계정 카드(내 정보 · 앱 설정)를 누른 뒤, '계정'에서 '회원 탈퇴'를 선택하세요. 신청하면 모든 기기에서 로그아웃되고, 30일 뒤 서버에 저장된 계정 데이터가 삭제됩니다. 그 전에 다시 로그인하면 탈퇴가 취소됩니다.",
+      "알람톡(AlarmTalk) 앱을 열고 더보기 탭 맨 위의 '내 계정' 카드를 누른 뒤, '데이터'에서 '데이터 삭제'를 선택하세요. 이 기기의 알람과 설정이 지워지고 앱은 처음부터 다시 시작합니다. 서버에 저장된 데이터는 30일 뒤 영구 삭제되며 되돌릴 수 없습니다. 앱을 지우기만 해도, 앱이 지워진 것이 확인되고 90일 동안 이용이 없으면 무료 계정의 데이터는 자동으로 삭제됩니다.",
     requestTitle: "웹에서 요청",
     requestBody:
-      "앱에 로그인할 수 없거나 기기를 사용할 수 없다면 아래 이메일로 삭제 요청을 보내주세요. 본인 확인 후 처리 결과를 안내합니다.",
+      "앱을 쓸 수 없거나 기기를 잃어버렸다면 아래 이메일로 삭제 요청을 보내주세요. 알람톡은 로그인이 없어서, 결제한 적이 있으면 스토어 주문 번호(App Store 영수증 또는 Google Play 주문 번호)로, 1.4 이전 버전에서 가입했다면 그때의 이메일로 계정을 찾습니다. 본인 확인 후 처리 결과를 안내합니다.",
     mailCta: "삭제 요청 메일 보내기",
     emailSubject: "AlarmTalk 계정 및 데이터 삭제 요청",
     emailBody:
-      "AlarmTalk 계정 및 관련 데이터 삭제를 요청합니다.\n\n가입 이메일 또는 로그인 제공자:\n요청 사유(선택):\n",
+      "AlarmTalk 계정 및 관련 데이터 삭제를 요청합니다.\n\n스토어 주문 번호 또는 1.4 이전 가입 이메일:\n요청 사유(선택):\n",
     scopeTitle: "삭제되는 데이터",
     scopeItems: [
-      "계정 식별 정보와 로그인 연결 정보",
+      "계정 식별 정보(앱 설치 식별자, 1.4 이전 로그인 연결 정보)",
       "음성 프로필, 업로드 음성, 생성 음성 및 관련 메타데이터",
       "메시지와 이용 기록",
     ],
@@ -48,20 +48,20 @@ const CONTENT = {
     eyebrow: "Account deletion",
     headline: "You can delete your AlarmTalk account and data.",
     intro:
-      "You can delete your account in the app, or email our privacy contact if you cannot access the app.",
+      "You can delete your data in the app, or email our privacy contact if you cannot use the app.",
     appTitle: "Delete in the app",
     appBody:
-      "Open AlarmTalk, go to the More tab and tap the account card at the top (My info · App settings), then choose Delete account under Account. You are signed out on every device, and the account data on our servers is deleted after 30 days. Sign in again before then to cancel.",
+      "Open AlarmTalk, go to the More tab and tap the My account card at the top, then choose Delete data under Data. The alarms and settings on this device are erased and the app starts fresh. The data on our servers is permanently deleted after 30 days and cannot be restored. If you simply uninstall the app, the data of a free account is deleted automatically once we confirm the app was removed and it has not been used for 90 days.",
     requestTitle: "Request on the web",
     requestBody:
-      "If you cannot sign in to the app or no longer have access to your device, send a deletion request by email. We will verify ownership and reply with the result.",
+      "If you cannot use the app or lost your device, send a deletion request by email. AlarmTalk has no sign-in, so we find your account by your store order number (App Store receipt or Google Play order number) if you paid, or by the email you used before version 1.4. We will verify ownership and reply with the result.",
     mailCta: "Send deletion request",
     emailSubject: "AlarmTalk account and data deletion request",
     emailBody:
-      "I request deletion of my AlarmTalk account and related data.\n\nSign-in email or provider:\nReason (optional):\n",
+      "I request deletion of my AlarmTalk account and related data.\n\nStore order number or email used before version 1.4:\nReason (optional):\n",
     scopeTitle: "Data deleted",
     scopeItems: [
-      "Account identifiers and sign-in connection data",
+      "Account identifiers (app install identifier, sign-in connection data from before version 1.4)",
       "Voice profiles, uploaded voices, generated voices, and related metadata",
       "Messages and usage records",
     ],
@@ -79,20 +79,20 @@ const CONTENT = {
     eyebrow: "Account deletion",
     headline: "AlarmTalk のアカウントとデータを削除できます。",
     intro:
-      "アプリ内でアカウント削除を行うか、アプリにアクセスできない場合はプライバシー窓口へ削除依頼を送信できます。",
+      "アプリ内でデータを削除するか、アプリを使えない場合はプライバシー窓口へ削除依頼を送信できます。",
     appTitle: "アプリで削除",
     appBody:
-      "アラームトーク(AlarmTalk)アプリの「その他」タブで一番上のアカウントのカード(マイ情報・アプリ設定)を開き、「アカウント」の「退会」を選択してください。申請するとすべての端末でログアウトされ、30日後にサーバー上のアカウントデータが削除されます。それまでに再度ログインすると、退会は取り消されます。",
+      "アラームトーク(AlarmTalk)アプリの「その他」タブで一番上の「マイアカウント」カードを開き、「データ」の「データを削除」を選択してください。この端末のアラームと設定が消え、アプリは最初からやり直します。サーバー上のデータは30日後に完全に削除され、元に戻せません。アプリを削除するだけでも、削除が確認され90日間利用がなければ、無料アカウントのデータは自動で削除されます。",
     requestTitle: "Web から依頼",
     requestBody:
-      "アプリにログインできない場合や端末を利用できない場合は、下記メールアドレスに削除依頼を送ってください。本人確認後、処理結果をご案内します。",
+      "アプリを使えない場合や端末を紛失した場合は、下記メールアドレスに削除依頼を送ってください。AlarmTalk にはログインがないため、購入したことがあればストアの注文番号(App Store のレシートまたは Google Play の注文番号)で、バージョン1.4より前に登録した場合はそのときのメールアドレスでアカウントを探します。本人確認後、処理結果をご案内します。",
     mailCta: "削除依頼メールを送信",
     emailSubject: "AlarmTalk account and data deletion request",
     emailBody:
-      "AlarmTalk アカウントと関連データの削除を依頼します。\n\n登録メールまたはログイン提供元:\n理由（任意）:\n",
+      "AlarmTalk アカウントと関連データの削除を依頼します。\n\nストアの注文番号またはバージョン1.4より前の登録メール:\n理由（任意）:\n",
     scopeTitle: "削除されるデータ",
     scopeItems: [
-      "アカウント識別情報とログイン連携情報",
+      "アカウント識別情報(アプリのインストール識別子、バージョン1.4より前のログイン連携情報)",
       "音声プロフィール、アップロード音声、生成音声と関連メタデータ",
       "メッセージ、利用記録",
     ],

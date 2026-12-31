@@ -71,6 +71,13 @@ export async function requestAccountDeletion(
         sql: `DELETE FROM push_tokens WHERE user_id IN (SELECT id FROM users WHERE google_id = ? OR id = ?)`,
         args: [userKey, userKey],
       });
+      // 설치 행도 지운다(2026-12-30, 1.5 — `docs/spec/session-and-auth.md` 「로그인 없음」). 남겨 두면 그 기기에 남은 설치
+      // 식별자로 `POST /auth/install` 이 이 계정을 다시 찾는다 — 그때는 유예라 새 계정을 주지만, 파기 전까지 사람 행에 묶인
+      // 식별자가 남을 이유가 없다. ⚠ 마이그레이션 #164 전(배포 직후 창)에는 표가 없어 신청이 통째로 롤백된다(500 — 다시 시도).
+      await tx.execute({
+        sql: `DELETE FROM app_installs WHERE user_id IN (SELECT id FROM users WHERE google_id = ? OR id = ?)`,
+        args: [userKey, userKey],
+      });
     }
     return updated;
   });
@@ -431,6 +438,13 @@ export async function purgeUserAccount(
 
     writes.push({
       sql: `DELETE FROM push_tokens WHERE user_id = ?`,
+      args: [userPk],
+    });
+    // 설치 식별자 해시(#164) — `users` 의 FK 자식이라 사람 행보다 먼저 지운다(안 지우면 파기가 FK 로 통째로 롤백된다).
+    // 탈퇴 신청(`requestAccountDeletion`)이 보통 먼저 지우지만, 파기는 남은 행이 있다고 가정한다 — 한 줄이라도 남으면 그
+    // 계정은 영영 파기되지 않는다.
+    writes.push({
+      sql: `DELETE FROM app_installs WHERE user_id = ?`,
       args: [userPk],
     });
     // 앱 빌드·접속 기록(관리자 콘솔, #133).

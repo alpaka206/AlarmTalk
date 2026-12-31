@@ -7,14 +7,12 @@ import SwiftUI
 ///   1. 프로필 — 이름 + "내 정보 · 앱 설정"
 ///   2. 화면 테마 · 앱 언어
 ///   3. 이용권
-///   4. 회원 탈퇴
-///   5. 앱 버전
+///   4. 앱 버전 (데이터 삭제는 설정 화면의 데이터 카드 — `AccountPanel`)
 ///
 /// ⚠ 이 화면은 **라우팅만** 한다. 실제 설정 항목(공휴일 달력·문구 정보·알림 등)은
 /// 프로필 카드가 여는 `SettingsView` 안에 있다 — 여기에 옮겨 오지 말 것.
 struct MenuView: View {
     @Environment(\.voiceAlarmTheme) private var theme
-    @EnvironmentObject private var auth: AuthViewModel
     @AppStorage(AlarmTalkThemeMode.storageKey) private var themeMode: AlarmTalkThemeMode = .system
 
     /// 프로필(내 정보 · 앱 설정) 진입.
@@ -54,7 +52,7 @@ struct MenuView: View {
             }
             .settingsCard(title: nil)
 
-            // 회원 탈퇴는 설정 화면의 계정 카드(로그아웃 아래)로 옮겼다(2026-12-06 오너 — 더보기 바깥에 두지 않는다. `AccountPanel`).
+            // 데이터 삭제(옛 회원 탈퇴)는 설정 화면의 데이터 카드에 있다(2026-12-06 오너 — 더보기 바깥에 두지 않는다. `AccountPanel`).
 
             // 버전 줄 — 안드로이드 `MenuTabPanel` 과 같은 bodySmall(12)·위 4.
             Text(String(localized: "앱 버전 \(Self.appVersion)"))
@@ -75,7 +73,7 @@ struct MenuView: View {
         }
     }
 
-    /// 프로필 카드 — 안드로이드 `MenuTabPanel` 의 프로필 `Surface` 와 같은 값이다: 안쪽 여백 16, 이메일 titleMedium Bold
+    /// 프로필 카드 — 안드로이드 `MenuTabPanel` 의 프로필 `Surface` 와 같은 값이다: 안쪽 여백 16, 제목 titleMedium Bold
     /// (길면 줄을 바꿔 다 보인다), 부제 bodySmall(12), 꺾쇠 칸 22, 사이 14. 카드 하나가 곧 행 하나라 설정 카드의 안쪽 여백(8)을
     /// 거치지 않는다(`settingsSurface`).
     private var profileCard: some View {
@@ -103,8 +101,9 @@ struct MenuView: View {
     }
 
     private var displayName: String {
-        // 닉네임은 없앴다(2026-10-29) — 로그인한 계정의 이메일을 보인다(안드로이드 더보기 머리도 같다).
-        auth.session?.user.email.nilIfBlank ?? String(localized: "내 계정")
+        // 언제나 '내 계정' 이다 — 로그인이 없어 보일 이메일이 없다(2026-12-30). 닉네임은 2026-10-29 에 없앴다.
+        // 안드로이드 `MenuTabPanel` 의 프로필 머리도 같다.
+        String(localized: "내 계정")
     }
 
     /// 지금 앱이 실제로 쓰는 언어. iOS 는 앱별 언어를 시스템 설정에서 바꾸므로

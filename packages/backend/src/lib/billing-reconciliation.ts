@@ -21,7 +21,6 @@ import { applyStoreEntitlement, loadPlanByKey } from './store-billing';
 import {
   type ActiveSubscription,
   cancelSubscriptionImmediate,
-  createNewSubscriptionForPlan,
   hasActivePaidEntitlement,
   notifyBillingStateChanged,
   resolvePlanAfterSuspend,
@@ -362,35 +361,15 @@ export async function expireSubscriptionIfDue(
   });
 }
 
-/** 로컬/스토어 종료가 공유하는 후속 전환. 만기 전 환불은 예약 플랜을 당겨 주지 않는다. */
+/** 로컬/스토어 종료가 공유하는 후속 정리. */
 async function terminateSubscription(
   tx: DbExecutor,
   current: Row,
   now: Date,
 ): Promise<string[]> {
   const active = asActive(current);
-  const due =
-    Number.isFinite(Date.parse(String(current.expires_at))) &&
-    new Date(String(current.expires_at)) <= now;
   await cancelSubscriptionImmediate(tx, active, now, { deleteVoiceData: false });
-  const nextPlan =
-    due && Number(current.cancel_at_period_end) === 1 && current.next_plan_id
-      ? (
-          await tx.execute({
-            sql: `SELECT id, plan_type, period_days FROM plans WHERE id = ? AND is_active = 1`,
-            args: [String(current.next_plan_id)],
-          })
-        ).rows[0]
-      : undefined;
-  if (nextPlan) {
-    await createNewSubscriptionForPlan(tx, {
-      userPk: active.userPk,
-      planId: String(nextPlan.id),
-      planType: String(nextPlan.plan_type),
-      periodDays: Number(nextPlan.period_days),
-      now,
-    });
-  } else if (!(await hasActivePaidEntitlement(tx, active.userPk))) {
+  if (!(await hasActivePaidEntitlement(tx, active.userPk))) {
     await schedulePaidVoiceRetention(tx, active.userPk, now);
   }
   return [active.userPk];

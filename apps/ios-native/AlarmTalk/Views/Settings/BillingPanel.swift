@@ -595,7 +595,7 @@ struct BillingPanel: View {
 
     static func toastStyle(for result: RestoreResult) -> AuthToastStyle {
         switch result {
-        case .restored: return .success
+        case .restored, .accountMoved: return .success
         case .nothingToRestore, .cancelled: return .info
         case .failure: return .error
         }

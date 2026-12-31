@@ -1,23 +1,27 @@
 import XCTest
 
-/// 회원 탈퇴 확인 알럿을 띄워 **안드로이드 것과 나란히 대조**하기 위한 진입점.
+/// 데이터 삭제 확인 알럿을 띄워 **안드로이드 것과 나란히 대조**하기 위한 진입점.
 /// (누르지 않는다 — 뜨는 것만 확인하고 캡처한다.)
 final class DeleteAccountAlertUITests: XCTestCase {
 
-    func test_탈퇴_확인_알럿을_연다() throws {
+    func test_데이터_삭제_확인_알럿을_연다() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-UIPreviewSeed", "-UIPreviewTab", "menu"]
         app.launch()
 
-        let delete = app.buttons.containing(.staticText, identifier: "회원 탈퇴").firstMatch
+        let settings = app.buttons.containing(.staticText, identifier: "내 정보 · 앱 설정").firstMatch
+        guard settings.waitForExistence(timeout: 20) else { throw XCTSkip("설정 입구를 못 찾았다") }
+        settings.tap()
+
+        let delete = app.buttons.containing(.staticText, identifier: "데이터 삭제").firstMatch
         guard delete.waitForExistence(timeout: 20) else {
-            throw XCTSkip("더보기에서 '회원 탈퇴' 를 찾지 못했다")
+            throw XCTSkip("설정에서 '데이터 삭제' 를 찾지 못했다")
         }
         delete.tap()
 
         let alert = app.alerts.firstMatch
         guard alert.waitForExistence(timeout: 10) else {
-            throw XCTSkip("탈퇴 확인 알럿이 뜨지 않았다")
+            throw XCTSkip("데이터 삭제 확인 알럿이 뜨지 않았다")
         }
 
         print(String(format: "알럿: x=%.1f y=%.1f w=%.1f h=%.1f",

@@ -569,48 +569,10 @@ export async function scheduleCancelAtPeriodEnd(
 ): Promise<void> {
   await db.execute({
     sql: `UPDATE subscriptions
-          SET cancel_at_period_end = 1, next_plan_id = NULL, updated_at = datetime('now')
+          SET cancel_at_period_end = 1, updated_at = datetime('now')
           WHERE id = ?`,
     args: [subscriptionId],
   });
-}
-
-export async function createNewSubscriptionForPlan(
-  db: DbExecutor,
-  params: {
-    userPk: string;
-    planId: string;
-    planType: string;
-    periodDays: number;
-    now: Date;
-  },
-): Promise<string> {
-  // 새 구독이 생겼으면 남아 있던 보관 유예를 푼다 — 유예가 만기되어 유료 사용자의 음성이
-  // 지워지는 일이 없도록. (sweep 이 삭제 직전에 한 번 더 확인하지만, 원장을 정확히 두는 게
-  // 먼저다.)
-  await clearPaidVoiceRetention(db, params.userPk);
-  const startsAt = params.now;
-  const expiresAt = new Date(startsAt.getTime() + params.periodDays * 24 * 60 * 60 * 1000);
-  const subscriptionId = crypto.randomUUID();
-
-  await db.execute({
-    sql: `INSERT INTO subscriptions (id, user_id, plan_id, status, starts_at, expires_at)
-          VALUES (?, ?, ?, 'active', ?, ?)`,
-    args: [
-      subscriptionId,
-      params.userPk,
-      params.planId,
-      startsAt.toISOString(),
-      expiresAt.toISOString(),
-    ],
-  });
-
-  await db.execute({
-    sql: `UPDATE users SET plan = ? WHERE id = ?`,
-    args: [planTypeToUserPlan(params.planType), params.userPk],
-  });
-
-  return subscriptionId;
 }
 
 /** 크론과 결제 전 조회는 같은 스토어 판정·쓰기 경로를 사용한다. */

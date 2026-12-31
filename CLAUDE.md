@@ -171,7 +171,7 @@
 - **색**: `theme/AlarmTalkTheme.kt` 의 `colorScheme` 가 유일 출처. 항상 `MaterialTheme.colorScheme.*` 로 소비, **생 `Color(0x…)` 금지**.
   - 오버레이 스크림은 `WakerScrimColor`(WakerDesign.kt) 사용.
   - **`surfaceContainer*` 5종을 비워 두지 말 것**(Lowest/Low/기본/High/Highest, 라이트·다크 양쪽). 우리가 직접 그리는 화면은 `surface` 를 쓰니 티가 안 나지만, **프레임워크가 그리는 팝업**(드롭다운 메뉴 등)은 이 역할을 읽는다 — 비워 두면 M3 기본 무채색 회흑이 네이비 화면 위에 회색 상자로 얹힌다(2026-08-04 실제 발생).
-  - 문서화된 예외: 알림 팩토리(Notification accent — `RingingNotificationFactory.kt`·`SocialNotificationFactory.kt`), 랜딩/로그인 브랜드 비주얼(`LandingScreen`·`AuthScreen`·`ConsentScreen`), 배경 그라데이션(`WakerDesign.kt` 의 `HomeGradientDark/Light`·`homeGradientBrush()` — 로그인 딥네이비 감성을 모든 탭과 하위 전체화면에 재현, 라이트/다크 2종). (`RingingActivity` 는 더 이상 예외가 아니다 — 전부 `MaterialTheme.colorScheme` 로 옮겼다.)
+  - 문서화된 예외: 알림 팩토리(Notification accent — `RingingNotificationFactory.kt`·`SocialNotificationFactory.kt`), 동의 화면 브랜드 비주얼(`ConsentScreen`), 배경 그라데이션(`WakerDesign.kt` 의 `HomeGradientDark/Light`·`homeGradientBrush()` — 로그인 딥네이비 감성을 모든 탭과 하위 전체화면에 재현, 라이트/다크 2종). (`RingingActivity` 는 더 이상 예외가 아니다 — 전부 `MaterialTheme.colorScheme` 로 옮겼다.)
 - **카드 안의 행 구분선**: `WakerRowDivider`(글자색 8%, WakerDesign.kt) / iOS `theme.palette.rowDivider`. 카드는 테두리로 이미
   구분되므로 행 구분선을 `outlineVariant` 로 그리지 않는다 — 같은 세기면 선이 두 겹으로 읽힌다(2026-12-21 오너 선택). 들임은
   **행의 글자 시작선**에 맞춘다(설정 카드는 `SettingsRowDivider` / iOS `SettingsDivider`). 카드 테두리(`wakerCardBorder`)는
@@ -248,7 +248,7 @@
   **새 입력칸에는 그 표시를 붙일 것** — 안 붙이면 그 칸을 눌러도 키보드가 내려간다.
   (읽기 전용 드롭다운 트리거처럼 입력칸이 아닌 것에는 붙이지 않는다.)
   ⚠ **뒤에 레이어를 까는 방식도 안 된다** — 스크롤 컨테이너가 탭을 소비해 닿지 않는다.
-  거는 자리 다섯: `AlarmTalkApp`(본체) / `AuthBackdrop`(로그인·가입·비번재설정·동의) /
+  거는 자리 다섯: `AlarmTalkApp`(본체) / `AuthBackdrop`(시작·동의) /
   `IosAlertDialog`(알럿은 **자기 창**이라 본체 제스처가 닿지 않는다) / `AlarmEditorScreen` /
   `VoiceProfileManagementPanel` 의 목소리 등록 `Dialog`(같은 이유 — 자기 창이다).
   ⚠ **새 `Dialog`·`ModalBottomSheet` 에 입력칸을 넣으면 거기에도 걸어야 한다.** 창이 다르면
@@ -501,7 +501,7 @@ gainMb=600`)로 확인했고, 사용자가 맞춘 음량이 첫 회만 지켜지
 | [`docs/spec/alarm-editor.md`](docs/spec/alarm-editor.md) | 편집기 — 타임휠(튕기면 굴러간다·숫자 탭은 **그 자리 입력**), 재생 방식 세그먼트, 모달 **세 형태** |
 | [`docs/spec/voice-and-message.md`](docs/spec/voice-and-message.md) | 직접 입력 월 한도(무료 3·플러스 30, **새로 만들 때만** 깎임), 재생 방식 2택, **문구 목록은 하나**(등급으로 안 자른다), 직전 선택 유지, 버킷 선다운로드, 월 등록 한도 — **다 썼으면 초안부터 만들지 않는다**, 말소리가 거의 없는 녹음은 **등록하지 않는다**(다시 녹음은 횟수 제한 없음) |
 | [`docs/spec/plan-gates.md`](docs/spec/plan-gates.md) | 로그인·이용권 게이트 **3상태**와 상태별 액션, 코드로 여는 길 **없음**, 커플·가족 이용권 **폐지**(옛 앱 호환 응답·강제 업데이트 계획) |
-| [`docs/spec/session-and-auth.md`](docs/spec/session-and-auth.md) | 로그인 유지 — TTL 365일 + **백그라운드 갱신**, 끊는 경우, 탈퇴 유예 — **다시 로그인하면 철회**(유예 화면 없음, 신청은 모든 기기 로그아웃), 푸시 등록 — **스스로 낫는다**, 이메일 인증 코드 — **가장 최근 코드만**, 거절되면 칸을 비운다 |
+| [`docs/spec/session-and-auth.md`](docs/spec/session-and-auth.md) | **로그인 없음(1.5~) — 앱 설치 식별자로 익명 계정**, 옛 로그인 계정은 첫 실행에 바뀌고 소셜 연결을 끊는다, 구매 복원이 결제한 계정을 데려온다, 로그인 유지 — TTL 365일 + **백그라운드 갱신**, 끊는 경우(1.5 에는 로그아웃이 없다), 데이터 삭제 — **30일 뒤 파기·철회 없음**(같은 설치로 새 계정), 앱을 지운 무료 계정 정리, 푸시 등록 — **스스로 낫는다**, 옛 앱(1.4.x)용 로그인 서버 계약(2단계에서 지운다) |
 | [`docs/spec/billing-lifecycle.md`](docs/spec/billing-lifecycle.md) | 구독 해지·만료 — **스토어가 권위**, 애플은 서버가 못 끊는다, 목소리를 못 쓰게 되면 **기본 목소리(미나)**, 업데이트 전에 받아 둔 가족 알람은 **내 알람으로** |
 | [`docs/spec/ad-rewards.md`](docs/spec/ad-rewards.md) | 광고 보상 — 무료는 기본 목소리 직접 입력 **월 3회**, 다 쓰면 **보상형 광고 한 번 = 한 번 더**(광고로 월 10번), 적립은 **AdMob 서버 확인(SSV)으로만**, **울림 화면에는 광고를 넣지 않는다** |
 | [`docs/spec/consent.md`](docs/spec/consent.md) | 동의 화면 — **미체크 ≠ 철회**, 재동의 레버 |
@@ -580,7 +580,7 @@ gainMb=600`)로 확인했고, 사용자가 맞춘 음량이 첫 회만 지켜지
   - 기존 알람을 편집할 때는 당연히 자기 문구가 그대로 남는다(delivery 태그 제거가 이걸 깎아먹지 않도록 `DeliveryTags.kt` 는 **우리가 내보낸 태그만** 벗긴다).
 - **이미 등록한 정보는 다시 묻지 않는다**(문구 화면). 지역(날씨 — 나라 → 지역 목록, 직접 입력 없음)·운세 사주·직접 입력 문구는 값이 **없을 때만** 고르는 순간 선택창·입력창이 뜬다. 이미 있으면 선택만 되고, 고치는 길은 리스트 아래 상세 카드의 '변경하기' 하나다(`RandomPromptDetailRow` 의 `onChange`). 이 액션을 지우면 등록한 값을 영영 못 바꾼다.
 - **모달은 자기만 닫는다.** 날씨·운세·직접 입력 다이얼로그는 확인해도 문구 목록을 닫지 않는다(예전에는 확인이 곧 `onSaveSettings` 라 목록까지 닫혀, 지역 하나 바꾸려다 화면 밖으로 튕겼다). 최종 반영은 문구 화면의 저장 버튼 **한 곳**이다.
-- **삭제는 명시적 로그아웃·탈퇴에서만**(`clearCurrentDefaultVoicePreferences`). 자동 401(`clearSessionKeepingAlarms`)에서 지우면 같은 사람이 다시 로그인할 때 취향을 잃는다(Codex #646 회귀).
+- **삭제는 데이터 삭제(탈퇴)에서만**(`clearCurrentDefaultVoicePreferences`). 자동 401 되찾기(`clearSessionKeepingAlarms` — 같은 설치 식별자로 같은 계정을 다시 받는다)에서 지우면 취향을 잃는다(Codex #646 회귀). 로그아웃은 2026-12-30 로그인과 함께 없앴다.
 - 이어받는 것은 **선택 값 하나**뿐이다. 회전 인덱스·클립 키(`bucketRotationIndex`/`bucketClipKeysJson` 등)는 알람별 상태라 절대 따라가지 않는다. 무료 버킷 **회전**(울릴 때마다 클립 순차 이동)과는 다른 축이라 서로 충돌하지 않는다.
 
 ### iOS 는 안드로이드를 **원본**으로 삼는다 (2026-08-06 전수 대조)
@@ -642,8 +642,8 @@ gainMb=600`)로 확인했고, 사용자가 맞춘 음량이 첫 회만 지켜지
        액션에 어떤 아이콘을 쓰는가)이지 글리프가 아니다. 예전에는 서로를 베끼고 있었다 —
        iOS 하단바의 알람이 머티리얼 도형을 손으로 그린 것(`MaterialAlarmShape`)이었고,
        안드로이드의 목소리·더보기 탭과 뒤로가기·미리듣기는 SF 심볼 모양의 자체
-       드로어블이었다. 지금 남은 자체 드로어블은 **브랜드(`ic_google_g`)와 알림 아이콘
-       (`ic_alarm_24`, 알림은 드로어블만 받는다)** 둘뿐이다.
+       드로어블이었다. 지금 남은 자체 드로어블은 **알림 아이콘
+       (`ic_alarm_24`, 알림은 드로어블만 받는다)** 하나다(구글 로고 `ic_google_g` 는 2026-12-30 로그인과 함께 지웠다).
      - **글자 크기**: 두 앱 모두 **사용자의 시스템 글자 크기 설정을 따른다.** 안드로이드는
        `sp`(기본), iOS 는 `Font.pretendard` 의 `relativeTo:`. 상한은 iOS 만 둔다
        (`AlarmTalkApp` 의 `.dynamicTypeSize(...accessibility1)`) — 안드로이드는 이미
@@ -659,7 +659,7 @@ gainMb=600`)로 확인했고, 사용자가 맞춘 음량이 첫 회만 지켜지
   가 죽어 **토큰 수명(365일)이 다하는 날** 조용히 로그아웃된다. (90일은 수명이 아니라
   갱신을 시작하는 임계값이다 — `docs/spec/session-and-auth.md`.)
 - **화면 확인 모드**: `-UIPreviewSeed`(가짜 세션·알람·목소리) + `-UIPreviewTab
-  alarms|voices|menu` + `-UIPreviewEditor`(+ `-UIPreviewEditorPane voiceOutput|alarmSound|message|manual`, `-UIPreviewEditorAlert voice_missing|voice_unavailable|…` — 저장 막힘 알럿, `-UIPreviewEditorAlarm weekday|morning` — 새 알람 대신 표본 알람) + `-UIPreviewAuthScreen methods|login|register` + `-UIPreviewRegisterStep code|rejected|verified|invalid`(가입 인증 줄 단계) + `-UIPreviewUpdateRequired`
+  alarms|voices|menu` + `-UIPreviewEditor`(+ `-UIPreviewEditorPane voiceOutput|alarmSound|message|manual`, `-UIPreviewEditorAlert voice_missing|voice_unavailable|…` — 저장 막힘 알럿, `-UIPreviewEditorAlarm weekday|morning` — 새 알람 대신 표본 알람) + `-UIPreviewStartScreen consent|failure`(첫 실행 — 동의 화면·세션 받기 실패) + `-UIPreviewUpdateRequired`
   + `-UIPreviewConsentSheet voice_biometric`(목소리 등록 동의 시트 — 물을 민감 동의 유형을 쉼표로).
   + `-UIPreviewVoiceClone details`(목소리 등록 화면을 그 단계로 — `source`·`details`·`creating`, 함께 `-UIPreviewTab voices`).
   DEBUG 전용이고 서버·권한 팝업을 모두 건너뛴다. 시뮬레이터를 스크립트로 탭할 방법이

@@ -1,24 +1,18 @@
-import AuthenticationServices
 import Combine
 import Foundation
 import XCTest
 @testable import AlarmTalk
 
-/// Phase 4-D2 — `AuthViewModel` 의 에러 분기 + Apple credentialState 점검.
+/// `AuthViewModel` — 세션 분기(로그인 없음, 2026-12-30 — `docs/spec/session-and-auth.md` 「로그인 없음」).
 ///
 /// 검증 대상
 ///   1. `refreshUser` 의 status code 별 분기
-///      - 401 → signOut + statusMessage 설정
-///      - 403 → 세션 유지
+///      - 401 → 같은 설치 식별자로 세션을 되찾는다(`recoverSession`)
+///      - 403 → 세션 유지 / 403 `ACCOUNT_PENDING_DELETION` → 설치 요청의 `created` 로 탈퇴·계정 이동을 가른다
 ///      - 5xx → 세션 유지
 ///      - URLError(네트워크 단절) → 세션 유지
 ///      - APIError.invalidResponse → 세션 유지
-///   2. `verifyAppleCredentialStateIfNeeded`
-///      - .authorized → no-op (세션 유지)
-///      - .revoked → signOut
-///      - .notFound → signOut
-///      - .transferred → 세션 유지
-///      - appleUserId nil(이메일/Google) → 즉시 return, credentialState 호출 안 함
+///   2. 첫 실행·옛 로그인 세션 바꾸기(`ensureSession`·`restoreSession`)
 @MainActor
 final class AuthViewModelTests: XCTestCase {
 
@@ -38,7 +32,7 @@ final class AuthViewModelTests: XCTestCase {
         refreshedUser.plan = "personal"
         api.meResult = .success(refreshedUser)
         api.meRolledToken = "rolled-token"
-        let model = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let model = AuthViewModel(api: api)
         model._setSessionForTesting(original)
         try KeychainStore.saveSession(original)
         addTeardownBlock { KeychainStore.deleteSession() }
@@ -60,7 +54,7 @@ final class AuthViewModelTests: XCTestCase {
         refreshedUser.plan = "plus"
         api.meResult = .success(refreshedUser)
         api.meRolledToken = "rolled-token"
-        let model = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let model = AuthViewModel(api: api)
         model._setSessionForTesting(original)
         try KeychainStore.saveSession(original)
         addTeardownBlock {
@@ -81,7 +75,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 실패한 조회는 응답이 아니다 — 깨우지 않는다(다시 올리기가 헛돌지 않게).
     func testAccountAnswerRevisionAdvancesOnEveryAnswerEvenWhenSettingsAreUnchanged() async {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let session = makeEmailSession()
         vm._setSessionForTesting(session)
         addTeardownBlock { KeychainStore.deleteSession() }
@@ -110,7 +104,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 설정만 지금 세션의 값을 지킨다 — plan 등 나머지는 그대로 반영된다.
     func testAccountAnswerSentBeforePromptSettingsUploadDoesNotRevertSettings() async {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         var session = makeEmailSession()
         let seoul = DynamicPromptSettings(
             weather: DynamicPromptWeatherSettings(country: "대한민국", city: "서울", region: "kr-seoul")
@@ -147,7 +141,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 표시를 보고 한 번 더 올린다 — 밀린 묶음은 이 기기 값, 나머지는 서버 값이다.
     func testPromptSettingsEditedDuringABusyUploadIsUploadedAfterward() async throws {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let session = makeEmailSession()
         let userID = session.user.id
         vm._setSessionForTesting(session)
@@ -212,7 +206,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 실제 뷰모델로 돌린다.
     func testSettingsScreenObservationChangesOnEveryAccountAnswerEvenWithSameSettings() async throws {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         var user = makeEmailSession().user
         let seoul = try XCTUnwrap(WeatherRegions.canonicalLabels(key: "kr-seoul"))
         user.dynamicPromptSettings = DynamicPromptSettings(
@@ -237,7 +231,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 안드로이드 `uploadDynamicPromptSettings` 의 세대 대조와 같다.
     func testPromptSettingsAcknowledgementFromEndedSessionIsDroppedAfterSameAccountRelogin() async throws {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let session = makeEmailSession()
         let userID = session.user.id
         vm._setSessionForTesting(session)
@@ -280,58 +274,11 @@ final class AuthViewModelTests: XCTestCase {
         XCTAssertNil(vm.statusMessage)
     }
 
-    /// 회귀(Codex #837 11차 검증): **명시적 로그아웃은 시작하는 순간 떠 있던 설정 올리기의 응답을 버리고, 세션을 비운
-    /// 뒤 기기 값을 한 번 더 지운다.** `signOut` 은 알람 정리를 기다린 뒤에야 불린다 — 그 사이 도착한 응답이 세션에
-    /// 적히고 확인 조회까지 하면, 앱 루트의 받아 적기가 떠나는 계정의 지역·사주를 기기에 다시 적어 로그아웃 뒤에도
-    /// 남는다(스펙 voice-and-message.md 4항 — 명시적 로그아웃은 값을 지운다).
-    func testExplicitSignOutDropsInFlightPromptSettingsAcknowledgementAndClearsRewrittenValues() async throws {
-        let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
-        let session = makeEmailSession()
-        let userID = session.user.id
-        vm._setSessionForTesting(session)
-        addTeardownBlock {
-            KeychainStore.deleteSession()
-            DynamicPromptPreferences.clear(userID: userID)
-            PendingSignOutStore.clear(userID)
-        }
-        let seoulRegion = try XCTUnwrap(WeatherRegions.byKey("kr-seoul"))
-        var seoul = DynamicPromptPreferences()
-        seoul.weatherCountry = seoulRegion.legacyCountry
-        seoul.weatherCity = seoulRegion.legacyCity
-        XCTAssertTrue(seoul.saveLocalEdit(userID: userID))
-        api.meResult = .success(session.user)
-        // 알람 정리를 기다리는 사이 앱 루트가 받아 적기를 돌려 떠나는 계정의 값을 다시 적었다고 친다.
-        let rewritten = seoul
-        vm.onLeaveAccountStopAlarms = { departing in
-            XCTAssertTrue(rewritten.save(userID: departing))
-            return true
-        }
-        api.beforeUpdateProfileResponse = {
-            api.beforeUpdateProfileResponse = nil
-            // PATCH 가 떠 있는 사이 로그아웃을 눌렀다.
-            vm.signOutExplicitly()
-        }
-
-        await vm.updateProfile(dynamicPromptSettings: seoul.toSettings())
-        for _ in 0..<200 where vm.session != nil || vm.isBusy {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-
-        XCTAssertNil(vm.session)
-        XCTAssertEqual(api.meCallCount, 0, "떠나는 계정의 응답으로 확인 조회를 했다")
-        XCTAssertEqual(
-            DynamicPromptPreferences.load(userID: userID), DynamicPromptPreferences(),
-            "로그아웃 뒤에도 떠나는 계정의 지역·사주가 기기에 남았다"
-        )
-        XCTAssertFalse(DynamicPromptPreferences.hasUnsyncedChange(userID: userID))
-    }
-
-    /// 명시적 로그아웃은 옛 받은 알람의 승격 기록(`ReceivedAlarmPromotionStore`)도 지운다 — 떠난 계정의 알람을
+    /// 데이터 삭제는 옛 받은 알람의 승격 기록(`ReceivedAlarmPromotionStore`)도 지운다 — 떠난 계정의 알람을
     /// 나중에 다른 계정의 회차가 그 계정의 목소리로 올리지 않게(`docs/spec/plan-gates.md` 「커플·가족 이용권 — 폐지」).
-    func testExplicitSignOutClearsReceivedAlarmPromotionRecord() async throws {
+    func testAccountDeletionClearsReceivedAlarmPromotionRecord() async throws {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let session = makeEmailSession()
         let userID = session.user.id
         vm._setSessionForTesting(session)
@@ -344,10 +291,7 @@ final class AuthViewModelTests: XCTestCase {
         promotions.add(["converted"], ownerUserID: userID)
         promotions.add(["unowned-converted"], ownerUserID: nil)
 
-        vm.signOutExplicitly()
-        for _ in 0..<200 where vm.session != nil || vm.isBusy {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
+        await vm.requestAccountDeletion()
 
         XCTAssertNil(vm.session)
         XCTAssertTrue(promotions.pendingIDs(for: userID).isEmpty, "떠난 계정의 승격 기록이 남았다")
@@ -358,7 +302,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 읽힌다.
     func testOlderAccountResponseDoesNotOverwriteNewerSessionPlan() async {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let session = makeEmailSession()
         vm._setSessionForTesting(session)
         addTeardownBlock { KeychainStore.deleteSession() }
@@ -387,7 +331,7 @@ final class AuthViewModelTests: XCTestCase {
 
     /// 세션 밖의 `/auth/me`·결제 전 조회(`applyFreshPlan`)도 **같은 순번** 위에서 가른다.
     func testFreshPlanFromOlderRequestIsDropped() throws {
-        let vm = AuthViewModel(api: MockAuthAPI(), appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: MockAuthAPI())
         let session = makeEmailSession()
         vm._setSessionForTesting(session)
         addTeardownBlock { KeychainStore.deleteSession() }
@@ -409,7 +353,7 @@ final class AuthViewModelTests: XCTestCase {
 
     /// 로그아웃은 순번을 앞지른다 — 떠 있던 앞 계정(앞 로그인)의 응답은 버린다.
     func testSignOutSupersedesInFlightRequests() {
-        let vm = AuthViewModel(api: MockAuthAPI(), appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: MockAuthAPI())
         let session = makeEmailSession()
         vm._setSessionForTesting(session)
         addTeardownBlock { KeychainStore.deleteSession() }
@@ -428,7 +372,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 방금 반영한 plan 을 되돌리지 않는다.
     func testRefreshUserAnswerSupersededBySocialRefreshKeepsNewerPlan() async {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let base = makeEmailSession()
         vm._setSessionForTesting(base)
         addTeardownBlock { KeychainStore.deleteSession() }
@@ -453,7 +397,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 통째로 버리지 않는다 — plan 은 지금 세션에 반영하고, 토큰은 지금 살아 있는 것을 지킨다.
     func testRefreshDroppedOnlyByTokenRollStillAppliesThePlan() async {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let base = makeEmailSession()
         vm._setSessionForTesting(base)
         addTeardownBlock { KeychainStore.deleteSession() }
@@ -474,7 +418,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 아니다 — 계정 id 가 같아도 끝난 로그인의 답이라 세션에 남기지 않는다.
     func testResponseFromEndedSignInIsNotTreatedAsTokenRoll() async {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let base = makeEmailSession()
         vm._setSessionForTesting(base)
         addTeardownBlock { KeychainStore.deleteSession() }
@@ -495,7 +439,7 @@ final class AuthViewModelTests: XCTestCase {
         PendingSignOutStore.removeAll()
         let api = MockAuthAPI()
         let original = makeEmailSession()
-        let model = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let model = AuthViewModel(api: api)
         model._setSessionForTesting(original)
         try KeychainStore.saveSession(AuthSession(token: "rolled-token", user: original.user))
         addTeardownBlock { KeychainStore.deleteSession() }
@@ -510,7 +454,7 @@ final class AuthViewModelTests: XCTestCase {
 
     func testStoredSessionAdoptionDoesNotReviveExplicitSignOut() throws {
         let original = makeEmailSession()
-        let model = AuthViewModel(api: MockAuthAPI(), appleCredentialProvider: MockAppleCredentialProvider())
+        let model = AuthViewModel(api: MockAuthAPI())
         model._setSessionForTesting(original)
         try KeychainStore.saveSession(AuthSession(token: "rolled-token", user: original.user))
         PendingSignOutStore.mark(original.user.id)
@@ -538,26 +482,12 @@ final class AuthViewModelTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeAppleSession(appleUserId: String? = "apple-sub-12345") -> AuthSession {
-        AuthSession(
-            token: "test-jwt",
-            user: AuthUser(
-                id: "user-1",
-                email: "tester@example.com",
-                plan: "free",
-                appleUserId: appleUserId
-            )
-        )
-    }
-
     private func makeEmailSession() -> AuthSession {
         AuthSession(
             token: "test-jwt",
             user: AuthUser(
                 id: "user-1",
-                email: "tester@example.com",
-                plan: "free",
-                appleUserId: nil
+                plan: "free"
             )
         )
     }
@@ -595,7 +525,7 @@ final class AuthViewModelTests: XCTestCase {
         ))
         Self.clearConsentCompletionCache()
         addTeardownBlock { Self.clearConsentCompletionCache() }
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
         XCTAssertFalse(
             ConsentCompletionStore().hasCompleted(
@@ -627,7 +557,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 돌아오면 호출자(등록 플로우)는 멈추는데 화면에는 아무것도 안 떠서, 등록 버튼을 눌러도
     /// **아무 일도 일어나지 않는다.**
     func test_requestSensitiveConsent_모르는_유형은_업데이트_게이트로_보낸다() {
-        let vm = AuthViewModel(api: MockAuthAPI(), appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: MockAuthAPI())
         vm._setSessionForTesting(makeEmailSession())
 
         let canProceed = vm.requestSensitiveConsent(types: ["voice_dna_v2"], registeringVoice: true)
@@ -639,7 +569,7 @@ final class AuthViewModelTests: XCTestCase {
 
     /// 아는 유형이면 시트를 띄우고, 등록 문맥을 함께 넘긴다.
     func test_requestSensitiveConsent_아는_유형은_등록_문맥으로_시트를_띄운다() {
-        let vm = AuthViewModel(api: MockAuthAPI(), appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: MockAuthAPI())
         vm._setSessionForTesting(makeEmailSession())
 
         let canProceed = vm.requestSensitiveConsent(types: ["overseas_transfer"], registeringVoice: true)
@@ -652,7 +582,7 @@ final class AuthViewModelTests: XCTestCase {
 
     /// 떠 있던 민감 동의 시트는 로그아웃과 함께 내린다 — 다음 계정이 자기가 부르지 않은 시트를 보면 안 된다.
     func test_signOut_떠_있던_민감_동의_시트를_내린다() {
-        let vm = AuthViewModel(api: MockAuthAPI(), appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: MockAuthAPI())
         vm._setSessionForTesting(makeEmailSession())
         _ = vm.requestSensitiveConsent(types: ["voice_biometric"], registeringVoice: true)
         XCTAssertNotNil(vm.pendingSensitiveConsent)
@@ -668,7 +598,6 @@ final class AuthViewModelTests: XCTestCase {
         let api = MockAuthAPI()
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "consent-agree-\(UUID().uuidString)")!)
         )
         vm._setSessionForTesting(makeEmailSession())
@@ -690,7 +619,6 @@ final class AuthViewModelTests: XCTestCase {
         api.recordConsentsResult = .failure(APIError.invalidResponse)
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "consent-fail-\(UUID().uuidString)")!)
         )
         vm._setSessionForTesting(makeEmailSession())
@@ -704,7 +632,7 @@ final class AuthViewModelTests: XCTestCase {
 
     /// 받을 것이 없으면 막지 않는다 — 호출자가 그대로 진행한다.
     func test_requestSensitiveConsent_받을_것이_없으면_막지_않는다() {
-        let vm = AuthViewModel(api: MockAuthAPI(), appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: MockAuthAPI())
         vm._setSessionForTesting(makeEmailSession())
 
         XCTAssertTrue(vm.requestSensitiveConsent(types: [], registeringVoice: true))
@@ -721,7 +649,7 @@ final class AuthViewModelTests: XCTestCase {
             collect: ["terms", "biometric_v2"],
             optional: []
         ))
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
 
         await vm.checkConsentStatus()
@@ -740,7 +668,7 @@ final class AuthViewModelTests: XCTestCase {
             collect: ["terms"],
             optional: []
         ))
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
         await vm.checkConsentStatus()
         XCTAssertEqual(vm.consentCollect, ["terms"])
@@ -763,7 +691,7 @@ final class AuthViewModelTests: XCTestCase {
             collect: [],
             sensitiveMissing: []
         ))
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
 
         await vm.checkConsentStatus()
@@ -774,22 +702,59 @@ final class AuthViewModelTests: XCTestCase {
 
     // MARK: - refreshUser status code branches
 
-    func test_refreshUser_with401_signsOutAndSetsStatusMessage() async {
+    /// 401 은 같은 설치 식별자로 조용히 세션을 되찾는다 — 화면은 그대로, 같은 계정이면 토큰만 바뀐다.
+    func test_refreshUser_with401_recoversSessionWithSameInstallID() async throws {
         let api = MockAuthAPI()
         api.meResult = .failure(.server(status: 401, message: "expired", errorCode: nil))
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        api.installResults = [.success(InstallSessionResponse(token: "recovered-token", user: makeEmailSession().user, created: false))]
+        let vm = AuthViewModel(api: api)
+        vm._setSessionForTesting(makeEmailSession())
+        addTeardownBlock { KeychainStore.deleteSession() }
+        let installID = try XCTUnwrap(InstallIdentity.ensure())
+
+        await vm.refreshUser()
+
+        XCTAssertEqual(vm.session?.token, "recovered-token", "401 뒤 세션을 되찾지 못했다")
+        XCTAssertEqual(vm.session?.user.id, "user-1")
+        XCTAssertEqual(api.lastInstallID, installID, "되찾기는 같은 설치 식별자로 해야 한다")
+        XCTAssertTrue(InstallIdentity.isLinked(userID: "user-1"))
+        XCTAssertNil(vm.statusMessage, "조용히 되찾는다 — 안내를 띄우지 않는다")
+    }
+
+    /// 되찾지 못하면(오프라인) 죽은 세션을 그대로 둔다 — 세션을 비우면 첫 화면으로 튕기는데 사용자가 할 일이 없다.
+    func test_refreshUser_with401_keepsSessionWhenRecoveryFails() async {
+        let api = MockAuthAPI()
+        api.meResult = .failure(.server(status: 401, message: "expired", errorCode: nil))
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
 
         await vm.refreshUser()
 
-        XCTAssertNil(vm.session, "401 은 세션 만료로 처리되어 signOut 되어야 한다")
-        XCTAssertEqual(vm.statusMessage, "로그인이 만료됐어요. 다시 로그인해 주세요.")
+        XCTAssertEqual(vm.session?.token, "test-jwt")
+        XCTAssertEqual(api.installCallCount, 1)
+    }
+
+    /// 계정이 파기돼 서버가 새 익명 계정을 주면 이 기기의 알람을 그 계정으로 옮긴다(알람의 주인은 기기를 쓰는 사람 하나다).
+    func test_recoveryIntoNewAccountTransfersAlarms() async {
+        let api = MockAuthAPI()
+        api.meResult = .failure(.server(status: 404, message: "gone", errorCode: "AUTH_USER_NOT_FOUND"))
+        api.installResults = [.success(InstallSessionResponse(token: "new-token", user: AuthUser(id: "user-2"), created: true))]
+        let vm = AuthViewModel(api: api)
+        vm._setSessionForTesting(makeEmailSession())
+        addTeardownBlock { KeychainStore.deleteSession() }
+        var transfers: [[String]] = []
+        vm.onAccountReplacedTransferAlarms = { from, to in transfers.append([from, to]) }
+
+        await vm.refreshUser()
+
+        XCTAssertEqual(vm.session?.user.id, "user-2")
+        XCTAssertEqual(transfers, [["user-1", "user-2"]])
     }
 
     func test_refreshUser_with403_keepsSession() async {
         let api = MockAuthAPI()
         api.meResult = .failure(.server(status: 403, message: "forbidden", errorCode: nil))
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
 
         await vm.refreshUser()
@@ -800,7 +765,7 @@ final class AuthViewModelTests: XCTestCase {
     func test_refreshUser_with500_keepsSession() async {
         let api = MockAuthAPI()
         api.meResult = .failure(.server(status: 500, message: "internal", errorCode: nil))
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
 
         await vm.refreshUser()
@@ -811,7 +776,7 @@ final class AuthViewModelTests: XCTestCase {
     func test_refreshUser_with503_blankMessage_keepsSession() async {
         let api = MockAuthAPI()
         api.meResult = .failure(.server(status: 503, message: "   ", errorCode: nil))
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
 
         await vm.refreshUser()
@@ -822,7 +787,7 @@ final class AuthViewModelTests: XCTestCase {
     func test_refreshUser_withURLError_keepsSession() async {
         let api = MockAuthAPI()
         api.meResult = .failureRaw(URLError(.notConnectedToInternet))
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
 
         await vm.refreshUser()
@@ -833,7 +798,7 @@ final class AuthViewModelTests: XCTestCase {
     func test_refreshUser_withInvalidResponse_keepsSession() async {
         let api = MockAuthAPI()
         api.meResult = .failure(.invalidResponse)
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
 
         await vm.refreshUser()
@@ -900,7 +865,7 @@ final class AuthViewModelTests: XCTestCase {
         let api = MockAuthAPI()
         api.meResult = .success(makeEmailSession().user)
         api.meRolledToken = "rolled-token-2"
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
 
         await vm.refreshUser()
@@ -919,7 +884,7 @@ final class AuthViewModelTests: XCTestCase {
         let api = MockAuthAPI()
         api.meResult = .success(makeEmailSession().user)
         api.meRolledToken = nil
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let original = makeEmailSession()
         vm._setSessionForTesting(original)
 
@@ -935,126 +900,13 @@ final class AuthViewModelTests: XCTestCase {
         let api = MockAuthAPI()
         api.meResult = .success(makeEmailSession().user)
         api.meRolledToken = "   "
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let original = makeEmailSession()
         vm._setSessionForTesting(original)
 
         await vm.refreshUser()
 
         XCTAssertEqual(vm.token, original.token)
-    }
-
-    func test_refreshUser_success_preservesAppleUserId() async {
-        let api = MockAuthAPI()
-        // 서버 응답이 appleUserId 를 누락해도 기존 세션의 값이 유지되어야 한다.
-        api.meResult = .success(AuthUser(
-            id: "user-1",
-            email: "renamed@example.com",
-            plan: "personal",
-            appleUserId: nil
-        ))
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
-        vm._setSessionForTesting(makeAppleSession(appleUserId: "preserved-sub"))
-
-        await vm.refreshUser()
-
-        XCTAssertNotNil(vm.session)
-        XCTAssertEqual(vm.session?.user.email, "renamed@example.com")
-        XCTAssertEqual(
-            vm.session?.user.appleUserId, "preserved-sub",
-            "백엔드 응답이 appleUserId 누락 시 이전 세션 값이 보존되어야 한다"
-        )
-    }
-
-    // MARK: - verifyAppleCredentialStateIfNeeded
-
-    func test_verifyAppleCredentialState_emailUser_isNoOp() async {
-        let api = MockAuthAPI()
-        let credentialProvider = MockAppleCredentialProvider()
-        credentialProvider.stubState = .revoked  // 호출되면 안 됨
-        let vm = AuthViewModel(api: api, appleCredentialProvider: credentialProvider)
-        vm._setSessionForTesting(makeEmailSession())
-
-        await vm.verifyAppleCredentialStateIfNeeded()
-
-        XCTAssertEqual(credentialProvider.callCount, 0, "이메일 사용자는 credentialState 조회 자체를 건너뛴다")
-        XCTAssertNotNil(vm.session, "이메일 사용자는 세션 유지")
-    }
-
-    func test_verifyAppleCredentialState_appleUserButBlankId_isNoOp() async {
-        let api = MockAuthAPI()
-        let credentialProvider = MockAppleCredentialProvider()
-        credentialProvider.stubState = .revoked
-        let vm = AuthViewModel(api: api, appleCredentialProvider: credentialProvider)
-        // appleUserId 가 빈 문자열이면 조회 불가 — no-op.
-        vm._setSessionForTesting(makeAppleSession(appleUserId: ""))
-
-        await vm.verifyAppleCredentialStateIfNeeded()
-
-        XCTAssertEqual(credentialProvider.callCount, 0)
-        XCTAssertNotNil(vm.session)
-    }
-
-    func test_verifyAppleCredentialState_authorized_isNoOp() async {
-        let api = MockAuthAPI()
-        let credentialProvider = MockAppleCredentialProvider()
-        credentialProvider.stubState = .authorized
-        let vm = AuthViewModel(api: api, appleCredentialProvider: credentialProvider)
-        vm._setSessionForTesting(makeAppleSession())
-
-        await vm.verifyAppleCredentialStateIfNeeded()
-
-        XCTAssertEqual(credentialProvider.callCount, 1)
-        XCTAssertNotNil(vm.session, ".authorized 면 세션 유지")
-    }
-
-    func test_verifyAppleCredentialState_revoked_signsOut() async {
-        let api = MockAuthAPI()
-        let credentialProvider = MockAppleCredentialProvider()
-        credentialProvider.stubState = .revoked
-        let vm = AuthViewModel(api: api, appleCredentialProvider: credentialProvider)
-        vm._setSessionForTesting(makeAppleSession())
-
-        await vm.verifyAppleCredentialStateIfNeeded()
-
-        XCTAssertNil(vm.session, ".revoked 는 강제 signOut")
-        XCTAssertEqual(vm.statusMessage, "Apple ID 로그인이 더 이상 유효하지 않아요. 다시 로그인해 주세요.")
-    }
-
-    func test_verifyAppleCredentialState_notFound_signsOut() async {
-        let api = MockAuthAPI()
-        let credentialProvider = MockAppleCredentialProvider()
-        credentialProvider.stubState = .notFound
-        let vm = AuthViewModel(api: api, appleCredentialProvider: credentialProvider)
-        vm._setSessionForTesting(makeAppleSession())
-
-        await vm.verifyAppleCredentialStateIfNeeded()
-
-        XCTAssertNil(vm.session, ".notFound 는 강제 signOut")
-    }
-
-    func test_verifyAppleCredentialState_transferred_keepsSession() async {
-        let api = MockAuthAPI()
-        let credentialProvider = MockAppleCredentialProvider()
-        credentialProvider.stubState = .transferred
-        let vm = AuthViewModel(api: api, appleCredentialProvider: credentialProvider)
-        vm._setSessionForTesting(makeAppleSession())
-
-        await vm.verifyAppleCredentialStateIfNeeded()
-
-        XCTAssertNotNil(vm.session, ".transferred 는 세션을 유지한다")
-    }
-
-    func test_verifyAppleCredentialState_providerThrows_keepsSession() async {
-        let api = MockAuthAPI()
-        let credentialProvider = MockAppleCredentialProvider()
-        credentialProvider.shouldThrow = true
-        let vm = AuthViewModel(api: api, appleCredentialProvider: credentialProvider)
-        vm._setSessionForTesting(makeAppleSession())
-
-        await vm.verifyAppleCredentialStateIfNeeded()
-
-        XCTAssertNotNil(vm.session, "credentialState 조회 자체가 실패해도 세션 유지")
     }
 
     // MARK: - profile update payloads
@@ -1065,7 +917,7 @@ final class AuthViewModelTests: XCTestCase {
     /// 닉네임 저장은 2026-10-29 에 없앴다 — 남은 프로필 저장(계정 설정)이 같은 규칙을 지킨다.
     func testProfileSaveKeepsThePlanAnsweredMeanwhile() async {
         let api = MockAuthAPI()
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         let session = makeEmailSession()
         vm._setSessionForTesting(session)
         addTeardownBlock { KeychainStore.deleteSession() }
@@ -1094,7 +946,7 @@ final class AuthViewModelTests: XCTestCase {
             let token = try XCTUnwrap(vm.session?.token)
             var recovered = try XCTUnwrap(vm.session?.user)
             recovered.deletionStatus = "active"
-            recovered.email = "other-device@example.test"
+            recovered.plan = "personal"
             api.meResult = .success(recovered)
             api.meRolledToken = "rolled-by-refresh-user"
             var restarts = 0
@@ -1105,7 +957,7 @@ final class AuthViewModelTests: XCTestCase {
 
             await vm.refreshUser()
 
-            XCTAssertEqual(vm.session?.user.email, "other-device@example.test", "밀리지 않은 답의 프로필 칸은 적는다")
+            XCTAssertEqual(vm.session?.user.plan, "personal", "밀리지 않은 답의 계정 칸은 적는다")
             XCTAssertEqual(vm.session?.token, "rolled-elsewhere")
             XCTAssertEqual(vm.session?.user.deletionStatus, "pending_deletion")
             XCTAssertEqual(KeychainStore.readSession()?.user.deletionStatus, "pending_deletion")
@@ -1113,10 +965,197 @@ final class AuthViewModelTests: XCTestCase {
         }
     }
 
+    // MARK: - 로그인 없음: 설치 식별자 (docs/spec/session-and-auth.md 「로그인 없음」)
+
+    /// 세션이 없으면 설치 식별자로 새 익명 계정을 받는다 — 첫 실행의 유일한 입구다.
+    func test_ensureSession_createsAnonymousAccountWithInstallID() async throws {
+        KeychainStore.deleteSession()
+        InstallIdentity.reset()
+        addTeardownBlock { KeychainStore.deleteSession(); InstallIdentity.reset() }
+        let api = MockAuthAPI()
+        api.installResults = [.success(InstallSessionResponse(token: "anon-token", user: AuthUser(id: "anon-1"), created: true))]
+        let vm = AuthViewModel(api: api)
+        vm._setSessionForTesting(nil)
+
+        await vm.ensureSession()
+
+        XCTAssertEqual(vm.session?.token, "anon-token")
+        XCTAssertEqual(KeychainStore.readSession()?.user.id, "anon-1")
+        let installID = try XCTUnwrap(InstallIdentity.currentID)
+        XCTAssertNotNil(UUID(uuidString: installID), "설치 식별자는 UUID 여야 한다")
+        XCTAssertEqual(api.lastInstallID, installID)
+        XCTAssertTrue(InstallIdentity.isLinked(userID: "anon-1"))
+        XCTAssertNil(vm.sessionStartFailure)
+        XCTAssertEqual(api.consentStatusCallCount, 1, "세션을 받은 뒤 동의 상태를 확인해야 한다")
+    }
+
+    /// 오프라인 첫 실행은 막다른 화면이 아니다 — 실패 문장을 세우고, 다시 시도하면 **같은 식별자**로 받는다.
+    func test_ensureSession_failureShowsRetryAndRetryUsesSameInstallID() async throws {
+        KeychainStore.deleteSession()
+        InstallIdentity.reset()
+        addTeardownBlock { KeychainStore.deleteSession(); InstallIdentity.reset() }
+        let api = MockAuthAPI()
+        let vm = AuthViewModel(api: api)
+        vm._setSessionForTesting(nil)
+
+        await vm.ensureSession()
+        XCTAssertNil(vm.session)
+        XCTAssertNotNil(vm.sessionStartFailure)
+        let firstID = try XCTUnwrap(api.lastInstallID)
+
+        api.installResults = [.success(InstallSessionResponse(token: "anon-token", user: AuthUser(id: "anon-1"), created: true))]
+        await vm.ensureSession()
+
+        XCTAssertEqual(vm.session?.token, "anon-token")
+        XCTAssertNil(vm.sessionStartFailure)
+        XCTAssertEqual(api.lastInstallID, firstID, "다시 시도가 새 식별자를 만들면 계정이 하나씩 늘어난다")
+    }
+
+    /// 업데이트한 첫 실행 — 저장된 옛 로그인 세션은 adopt 로 익명 계정으로 바꾼다(계정 id 는 그대로).
+    func test_restoreSession_adoptsLegacyLoginSession() async throws {
+        InstallIdentity.reset()
+        let legacy = AuthSession(token: "legacy-token", user: AuthUser(id: "user-1"))
+        try KeychainStore.saveSession(legacy)
+        addTeardownBlock { KeychainStore.deleteSession(); InstallIdentity.reset() }
+        let api = MockAuthAPI()
+        api.adoptResult = .success(AuthSession(token: "adopted-token", user: AuthUser(id: "user-1")))
+        api.meResult = .success(AuthUser(id: "user-1"))
+        let vm = AuthViewModel(api: api)
+
+        await vm.restoreSession()
+
+        XCTAssertEqual(api.adoptCallCount, 1)
+        XCTAssertEqual(api.lastAdoptToken, "legacy-token")
+        XCTAssertEqual(api.installCallCount, 0)
+        XCTAssertEqual(vm.session?.user.id, "user-1")
+        XCTAssertEqual(KeychainStore.readSession()?.token, "adopted-token")
+        XCTAssertTrue(InstallIdentity.isLinked(userID: "user-1"))
+    }
+
+    /// adopt 가 409 `INSTALL_ALREADY_LINKED` 면 `/auth/install` 로 받고, 이 기기의 알람을 받은 계정으로 옮긴다.
+    func test_restoreSession_adoptConflictFallsBackToInstall() async throws {
+        InstallIdentity.reset()
+        let legacy = AuthSession(token: "legacy-token", user: AuthUser(id: "user-1"))
+        try KeychainStore.saveSession(legacy)
+        addTeardownBlock { KeychainStore.deleteSession(); InstallIdentity.reset() }
+        let api = MockAuthAPI()
+        api.adoptResult = .failure(APIError.server(status: 409, message: "linked", errorCode: "INSTALL_ALREADY_LINKED"))
+        api.installResults = [.success(InstallSessionResponse(token: "anon-token", user: AuthUser(id: "anon-9"), created: true))]
+        api.meResult = .success(AuthUser(id: "anon-9"))
+        let vm = AuthViewModel(api: api)
+        var transfers: [[String]] = []
+        vm.onAccountReplacedTransferAlarms = { from, to in transfers.append([from, to]) }
+
+        await vm.restoreSession()
+
+        XCTAssertEqual(api.installCallCount, 1)
+        XCTAssertEqual(vm.session?.user.id, "anon-9")
+        XCTAssertEqual(transfers, [["user-1", "anon-9"]])
+    }
+
+    /// 이미 이 설치에 붙은 세션이면 adopt 를 부르지 않는다.
+    func test_restoreSession_linkedSessionSkipsAdopt() async throws {
+        InstallIdentity.reset()
+        _ = InstallIdentity.ensure()
+        InstallIdentity.markLinked(userID: "user-1")
+        try KeychainStore.saveSession(AuthSession(token: "linked-token", user: AuthUser(id: "user-1")))
+        addTeardownBlock { KeychainStore.deleteSession(); InstallIdentity.reset() }
+        let api = MockAuthAPI()
+        api.meResult = .success(AuthUser(id: "user-1"))
+        let vm = AuthViewModel(api: api)
+
+        await vm.restoreSession()
+
+        XCTAssertEqual(api.adoptCallCount, 0)
+        XCTAssertEqual(api.installCallCount, 0)
+        XCTAssertEqual(vm.session?.user.id, "user-1")
+    }
+
+    /// 데이터 삭제 — 설치 식별자는 그대로 두고 `/auth/install` 이 준 새 계정(`created: true`)으로 처음부터 시작한다.
+    /// 알람은 끄고 지운다(옮기지 않는다).
+    func test_requestAccountDeletion_startsFreshAccountWithSameInstallID() async throws {
+        InstallIdentity.reset()
+        addTeardownBlock { KeychainStore.deleteSession(); InstallIdentity.reset() }
+        let installID = try XCTUnwrap(InstallIdentity.ensure())
+        let api = MockAuthAPI()
+        api.installResults = [.success(InstallSessionResponse(token: "anon-token", user: AuthUser(id: "anon-2"), created: true))]
+        let vm = AuthViewModel(api: api)
+        vm._setSessionForTesting(makeEmailSession())
+        var stopped: [String?] = []
+        var deletedAlarms = 0
+        var transfers = 0
+        vm.onLeaveAccountStopAlarms = { id in stopped.append(id); return true }
+        vm.onAccountResetDeleteAlarms = { deletedAlarms += 1 }
+        vm.onAccountReplacedTransferAlarms = { _, _ in transfers += 1 }
+
+        await vm.requestAccountDeletion()
+
+        XCTAssertEqual(vm.session?.user.id, "anon-2")
+        XCTAssertEqual(InstallIdentity.currentID, installID, "데이터 삭제가 설치 식별자를 바꾸면 안 된다")
+        XCTAssertEqual(stopped, ["user-1"])
+        XCTAssertEqual(deletedAlarms, 1)
+        XCTAssertEqual(transfers, 0, "지운 계정의 알람을 새 계정으로 옮기면 안 된다")
+        XCTAssertNotNil(vm.accountResetNotice)
+    }
+
+    /// 403 `ACCOUNT_PENDING_DELETION` 인데 설치 요청이 `created: false` — 구매 복원이 계정을 옮긴 응답을 놓쳤다. 지우지 않고
+    /// 세션만 갈아 끼운다.
+    func test_pendingDeletion_createdFalseSwapsSessionWithoutWiping() async {
+        addTeardownBlock { KeychainStore.deleteSession() }
+        let api = MockAuthAPI()
+        api.meResult = .failure(
+            APIError.server(status: 403, message: "Account is scheduled for deletion", errorCode: "ACCOUNT_PENDING_DELETION")
+        )
+        api.installResults = [.success(InstallSessionResponse(token: "owner-token", user: AuthUser(id: "owner-1"), created: false))]
+        let vm = AuthViewModel(api: api)
+        vm._setSessionForTesting(makeEmailSession())
+        var stopped = 0
+        var transfers: [[String]] = []
+        vm.onLeaveAccountStopAlarms = { _ in stopped += 1; return true }
+        vm.onAccountReplacedTransferAlarms = { from, to in transfers.append([from, to]) }
+
+        await vm.refreshUser()
+
+        XCTAssertEqual(vm.session?.token, "owner-token")
+        XCTAssertEqual(stopped, 0, "옮긴 계정인데 알람을 껐다")
+        XCTAssertEqual(transfers, [["user-1", "owner-1"]])
+    }
+
+    /// 403 `ACCOUNT_PENDING_DELETION` 인데 설치 요청이 실패했다 — 옮긴 계정일 수 있으니 지우지 않고 다음에 다시 한다.
+    func test_pendingDeletion_installFailureKeepsSessionAndAlarms() async {
+        let api = MockAuthAPI()
+        api.meResult = .failure(
+            APIError.server(status: 403, message: "Account is scheduled for deletion", errorCode: "ACCOUNT_PENDING_DELETION")
+        )
+        let vm = AuthViewModel(api: api)
+        vm._setSessionForTesting(makeEmailSession())
+        var stopped = 0
+        vm.onLeaveAccountStopAlarms = { _ in stopped += 1; return true }
+
+        await vm.refreshUser()
+
+        XCTAssertEqual(vm.session?.token, "test-jwt")
+        XCTAssertEqual(stopped, 0)
+    }
+
+    /// 새 설치 표시가 없으면(앱을 지웠다 깔았다) 세션과 함께 설치 식별자도 지운다 — 다시 깔면 새 계정이다.
+    func test_freshInstallMarkerClearsInstallIdentity() throws {
+        let key = "com.alarmtalk.app.installMarker\(TestIsolation.storageSuffix)"
+        let hadMarker = UserDefaults.standard.bool(forKey: key)
+        addTeardownBlock { UserDefaults.standard.set(hadMarker, forKey: key); InstallIdentity.reset() }
+        _ = InstallIdentity.ensure()
+        XCTAssertNotNil(InstallIdentity.currentID)
+        UserDefaults.standard.removeObject(forKey: key)
+
+        KeychainStore.clearSessionIfFreshInstall()
+
+        XCTAssertNil(InstallIdentity.currentID)
+    }
+
     // MARK: - signOut clears state
 
     func test_signOut_clearsSession() {
-        let vm = AuthViewModel(api: MockAuthAPI(), appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: MockAuthAPI())
         vm._setSessionForTesting(makeEmailSession())
 
         vm.signOut(message: "bye")
@@ -1138,7 +1177,6 @@ final class AuthViewModelTests: XCTestCase {
         api.requestAccountDeletionResult = .success(AccountDeletionResponse(success: true))
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: snapshotStore
         )
         vm._setSessionForTesting(makeEmailSession())
@@ -1151,20 +1189,20 @@ final class AuthViewModelTests: XCTestCase {
         XCTAssertNil(snapshotStore.read(userID: "user-1").subscriptionResponse)
     }
 
-    /// **탈퇴 유예 세션은 끝난 세션이다**(2026-10-15). 다시 로그인하면 서버가 탈퇴를 철회하므로 앱은 유예 화면을
-    /// 띄우지 않고 401 과 같이 세션을 끊는다(`docs/spec/session-and-auth.md` 「탈퇴 유예 — 다시 로그인하면 철회」).
-    func test_refreshUser_signsOut_whenStatusPending() async {
+    /// **탈퇴 유예 세션은 끝난 세션이다.** 같은 설치 식별자로 받은 새 계정(`created: true`)으로 처음 실행처럼 시작한다
+    /// (`docs/spec/session-and-auth.md` 「세션을 잃었을 때 · 데이터 삭제」).
+    func test_refreshUser_startsFresh_whenStatusPending() async {
         let previous = KeychainStore.readSession()
         defer {
             if let previous { try? KeychainStore.saveSession(previous) } else { KeychainStore.deleteSession() }
         }
         let api = MockAuthAPI()
         api.meResult = .success(
-            AuthUser(id: "user-1", email: "a@b.com", plan: "free", deletionStatus: "pending_deletion")
+            AuthUser(id: "user-1", plan: "free", deletionStatus: "pending_deletion")
         )
+        api.installResults = [.success(InstallSessionResponse(token: "anon-token", user: AuthUser(id: "anon-2"), created: true))]
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "pending-\(UUID().uuidString)")!)
         )
         let session = makeEmailSession()
@@ -1175,7 +1213,7 @@ final class AuthViewModelTests: XCTestCase {
 
         await vm.refreshUser()
 
-        XCTAssertNil(vm.session, "유예 세션을 남기면 모든 요청이 403 인 채로 화면만 열린다")
+        XCTAssertEqual(vm.session?.user.id, "anon-2", "유예 세션을 남기면 모든 요청이 403 인 채로 화면만 열린다")
         XCTAssertFalse(vm.pendingDeletion)
         // 자동 만료가 아니라 떠나기다 — 알람까지 끈다(코덱스 #904).
         XCTAssertEqual(stoppedAlarmsFor, [session.user.id])
@@ -1195,9 +1233,9 @@ final class AuthViewModelTests: XCTestCase {
         api.meResult = .failure(
             APIError.server(status: 403, message: "Account is scheduled for deletion", errorCode: "ACCOUNT_PENDING_DELETION")
         )
+        api.installResults = [.success(InstallSessionResponse(token: "anon-token", user: AuthUser(id: "anon-2"), created: true))]
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "cut-\(UUID().uuidString)")!)
         )
         let session = makeEmailSession()
@@ -1210,37 +1248,10 @@ final class AuthViewModelTests: XCTestCase {
 
         await vm.refreshUser()
 
-        XCTAssertNil(vm.session)
+        XCTAssertEqual(vm.session?.user.id, "anon-2")
         XCTAssertEqual(stoppedAlarmsFor, [session.user.id])
         XCTAssertEqual(pushCacheCleared, 1)
         XCTAssertNil(SessionExpiryStore.expiredOwnerUserId, "자동 만료 표시가 남으면 떼어낸 알람이 되살아난다")
-    }
-
-    /// 자동 만료(401)도 푸시 등록 확인을 내린다 — 탈퇴 신청으로 서버 행이 지워졌는데 그 뒤 철회돼 유예 코드 대신
-    /// `TOKEN_REVOKED` 를 받은 기기가, 같은 실행에서 다시 로그인했을 때 등록을 건너뛰지 않게(코덱스 #904).
-    func test_automaticExpiryClearsPushRegistrationConfirmation() async {
-        let previous = KeychainStore.readSession()
-        defer {
-            if let previous { try? KeychainStore.saveSession(previous) } else { KeychainStore.deleteSession() }
-            SessionExpiryStore.clear()
-        }
-        let api = MockAuthAPI()
-        api.meResult = .failure(APIError.server(status: 401, message: "Token has been revoked", errorCode: "TOKEN_REVOKED"))
-        let vm = AuthViewModel(
-            api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
-            accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "expiry-push-\(UUID().uuidString)")!)
-        )
-        vm._setSessionForTesting(makeEmailSession())
-        var cleared = 0
-        vm.onServerRemovedPushRegistration = { cleared += 1 }
-
-        await vm.refreshUser()
-        // 자동 만료 갈래는 동기라 확인 내리기를 줄에 태워 두기만 한다(`invalidateRegistration`) — 그 일이 돌 때까지 기다린다.
-        for _ in 0..<50 where cleared == 0 { await Task.yield() }
-
-        XCTAssertNil(vm.session)
-        XCTAssertEqual(cleared, 1)
     }
 
     /// 어느 요청이든 403 `ACCOUNT_PENDING_DELETION` 을 받으면(백그라운드 동기화 포함) 통신 계층이 알리고, 그 토큰의
@@ -1251,9 +1262,10 @@ final class AuthViewModelTests: XCTestCase {
             if let previous { try? KeychainStore.saveSession(previous) } else { KeychainStore.deleteSession() }
             SessionExpiryStore.clear()
         }
+        let api = MockAuthAPI()
+        api.installResults = [.success(InstallSessionResponse(token: "anon-token", user: AuthUser(id: "anon-2"), created: true))]
         let vm = AuthViewModel(
-            api: MockAuthAPI(),
-            appleCredentialProvider: MockAppleCredentialProvider(),
+            api: api,
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "notify-\(UUID().uuidString)")!)
         )
         let session = makeEmailSession()
@@ -1270,13 +1282,13 @@ final class AuthViewModelTests: XCTestCase {
             name: AlarmTalkAPI.accountPendingDeletionNotification, object: nil,
             userInfo: [AlarmTalkAPI.unauthorizedTokenKey: session.token]
         )
-        for _ in 0..<100 where vm.session != nil { await Task.yield() }
+        for _ in 0..<200 where vm.session?.user.id != "anon-2" { await Task.yield() }
 
-        XCTAssertNil(vm.session)
+        XCTAssertEqual(vm.session?.user.id, "anon-2")
         XCTAssertEqual(stopped, [session.user.id], "한 번만, 지금 세션의 계정만 정리한다")
     }
 
-    /// 푸시 등록 확인을 내리는 첫 기다림 사이에 다시 로그인했으면 알람·설정 정리를 시작하지도 않는다(코덱스 #904).
+    /// 푸시 등록 확인을 내리는 첫 기다림 사이에 세션이 바뀌었으면 알람·설정 정리를 시작하지도 않는다(코덱스 #904).
     func test_leaveForPendingDeletion_stopsBeforeAlarmCleanupWhenSessionChangedEarly() async {
         let previous = KeychainStore.readSession()
         defer {
@@ -1286,9 +1298,9 @@ final class AuthViewModelTests: XCTestCase {
         api.meResult = .failure(
             APIError.server(status: 403, message: "Account is scheduled for deletion", errorCode: "ACCOUNT_PENDING_DELETION")
         )
+        api.installResults = [.success(InstallSessionResponse(token: "anon-token", user: AuthUser(id: "anon-2"), created: true))]
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "early-\(UUID().uuidString)")!)
         )
         let old = makeEmailSession()
@@ -1304,7 +1316,7 @@ final class AuthViewModelTests: XCTestCase {
         XCTAssertEqual(stopped, 0, "새 세션의 알람을 껐다")
     }
 
-    /// 알람 정리를 기다리는 사이 다시 로그인했으면 새 세션을 끊지 않는다(코덱스 #904).
+    /// 알람 정리를 기다리는 사이 세션이 바뀌었으면 새 세션을 끊지 않는다(코덱스 #904).
     func test_leaveForPendingDeletion_doesNotSignOutASessionCreatedWhileCleaningUp() async {
         let previous = KeychainStore.readSession()
         defer {
@@ -1314,16 +1326,16 @@ final class AuthViewModelTests: XCTestCase {
         api.meResult = .failure(
             APIError.server(status: 403, message: "Account is scheduled for deletion", errorCode: "ACCOUNT_PENDING_DELETION")
         )
+        api.installResults = [.success(InstallSessionResponse(token: "anon-token", user: AuthUser(id: "anon-2"), created: true))]
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "relogin-\(UUID().uuidString)")!)
         )
         let old = makeEmailSession()
         vm._setSessionForTesting(old)
         let fresh = AuthSession(token: "fresh-token", user: old.user)
         vm.onLeaveAccountStopAlarms = { _ in
-            // 정리를 기다리는 사이 사용자가 다시 로그인했다.
+            // 정리를 기다리는 사이 세션이 바뀌었다.
             vm._setSessionForTesting(fresh)
             return true
         }
@@ -1348,9 +1360,9 @@ final class AuthViewModelTests: XCTestCase {
             else { KeychainStore.deleteSession() }
         }
         let api = MockAuthAPI()
-        let user = AuthUser(id: userID, email: "recover@example.test", plan: "free", deletionStatus: "pending_deletion")
+        let user = AuthUser(id: userID, plan: "free", deletionStatus: "pending_deletion")
         api.meResult = .success(user)
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider(),
+        let vm = AuthViewModel(api: api,
             accessSnapshotStore: AccessSnapshotStore(defaults: defaults))
         defer {
             vm.prepareAccountRecovery = { _ in }
@@ -1380,7 +1392,7 @@ final class AuthViewModelTests: XCTestCase {
             let suite = "restored-recovery-\(UUID().uuidString)"
             let defaults = UserDefaults(suiteName: suite)!
             defer { defaults.removePersistentDomain(forName: suite) }
-            let restarted = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider(),
+            let restarted = AuthViewModel(api: api,
                 accessSnapshotStore: AccessSnapshotStore(defaults: defaults))
             XCTAssertFalse(restarted.pendingDeletion, "메모리 플래그는 새 실행에서 false로 시작한다")
             XCTAssertEqual(restarted.session?.user.deletionStatus, "pending_deletion")
@@ -1402,7 +1414,6 @@ final class AuthViewModelTests: XCTestCase {
         api.consentStatusResult = .success(ConsentStatusResponse(needsConsent: true, required: ["terms"], missing: ["terms"]))
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "consent-\(UUID().uuidString)")!)
         )
         vm._setSessionForTesting(makeEmailSession())
@@ -1423,7 +1434,6 @@ final class AuthViewModelTests: XCTestCase {
         ))
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "consent2-\(UUID().uuidString)")!)
         )
         vm._setSessionForTesting(makeEmailSession())
@@ -1507,7 +1517,6 @@ final class AuthViewModelTests: XCTestCase {
         ))
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "consent3-\(UUID().uuidString)")!)
         )
         vm._setSessionForTesting(makeEmailSession())
@@ -1527,7 +1536,6 @@ final class AuthViewModelTests: XCTestCase {
         let api = MockAuthAPI()
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "sensitive1-\(UUID().uuidString)")!)
         )
         vm._setSessionForTesting(makeEmailSession())
@@ -1551,7 +1559,6 @@ final class AuthViewModelTests: XCTestCase {
         api.consentStatusResult = .failure(APIError.invalidResponse)
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "sensitive2-\(UUID().uuidString)")!)
         )
         vm._setSessionForTesting(makeEmailSession())
@@ -1571,7 +1578,6 @@ final class AuthViewModelTests: XCTestCase {
         let api = MockAuthAPI()
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "sensitive3-\(UUID().uuidString)")!)
         )
         vm._setSessionForTesting(makeEmailSession())
@@ -1600,7 +1606,6 @@ final class AuthViewModelTests: XCTestCase {
         ))
         let vm = AuthViewModel(
             api: api,
-            appleCredentialProvider: MockAppleCredentialProvider(),
             accessSnapshotStore: AccessSnapshotStore(defaults: UserDefaults(suiteName: "consent4-\(UUID().uuidString)")!)
         )
         vm._setSessionForTesting(makeEmailSession())
@@ -1618,7 +1623,7 @@ final class AuthViewModelTests: XCTestCase {
             needsConsent: true, needsCollection: true, collect: ["privacy"],
             optional: [], hasPriorConsent: true
         ))
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
         let answered = expectation(description: "403 뒤 정확한 목록을 표시한다")
         let subscription = vm.$consentCollect.dropFirst().sink { values in
@@ -1643,7 +1648,7 @@ final class AuthViewModelTests: XCTestCase {
             if call == 1 { await held.hold(call) }
             throw APIError.invalidResponse
         }
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
         NotificationCenter.default.post(name: AlarmTalkAPI.consentRequiredNotification, object: nil)
         await fulfillment(of: [gateSent], timeout: 3)
@@ -1667,7 +1672,7 @@ final class AuthViewModelTests: XCTestCase {
             if call == 2 { return ConsentStatusResponse(needsConsent: false) }
             throw APIError.invalidResponse
         }
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
         NotificationCenter.default.post(name: AlarmTalkAPI.consentRequiredNotification, object: nil)
         await fulfillment(of: [gateSent], timeout: 3)
@@ -1689,7 +1694,7 @@ final class AuthViewModelTests: XCTestCase {
             if call == 1 { await held.hold(call) }
             throw APIError.invalidResponse
         }
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
         NotificationCenter.default.post(name: AlarmTalkAPI.consentRequiredNotification, object: nil)
         await fulfillment(of: [gateSent], timeout: 3)
@@ -1715,7 +1720,7 @@ final class AuthViewModelTests: XCTestCase {
 
     /// 읽기 전에는 **모른다** — false 로 시작하면 동의한 사람에게 '꺼짐' 을 그리고 눌리기까지 한다.
     func test_marketingConsent_읽기_전에는_모른다() {
-        let vm = AuthViewModel(api: MockAuthAPI(), appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: MockAuthAPI())
         vm._setSessionForTesting(makeEmailSession())
 
         XCTAssertNil(vm.marketingConsentAgreed)
@@ -1732,7 +1737,7 @@ final class AuthViewModelTests: XCTestCase {
             if call == 2 { await held.hold(call) }
             return stale
         }
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
         await vm.loadMarketingConsent()
         XCTAssertEqual(vm.marketingConsentAgreed, false)
@@ -1760,7 +1765,7 @@ final class AuthViewModelTests: XCTestCase {
             if call == 1 { await held.hold(call) }
             return RecordConsentsResponse(success: true, recorded: 1)
         }
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
         await vm.loadMarketingConsent()
 
@@ -1787,7 +1792,7 @@ final class AuthViewModelTests: XCTestCase {
         let api = MockAuthAPI()
         api.listConsentsResult = .success(marketingConsents(false))
         api.recordConsentsResult = .failure(APIError.invalidResponse)
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
         await vm.loadMarketingConsent()
 
@@ -1817,7 +1822,7 @@ final class AuthViewModelTests: XCTestCase {
             if call == 1 { await held.hold(call) }
             throw APIError.invalidResponse
         }
-        let vm = AuthViewModel(api: api, appleCredentialProvider: MockAppleCredentialProvider())
+        let vm = AuthViewModel(api: api)
         vm._setSessionForTesting(makeEmailSession())
         await vm.loadMarketingConsent()
 
@@ -1963,6 +1968,31 @@ private final class MockAuthAPI: AuthAPIProviding, @unchecked Sendable {
         }
     }
 
+    /// `POST /auth/install` 의 답 — 앞에서부터 하나씩 쓴다. 비면 오프라인처럼 실패한다.
+    var installResults: [Result<InstallSessionResponse, Error>] = []
+    private(set) var installCallCount = 0
+    private(set) var lastInstallID: String?
+
+    func installSession(installID: String) async throws -> InstallSessionResponse {
+        installCallCount += 1
+        lastInstallID = installID
+        guard !installResults.isEmpty else { throw URLError(.notConnectedToInternet) }
+        return try installResults.removeFirst().get()
+    }
+
+    /// `POST /auth/install/adopt` 의 답. 비면 오프라인처럼 실패한다.
+    var adoptResult: Result<AuthSession, Error>?
+    private(set) var adoptCallCount = 0
+    private(set) var lastAdoptToken: String?
+
+    func adoptInstall(installID: String, token: String) async throws -> AuthSession {
+        adoptCallCount += 1
+        lastAdoptToken = token
+        lastInstallID = installID
+        guard let adoptResult else { throw URLError(.notConnectedToInternet) }
+        return try adoptResult.get()
+    }
+
     private(set) var logoutCallCount = 0
     private(set) var lastLogoutToken: String?
     var logoutResult: Result<Void, Error> = .success(())
@@ -1999,17 +2029,4 @@ private final class HeldMeResponses {
     }
 }
 
-/// `AppleCredentialStateProviding` mock.
-private final class MockAppleCredentialProvider: AppleCredentialStateProviding, @unchecked Sendable {
-    var stubState: ASAuthorizationAppleIDProvider.CredentialState = .authorized
-    var shouldThrow = false
-    private(set) var callCount = 0
 
-    func credentialState(forUserID userID: String) async throws -> ASAuthorizationAppleIDProvider.CredentialState {
-        callCount += 1
-        if shouldThrow {
-            throw NSError(domain: "Test", code: -1, userInfo: nil)
-        }
-        return stubState
-    }
-}

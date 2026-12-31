@@ -49,6 +49,9 @@ export interface AppleTransactionInfo {
   /// 이 트랜잭션에 걸린 오퍼 — 1 첫 구독 할인, 2 프로모션 오퍼, 3 **오퍼 코드**(App Store 에서 코드를 넣어 시작).
   /// 오퍼 코드로 시작한 구독은 앱 밖에서 생겨 `appAccountToken` 이 없다 — 확정의 첫 연결 예외가 이 값을 본다.
   offerType?: number;
+  /// `PURCHASED`(이 Apple 계정이 샀다) 또는 `FAMILY_SHARED`(가족 공유로 받았다). 구매 복원이 가족 공유 결제로는 결제한
+  /// 사람의 계정을 데려오지 않게 이 값을 본다(`routes/billing-apple.ts`).
+  inAppOwnershipType?: string;
 }
 
 /**

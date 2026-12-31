@@ -104,7 +104,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         unauthorizedHandler = object : AlarmTalkApiClient.UnauthorizedHandler {
             override fun onUnauthorized(failedToken: String?) {
                 // 같은 토큰으로 재시도해도 의미가 없다(그 토큰이 거부된 것이다).
-                // 401(TOKEN_REVOKED 포함) 이면 세션을 비우고 화면에 재로그인을 안내한다.
+                // 401(TOKEN_REVOKED 포함) 이면 같은 설치 식별자로 조용히 세션을 되찾는다(로그인 화면이 없다).
                 handleUnauthorized(failedToken)
             }
 
@@ -114,7 +114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             override fun onAccountPendingDeletion(failedToken: String?) {
-                // 다른 기기에서 탈퇴를 신청했다 — 이 기기에서도 그 계정을 떠난다(알람까지 끈다).
+                // 그 계정이 탈퇴 유예가 됐다 — 이 기기에서 그 계정을 떠나 처음부터 시작한다(알람까지 지운다).
                 viewModelScope.launch {
                     val session = authSession ?: return@launch
                     // 그 403 이 지금 세션의 것일 때만(옛 토큰의 뒤늦은 응답이 새 세션을 끊지 않게).
@@ -186,13 +186,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     @Volatile
     internal var signingOut = false
-
-    /**
-     * 로그아웃의 **서버 뒷정리**(푸시 해제 → 토큰 폐기, 구글·카카오 로그아웃). 로그아웃은 로컬 세션을 먼저 비우고 이 일을
-     * 뒤에서 한다(`logout`). 로그인은 이게 끝난 뒤에 요청을 보낸다([awaitServerSignOutCleanup]) — 늦게 처리된 `/auth/logout`
-     * 이 `token_epoch` 를 올리면 **방금 같은 계정으로 받은 세션이 죽는다**(iOS `AuthViewModel` 의 `authServerMutation` 과 같은 이유).
-     */
-    internal var serverSignOutCleanup: kotlinx.coroutines.Job? = null
 
     /**
      * 저장소에만 반영된 세션 갱신을 메모리로 끌어온다.
@@ -277,50 +270,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 Log.i(TAG, "Ignoring 401 from a superseded token")
                 return@launch
             }
-            // 알람 예약은 건드리지 않는다. 토큰 만료나 우발적 401 은 '같은 사람이 다시
-            // 로그인하면 되는' 상황인데, 여기서 예약을 취소하면 사용자가 안내를 못 본 사이
-            // 알람이 조용히 안 울린다 — 알람 전달이 서버 인증 상태에 묶여선 안 된다.
-            // 다른 계정으로 갈아타는 경우는 로그인 시점에 onSignedIn 이 정리한다.
-            //
-            // 다만 소유자 미기록(레거시 null) 행에는 떠나는 계정을 새겨 두고 비운다. 그러지
-            // 않으면 다음에 들어온 다른 계정이 null 을 자기 것으로 보고(reschedulePendingAlarms·
-            // observeAlarms 규칙) 앞 계정 알람을 되살려 울린다 — onSignedIn 의
-            // cancelAlarmsNotOwnedBy 는 소유자 없는 행을 건너뛰므로 그것만으론 못 막는다.
-            //
-            // 여기서 실패해도(디스크 가득참 등) 예약은 취소하지 않는다 — 취소해 봐야 다음
-            // 로그인의 reschedulePendingAlarms 가 그대로 되살리므로 아무것도 못 막고, 대신
-            // 본인이 다시 로그인할 때까지 알람만 조용히 안 울린다. 대신 다음 로그인에서
-            // 예약 경로가 authSessionStore.pendingOwnerUserId 로 이 계정을 알아내 마저 새긴다.
-            runCatching {
-                repository.claimUnownedAlarmsFor(session.user.id.takeIf { it.isNotBlank() })
-            }.onFailure { error ->
-                Log.w(TAG, "Failed to stamp ownerless alarms on session expiry", error)
-            }
-            // **suspend 지점을 지난 뒤 다시 확인한다.** 위 Room 쓰기 동안 세션이 바뀔 수 있다:
-            //  - GET /auth/me 가 새 토큰을 심었다(rolling refresh) → 지금 살아 있는 세션을
-            //    이 옛 401 로 지우면 안 된다(Codex #665 P2).
-            //  - 사용자가 로그아웃을 눌렀다 → 그건 '자동 만료' 가 아니다. 여기서 만료 표시를
-            //    남기면 방금 떼어낸 알람이 15분 뒤 워커에 의해 전부 되살아난다.
-            //    (로그아웃은 서버 token_epoch 를 올리므로, 진행 중이던 다른 요청이 401 로
-            //     돌아와 이 경로를 타는 게 예외가 아니라 정상 경로다.)
-            val stillSame = authSession?.token == session.token
-            if (!stillSame || signingOut) {
-                Log.i(TAG, "Skipping session-expiry bookkeeping: session changed or signing out")
-                return@launch
-            }
-            // **자동으로** 끊긴 계정을 남긴다 — 비로그인 상태에서 되살려도 되는 알람의 주인이다.
-            // 세션을 비우기 전에 해야 id 를 알 수 있다. 명시적 로그아웃은 이 값을 지우므로,
-            // 여러 계정이 오간 기기에서도 방금 만료된 계정의 알람만 되살아난다(Codex #665 P1).
-            runCatching { authSessionStore.markSessionExpired(session.user.id) }
-                .onFailure { error -> Log.w(TAG, "Failed to mark session expired owner", error) }
-            clearSessionKeepingAlarms()
-            message = str(R.string.api_error_session_expired)
+            // ⚠ **세션을 비우지 않는다 — 같은 설치 식별자로 조용히 되찾는다**(로그인이 없다 — `docs/spec/session-and-auth.md`
+            //   「세션을 잃었을 때」). 화면은 그대로다. 알람 예약도 건드리지 않는다 — 알람 전달이 서버 인증 상태에 묶여선 안 된다.
+            //   되찾기가 실패하면(오프라인) 이 세션을 그대로 두고 다음 401·다음 진입에서 다시 한다.
+            recoverSessionViaInstall(session.token)
         }
     }
 
     /**
-     * 사용자가 명시적으로 계정을 끝낼 때(로그아웃·탈퇴 신청·즉시 탈퇴). 세션 정리에 더해
-     * 이 기기의 알람 예약을 내리고 소유자를 새긴다.
+     * 계정을 끝낼 때(데이터 삭제 신청·탈퇴 유예 계정 떠나기 — 서버가 `created: true` 로 진짜 탈퇴임을 확인한 뒤). 세션 정리에
+     * 더해 이 기기의 알람 예약을 내리고 로컬 알람까지 지운다. 설치 식별자는 남는다 — 다음 세션은 [leaveAccountAndStartFresh] 가
+     * 같은 식별자로 받는다(서버가 새 계정을 준다). 로그아웃은 없다(2026-12-30).
      *
      * 알람 분리가 필요한 이유: 세션이 끊기면 observeAlarms 의 소유자 필터가 그 계정 알람을
      * 목록에서 감추는데, OS 예약은 그대로 남아 AlarmReceiver 가 Room 에서 바로 읽어 울린다.
@@ -365,8 +325,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 repository.detachAlarmsOnSignOut(signedOutUserId) {
                     authSessionStore.clear()
+                    // 설치 식별자는 지킨다 — 서버가 탈퇴 신청 때 그 계정의 설치 행을 뗐으므로 같은 식별자로 새 계정을 받는다
+                    // (`leaveAccountAndStartFresh`). `clear()` 가 식별자를 보존한다.
                 }
             }.onFailure { error -> Log.w(TAG, "Failed to detach device alarms on session clear", error) }
+            // **로컬 알람도 지운다** — 데이터 삭제는 이 기기에서도 처음부터다. 떼어내기가 예약을 내리고 행을 껐으니 지우기는
+            // 남은 행·오디오 정리다. 실패해도(디스크 오류) 행은 꺼져 있고 앞 계정 것이라 새 계정 목록에 보이지 않는다.
+            runCatching { repository.deleteAllAlarmsOnAccountReset() }
+                .onFailure { error -> Log.w(TAG, "Failed to delete local alarms on account reset", error) }
             // 기본 목소리 취향(마지막 쓴 목소리·'나중에 받기' 선택)은 계정을 명시적으로 끝낼 때만
             // 지운다. 자동 401 은 같은 사람이 다시 로그인하는 경우가 대부분이라, 거기서 지우면
             // 편집기가 쓰던 목소리를 잊고 기본 목소리 다운로드 안내를 다시 밟게 한다.
@@ -403,7 +369,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * 세션만 정리한다(알람 예약·기기 취향은 그대로). 자동 401 처럼 사용자의 의도가 아닌
      * 종료에 쓴다 — 여기서 지우는 것은 '이 계정으로서의 세션 상태'까지다.
      */
-    private fun clearSessionKeepingAlarms() {
+    internal fun clearSessionKeepingAlarms() {
         // ⚠ **떠 있는 매니페스트 조회의 표는 여기서도 죽인다**(Codex #703 P1). 파일은 일부러
         // 남기지만(위 주석 — 같은 사람 재로그인 시 오프라인 사용), 세션이 끝난 뒤 도착한
         // 앞 계정의 응답이 그 파일을 **다시 공개하는 것**은 막아야 한다. WorkManager 요청은
@@ -483,66 +449,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var authBusy by mutableStateOf(false)
         internal set
 
-    /** 실패한 목소리 클립 생성을 다시 큐에 올리는 중 — 준비 화면의 '다시 시도하기' 가 잠기고 스피너를 돌린다. */
-    var clipRetryBusy by mutableStateOf(false)
-        internal set
-
-    var registerEmailVerificationSentTo by mutableStateOf<String?>(null)
-        internal set
-
-    var registerEmailVerified by mutableStateOf<String?>(null)
-        internal set
-
-    // 비밀번호 재설정 코드를 보낸 이메일. 입력 이메일과 같으면 코드+새 비밀번호 입력을 노출한다.
-    var passwordResetCodeSentTo by mutableStateOf<String?>(null)
-        internal set
-
-    // 재설정 코드를 확인한 이메일. 입력 이메일과 같으면 새 비밀번호 단계를 노출한다(가입의 [registerEmailVerified] 와 같다).
-    var passwordResetVerified by mutableStateOf<String?>(null)
+    /**
+     * 설치 식별자로 세션을 받는 중인가(`ensureInstallSession`). 세션이 없는 동안(처음 실행) 시작 화면이 스피너를 돌린다.
+     */
+    var installSessionBusy by mutableStateOf(false)
         internal set
 
     /**
-     * **인증 코드 칸을 비우라는 신호** — 값이 바뀔 때마다 가입·비밀번호 재설정 화면이 코드 칸을 비운다
-     * (`AuthScreen`·`PasswordResetScreen` 의 `codeFieldClearTick`). 규칙은 스펙 session-and-auth
-     * 「거절된 숫자를 칸에 남기지 않는다」.
-     *
-     * 올리는 때는 둘이다: 서버가 **코드를 거절했을 때**(`isEmailCodeRefusal` — 틀림·만료·시도 상한)와
-     * **다시 받기가 성공했을 때**. 칸이 비면 확인 버튼이 눌리지 않아 방금 거절된 숫자를 그대로 다시
-     * 보낼 수 없고(2026-10-09 prod — 같은 여섯 자리를 3초에 다섯 번 보내 시도 상한을 태웠다), 꽉 찬
-     * 칸에 새 코드가 한 글자도 안 들어가는 일도 없다.
-     *
-     * ⚠ **오류 문장([registerError])에 얹지 말 것.** 그 상태는 쓰는 곳이 여럿이라(요청·확인·가입·
-     * 화면 전환) 함께 지워지지 않고, 화면이 번역된 문장을 비교해 갈래를 가르게 된다. 판정은 코드로
-     * 하고, 화면에는 이 신호 하나만 준다. iOS `AuthViewModel.emailCodeFieldClearTick` 과 짝이다.
+     * 세션이 없는데 설치 식별자로 받지 못했다(오프라인·서버 오류). 시작 화면이 이유와 '다시 시도' 를 그린다 — 막다른 화면이
+     * 되지 않게. 다음 시도가 시작되면 내린다.
      */
-    var emailCodeFieldClearTick by mutableIntStateOf(0)
+    var installSessionFailed by mutableStateOf(false)
         internal set
 
-    // 가입 시도 이메일이 이미 가입돼 있을 때(AUTH_EMAIL_TAKEN) 로그인 화면으로 전환하라는 신호.
-    var authRedirectToLogin by mutableStateOf(false)
+    /** [installSessionFailed] 일 때 시작 화면이 그릴 이유(코드 표 문구 또는 폴백). */
+    var installSessionErrorText by mutableStateOf<String?>(null)
         internal set
 
-    // 이메일 로그인 실패 안내 — 전역 스낵바 대신 로그인 화면 안 인라인으로 보여준다.
-    // (스낵바는 하단이라 로그인 직후 열려 있는 키보드에 가려 아무 피드백도 없는 것처럼 보인다.)
-    var loginError by mutableStateOf<String?>(null)
-        internal set
+    /** 지금 도는 설치 세션 받기(한 번에 하나 — `ensureInstallSession`). 401 되찾기는 이게 끝나기를 기다린 뒤 판단한다. */
+    internal var installSessionJob: kotlinx.coroutines.Job? = null
 
-    // 그 실패의 **에러 코드**. 화면이 갈래를 가를 때(이메일 형식이냐 자격증명이냐) 쓰는 값이다.
-    //
-    // ⚠ **문구로 가르지 말 것.** 예전에는 화면이 `loginError` 를 번역된 문자열과 비교했다 —
-    // 문구를 한 글자 고치거나 다른 코드가 같은 문구 자원을 가리키게 되면 **아무 경고 없이**
-    // 갈래가 어긋난다. 판정은 `ui/auth/AuthEmail.kt` 의 `isEmailFormatErrorCode` 하나다.
-    // iOS 도 같은 방식이다(`AuthViewModel.loginErrorCode`).
-    var loginErrorCode by mutableStateOf<String?>(null)
-        internal set
-
-    // 회원가입 흐름(인증 요청·코드 확인·가입) 실패 안내 — 같은 이유로 회원가입 화면 인라인.
-    var registerError by mutableStateOf<String?>(null)
-        internal set
-
-    // 회원가입 → 로그인 자동 전환(AUTH_EMAIL_TAKEN) 때 로그인 화면에 남기는 이유 안내.
-    // 전환 '후' 화면에 보여야 하므로 화면 전환 시 정리되는 loginError/registerError 와 분리한다.
-    var authNotice by mutableStateOf<String?>(null)
+    /** 실패한 목소리 클립 생성을 다시 큐에 올리는 중 — 준비 화면의 '다시 시도하기' 가 잠기고 스피너를 돌린다. */
+    var clipRetryBusy by mutableStateOf(false)
         internal set
 
     /**
@@ -1491,8 +1419,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         billingPlayManageUrl = null
         billingAppStoreCancelNoticeOpen = false
         billingCrossStoreBlockOpen = false
-        registerEmailVerificationSentTo = null
-        registerEmailVerified = null
         // 세션이 비워지는 모든 경로(로그아웃/만료/탈퇴)에서 동의 게이트 상태도 함께 초기화한다.
         // 특히 consentChecked 가 옛 세션의 true 로 남으면, 다음 로그인에서 동의 확인 전에
         // 온보딩·홈·하단바가 먼저 뜰 수 있어 반드시 false 로 되돌린다.
@@ -1542,10 +1468,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 
     fun requestDeleteAccount() {
-        if (authSession == null) {
-            message = str(R.string.r3misc_login_required_generic)
-            return
-        }
+        if (authSession == null) return
         deleteAccountConfirmOpen = true
     }
 
@@ -1560,6 +1483,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             authSessionStore.observeSession().collect(::absorbStoredSession)
         }
+        // **설치 식별자로 세션을 받는다**(처음 실행 · 옛 로그인 세션 바꾸기). 이미 붙은 세션이면 아무것도 하지 않는다
+        // (`ui/main/InstallSession.kt`). 진입마다 다시 보는 것은 아래 `appEntries` 수집기다.
+        ensureInstallSession()
         RemoteAlarmSyncScheduler.ensurePeriodic(application)
         // ⚠ **여기서 즉시 계정 확인(`RemoteAlarmSyncScheduler.runOnce`)을 걸지 않는다**(효율 감사).
         //   뷰모델은 `MainActivity.onCreate` 에서 만들어지고, 곧이어 오는 프로세스 `ON_START`
@@ -1630,6 +1556,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             var firstEntryRefresh = true
             AppSignals.appEntries.collect { entry ->
                 if (entry <= 0L) return@collect
+                // 세션이 없거나 아직 이 설치에 붙지 않았으면(앞선 시도가 오프라인이었다) 다시 받는다 — 붙어 있으면 아무 일도 없다.
+                ensureInstallSession()
                 refreshAppSession(rollToken = firstEntryRefresh)
                 firstEntryRefresh = false
             }

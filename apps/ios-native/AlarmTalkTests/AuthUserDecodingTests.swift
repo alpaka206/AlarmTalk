@@ -82,4 +82,32 @@ final class AuthUserDecodingTests: XCTestCase {
         XCTAssertNil(settings.fortune.birthDate)
         XCTAssertEqual(settings.fortune.birthTime, "09:30")
     }
+
+    /// 익명 계정(로그인 없음, 2026-12-30) — 서버는 이메일을 빈 문자열(옛 앱 호환)이나 null 로 준다. 둘 다 읽혀야 첫 실행이 막히지 않는다.
+    func test_installResponseDecodesAnonymousUserWithBlankOrNullEmail() throws {
+        for email in ["\"\"", "null"] {
+            let json = """
+            { "token": "t1", "user": { "id": "anon-1", "email": \(email), "plan": "free" }, "created": true }
+            """.data(using: .utf8)!
+            let response = try decoder().decode(InstallSessionResponse.self, from: json)
+            XCTAssertEqual(response.session.token, "t1")
+            XCTAssertEqual(response.user.id, "anon-1")
+            XCTAssertEqual(response.created, true)
+        }
+    }
+
+    /// 구매 복원의 계정 이동 — `account_moved` 와 토큰·사용자가 함께 와야만 세션을 준다.
+    func test_confirmResponseExposesMovedSessionOnlyWhenComplete() throws {
+        let moved = """
+        { "success": true, "account_moved": true, "token": "owner-token", "user": { "id": "owner", "email": "", "plan": "plus" } }
+        """.data(using: .utf8)!
+        let response = try decoder().decode(ConfirmAppleSubscriptionResponse.self, from: moved)
+        XCTAssertEqual(response.movedSession?.token, "owner-token")
+        XCTAssertEqual(response.movedSession?.user.id, "owner")
+
+        let plain = """
+        { "success": true, "token": "owner-token", "user": { "id": "owner", "plan": "plus" } }
+        """.data(using: .utf8)!
+        XCTAssertNil(try decoder().decode(ConfirmAppleSubscriptionResponse.self, from: plain).movedSession)
+    }
 }

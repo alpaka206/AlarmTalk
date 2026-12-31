@@ -78,9 +78,8 @@ export const EmailVerificationCodeSchema = z
  * (`test/schemas.test.ts` 가 로컬·도메인·TLD 조각을 곱한 표로 대조해 고정한다),
  * 이스케이프만 Java/ICU 에서도 같은 뜻이 되도록 `\-` → 클래스 맨 끝 `-` 로 바꿔 적었다.
  *
- * 앱의 짝(**같은 문자열**):
- *  - 안드로이드 `ui/auth/AuthEmail.kt` 의 `AuthEmailPattern`
- *  - iOS `AuthEmailFormat.swift` 의 `AuthEmailFormat.pattern`
+ * 앱의 짝은 2026-12-30 로그인과 함께 두 앱에서 지웠다(`docs/spec/session-and-auth.md` 「로그인 없음」). 서버는 옛 앱(1.4.x)의
+ * 이메일 가입·로그인을 위해 남겨 두고, 옛 로그인 라우트를 지우는 3단계에서 함께 지운다.
  */
 export const EMAIL_PATTERN =
   "^(?:[A-Za-z0-9_'+-]+\\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\\.)+[A-Za-z]{2,}$";
@@ -90,7 +89,6 @@ const EMAIL_RE = new RegExp(EMAIL_PATTERN);
 /**
  * 형식을 보기 **전에** 거치는 정규화. 자동완성·복사붙여넣기가 붙이는 앞뒤 공백과
  * 대문자를 여기서 걷어낸다 — 순서가 뒤집히면 공백 하나에 400 이 난다.
- * 앱의 짝: 안드로이드 `normalizeAuthEmail`, iOS `AuthEmailFormat.normalize`.
  */
 export function normalizeEmail(raw: string): string {
   return raw.trim().toLowerCase();
@@ -217,3 +215,70 @@ export const AppleLoginRequestSchema = z.object({
 export const KakaoLoginRequestSchema = z.object({
   access_token: z.string().min(1).max(4096),
 });
+
+// ── 설치 식별자 계정(2026-12-30, 1.5 — `docs/spec/session-and-auth.md` 「로그인 없음 — 설치 식별자로 계정을 만든다」) ──
+//
+// 앱이 처음 열릴 때 한 번 만드는 무작위 UUID(v4)가 계정의 열쇠다. 기기 ID 를 쓰지 않는다. 서버는 이 값의 SHA-256 만
+// 저장한다 — 원문은 비밀번호처럼 다룬다(로그에 남기지 않는다).
+
+/** 설치 식별자를 받는 플랫폼. `app_installs.platform` 의 CHECK 와 같은 목록이다(마이그레이션 #164). */
+export const INSTALL_PLATFORMS = ['android', 'ios'] as const;
+export const InstallPlatformSchema = z.enum(INSTALL_PLATFORMS);
+export type InstallPlatform = z.infer<typeof InstallPlatformSchema>;
+
+/**
+ * 설치 식별자 — UUID 형식만 받는다(어긋나면 400 `INSTALL_ID_INVALID`). 대소문자는 가리지 않는다 — iOS 의
+ * `UUID().uuidString` 은 대문자다. 서버는 소문자로 바꾼 뒤 해시한다(같은 설치가 두 해시로 갈라지지 않게).
+ */
+export const InstallIdSchema = z.uuid();
+
+/** `POST /auth/install`(익명 계정을 찾거나 만든다)·`POST /auth/install/adopt`(옛 로그인 계정을 바꾼다)의 바디. */
+export const InstallSessionRequestSchema = z.object({
+  install_id: InstallIdSchema,
+  platform: InstallPlatformSchema,
+});
+export type InstallSessionRequest = z.infer<typeof InstallSessionRequestSchema>;
+export const InstallAdoptRequestSchema = InstallSessionRequestSchema;
+export type InstallAdoptRequest = InstallSessionRequest;
+
+/**
+ * 인증 응답의 `user`. `email` 은 익명 계정(자리표시 주소 `<id>@anonymous.invalid`)이면 **null** 이다 — 자리표시 값은
+ * 응답·JWT 어디에도 싣지 않는다. 옛 로그인 계정(아직 바꾸지 않은)은 저장된 주소 그대로다.
+ */
+export const AuthUserResponseSchema = z.object({
+  id: z.string(),
+  email: z.string().nullable(),
+  plan: z.string(),
+  dynamic_prompt_settings: z.unknown(),
+});
+export type AuthUserResponse = z.infer<typeof AuthUserResponseSchema>;
+
+/** `POST /auth/install` 의 응답. `created` 는 이번 호출이 새 익명 계정을 만들었는가다(약관 동의부터 받아야 하는 계정). */
+export const InstallSessionResponseSchema = z.object({
+  token: z.string(),
+  user: AuthUserResponseSchema,
+  created: z.boolean(),
+});
+export type InstallSessionResponse = z.infer<typeof InstallSessionResponseSchema>;
+
+/** `POST /auth/install/adopt` 의 응답 — 바꾼 계정의 토큰(세대는 그대로)과 `user`. */
+export const InstallAdoptResponseSchema = z.object({
+  token: z.string(),
+  user: AuthUserResponseSchema,
+});
+export type InstallAdoptResponse = z.infer<typeof InstallAdoptResponseSchema>;
+
+/**
+ * 결제 확정(`/billing/apple/confirm`·`/billing/google/confirm`)의 선택 칸 — 사용자가 **'구매 복원' 을 눌렀을 때만**
+ * `true` 를 싣는다. 결제의 주인이 다른 살아 있는 계정이면 403 대신 이 설치를 그 계정으로 옮긴다. 앱 시작의 자동 결제
+ * 대조는 싣지 않는다(모르는 사이 계정이 바뀌면 안 된다). 없거나 false 면 예전 그대로다.
+ */
+export const AllowAccountMoveSchema = z.boolean().optional();
+
+/** 계정을 옮긴 결제 확정 응답에 **더해지는** 칸 — 앱은 `token` 으로 세션을 갈아 끼우고 화면을 다시 불러온다. */
+export const StoreConfirmAccountMovedSchema = z.object({
+  token: z.string(),
+  user: AuthUserResponseSchema,
+  account_moved: z.literal(true),
+});
+export type StoreConfirmAccountMoved = z.infer<typeof StoreConfirmAccountMovedSchema>;

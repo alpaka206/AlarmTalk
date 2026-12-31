@@ -222,17 +222,13 @@ internal suspend fun leaveAccountAfterPendingDeletion(
                     //   다시 로그인했으면 그 새 세션의 알람을 끄지 않는다.
                     proceedInsideLock = { workerMayEndSession(usedToken, sessionStore.read()?.token) },
                     clearSessionInsideLock = {
+                        // 설치 식별자는 지킨다 — 다음 실행이 같은 식별자로 `POST /auth/install` 을 불러, 진짜 탈퇴였으면 새 계정을
+                        // 받는다(서버가 설치 행을 뗐다 — `docs/spec/session-and-auth.md` 「세션을 잃었을 때 · 데이터 삭제」).
                         sessionStore.clear()
                         left = true
                     },
                 )
         }.onFailure { error -> AlarmTalkLog.reportError("Leaving account from $workerName failed", error) }
-        if (left && userId.isNotBlank()) {
-            runCatching { com.alarmtalk.app.data.DefaultVoicePreferenceStore(context).clear(userId) }
-            runCatching { com.alarmtalk.app.data.DynamicPromptPreferenceStore(context).clearLastSelections(userId) }
-            runCatching { com.alarmtalk.app.data.FormerReceivedAlarmStore(context).clear(userId) }
-            runCatching { StockClipManifestStore.clearAndInvalidate(context) }
-        }
     } finally {
         sessionStore.endSignOut()
     }

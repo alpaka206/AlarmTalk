@@ -2146,7 +2146,7 @@ struct AlarmEditorSheet: View {
     }
 
     /// 음성 기능 접근 등급 (Android `AlarmEditorScreen.kt:133-135` 미러).
-    /// - loggedOut: 로그아웃. 음성 모드 자체가 잠긴다 (alarm_only 강제).
+    /// - loggedOut: 세션이 없다(받는 중). 음성 모드 자체가 잠긴다 (alarm_only 강제).
     /// - free: 로그인했으나 유료 음성 권한 없음. 음성은 쓰되 시스템 보이스 +
     ///   랜덤 preset 으로만 제한된다.
     /// - paid: personal 이상. 모든 음성 기능 사용 가능.
@@ -2492,7 +2492,8 @@ struct AlarmEditorSheet: View {
         let message: String
         switch planAccess {
         case .loggedOut:
-            message = String(localized: "음성 알람은 로그인 후 사용할 수 있어요.")
+            // 로그인은 없다(2026-12-30) — 세션이 없는 것은 세션을 받는 중(첫 실행·되찾기)뿐이라 잠시 뒤 다시 하면 된다.
+            message = String(localized: "계정을 준비하고 있어요. 잠시 후 다시 시도해 주세요.")
         case .free:
             // 유료 게이트 설명은 `PaidGateCopy` 한 곳에서만 정한다(안드 `plan_gate_paid_message`).
             message = PaidGateCopy.message
@@ -2502,14 +2503,14 @@ struct AlarmEditorSheet: View {
         }
         let title: String
         switch planAccess {
-        case .loggedOut: title = String(localized: "로그인이 필요해요")
+        case .loggedOut: title = String(localized: "잠시만 기다려 주세요")
         case .free: title = String(localized: "유료 이용권이 필요해요")
         case .paid: title = String(localized: "기본 목소리로는 직접 입력을 쓸 수 없어요")
         }
         voiceGateAlert = VoiceGateAlertContent(
             title: title,
             message: message,
-            offersPlanActions: planAccess != .paid,
+            offersPlanActions: planAccess == .free,
             offersVoiceRegistration: planAccess == .paid
         )
     }

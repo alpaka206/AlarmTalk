@@ -107,7 +107,7 @@ RingingActivity
 | Cloudflare R2 | 오브젝트 스토어(voice / TTS) | Workers 바인딩 `VOICE_BUCKET` |
 | ElevenLabs | 보이스 클론 + TTS | HTTPS REST |
 | Firebase FCM (HTTP v1) | 계정 상태 신호 푸시(플랜 변경·결제 보류·목소리 접근 회수·탈퇴 신청 등) | HTTPS REST, 서비스 계정 OAuth |
-| Resend | 이메일 인증 코드 발송 | HTTPS REST |
+| Resend | 이메일 인증 코드 발송(옛 앱 전용) | HTTPS REST |
 | Google JWKS | ID 토큰 검증 | HTTPS |
 | Sentry | 에러 수집 | toucan-js(서버) + Android SDK(DSN 있을 때만) |
 
@@ -115,7 +115,7 @@ RingingActivity
 
 | 장애 | 알람 울림 영향 | 그 외 영향 |
 |---|---|---|
-| Workers 다운 | 없음 | 로그인·이용권 확인·TTS 생성 중단 |
+| Workers 다운 | 없음 | 첫 실행(세션 받기)·이용권 확인·TTS 생성 중단 |
 | Turso 다운 | 없음 | API 500 |
 | R2 다운 | 없음(대부분 로컬 캐시 히트) | 캐시 미스 시 TTS 생성 실패 |
 | 보이스 프로바이더 다운 | 없음 | 신규 TTS 생성 실패 |
@@ -163,7 +163,7 @@ curl -X POST "https://<host>/api/init-db?fromId=1&toId=10" -H "x-init-db-secret:
 
 | 프리픽스 | 책임 |
 |---|---|
-| `/auth` | 가입 / 로그인 / me / 이메일 인증 코드 |
+| `/auth` | 설치 식별자 세션(`/auth/install`·`/auth/install/adopt`) / me / 로그아웃. 옛 앱(1.4.x)의 가입·로그인·이메일 인증 코드는 1.5 로그인 없애기 2단계에서 지운다 |
 | `/user` | 프로필, 플랜, 검색, 계정 삭제 |
 | `/voice` | 보이스 프로필·초안·클론, 사전렌더 |
 | `/tts` | TTS 생성 |
@@ -174,7 +174,7 @@ curl -X POST "https://<host>/api/init-db?fromId=1&toId=10" -H "x-init-db-secret:
 | `/events` | 사용 기록 배치 수신(기기 UUID 가 PK 라 재전송이 멱등) — `docs/spec/usage-events.md` |
 | `/ad-rewards` | 보상형 광고 시청 세션(승인·시작·끝) — `docs/spec/ad-rewards.md` |
 | `/ads` | AdMob 서버 확인(SSV) 콜백(유저 인증 없음, 서명 확인) |
-| `/kakao` | 카카오 연결 해제 웹훅(유저 인증 없음) |
+| `/kakao` | 카카오 연결 해제 웹훅(유저 인증 없음) — 옛 카카오 계정용, 3단계에서 지운다 |
 | `/holiday` | 공휴일 조회(인증 없음, 공개 캐시) |
 | `/app/version` | 강제·권장 업데이트 기준(인증 없음) |
 | `/admin` | 관리 콘솔 — `/api` 가 아니라 `/admin` 에 마운트, `ADMIN_SECRET` 으로 보호 — `docs/spec/admin-console.md` |

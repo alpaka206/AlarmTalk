@@ -24,6 +24,12 @@ export interface FcmMessage {
   title: string;
   body: string;
   data?: Record<string, string>;
+  /**
+   * 안드로이드 전달 우선순위. 기본은 HIGH(곧바로 깨워야 하는 신호). 알림도 작업도 만들지 않는 신호(앱을 지운 계정 확인 —
+   * `lib/abandoned-accounts.ts`)는 NORMAL 로 보낸다 — FCM 은 알림을 띄우지 않는 높은 우선순위 메시지가 잦은 앱의 우선순위를
+   * 낮출 수 있다.
+   */
+  priority?: 'HIGH' | 'NORMAL';
 }
 
 interface FcmSendResult {
@@ -47,7 +53,7 @@ function buildFcmMessage(msg: FcmMessage): Record<string, unknown> {
     token: msg.token,
     data: msg.data ?? {},
     android: {
-      priority: 'HIGH',
+      priority: msg.priority ?? 'HIGH',
       ...(hasNotification ? { notification: { channel_id: msg.data?.channelId ?? 'alarms' } } : {}),
     },
   };

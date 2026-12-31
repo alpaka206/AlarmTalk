@@ -193,6 +193,8 @@ export const ERROR_CODES = [
   'AUTH_EMPTY_TOKEN',
   'AUTH_GOOGLE_CONFIG_MISSING',
   'AUTH_GOOGLE_FAILED',
+  /** 설치 식별자 계정을 찾거나 만들거나(`POST /auth/install`) 옛 계정을 바꾸다(`/auth/install/adopt`) 서버가 실패했다 — 다시 시도한다. */
+  'AUTH_INSTALL_FAILED',
   'AUTH_INVALID_CREDENTIALS',
   'AUTH_INVALID_ISSUER',
   'AUTH_INVALID_JSON',
@@ -210,6 +212,10 @@ export const ERROR_CODES = [
   'AUTH_USER_NOT_FOUND',
   'AUTH_VALIDATION_FAILED',
   'AUTH_VERIFICATION_FAILED',
+  /** 옛 로그인 계정에 붙이려는 설치 식별자가 이미 **다른 살아 있는 계정**에 붙어 있다(`POST /auth/install/adopt`, 409). */
+  'INSTALL_ALREADY_LINKED',
+  /** 설치 식별자가 UUID 형식이 아니다(`POST /auth/install`·`/auth/install/adopt`, 400). */
+  'INSTALL_ID_INVALID',
   'TOKEN_REVOKED',
   // 구글 결제 (billing-google.ts)
   'GOOGLE_BILLING_UNCONFIGURED',

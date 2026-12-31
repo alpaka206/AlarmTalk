@@ -3957,6 +3957,32 @@ export const migrations: Migration[] = [
     name: 'drop-voice-profiles-perso-voice-id',
     statements: [`ALTER TABLE voice_profiles DROP COLUMN perso_voice_id`],
   },
+  {
+    // 설치 식별자 계정(2026-12-30 오너, 1.5 — `docs/spec/session-and-auth.md` 「로그인 없음 — 설치 식별자로 계정을 만든다」).
+    // 앱이 처음 열릴 때 만드는 무작위 UUID 의 **SHA-256(hex)** 한 줄이 계정 하나를 가리킨다 — 원문은 저장하지 않는다.
+    // 한 계정에 설치가 여럿 붙을 수 있다(옛 로그인 계정을 여러 기기에서 바꾼 경우·구매 복원으로 옮긴 경우). 사람 행의 FK
+    // 자식이라 탈퇴 신청(`requestAccountDeletion`)과 파기(`purgeUserAccount`)가 사람 행보다 먼저 지운다.
+    id: 164,
+    name: 'app-installs',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS app_installs (
+        install_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        platform TEXT NOT NULL CHECK (platform IN ('android', 'ios')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        last_seen_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_app_installs_user_id ON app_installs(user_id)`,
+    ],
+  },
+  {
+    // 앱을 지운 사람의 계정 정리(`lib/abandoned-accounts.ts`, 2026-12-30 오너). 오래 연결이 없는 무료 계정의 기기에 보이지
+    // 않는 확인 신호를 보낸 시각이다 — 같은 기기에 7일에 한 번만 보내려고. 이 칸을 읽는 것은 cron 하나뿐이라 배포 직후
+    // 칸이 없으면 그 틱만 실패하고(기록만 남는다) 다음 틱이 다시 한다.
+    id: 165,
+    name: 'push-tokens-probed-at',
+    statements: [`ALTER TABLE push_tokens ADD COLUMN probed_at TEXT`],
+  },
 ];
 // Errors that mean the statement was already applied — safe to ignore so
 // we can recover databases whose `_migrations` ledger is out of sync with

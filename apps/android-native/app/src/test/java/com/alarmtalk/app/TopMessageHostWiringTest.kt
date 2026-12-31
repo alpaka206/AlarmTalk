@@ -13,17 +13,18 @@ import org.junit.Test
  */
 class TopMessageHostWiringTest {
     @Test
-    fun `로그인 전과 뒤 화면이 같은 위쪽 안내 자리를 쓴다`() {
+    fun `세션 전과 뒤 화면이 같은 위쪽 안내 자리를 쓴다`() {
         val app = withoutLineComments(readSource("ui/app/AlarmTalkApp.kt"))
         assertEquals(
-            "로그인 전 갈래와 로그인 뒤 본문이 각각 위쪽 안내 자리를 그려야 한다.",
+            "세션 전(시작 화면) 갈래와 세션 뒤 본문이 각각 위쪽 안내 자리를 그려야 한다.",
             2,
             Regex("""TopMessageHost\(hostState = snackbarHostState""").findAll(app).count(),
         )
-        // 로그인 전 갈래 = 인증 화면 라우팅(`when (val route = authRoute)`)을 품은 블록 — 그다음 `return@Scaffold` 까지.
-        val routing = app.indexOf("when (val route = authRoute)")
-        assertTrue("인증 화면 라우팅을 못 찾았다.", routing >= 0)
-        val authBranch = app.substring(app.lastIndexOf("if (authSession == null) {", routing), app.indexOf("return@Scaffold", routing))
-        assertTrue("로그인 전 갈래에 위쪽 안내 자리가 없다.", authBranch.contains("TopMessageHost(hostState = snackbarHostState"))
+        // 세션 전 갈래 = 시작 화면(`InstallSessionStartScreen`)을 품은 블록 — 그다음 `return@Scaffold` 까지. 로그인 화면은
+        // 2026-12-30 에 없앴다 — 데이터 삭제 뒤의 '삭제했어요' 가 이 화면 위에 뜬다.
+        val start = app.indexOf("InstallSessionStartScreen(")
+        assertTrue("시작 화면을 못 찾았다.", start >= 0)
+        val branch = app.substring(app.lastIndexOf("if (authSession == null) {", start), app.indexOf("return@Scaffold", start))
+        assertTrue("세션 전 갈래에 위쪽 안내 자리가 없다.", branch.contains("TopMessageHost(hostState = snackbarHostState"))
     }
 }

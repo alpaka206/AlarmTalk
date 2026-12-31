@@ -176,10 +176,8 @@ internal fun MenuTabPanel(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        // 닉네임은 없앴다(2026-10-29) — 로그인한 계정의 이메일을 보인다. iOS 더보기 머리도 같다.
-                        // 이메일이 없는 계정은 '내 계정' 이다(2026-11-22 두 앱 통일 — iOS `MenuView` 의 `displayName`).
-                        text = authSession?.user?.email?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.menu_profile_my_account),
+                        // 언제나 '내 계정' 이다 — 로그인이 없어 보일 이메일이 없다(2026-12-30). 닉네임은 2026-10-29 에 없앴다.
+                        text = stringResource(R.string.menu_profile_my_account),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,

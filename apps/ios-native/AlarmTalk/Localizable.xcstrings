@@ -509,23 +509,6 @@
         }
       }
     },
-    "8자 이상" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "8+ characters"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "8文字以上"
-          }
-        }
-      }
-    },
     "12초 이상 2분 이하 구간을 선택해 주세요." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -594,110 +577,8 @@
         }
       }
     },
-    "30일 뒤에 계정과 모든 데이터가 영구 삭제돼요. 그 전에 다시 로그인하면 탈퇴를 취소할 수 있어요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your account and all data will be permanently deleted in 30 days. Log in again before then to cancel the deletion."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "30日後にアカウントとすべてのデータが完全に削除されます。それまでに再度ログインすると退会を取り消せます。"
-          }
-        }
-      }
-    },
     "AlarmTalk" : {
       "shouldTranslate" : false
-    },
-    "Apple ID 로그인이 더 이상 유효하지 않아요. 다시 로그인해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Apple ID sign-in is no longer valid. Please sign in again."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple IDのログインが無効になりました。もう一度ログインしてください。"
-          }
-        }
-      }
-    },
-    "Apple ID 로그인이 해제되었어요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Apple ID sign-in has been removed."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple IDのログインが解除されました。"
-          }
-        }
-      }
-    },
-    "Apple identity token을 받지 못했어요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't get your Apple identity token."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appleのアイデンティティトークンを取得できませんでした。"
-          }
-        }
-      }
-    },
-    "Apple 로그인 정보를 확인하지 못했어요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't verify your Apple sign-in info."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appleログイン情報を確認できませんでした。"
-          }
-        }
-      }
-    },
-    "Apple 로그인에 실패했어요. 다시 시도해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple sign-in failed. Please try again."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appleログインに失敗しました。もう一度お試しください。"
-          }
-        }
-      }
     },
     "English" : {
       "shouldTranslate" : false
@@ -1970,125 +1851,6 @@
         }
       }
     },
-    "로그아웃할까요?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Log out?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログアウトしますか？"
-          }
-        }
-      }
-    },
-    "로그인" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Log in"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログイン"
-          }
-        }
-      }
-    },
-    "로그인에 실패했어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't log you in."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログインに失敗しました。"
-          }
-        }
-      }
-    },
-    "로그인이 필요해요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in required"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログインが必要です"
-          }
-        }
-      }
-    },
-    "로그인이 필요해요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign-in required."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログインが必要です。"
-          }
-        }
-      }
-    },
-    "로그인/회원가입" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Log in or sign up"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログイン・会員登録"
-          }
-        }
-      }
-    },
-    "이메일로 계속하기" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue with email"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メールで続ける"
-          }
-        }
-      }
-    },
     "수신 설정 변경에 실패했어요. 다시 시도해 주세요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2174,23 +1936,6 @@
         }
       }
     },
-    "메일로 받은 6자리 코드를 입력해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter the 6-digit code from your email."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メールに届いた6桁のコードを入力してください。"
-          }
-        }
-      }
-    },
     "아직 고르지 않았어요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2204,23 +1949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "まだ選んでいません"
-          }
-        }
-      }
-    },
-    "모든 항목을 입력해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Please fill in all fields."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "すべての項目を入力してください。"
           }
         }
       }
@@ -2667,23 +2395,6 @@
         }
       }
     },
-    "다음 목소리" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Next voice"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "次の声"
-          }
-        }
-      }
-    },
     "이전 목소리" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2888,23 +2599,6 @@
         }
       }
     },
-    "비밀번호 변경" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reset password"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パスワードを変更"
-          }
-        }
-      }
-    },
     "비밀번호 보기" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2922,23 +2616,6 @@
         }
       }
     },
-    "비밀번호 숨기기" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide password"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パスワードを隠す"
-          }
-        }
-      }
-    },
     "비밀번호 재설정" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2952,23 +2629,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "パスワード再設定"
-          }
-        }
-      }
-    },
-    "비밀번호 재설정에 실패했어요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't reset your password."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パスワードの再設定に失敗しました。"
           }
         }
       }
@@ -3007,57 +2667,6 @@
         }
       }
     },
-    "비밀번호 확인 일치" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passwords match"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パスワードが一致"
-          }
-        }
-      }
-    },
-    "비밀번호가 일치하지 않아요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passwords don't match."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パスワードが一致しません。"
-          }
-        }
-      }
-    },
-    "비밀번호를 변경했어요. 새 비밀번호로 로그인해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Password changed. Sign in with your new password."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パスワードを変更しました。新しいパスワードでログインしてください。"
-          }
-        }
-      }
-    },
     "사용할 목소리를 선택해 주세요." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3088,23 +2697,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "削除"
-          }
-        }
-      }
-    },
-    "새 비밀번호" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New password"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新しいパスワード"
           }
         }
       }
@@ -4072,23 +3664,6 @@
         }
       }
     },
-    "영문·숫자 포함" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letters and numbers"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "英字と数字を含む"
-          }
-        }
-      }
-    },
     "예: 엄마 목소리" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4309,23 +3884,6 @@
         }
       }
     },
-    "이 결제는 다른 계정에 이미 연결돼 있어요. 그 계정으로 로그인해 주세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This purchase is already linked to another account. Please sign in with that account"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この購入は既に別のアカウントに紐づいています。そのアカウントでログインしてください"
-          }
-        }
-      }
-    },
     "이 계정은 Google Play에서 결제 중이에요. Google Play 구독에서 먼저 해지한 뒤 다시 시도해 주세요." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4498,23 +4056,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "音声生体情報の処理同意"
-          }
-        }
-      }
-    },
-    "음성 알람은 로그인 후 사용할 수 있어요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voice alarms are available after you sign in."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音声アラームはログイン後にご利用いただけます。"
           }
         }
       }
@@ -4701,57 +4242,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名前を空にはできません。"
-          }
-        }
-      }
-    },
-    "이메일" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Email"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メールアドレス"
-          }
-        }
-      }
-    },
-    "이메일 인증이 완료됐어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your email has been verified."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メールアドレスの認証が完了しました。"
-          }
-        }
-      }
-    },
-    "이미 계정이 있나요?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Already have an account?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "すでにアカウントをお持ちですか？"
           }
         }
       }
@@ -4956,40 +4446,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "認証コード"
-          }
-        }
-      }
-    },
-    "인증 코드를 보내지 못했어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't send the verification code."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "認証コードを送れませんでした。"
-          }
-        }
-      }
-    },
-    "인증 코드를 보냈어요. 메일을 확인해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "We sent a code. Check your email."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "認証コードを送りました。メールをご確認ください。"
           }
         }
       }
@@ -5300,23 +4756,6 @@
         }
       }
     },
-    "정말 탈퇴할까요?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Are you sure you want to delete your account?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本当に退会しますか？"
-          }
-        }
-      }
-    },
     "정지" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5347,22 +4786,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "終了日に解約"
-          }
-        }
-      }
-    },
-    "좋아하는 %@로\n깨어나는 아침" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wake up to\na %@ you love"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大好きな%@で\n目覚める朝"
           }
         }
       }
@@ -6059,108 +5482,6 @@
         }
       }
     },
-    "환영해요! 계정이 만들어졌어요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Welcome! Your account has been created."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ようこそ！アカウントが作成されました。"
-          }
-        }
-      }
-    },
-    "회원 탈퇴" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete account"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "退会"
-          }
-        }
-      }
-    },
-    "회원 탈퇴 신청에 실패했어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't submit your account deletion request."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "退会の申請に失敗しました。"
-          }
-        }
-      }
-    },
-    "회원 탈퇴가 접수됐어요. 30일 안에 다시 로그인하면 취소할 수 있어요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your account deletion request has been received. You can cancel it by logging back in within 30 days."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "退会の申請を受け付けました。30日以内に再度ログインすると取り消せます。"
-          }
-        }
-      }
-    },
-    "회원가입" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign up"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "会員登録"
-          }
-        }
-      }
-    },
-    "회원가입에 실패했어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't complete sign-up."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "会員登録に失敗しました。"
-          }
-        }
-      }
-    },
     "日本語" : {
       "shouldTranslate" : false
     },
@@ -6177,23 +5498,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "登録できる声をすべて使いました。使わない声を削除してください。"
-          }
-        }
-      }
-    },
-    "로그인이 만료됐어요. 다시 로그인해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your session has expired. Please sign in again."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログインの有効期限が切れました。もう一度ログインしてください。"
           }
         }
       }
@@ -6415,40 +5719,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今月の直接入力の文の作成回数を使い切りました。来月にまた補充されます。"
-          }
-        }
-      }
-    },
-    "인증 코드가 만료됐어요. 다시 받아 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That verification code has expired. Please request a new one."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "認証コードの有効期限が切れました。もう一度受け取ってください。"
-          }
-        }
-      }
-    },
-    "인증 코드를 너무 많이 틀렸어요. 다시 받아 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Too many incorrect codes. Please request a new one."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "認証コードの入力を間違えすぎました。もう一度受け取ってください。"
           }
         }
       }
@@ -7533,28 +6803,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "[필수] 음성 생체정보 처리 동의"
-          }
-        }
-      }
-    },
-    "auth.landing.voiceKeyword" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "voice"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "声"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "목소리"
           }
         }
       }
@@ -9115,28 +8363,6 @@
         }
       }
     },
-    "이 결제는 다른 계정으로 구매한 거예요. 그 계정으로 로그인해 주세요." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This purchase was made with another account. Please sign in to that account."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この購入は別のアカウントで行われました。そのアカウントでログインしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 결제는 다른 계정으로 구매한 거예요. 그 계정으로 로그인해 주세요."
-          }
-        }
-      }
-    },
     "이 계정은 결제 처리에 필요한 정보가 없어 결제를 시작할 수 없어요. 고객센터로 문의해 주시면 계정을 옮겨 드릴게요." : {
       "localizations" : {
         "en" : {
@@ -9564,40 +8790,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存した声は削除して、この声で登録します。"
-          }
-        }
-      }
-    },
-    "탈퇴 신청 중인 계정이에요. 다시 로그인하면 탈퇴가 취소돼요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This account is scheduled for deletion. Sign in again to cancel the deletion."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "退会申請中のアカウントです。もう一度ログインすると退会が取り消されます。"
-          }
-        }
-      }
-    },
-    "탈퇴를 신청한 계정이라 이 기기에서도 로그아웃했어요. 다시 로그인하면 탈퇴가 취소돼요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This account is scheduled for deletion, so you have been signed out on this device too. Sign in again to cancel the deletion."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "退会申請中のアカウントのため、この端末でもログアウトしました。もう一度ログインすると退会が取り消されます。"
           }
         }
       }
@@ -10335,91 +9527,6 @@
         }
       }
     },
-    "이미 가입된 이메일이에요. 로그인해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This email is already registered. Please log in."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "既に登録済みのメールです。ログインしてください。"
-          }
-        }
-      }
-    },
-    "간편 로그인으로 가입된 이메일이에요. 카카오, Apple, Google 중 처음 가입한 방법으로 로그인해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This email is registered with a quick sign-in. Please sign in the way you first signed up: Kakao, Apple, or Google."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "簡単ログインで登録済みのメールです。カカオ、Apple、Googleのうち最初に登録した方法でログインしてください。"
-          }
-        }
-      }
-    },
-    "카카오 로그인" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Login with Kakao"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "カカオログイン"
-          }
-        }
-      }
-    },
-    "카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't complete your Kakao login. Please try again."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "カカオログインを完了できませんでした。もう一度お試しください。"
-          }
-        }
-      }
-    },
-    "인증 받기" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send code"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コード送信"
-          }
-        }
-      }
-    },
     "인증됨" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10433,29 +9540,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "認証済み"
-          }
-        }
-      }
-    },
-    "auth.email.resendShort" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resend"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再送信"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "다시 받기"
           }
         }
       }
@@ -11057,57 +10141,6 @@
         }
       }
     },
-    "이메일 주소 형식이 올바르지 않아요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That email address doesn't look right."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メールアドレスの形式が正しくありません。"
-          }
-        }
-      }
-    },
-    "이메일 또는 비밀번호가 맞지 않아요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Email or password doesn't match."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メールアドレスまたはパスワードが正しくありません。"
-          }
-        }
-      }
-    },
-    "인증 코드가 맞지 않아요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That verification code doesn't match."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "認証コードが一致しません。"
-          }
-        }
-      }
-    },
     "인증 코드를 보냈어요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11121,23 +10154,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "認証コードを送りました。"
-          }
-        }
-      }
-    },
-    "날씨부터 운세까지, 원하는 목소리로 일어나세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "From weather to fortunes, wake up to the voice you want."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "天気から運勢まで、好きな声で目覚めましょう。"
           }
         }
       }
@@ -11257,23 +10273,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "購入を確認しています…"
-          }
-        }
-      }
-    },
-    "로그인 후 사용할 수 있어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Please log in to use this."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログインするとご利用いただけます。"
           }
         }
       }
@@ -11431,19 +10430,19 @@
         }
       }
     },
-    "새 기능, 이벤트, 혜택 소식을 앱 푸시나 이메일로 보내드려요. 동의하지 않아도 가입과 이용에 아무 제한이 없고, 언제든 더보기에서 끌 수 있어요. 광고는 오전 8시~오후 9시에만 보내고, 직접 맞춘 알람은 광고가 아니라서 설정한 시각에 그대로 울려요." : {
+    "새 기능, 이벤트, 혜택 소식을 앱 푸시로 보내드려요. 동의하지 않아도 이용에 아무 제한이 없고, 언제든 더보기에서 끌 수 있어요. 광고는 오전 8시~오후 9시에만 보내고, 직접 맞춘 알람은 광고가 아니라서 설정한 시각에 그대로 울려요." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "News about new features, events, and offers, sent by push or email. Declining changes nothing about signing up or using the app, and you can turn it off any time from the More tab. Promotional messages are only sent between 8am and 9pm; alarms you set yourself are not promotions and ring exactly when you scheduled them."
+            "value" : "News about new features, events, and offers, sent by push notification. Declining changes nothing about using the app, and you can turn it off any time from the More tab. Promotional messages are only sent between 8am and 9pm; alarms you set yourself are not promotions and ring exactly when you scheduled them."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新機能、イベント、特典のお知らせをアプリ通知やメールでお送りします。同意しなくても登録・利用に制限はなく、いつでも「その他」からオフにできます。広告は午前8時から午後9時までのみ送信し、ご自身で設定したアラームは広告ではないため設定した時刻にそのまま鳴ります。"
+            "value" : "新機能、イベント、特典のお知らせをアプリ通知でお送りします。同意しなくても利用に制限はなく、いつでも「その他」からオフにできます。広告は午前8時から午後9時までのみ送信し、ご自身で設定したアラームは広告ではないため設定した時刻にそのまま鳴ります。"
           }
         }
       }
@@ -11654,23 +10653,6 @@
         }
       }
     },
-    "국외 이전 동의는 서비스 이용에 반드시 필요해요. 철회하려면 설정에서 회원 탈퇴를 진행해 주세요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Consent to overseas transfer is required to use AlarmTalk. To withdraw it, delete your account from Settings."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "国外移転への同意はサービスの利用に必須です。撤回するには「設定」から退会してください。"
-          }
-        }
-      }
-    },
     "목소리 알람, 어땠어요?" : {
       "localizations" : {
         "en" : {
@@ -11767,40 +10749,6 @@
         }
       }
     },
-    "로그인 중" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signing in"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログイン中"
-          }
-        }
-      }
-    },
-    "가입 중" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signing up"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "登録中"
-          }
-        }
-      }
-    },
     "보내는 중" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11831,23 +10779,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "確認中"
-          }
-        }
-      }
-    },
-    "변경 중" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Changing"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "変更中"
           }
         }
       }
@@ -11984,6 +10915,329 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "解約中"
+          }
+        }
+      }
+    },
+    "시작하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't get started. Check your internet connection and try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始できませんでした。インターネット接続を確認して、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "데이터를 삭제했어요. 처음부터 새로 시작해요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your data has been deleted. Starting fresh."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データを削除しました。最初からやり直します。"
+          }
+        }
+      }
+    },
+    "데이터 삭제에 실패했어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't delete your data"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データを削除できませんでした"
+          }
+        }
+      }
+    },
+    "데이터 삭제를 신청한 계정이라 처음부터 새로 시작해요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data deletion was requested for this account, so you're starting fresh."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データ削除を申請したアカウントのため、最初からやり直します。"
+          }
+        }
+      }
+    },
+    "연결이 잠시 끊겼어요. 다시 시도해 주세요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection dropped for a moment. Please try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続が一時的に切れました。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "앱 정보를 확인하지 못했어요. 다시 시도해 주세요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't verify this app. Please try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリの情報を確認できませんでした。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "이 앱은 이미 다른 계정에 연결돼 있어요. 다시 시도해 주세요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app is already linked to another account. Please try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアプリはすでに別のアカウントに連携されています。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "시작하지 못했어요. 잠시 후 다시 시도해 주세요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't get started. Please try again in a moment."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始できませんでした。しばらくしてからもう一度お試しください。"
+          }
+        }
+      }
+    },
+    "데이터 삭제" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Data"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データを削除"
+          }
+        }
+      }
+    },
+    "데이터" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データ"
+          }
+        }
+      }
+    },
+    "데이터를 모두 삭제할까요?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete all data?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのデータを削除しますか？"
+          }
+        }
+      }
+    },
+    "이 기기의 알람과 목소리, 설정이 지워지고 처음부터 다시 시작해요. 서버의 데이터는 30일 뒤에 영구 삭제되고 되돌릴 수 없어요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarms, voices and settings on this device will be erased and you'll start over. Data on our servers is permanently deleted after 30 days and can't be recovered."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この端末のアラーム、声、設定が消去され、最初からやり直します。サーバーのデータは30日後に完全に削除され、元に戻せません。"
+          }
+        }
+      }
+    },
+    "국외 이전 동의는 서비스 이용에 반드시 필요해요. 철회하려면 설정에서 데이터 삭제를 진행해 주세요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consent to overseas transfer is required to use the service. To withdraw it, delete your data in Settings."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "国外移転への同意はサービスの利用に必須です。撤回するには、設定からデータを削除してください。"
+          }
+        }
+      }
+    },
+    "계정을 준비하고 있어요. 잠시 후 다시 시도해 주세요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting your account ready. Please try again in a moment."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントを準備しています。しばらくしてからもう一度お試しください。"
+          }
+        }
+      }
+    },
+    "잠시만 기다려 주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just a moment"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "少々お待ちください"
+          }
+        }
+      }
+    },
+    "이 결제는 다른 계정에 연결돼 있어요. '이전 구매 복원'을 눌러 주세요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This purchase is linked to another account. Tap 'Restore purchases'."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この購入は別のアカウントに連携されています。「以前の購入を復元」をタップしてください。"
+          }
+        }
+      }
+    },
+    "이 결제는 다른 계정으로 구매해 여기로 옮길 수 없어요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This purchase was made with another account and can't be moved here."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この購入は別のアカウントで行われたため、ここに移せません。"
+          }
+        }
+      }
+    },
+    "이 결제는 다른 계정으로 구매한 거예요. '이전 구매 복원'을 눌러 주세요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This purchase was made with another account. Tap 'Restore purchases'."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この購入は別のアカウントで行われたものです。「以前の購入を復元」をタップしてください。"
+          }
+        }
+      }
+    },
+    "구매한 계정을 불러왔어요. 그 계정의 이용권과 목소리를 쓸 수 있어요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We loaded the account you purchased with. You can use its plan and voices."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "購入したアカウントを読み込みました。そのアカウントのプランと声を使えます。"
           }
         }
       }

@@ -1,6 +1,5 @@
 package com.alarmtalk.app
 
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,33 +11,10 @@ import org.junit.Test
 class InputTimingAndBusyWiringTest {
 
     @Test
-    fun `이메일 형식 오류는 칸을 떠날 때 처음 뜬다 — 로그인·가입·재설정`() {
-        listOf("ui/auth/AuthScreen.kt", "ui/auth/PasswordResetScreen.kt").forEach { path ->
-            val source = readSource(path)
-            assertTrue("$path: 이메일 칸이 떠날 때 검사하지 않는다", "onFocusLeave = { emailFormatError.reveal(emailInvalid) }" in source)
-            // 예전에는 치기 시작하면 무조건 지웠다 — 이제는 맞게 됐을 때만 접힌다(`rememberDeferredFieldError`).
-            assertFalse("$path: 치는 중에 오류를 손으로 지우는 옛 갈래가 남았다", "emailFormatError = false" in source)
-        }
-    }
-
-    @Test
-    fun `비밀번호 확인 불일치는 칸을 떠날 때 처음 뜬다`() {
-        val body = functionBody(readSource("ui/auth/AuthScreen.kt"), "internal fun ConfirmPasswordWithRules(")
-        assertTrue("onFocusLeave = { mismatchError.reveal(mismatchNow) }" in body)
-        assertTrue("isError = mismatch," in body)
-    }
-
-    @Test
-    fun `인증 칸은 IME 완료에서 초점을 내려놓는다 — 그래야 마지막 칸도 떠나기가 된다`() {
-        val body = functionBody(readSource("ui/auth/AuthScreen.kt"), "private fun AuthOutlinedField(")
-        assertTrue("KeyboardActions(onDone = { focusManager.clearFocus() })" in body)
-    }
-
-    @Test
     fun `기다리는 버튼은 공용 라벨을 쓴다`() {
         mapOf(
-            "ui/auth/AuthScreen.kt" to listOf("busy_logging_in", "busy_signing_up", "busy_sending", "busy_confirming"),
-            "ui/auth/PasswordResetScreen.kt" to listOf("busy_changing_password"),
+            // 로그인·가입·비밀번호 찾기 화면은 2026-12-30 에 없앴다(로그인 없음). 시작 화면의 '다시 시도' 가 그 자리다.
+            "ui/auth/AuthChrome.kt" to listOf("busy_retrying"),
             "ui/auth/ConsentScreen.kt" to listOf("busy_confirming"),
             "ui/components/VoiceConsentSheet.kt" to listOf("busy_confirming"),
             "ui/home/HomeComponents.kt" to listOf("busy_deleting_account"),

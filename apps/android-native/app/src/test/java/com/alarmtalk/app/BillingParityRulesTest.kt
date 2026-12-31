@@ -55,7 +55,7 @@ class BillingParityRulesTest {
     fun `결제 거절 문구는 화면의 표, 공용 표, 기본 문구 차례로 고른다`() {
         val fallback = "기본 문구"
         assertEquals(
-            "이 결제는 다른 계정으로 구매한 거예요. 그 계정으로 로그인해 주세요.",
+            "이 결제는 다른 계정으로 구매한 거예요. '이전 구매 복원'을 눌러 주세요.",
             billingFailureMessage(context, "TRANSACTION_ACCOUNT_MISMATCH", fallback),
         )
         assertEquals(

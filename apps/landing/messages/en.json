@@ -79,7 +79,7 @@
       },
       {
         "q": "What happens to my voice if I delete my account?",
-        "a": "It is deleted from our servers 30 days after you request account deletion, along with your original recordings and every clip made from that voice. Sign in again before then to cancel."
+        "a": "It is deleted from our servers 30 days after you request account deletion, along with your original recordings and every clip made from that voice. Once you request it, that account stops working right away and the app starts over with a new account."
       },
       {
         "q": "Can I redo a voice I’m not happy with?",
@@ -127,11 +127,11 @@
       },
       {
         "q": "Do I need to sign in?",
-        "a": "Yes. You can sign up with email or Kakao, and also with Google on Android or Apple on iPhone."
+        "a": "No. You can use it right away without signing in. Just agree to the terms the first time you open the app. We don’t ask for an email or social account."
       },
       {
         "q": "Do my alarms move to a new phone?",
-        "a": "AlarmTalk can’t transfer alarms to a new phone. Alarms and the recordings you make for them are stored only on the phone, not on our servers, so please make them again on the new one. If old alarms show up in the list, delete them and make new ones to be safe. When you sign in with the same account, your registered voice and plan carry over."
+        "a": "AlarmTalk can’t transfer alarms to a new phone. Alarms and the recordings you make for them are stored only on the phone, not on our servers, so please make them again on the new one. If old alarms show up in the list, delete them and make new ones to be safe. If you subscribe to Plus, install the app on the new phone with the same store account and tap Restore purchases. Your registered voice and plan come back."
       },
       {
         "q": "When does typing my own line use a count?",

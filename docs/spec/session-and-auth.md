@@ -1,5 +1,133 @@
 # 세션 유지 — 한 번 로그인하면 다시 안 한다
 
+## 로그인 없음 — 설치 식별자로 계정을 만든다 (2026-12-30 오너, 1.5)
+
+**앱에 로그인이 없다.** 처음 열면 약관 동의만 받고 곧바로 알람 화면이다. 서버는 앱이 만든 **설치 식별자**로 익명 계정을
+만들어 준다. 이메일·비밀번호·구글·카카오·애플 로그인, 인증 코드, 비밀번호 재설정, 로그아웃 버튼은 두 앱에서 모두 없다.
+아래 1~3 단계 중 **1단계가 이 회차**다. 이 절과 아래 옛 절이 다르면 이 절이 이긴다 — 옛 절(로그인 화면·이메일 인증
+코드·카카오 로그인·탈퇴 철회 등)은 3단계에서 지운다.
+
+### 왜 (근거는 조사한 원문이다)
+
+- 2026-12-30 운영 DB: 계정 290 · **유료(체험 포함) 0** · 사용자가 저장한 목소리 0 · 두 플랫폼을 함께 쓰는 사람 0. 로그인이
+  지켜 주는 것이 없고, 결제자가 없는 지금이 옮기기 가장 싸다.
+- 애플 심사 지침 5.1.1(v): "If your app doesn't include significant account-based features, let people use it without a
+  login."
+- 안드로이드 공식 권장(`developer.android.com/identity/user-data-ids`): 로그인하지 않은 사용자의 상태는 FID 나 **앱이 만든
+  GUID** 로, "Persisting information through reinstalls isn't recommended". 악용 탐지는 Play Integrity.
+- 알람 앱 알라미도 로그인이 선택이고("you can use all features in Alarmy without registration"), 결제는 계정이 아니라
+  스토어로 복원한다.
+
+### 설치 식별자
+
+- 앱이 **처음 열릴 때 한 번** 만드는 무작위 UUID(v4)다. 기기 ID(ANDROID_ID·identifierForVendor·광고 ID)를 쓰지 않는다.
+- **앱을 지우면 함께 사라진다** — 다시 깔면 새 식별자, 새 익명 계정이다(2026-09-17 "지우면 처음부터" 와 같은 결).
+  안드로이드는 백업·기기 이전에서 뺀다. iOS 는 키체인에 두되 기존 새 설치 표시(`KeychainStore.clearSessionIfFreshInstall`)
+  로 새로 깐 앱에서 지운다.
+- 식별자는 **비밀번호처럼 다룬다** — 이것만 있으면 그 계정의 세션을 받는다. 서버는 **SHA-256 해시만** 저장하고, 로그에
+  원문을 남기지 않는다.
+- 같은 폰에서 한도를 되채우는 악용(지웠다 깔기)은 이번엔 막지 않는다. 구글 원문: GUID 는 "forces the user to reinstall
+  the app in order to circumvent the content limits, which is a sufficient burden to deter most people." 늘면 Play
+  Integrity·DeviceCheck 로 막는다(기기 ID 를 우리가 받지 않는 방법).
+
+### 서버 계약
+
+| 요청 | 인증 | 하는 일 |
+| --- | --- | --- |
+| `POST /api/auth/install` `{ install_id, platform }` | 없음(`/api/auth/*` 한도) | 해시로 설치를 찾는다. 있으면 그 계정의 토큰을 준다. 없으면 **익명 계정 + 설치 행**을 만들고 토큰을 준다. 응답 `{ token, user, created }` |
+| `POST /api/auth/install/adopt` `{ install_id, platform }` | 앱 JWT | **옛 로그인 계정을 익명 계정으로 바꾼다**(아래). 응답 `{ token, user }` |
+| 결제 확정(`/billing/apple/confirm`·`/billing/google/confirm`)에 `allow_account_move: true` | 앱 JWT | 결제의 주인 계정이 **다른 살아 있는 계정**이면 403 대신 **이 설치를 그 계정으로 옮기고** 그 계정의 토큰을 준다(아래 「구매 복원」) |
+| `POST /user/me/deletion` | 앱 JWT | 지금처럼 탈퇴(데이터 삭제)를 신청한다. **그 계정의 설치 행도 지운다** — 남은 식별자로 되살아나지 않게 |
+
+- `install_id` 는 UUID 형식만 받는다(400 `INSTALL_ID_INVALID`). 해시가 이미 **다른 계정**에 붙어 있으면 adopt 는 409
+  `INSTALL_ALREADY_LINKED`.
+- 설치로 찾은 계정이 탈퇴 유예·파기 중이면 그 설치 행을 지우고 **새 익명 계정**을 만든다(탈퇴는 되돌리지 않는다 — 로그인이
+  없으니 '다시 로그인하면 철회' 가 없다).
+- 익명 계정의 `users.email` 은 **자리표시 값** `<users.id>@anonymous.invalid` 다(`email` 칸이 NOT NULL·UNIQUE 라서. 3단계에서
+  칸째 지운다). JWT 에는 싣지 않고, 응답의 `email` 은 **빈 문자열**이다(`null` 이면 옛 앱 1.4.x 의 디코딩이 깨진다 — 두 앱 모두 빈 문자열·`null`
+  을 다 받는다). 관리자 화면은 `익명 <id 앞 8자>` 로 보여 준다.
+- 토큰·rolling refresh(`GET /auth/me`)·`token_epoch` 폐기는 그대로다. 세션이 끊겨도(만료·폐기) 앱은 같은 설치 식별자로
+  `POST /auth/install` 을 다시 불러 **조용히** 같은 계정으로 돌아온다 — 사용자에게 보일 로그인 화면이 없다.
+
+### 옛 로그인 계정 → 익명 계정 (업데이트한 첫 실행)
+
+1. 새 버전이 처음 열릴 때 **저장된 로그인 세션이 있으면** 설치 식별자를 만들어 `POST /auth/install/adopt` 를 부른다.
+   세션이 없으면(로그아웃 상태·새로 깐 앱) `POST /auth/install` 로 새 익명 계정을 받는다.
+2. 서버는 한 트랜잭션에서: 설치 행을 붙이고, `email` 을 자리표시 값으로, `password_hash`·`google_id`·`apple_id`·
+   `apple_refresh_token`·`kakao_id` 를 NULL 로 바꾼다. 계정 행·목소리·동의·한도 기록은 그대로다.
+3. **모든 소셜 연결을 끊는다**(오너 "모든거 다 끊어줘"):
+   - 애플: 저장된 `apple_refresh_token` 으로 `appleid.apple.com/auth/revoke`(`lib/apple-revoke.ts`).
+   - 카카오: 어드민 키로 `/v1/user/unlink`(`lib/kakao-oauth.ts` 의 `unlinkKakaoUser`).
+   - 구글: 서버에는 구글 토큰이 없다(ID 토큰만 받았다) — **앱이** 바꾸기 전에 그 기기의 구글 로그인 클라이언트로
+     `revokeAccess()` 를 부른다. 그 기기에 구글 로그인이 남아 있지 않으면 끊을 수 없다(사용자가 구글 계정 설정의
+     '연결된 앱' 에서 지운다).
+   - 애플·카카오 끊기는 커밋 **뒤** 한다. 실패해도 바꾸기는 되돌리지 않고 기록만 남긴다(값은 이미 지웠다 — 재시도용
+     토큰을 남겨 두지 않는다).
+4. 응답의 토큰으로 세션을 갈아 끼우고, 로그인 정보(이메일 등)를 기기에서도 지운다.
+
+### 구매 복원 — 결제가 계정을 데려온다
+
+- 결제에는 지금처럼 그 계정 id 가 찍힌다(애플 `appAccountToken`, 구글 `obfuscatedAccountId`).
+- 다시 깔았거나 폰을 바꾼 결제자가 '구매 복원' 을 누르면, 새 익명 계정 세션으로 결제 확정을 `allow_account_move: true` 와
+  함께 보낸다. 주인 계정이 살아 있고 호출자와 다르면 서버는 **호출자의 설치 행을 주인 계정으로 옮기고** 주인 계정의 토큰을
+  준다(`{ token, user, account_moved: true }`). 비어 있던 호출자 계정은 지운다. 앱은 세션을 갈아 끼우고 화면을 다시 불러온다.
+- 스토어가 보증한다: 애플 "When users reinstall your app or download it on a new device, the app automatically has all
+  transactions available to it upon initial launch."(`AppStore.sync()` 문서). 같은 스토어 계정이면 같은 결제다.
+- `allow_account_move` 가 없는 옛 앱은 예전처럼 403 `TRANSACTION_ACCOUNT_MISMATCH` 다.
+- **옮기는 것은 사용자가 '구매 복원' 을 눌렀을 때뿐이다.** 앱 시작의 자동 결제 대조는 `allow_account_move` 를 싣지 않는다 —
+  모르는 사이 계정이 바뀌면 안 된다.
+- **가족 공유로 받은 결제는 옮기지 않는다**(애플 `inAppOwnershipType = FAMILY_SHARED`). 가족 구성원이 복원을 누르면 결제한
+  사람의 계정(목소리)을 가져가 버린다 — 403 `TRANSACTION_ACCOUNT_MISMATCH` 그대로.
+- 비어 있던 호출자 계정은 그 자리에서 탈퇴 유예(파기 기한 = 지금)로 바꿔 다음 파기 cron 이 평소 절차로 지운다.
+- **호출자 계정이 비어 있을 때만 옮긴다** — 활성 구독이나 저장한 목소리가 있으면 옮기지 않는다(403 그대로). 지우면 잃는 것이
+  있는 계정을 복원 한 번으로 버리지 않는다.
+- 구글은 주인 계정을 **이미 확정된 구매**나 `linkedPurchaseToken` 으로 찾을 수 있을 때만 옮긴다 — `obfuscatedAccountId` 만으로는
+  옮기지 않는다(앱이 보낸 값이라).
+- adopt 는 그 설치 행이 탈퇴 유예·없는 계정에 붙어 있으면 떼어 내고 붙인다(살아 있는 다른 계정이면 409).
+
+### 세션을 잃었을 때 · 데이터 삭제
+
+| 상황 | 앱이 하는 일 |
+| --- | --- |
+| 401(만료·`TOKEN_REVOKED`·`AUTH_USER_NOT_FOUND`) | 같은 설치 식별자로 `POST /auth/install` → 받은 토큰으로 이어 간다. 화면은 그대로다. 계정이 파기됐으면 새 계정이 되고 약관 동의부터 다시 받는다 |
+| 403 `ACCOUNT_PENDING_DELETION` · 설정의 '데이터 삭제' 신청 성공 | 설치 식별자는 **지키고** 같은 식별자로 `POST /auth/install` 을 먼저 부른다. `created: true` 면 진짜 삭제다 — 알람을 모두 끄고 로컬 데이터·세션을 지운 뒤 처음 실행과 같게 시작한다(약관 동의부터). `created: false` 면 구매 복원으로 계정이 옮겨졌을 뿐이라 세션만 갈아 끼운다. 응답을 못 받으면 사용자가 직접 삭제를 누른 경우만 지우고(다시 시도는 다음 진입), 403 만 본 경우는 아무것도 지우지 않는다 |
+| 네트워크 없음 | 첫 실행이면 동의 화면에서 기다리며 다시 시도한다. 세션이 있으면 지금처럼 오프라인으로 쓴다 |
+
+### 앱을 지운 사람의 계정 — 지운 것이 확인될 때만 정리한다 (2026-12-30 오너)
+
+로그인이 없어 앱을 지우면 그 계정에 다시 들어갈 길이 없다. 오너: "삭제를 기준으로 하고 싶은데 설치된 채로 방치되는 거는
+냅두고". 그래서 **오래 안 열었다는 것만으로는 지우지 않는다** — 알람 앱은 몇 달씩 안 열고 알람만 쓰는 사람이 흔하다.
+
+- **앱이 지워졌다는 신호** = 알림 서비스가 그 기기 등록이 해제됐다고 답하는 것(FCM `UNREGISTERED`, APNs 410
+  `Unregistered`). 기존 푸시 정리가 그 토큰을 지운다. FCM 은 안드로이드 기기가 270일 동안 붙지 않아도 등록을 만료시킨다.
+- 그 답은 **보낼 때만** 온다 → 30일 동안 연결이 없는 무료 계정의 기기에 **보이지 않는 확인 신호**(`presence_probe`,
+  안드로이드 데이터 전용·iOS 조용한 푸시)를 기기마다 7일에 한 번 보낸다. 앱은 이 신호를 받아도 아무것도 하지 않는다
+  (모르는 type 은 두 앱 모두 건너뛴다 — 옛 앱 포함).
+- **정리 조건(모두)**: 무료(활성 구독 없음) · 기기 등록이 하나도 남지 않음 · 90일 동안 서버 연결 없음(`user_app_presence`·
+  `app_installs.last_seen_at`) · 만든 지 90일 넘음 · 시스템 계정 아님(기본 목소리 주인). 맞으면 탈퇴 유예(기한 = 지금)로
+  바꾸고 평소 파기 cron 이 지운다(결제 기록 가명 보관·애플·카카오 연결 해제 포함).
+- **'연결' 에는 `GET /auth/me` 가 든다**(`recordAppPresence`). 안드로이드 계정 확인 워커가 앱을 안 열어도 15분마다 부르는
+  곳이라, 설치된 채로 알람만 쓰는 안드로이드는 늘 '연결 있음' 이다(구글 서비스가 없어 푸시 토큰이 없는 폰도). iOS 는 백그라운드
+  작업이 드물어 확인 신호의 답(등록이 살아 있음)이 지켜 준다.
+- **정리는 2027-02-01 부터 시작한다**(`ABANDONED_MARKING_STARTS_AT`). 1.5 배포 전에는 `GET /auth/me` 가 접속 기록에 남지 않아,
+  배포 직후 곧바로 돌면 토큰 없는 안드로이드가 다음 확인을 보내기 전에 걸릴 수 있다. 확인 신호는 배포부터 보낸다.
+- 처리방침 10판 3장·보유 기간 표에 적었다. 2026-12-30 운영 기준 시작일에 바로 걸릴 계정은 27개다(나머지는 확인 신호의
+  답을 받은 뒤 정해진다).
+- 구현: `packages/backend/src/lib/abandoned-accounts.ts`(5분 cron, 틱당 신호 20개·계정 20개), 회귀
+  `test/abandoned-accounts.test.ts`.
+
+### 단계
+
+1. **이 회차(1.5)**: 위 전부. 옛 로그인 라우트(`/auth/login`·`/register`·`/google`·`/apple`·`/kakao`·인증 코드·비밀번호
+   재설정·`/auth/logout`)는 **옛 앱 때문에 남긴다**.
+2. **두 스토어 게재 뒤**: `app-version.ts` 의 `minSupported` 를 1.5 빌드(Android 46·iOS 22)로 올려 옛 앱을 막는다.
+   같은 PR 에서 옛 로그인 라우트를 지우고(404), 남은 옛 계정의 애플·카카오 연결을 cron 이 끊고 로그인 칸을 비운다(세션은 그대로 —
+   늦게 업데이트해도 바뀐다). 카카오 연결 해제 웹훅은 `kakao_id` 만 비운다.
+3. **남은 옛 계정이 0 이 된 뒤**: `users` 의 `email`·`password_hash`·`apple_id`·`apple_refresh_token`·`kakao_id` 와
+   `email_verification_codes` 를 DROP 하고(마이그레이션 #166, dev 먼저) 카카오 웹훅·연결 해제 코드를 지운다. 이 문서의 옛 절도 함께
+   지운다. **`google_id` 는 남는다** — 칸 정의의 `UNIQUE` 때문에 SQLite 가 DROP 을 거절한다. 값은 비우고 읽지 않는다.
+   순서와 확인 쿼리는 `docs/qa/dev-test-handoff.md` 1-1.
+
 ## 목표
 
 **한 번 로그인한 사용자는 다시 로그인하지 않는다.** 알람 앱은 앱을 안 열어도 정상
@@ -121,23 +249,15 @@ rolling refresh 는 **같은 세션 안에서** 토큰을 바꾼다. 그러니 "
 
 | 사건 | 어떻게 |
 | --- | --- |
-| 로그아웃(이 기기) | 로컬 세션 삭제 + **알람 전부 끄기**([alarm-lifecycle.md](alarm-lifecycle.md) 1-1) |
-| 전 기기 로그아웃 · 비밀번호 재설정 | `token_epoch` +1 → 옛 토큰 전부 `TOKEN_REVOKED` |
-| 탈퇴 | 계정 삭제 + **알람 전부 끄기**(같은 규칙) |
+| 데이터 삭제 | 계정 `pending_deletion`(30일 뒤 파기) · `token_epoch` +1 + 이 기기의 **알람 전부 끄기**([alarm-lifecycle.md](alarm-lifecycle.md) 1-1) → 같은 설치로 새 계정(위 「세션을 잃었을 때 · 데이터 삭제」) |
+| 구매 복원이 이 설치를 결제한 계정으로 옮김 | 앞 계정 `pending_deletion` · `token_epoch` +1(빈 계정만 옮긴다 — 위 「구매 복원」) |
+| 앱 지운 계정 정리 | `pending_deletion` · `token_epoch` +1(위 「앱을 지운 사람의 계정」) |
+| 옛 앱(1.4.x)의 로그아웃·전 기기 로그아웃·비밀번호 재설정 | `token_epoch` +1 → 옛 토큰 전부 `TOKEN_REVOKED` — 2단계에서 라우트와 함께 사라진다 |
 
-**로그아웃은 로컬 세션을 먼저 비운다 — 서버 뒷정리는 뒤에서 한다**(두 앱 — 안드로이드는 2026-11-22 에 iOS 에 맞췄다).
-확인하면 알람을 끄고 세션을 비워 화면이 곧바로 닫힌다. 그 뒤에 푸시 해제 → 서버 폐기(`/auth/logout`, `token_epoch` +1)를
-한다 — 네트워크 실패가 로그아웃을 되돌리지 않는다(최선 노력). 안드로이드는 구글·카카오 계정의 로그인 기억도 이 뒷정리에서 지운다
-(서버 왕복보다 먼저 — 다음 로그인의 계정 고르기가 바로 뜨게). 예전 안드로이드는 그 왕복을 다 기다린 뒤에 비워, 느린 망에서는
-로그아웃이 멈춘 것처럼 보였다.
-- ⚠ **푸시 해제가 폐기보다 먼저다.** 폐기가 먼저면 해제가 401 로 죽어, 로그아웃한(또는 공유) 기기에 그 계정의 푸시가 계속 온다.
-  두 요청 모두 떠나는 세션의 토큰을 직접 싣는다. 늦은 폐기 때문에 돌아오는 401 은 이미 비운 세션이라 버린다(안드로이드는 비우면서
-  세대가 올라 세대 문에서, iOS 는 실패한 토큰을 지금 세션과 대조해 — 「의도된 플랫폼 차이」 첫 줄).
-- ⚠ **세션을 받는 요청(로그인·가입·구글·카카오·Apple)은 앞선 뒷정리가 끝난 뒤에 보낸다.** 늦게 처리된 `/auth/logout` 이
-  `token_epoch` 를 올리면 **같은 계정으로 방금 받은 세션이 죽는다**(안드로이드 `awaitServerSignOutCleanup` — `serverSignOutCleanup`
-  을 기다린다, iOS `serializeAuthServerMutation` — 로그인 요청 자체를 같은 줄에 태운다).
-- 끊긴 뒷정리를 다음 실행이 이어서 하는 것은 iOS 뿐이다(`PendingSignOutStore` — 서버 정리에 쓸 토큰을 세션을 비우기 전에 따로
-  적는다). 안드로이드는 남겨 두는 표시가 없어, 뒷정리 도중 프로세스가 죽으면 그 회차의 푸시 해제·폐기는 하지 않은 채로 남는다.
+**1.5 에는 로그아웃이 없다**(2026-12-30). 로그아웃 순서(로컬 먼저 · 푸시 해제가 폐기보다 먼저 · 세션을 받는 요청은 뒷정리 뒤에)는
+옛 앱의 규칙이라 지웠다(`git show 079180e0d:docs/spec/session-and-auth.md`). 남은 것은 iOS 의 끊긴 뒷정리 이어 하기다 — 데이터 삭제가
+확인된 계정을 떠날 때 `PendingSignOutStore` 에 서버 정리용 토큰을 먼저 적고, 푸시 해제 → `/auth/logout` 을 하다 끊기면 다음 실행이
+잇는다(`serializeAuthServerMutation` 이 세션을 받는 요청과 한 줄로 세운다). 안드로이드는 남겨 두는 표시가 없다.
 
 ⚠ **네트워크 실패·5xx 를 세션 만료로 읽지 말 것.** 401 만 만료다. `/auth/me` 는 앱을
 열 때마다 도는 자리라 여기서 잘못 판정하면 피해가 크다 — 그래서 백엔드도 DB 장애를
@@ -177,6 +297,10 @@ JWT 는 유한한 숫자 만료 시각이 필수이고, 현재 시각이 `exp` �
 사용자 데이터가 들어가는 표라면 거기 심고 파기가 지우게 만든 뒤 분류한다.
 
 ## 탈퇴 유예 — 다시 로그인하면 철회 (2026-10-15)
+
+> **1.5 에는 철회가 없다.** 로그인이 없으니 1.5 앱은 데이터 삭제 뒤 같은 설치에서 새 계정으로 시작한다(위 「세션을 잃었을 때 ·
+> 데이터 삭제」). 아래 '다시 로그인하면 철회' 는 옛 앱(1.4.x)의 자격증명 로그인에만 남고, 2단계에서 로그인 라우트와 함께 사라진다.
+> 신청이 모든 기기의 세션·푸시 등록을 끊는 것·DB 재시도 규칙은 그대로다.
 
 **30일 안에 자격증명으로 다시 로그인하면 탈퇴가 철회된다.** 버튼을 한 번 더 누르는 단계는 없다.
 앱의 탈퇴 안내 문구가 처음부터 "그 전에 다시 로그인하면 탈퇴를 취소할 수 있어요" 였는데, 실제로는 로그인 뒤
@@ -257,11 +381,9 @@ JWT 는 유한한 숫자 만료 시각이 필수이고, 현재 시각이 `exp` �
   채라 응답 쪽 떠나기가 물러서기 때문이다.
   iOS 는 신청 성공 갈래도 그 떠나기와 **같은 작업 하나**로 정리한다(`leaveAccountForPendingDeletion` — 겹친 호출은 그 끝을
   기다린다). 따로 돌면 먼저 끝난 쪽이 화면 잠금을 풀어, 다시 로그인한 새 세션의 알람에 다른 쪽이 닿는다.
-- **신청이 도는 동안은 다시 누를 수 없고, 접수 안내는 로그아웃된 첫 화면에 곧바로 뜬다**(2026-11-22). 안드로이드는 확인 창을 연 채
-  버튼을 잠근다(`DeleteAccountConfirmDialog` 의 `busy`). iOS 는 시스템 알럿이 누르는 순간 닫혀 그 자리가 없어, 설정 화면 계정 카드의 `회원 탈퇴`
-  행(2026-12-06 오너 — 더보기 탭에서 로그아웃 아래로 옮겼다. 안드로이드 `SettingsScreen`, iOS `AccountPanel`)을 잠그고 꺾쇠 자리에 진행 표시를 그린다(`auth.isBusy`). 접수 안내("회원 탈퇴가 접수됐어요…" 등 `signOut(message:)` 의 문장)는
-  랜딩 위쪽 토스트다 — iOS 는 그전 랜딩이 그 안내를 그리지 않아 로그인 화면에 들어가야 보였다(`RootView` 의 `LandingView`
-  `.authToast`). 안드로이드는 로그인 전 화면도 같은 위쪽 안내 자리다(아래 「거절 뒤에 할 일이 화면에 있어야 한다」).
+- **신청이 도는 동안은 다시 누를 수 없다**(2026-11-22). 안드로이드는 확인 창을 연 채 버튼을 잠근다(`DeleteAccountConfirmDialog` 의
+  `busy`). iOS 는 시스템 알럿이 누르는 순간 닫혀, 설정의 `데이터 삭제` 행을 잠그고 꺾쇠 자리에 진행 표시를 그린다(`auth.isBusy`).
+  1.5 에서는 끝나면 곧바로 새 계정으로 첫 화면(약관 동의)이 열린다 — 옛 '로그아웃된 첫 화면의 접수 안내' 는 로그인 화면과 함께 지웠다.
 - **옛 앱(1.2.13 이하)이 백그라운드에서 받는 것은 이 PR 전과 같다** — develop 도 유예 계정의 보호 라우트를 전부 403
   ACCOUNT_PENDING_DELETION 으로 막았고, 옛 워커는 그 403 에서 멈춘다(알람은 떼지 않는다). 옛 앱이 알람까지 정리하게 만들
   서버 응답은 없다 — 1.2.14 게재 뒤 `minSupported` 로 막는다(오너 결정). 미들웨어를
@@ -349,6 +471,8 @@ iOS는 네트워크/5xx/응답 해석 실패를 받으면 `/auth/me`로 현재 �
 
 ## Apple 서명 키 교체
 
+> 옛 앱(1.4.x)의 애플 로그인 검증이다. 로그인 없애기 2단계에서 지운다.
+
 서버의 Apple JWKS 캐시에 토큰의 `kid`가 없으면 10분 캐시 유효기간과 별개로 재조회하되,
 **키 ID·IP와 무관한 isolate 공통 30초 조회 간격**을 지킨다. 첫 조회·실패한 조회도 간격에
 포함하여 콜드 캐시에서 연속 두 번 조회하거나 임의 kid를 바꾸어 제한을 우회할 수 없게 한다.
@@ -357,6 +481,9 @@ iOS는 네트워크/5xx/응답 해석 실패를 받으면 `/auth/me`로 현재 �
 재조회에도 키가 없거나 조회·서명·issuer/audience/nonce 검증이 실패하면 거절한다.
 
 ## 카카오 로그인 (2026-11-14)
+
+> **옛 앱(1.4.x)만 쓰는 서버 계약이다.** 1.5 앱에는 이 화면이 없다(앱 쪽 서술은 2026-12-30 에 지웠다 — `git show 079180e0d:docs/spec/session-and-auth.md`). 로그인 없애기
+> 2단계(위 「단계」)에서 라우트와 함께 이 절을 지운다.
 
 앱은 카카오 SDK 로 받은 **액세스 토큰**을 `POST /auth/kakao` 에 보낸다(`access_token`). 구글·애플처럼 서명된 ID 토큰을
 공개키로 검증하지 않고, **서버가 카카오에 직접 묻는다**(`lib/kakao-oauth.ts` 의 `verifyKakaoAccessToken`). 로그인 확인에는
@@ -383,10 +510,6 @@ iOS는 네트워크/5xx/응답 해석 실패를 받으면 `/auth/me`로 현재 �
   판단이다(30일 안에 다시 로그인하면 철회되므로 신청 때 끊지 않는다 · 실패해도 파기는 끝났다 → 경보). 이미 끊긴 사용자(카카오
   오류 -101)는 성공으로 본다. ⚠ 어드민 키가 없으면 끊지 못하고 경보만 남는다 — 그 회원번호는 파기로 사라져 다음 틱이 다시
   끊을 수 없다.
-- **앱의 로그아웃·탈퇴 신청·자동 만료는 기기의 카카오 토큰만 버린다**(연결 끊기가 아니다).
-- 화면: 간편 로그인은 '시작하기' 다음 **로그인 수단 고르기** 화면의 맨 위다(카카오 → 안드로이드는 구글 / iOS 는 Apple →
-  이메일로 계속하기 — 아래 「로그인 화면」, 2026-11-22). 카카오 버튼은 카카오 디자인 가이드대로 노랑 바탕·검정 말풍선·글자
-  '카카오 로그인' 하나·모서리 12 다. 로그인과 가입을 함께 받는 화면이어도 글자를 바꾸지 않는다.
 - **연결 해제 웹훅**(2026-11-14 — `routes/kakao-webhook.ts` → `lib/kakao-unlink.ts`, `GET`·`POST /api/kakao/unlink`). 카카오는
   우리 서비스 **밖에서** 연결이 끊기면(카카오계정 설정의 '연결된 서비스 관리', 카카오계정 탈퇴, 관리자 처리) 이 주소를 부른다.
   우리가 연결 끊기 API 로 끊은 경우(위 파기)에는 오지 않는다.
@@ -407,70 +530,13 @@ iOS는 네트워크/5xx/응답 해석 실패를 받으면 `/auth/me`로 현재 �
     같은 합성 주소로 새 계정을 만들려다 이메일 고유 제약에 막힌다.
   - 로그인 경로의 엄격한 요청 한도(`/api/auth/*`) 밖에 두고, **공용 IP 버킷(300)에서도 빼서 전용 버킷이 센다**(`kakaoWebhookRateLimitMiddleware`, AdMob 콜백과 같은 방식 — 코덱스 #994). 카카오 서버 몇 대가 모든 사용자의 해제를 보내고,
     429 로 막힌 해제는 다시 오지 않는다.
-  - 콘솔 등록: [앱] > [웹훅] > [연결 해제 웹훅]. 카카오 앱이 dev·운영 공용(1500680)이라 주소는 하나만 둘 수 있다 — ⚠ 운영
-    앱에 카카오 로그인이 나가기 전까지는 dev(`https://api-dev.alarm-talk.com/api/kakao/unlink`)를 가리키고, **그 릴리스에서
-    운영 주소(`https://api.alarm-talk.com/api/kakao/unlink`)로 바꾼다.**
-- 말풍선 심볼은 카카오 공식 리소스(디자인 리소스 다운로드의 Kakao Login.zip, 2026-08 판)의 경로를 그대로 쓴다. 색은 디자인
-  가이드대로 심볼 #000000 · 글자 #000000 85%(공식 이미지는 둘 다 #191919 지만 직접 만드는 버튼의 기준은 가이드다).
-
-## 로그인 화면 — 수단을 먼저 고르고, 이메일은 다음 화면 (2026-11-22)
-
-오너: "저 디자인이 맞나? 진짜 앱들 로그인 페이지를 찾아와(추론 말고)" → 아래 조사 → "해봐".
-
-- **순서**: 랜딩 '시작하기' → **로그인 수단 고르기**(제목 '로그인/회원가입') — `카카오 로그인` → 안드로이드 `Google로 계속하기` /
-  iOS `Apple로 계속하기` → `이메일로 계속하기`. 이메일을 고르면 **이메일 로그인**으로 가고, 거기 아래 '회원가입'·'비밀번호 찾기' 로 간다.
-  - 카카오·구글·Apple 은 처음이면 곧 가입이라 고르기 화면에 가입 갈래가 따로 없다.
-  - 예전(2026-11-14~22)에는 로그인·가입 화면 맨 위에 간편 로그인을 두고 그 아래 '또는 이메일로' 구분선과 이메일 칸을 한 화면에
-    펼쳤다. 간편 로그인을 고를 사람에게도 이메일 칸이 보였고, 이메일 쪽은 간편 버튼 밑으로 밀려 있었다.
-- **이메일 로그인**: 이메일·비밀번호 두 칸은 **칸 안 안내 글자만** 쓴다(칸 위 이름표 없음). 로그인 버튼 바로 아래 한 줄이
-  `비밀번호 찾기 | 회원가입` 이다 — 둘은 같은 무게다. 예전에는 '비밀번호를 잊으셨나요? 비밀번호 찾기' 와 '처음 사용하시나요?
-  회원가입' 두 줄로 떨어져 있었다.
-- **가입·재설정**: 칸이 여럿이라 이름표를 **칸 위**에 둔다 — 글자를 치면 안내 글자가 사라져 어느 칸인지 남지 않는다. 가입 아래는
-  '이미 계정이 있나요? 로그인'. 가입 버튼 글자는 두 앱 모두 '회원가입'(iOS 만 '계정 만들기' 였다).
-- **높이 하나 — 52**: 입력 칸·주 버튼·간편 로그인 버튼·`인증 받기`·코드 줄 `확인` 이 모두 같은 높이다(두 앱 같은 값). 그전에는
-  안드로이드가 전부 56, iOS 는 한 화면에 46·52·56 이 섞여 있었다. 글꼴을 아주 키우면 그만큼만 자란다.
-- **세 버튼의 무게**: 같은 높이·모서리 12. 카카오(다른 버튼을 카카오보다 눈에 띄게 두지 않는다)·Apple('Apple로 로그인' 을 다른 로그인
-  버튼보다 작게 두지 않는다)·Google(다른 간편 로그인만큼은 눈에 띄게) 가이드를 함께 지킨다 — 이메일은 칸과 같은 옅은 유리 바탕이다.
-- **아이콘은 글자 바로 앞**, 둘을 한 덩어리로 가운데 둔다(2026-11-22 오너 "애플만 아이콘이 붙어 있는 게 맞아?"). iOS 의 Apple 버튼은
-  시스템 버튼(`SignInWithAppleButton`)이라 로고가 글자 옆에 붙는 모양만 있다 — 나머지를 그쪽에 맞췄다. 카카오 가이드는 "심볼은 좌측
-  정렬하거나, 레이블과 함께 가운데 정렬할 수 있습니다", 구글 버튼도 로고 가운데 정렬을 둔다. 간격은 안드로이드 10(구글 가이드의 로고
-  뒤 여백)·iOS 8(Apple 시스템 버튼에 가깝게).
-  - 반대로(아이콘을 모두 왼쪽 끝에) 맞추려면 Apple 버튼을 직접 그려야 한다. HIG 가 허용하지만("align logos across multiple sign-in
-    buttons") Apple Design Resources 의 로고 파일만 써야 하고 심사가 직접 그린 버튼을 따로 본다 — 그래서 택하지 않았다.
-  - Apple 버튼 글자 크기는 시스템이 높이에 맞춰 정한다(52 에서 약 20pt). 카카오·이메일(17pt)보다 조금 크다 — 바꿀 수 없다.
-- **간격**: 제목 줄 아래 첫 칸까지 32(줄 아래 24 + 8), 칸 사이 14, 주 버튼 위 18(14 + 4) — 두 앱 같다. 재설정은 칸 사이 12, 주 버튼
-  위 16.
-- **인증 줄**(가입·재설정): 이메일 칸 옆 버튼(`인증 받기` → `다시 받기` → `✓ 인증됨`)과 코드 줄 [칸][`확인`] 이 모두 52 다. 코드 줄
-  **바로 아래(6)** 가 안내 '메일로 받은 6자리 코드를 입력해 주세요.' 이고, 거절·다시 받기 실패 문장은 **그 자리에 대신** 선다(작은
-  글씨·오류색 — 안내와 오류를 둘 다 띄우지 않는다). 코드 줄이 없을 때의 실패 문장은 이메일 줄 바로 아래다. 2026-11-22 전에는
-  안드로이드만 안내를 화면 간격(14) 밖에 두고 오류를 그 아래 큰 글씨로 하나 더 띄웠다.
-- **칸 아래 문장**(형식 오류·로그인 실패·비밀번호 불일치·코드 안내)은 칸 **왼쪽 끝**에서 시작한다 — 위 이름표와 같은 줄이다. 예전에는
-  안드로이드만 Material 칸 안쪽 여백(16)만큼 들여 썼다.
-- **꺼진 버튼은 한 번만 흐린다**: 외곽선 버튼 글자 55%, 주 버튼 전체 0.6. `✓ 인증됨` 은 눌리지 않을 뿐 '마친 상태' 라 강조색 그대로다.
-  iOS 의 `.plain` 버튼 모양은 꺼질 때 글자를 한 번 더 흐려 `✓ 인증됨` 까지 바랬다 — 인증 화면 버튼은 `AuthPlainButtonStyle` 을 쓴다.
-- **제목 줄**: 고르기·로그인·가입·재설정이 같은 줄이다(원형 뒤로가기 + 위쪽 가운데 제목, 스크롤 밖). 재설정만 달랐다(안드로이드는
-  왼쪽 큰 제목이 폼과 함께 스크롤, iOS 는 시스템 바).
-
-### 근거 — 2026-11-22 조사
-
-- **앱 캡처 10개 중 7개가 '수단 먼저, 이메일 입력은 다음 화면'** 이었다: 여기어때·야놀자·요기요·오늘의집·배달의민족·리멤버·클래스101.
-  3개는 입력 칸 먼저·간편 로그인 아래였다: KREAM·밀리의서재·웨이브(2021~2022 캡처). 요기요·여기어때는 원문을 직접 열어 확인했고,
-  나머지 여덟은 Codex 조사가 모은 캡처 출처다. 캡처 당시 화면이라 지금 버전과 다를 수 있다.
-- **여기어때(2023 공식 기술 블로그)**: 카카오가 로그인의 75% 를 넘는데 버튼이 작았고, 5% 미만인 이메일이 가장 큰 자리였다 → 간편
-  버튼을 키우고 이메일은 가입·로그인을 한 버튼으로 합쳐 주목도를 낮췄다 → 로그인 전환율 +27%.
-- **웹 로그인 다섯 곳을 직접 열어 쟀다**(무신사·오늘의집·컬리·쿠팡·클래스101 — 앱과 다를 수 있다): 칸 34~54, 버튼 40~54, 모서리 4~12.
-  **다섯 곳 모두 칸 위 이름표가 없다.** 찾기·가입은 로그인 버튼 근처 한 줄이다. 가입 화면 인증 버튼은 컬리가 칸 옆(44, 외곽선),
-  오늘의집이 칸 아래 꽉 찬 폭(44, 연회색)이다.
-- 출처: [여기어때](https://techblog.gccompany.co.kr/ux-designer가-데이터를-만나면-26918c14ae0d) ·
-  [요기요](https://product-designer.tistory.com/entry/간편로그인-기획-시-주의해야하는-사항) · [야놀자](https://seonyeon.tistory.com/464) ·
-  [오늘의집 앱](https://brunch.co.kr/@jiwoomaster/11) · [배민](https://easybaemin.com/ko/basic/2/) · [KREAM](https://wwit.design/2021/04/29/kream/) ·
-  [밀리의서재·리멤버](https://brunch.co.kr/@bommade/35) · [웨이브](https://naraon.tistory.com/541) ·
-  [클래스101](https://docs.channel.io/classmate/ko/articles/비밀번호-잊었을-때-e6290ec2) ·
-  가이드 [카카오](https://developers.kakao.com/docs/ko/kakaologin/design-guide) ·
-  [Apple](https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple) ·
-  [Google](https://developers.google.com/identity/branding-guidelines) · [네이버](https://developers.naver.com/docs/login/bi/bi.md)
+  - 콘솔 등록: [앱] > [웹훅] > [연결 해제 웹훅]. 카카오 앱이 dev·운영 공용(1500680)이라 주소는 하나만 둘 수 있다 — 운영
+    주소(`https://api.alarm-talk.com/api/kakao/unlink`)여야 한다(등록 확인은 `docs/qa/dev-test-handoff.md` 3장). 3단계가 운영에 나가면 웹훅을 지운다.
 
 ## 이메일 인증 코드 — 가입과 비밀번호 재설정 (2026-10-11)
+
+> **옛 앱(1.4.x)만 쓰는 서버 계약이다.** 1.5 앱에는 이 화면이 없다(앱 쪽 서술은 2026-12-30 에 지웠다 — `git show 079180e0d:docs/spec/session-and-auth.md`). 로그인 없애기
+> 2단계(위 「단계」)에서 라우트와 함께 이 절을 지운다.
 
 가입과 비밀번호 재설정은 메일로 보낸 **6자리 코드**로 주소의 주인을 확인한다. 판정은 서버 한 곳
 (`routes/auth.ts` 의 `checkEmailVerificationCode`)이고, 인증 확인(`POST /auth/email-code/verify`)·가입
@@ -533,98 +599,11 @@ iOS는 네트워크/5xx/응답 해석 실패를 받으면 `/auth/me`로 현재 �
 (iOS 도 같은 모양인데 이 실패를 Sentry 에 올리지 않아 보이지 않았을 뿐이다 — 2026-10-11 부터 올린다.
 인증 코드 다섯 갈래가 안드로이드와 같은 글자로 보고한다([error-codes.md](error-codes.md) §3 「앱의 묶음 키」).)
 
-### 문장은 코드(error_code)로 고른다
-
-세 자리 모두 공용 표를 부른다([error-codes.md](error-codes.md) §4 — 표를 부르는 여덟 자리).
-
-| 서버의 답 | 말하는 것 | 사용자가 할 일 |
-| --- | --- | --- |
-| `AUTH_EMAIL_CODE_INVALID` | 인증 코드가 맞지 않아요. | 다시 친다 / 다시 받는다 |
-| `AUTH_EMAIL_CODE_EXPIRED` | 인증 코드가 만료됐어요. 다시 받아 주세요. | 다시 받는다 |
-| `AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED` | 인증 코드를 너무 많이 틀렸어요. 다시 받아 주세요. | 다시 받는다 |
-| 그 밖의 코드(`RATE_LIMITED`·`INTERNAL_ERROR` 등) | 표의 그 문장 | 그 문장대로 |
-| 표에 없는 코드(세 라우트의 5xx `AUTH_EMAIL_CODE_VERIFY_FAILED`·`AUTH_REGISTER_FAILED`·`AUTH_PASSWORD_RESET_FAILED`, `AUTH_VALIDATION_FAILED` 등) · 코드 없는 응답(워커 앞단의 5xx · 읽지 못한 본문) | 그 화면의 폴백 — 인증 확인은 `잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.`, 가입·재설정은 그 화면의 실패 문장 | 같은 숫자로 다시 누른다 |
-| 연결 실패(오프라인 · 시간 초과 — 응답이 없다) | 안드로이드는 위와 같은 폴백. **iOS 는 OS 가 준 연결 오류 문장일 수 있다**(오프라인·시간 초과를 시스템의 말로 알린다) — 폴백 헬퍼 `userFacingErrorMessage` 가 `NSURLErrorDomain` 오류의 설명이 있으면 그것을 쓴다([error-codes.md](error-codes.md) §4) | 연결을 확인하고 같은 숫자로 다시 누른다 |
-
-- ⚠ **'맞지 않아요' 를 폴백으로 두지 않는다.** `AUTH_EMAIL_CODE_INVALID` 일 때만 말한다. 폴백으로 두면
-  상한(429)도 네트워크 실패도 "틀렸다" 로 읽혀, 맞는 코드를 든 사람이 숫자만 다시 본다.
-- 가입 화면에서는 그 문장을 **코드 줄 가까이**(가입 화면의 인라인 오류 자리)에 보인다. 화면 맨 아래 상태
-  줄에만 두면 숫자 키패드 뒤에 놓일 수 있다 — iOS 숫자 키패드에는 닫는 키가 없다.
-- 같은 요청을 겹쳐 보내지 않는다 — 확인이 도는 동안의 두 번째 탭은 버린다.
-
-### 거절된 숫자를 칸에 남기지 않는다
-
-- 서버가 코드를 거절하면(**`AUTH_EMAIL_CODE_INVALID`·`AUTH_EMAIL_CODE_EXPIRED`·
-  `AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED`** — 세 자리 어디서든) **코드 칸을 비운다.**
-- **다시 받기가 성공해도** 비운다.
-- 왜 둘 다인가:
-  - 확인 버튼은 6자리가 찼을 때만 눌린다. 칸이 비면 **방금 거절된 숫자를 그대로 다시 보낼 수 없다** —
-    연타가 횟수를 태우지 못한다.
-  - 칸은 6자에서 자른다. 꽉 찬 칸에 새 코드를 치면 **한 글자도 안 들어간다** — 비우지 않으면 다시 받은
-    뒤에도 옛 숫자가 나간다.
-- ⚠ **비우는 것은 그 셋뿐이다.** 네트워크·5xx·`RATE_LIMITED`·`AUTH_VALIDATION_FAILED` 는 코드가 거절된
-  것이 아니다 — 숫자를 그대로 두어 다시 누를 수 있게 한다.
-- ⚠ **판정은 코드로 한다 — 번역되는 문장으로 하지 않는다.** 화면이 "맞지 않아요" 라는 글자를 비교해
-  칸을 비우면 en·ja 기기에서 조용히 어긋난다. 뷰모델이 **신호 하나**를 올리고 화면은 그것만 본다.
-  오류 문장 상태에 얹지 않는다 — 그 상태는 쓰는 곳이 여럿이라(요청·확인·가입·화면 전환) 함께 지워지지
-  않는다.
-- '보내지 않은 성공'(간격·하루 상한)에도 칸은 비워진다 — 앱이 구분할 수 없다.
-  - **간격**으로 보내지 않았다면 가장 새 코드를 아직 쓸 수 있다는 뜻이다(상한에 닿았거나 쓴 코드는 간격을
-    붙잡지 않는다 — 위 표). 가장 새 메일의 숫자를 치면 된다.
-  - **하루 상한**이면 그렇지 않다. 새 코드가 오지 않으므로, 든 코드가 상한에 닿았거나 만료됐으면 최근
-    24시간에 보낸 코드 수가 상한 아래로 내려갈 때까지 그 주소로는 그 일(가입 / 재설정)을 마칠 수 없다. 하루
-    상한은 남용 한도라 일부러 둔다.
-- '거절된 숫자를 기억해 두었다가 막는' 방식은 쓰지 않는다 — 고쳐 친 숫자를 막을 위험이 있고, 비우기가 같은
-  일을 상태 없이 한다.
-
-### 거절 뒤에 할 일이 화면에 있어야 한다
-
-문장이 시키는 일(다시 확인 · 다시 받기)을 화면이 막으면 문장을 고친 것이 소용없다.
-
-- **가입 화면의 인증 줄**(2026-11-14): 이메일 칸 **옆**에 버튼 하나 — `인증 받기` → (보낸 뒤) `다시 받기` → (확인되면)
-  `✓ 인증됨`(눌리지 않는다). 칸 안에 넣지 않는다 — 긴 주소를 가리고, 아래 코드 줄의 [코드][확인] 과 모양이 갈린다. 인증
-  상태는 정규화한 **그 주소**에 묶여 있어 주소를 고치면 `인증 받기` 로 돌아간다. 완료를 두 번 말하지 않는다 — 예전의
-  '이메일 인증 완료' 줄은 버튼이 같은 말을 해서 지웠다.
-- **가입 화면 — 인증 확인 단계**: 코드 줄과 `다시 받기`(이메일 칸 옆)가 함께 있다.
-- **보냈다는 안내는 위쪽 토스트다**(2026-11-15 오너). "인증 코드를 보냈어요"·"이메일 인증이 완료됐어요"·소셜 로그인 실패 같은
-  안내는 화면 **위쪽**에 몇 초(안내 3초 · 오류 5초) 떴다가 걷힌다 — 폼 맨 아래 글줄이면 키보드 뒤에 숨는다. 고칠 칸에 붙은
-  오류(로그인 실패·코드 거절)는 그 칸 아래 그대로다. 안드로이드는 로그인 전 화면에도 로그인 뒤 화면과 같은 위쪽 안내 자리
-  (`TopMessageHost` → `PrettySnackbar`)를 두고, iOS 는 `AuthToastModifier`(`.authToast`)가 `statusMessage` 를 띄운다. ⚠ 안드로이드는
-  예전에 그 자리가 로그인 뒤에만 있어서, 로그인 전에 올린 안내가 뜨지 않고 쌓였다가 로그인한 뒤에야 나왔다.
-- **가입 화면 — `POST /auth/register` 가 코드를 거절했을 때**(위 셋): **'인증 완료' 상태를 내린다**(`✓ 인증됨` → `다시 받기`).
-  코드 줄과 다시 받기가 돌아온다. 예전에는 '이메일 인증 완료' 인 채로 다시 받기가 꺼져 있었다 — 안드로이드는 그
-  주소로는 프로세스가 죽을 때까지 풀리지 않았다(코드를 받은 지 10분이 지난 뒤 가입 버튼을 누르면 그렇게 된다).
-- **재설정 화면은 가입 화면과 같은 순서·같은 부품이다**(2026-11-16 오너: "인증 코드 받고 확인한 다음에 넘어가게",
-  "비밀번호 찾기에는 비밀번호 확인 일치가 왜 없어"). 이메일 칸 옆 `인증 받기` → (보낸 뒤) `다시 받기` → 코드 줄
-  [코드][확인] → (확인되면) `✓ 인증됨` 과 함께 새 비밀번호·**비밀번호 확인**·규칙 세 줄 → `비밀번호 변경`. 제목 아래
-  안내 문장은 두지 않는다.
-  - 확인(`POST /auth/password-reset/verify`)은 코드를 **쓰지 않는다** — 소모는 확정이 성공할 때다. 확정이 같은 코드를
-    한 번 더 판정하므로, 확인 뒤 10분이 지나 만료로 거절되면 `✓ 인증됨` 을 내리고 코드 줄과 `다시 받기` 를 돌려준다.
-    비밀번호 계정이 아니면 확인도 확정과 같은 `AUTH_EMAIL_CODE_INVALID` 다(확인은 통과했는데 확정이 거절하는 갈래가 없다).
-  - ⚠ **서버 먼저.** 이 확인을 부르는 앱은 그 라우트가 운영 서버에 올라간 **뒤에** 낸다 — 옛 서버면 404 라 재설정이
-    통째로 막힌다.
-  - 보낸 뒤에도 `다시 받기` 로 **눌린다**(가입 화면과 같은 말). 예전에는 한 번 보내면 '코드를 보냈어요' 로 잠겨,
-    다시 받으려면 화면을 나갔다 와야 했다. 보냈다는 안내는 두 앱 모두 "인증 코드를 보냈어요. 메일을 확인해 주세요." 다
-    (iOS 는 2026-11-16 까지 '재설정 코드를…' 이었다).
-  - 비밀번호를 **찾아 주는** 화면이 아니다 — 서버에는 비밀번호 원문이 없다(`lib/password.ts` — SHA-256 사전 해시 +
-    pepper 뒤 bcrypt). 재설정이 성공하면 `token_epoch` 가 올라 모든 기기의 세션이 끊긴다.
-- **가입 화면 — 다시 받기가 실패했을 때**: 코드 줄을 **닫지 않는다.** 실패 문장은 인증 묶음의 인라인 오류
-  자리(코드 줄 아래)에 둔다 — 다시 받기를 누르는 사람은 대개 방금 "…다시 받아 주세요" 를 읽은 사람이다. 닫으면
-  코드 줄과 그 답을 함께 잃고, 답은 화면 맨 아래 상태 줄(키패드 뒤)로 간다. iOS 가 2026-10-11 까지 그랬다 —
-  요청 결과를 코드 줄을 여는 값에 그대로 대입했다. 칸의 숫자도 그대로 둔다(코드가 거절된 것이 아니다).
-- `AUTH_EMAIL_TAKEN` 이면 두 앱 모두 로그인 화면으로 넘기고 이유를 로그인 제목 아래에 말한다(iOS 는 2026-10-29 부터 —
-  [error-codes.md](error-codes.md) §4).
-
-### 코드는 ASCII 숫자 여섯 자다 — 앱 1차 · 서버 2차
+### 코드는 ASCII 숫자 여섯 자다 — 서버가 바꾼다
 
 서버의 형식 검사는 ASCII 숫자만 받는다. 아라비아-인도·페르시아·전각 숫자를 내는 키보드로 친 코드는
 형식에서 떨어져 **횟수도 세지 않고 영영 통과하지 못한다** — 화면은 그동안 "맞지 않아요" 라고 했다.
 
-- **앱 1차 — 새니타이저는 앱마다 하나.** 가입·재설정 두 화면의 코드 칸이 같은 함수를 거친다. 유니코드
-  십진 숫자는 **같은 값의 ASCII 숫자**로 바꾸고, 숫자가 아닌 것(공백·하이픈·글자·분수·원문자)은 버리고,
-  6자에서 자른다. 메일 본문을 통째로 붙여도 여섯 자리만 남는다. 화면마다 `isDigit`·`isNumber` 필터를 따로
-  쓰지 않는다 — 그 둘은 ASCII 가 아닌 숫자를 **그대로** 통과시킨다. 강제: `scripts/check-input-sanitizers.py`
-  (CI lint) — 인증 화면에서 숫자를 거르거나 6자로 자르는 입력 핸들러는 이 새니타이저를 불러야 한다.
 - **서버 2차 — shared 스키마의 변환 하나.** `EmailVerificationCodeSchema` 가 먼저 **앞뒤 공백**(줄바꿈
   포함 — 붙여 넣은 값)을 걷고, 아라비아-인도(U+0660–0669)·페르시아(U+06F0–06F9)·전각(U+FF10–FF19) 숫자를
   ASCII 로 바꾼 **뒤에** 6자리 검사를 한다. 세 라우트가 같은 스키마를 쓰므로 한 곳에서 끝나고, 해시도 바뀐
@@ -652,18 +631,11 @@ iOS는 네트워크/5xx/응답 해석 실패를 받으면 `/auth/me`로 현재 �
 | 규칙 | 백엔드 | 안드로이드 | iOS |
 | --- | --- | --- | --- |
 | TTL 365일 | `lib/jwt.ts` `DEFAULT_TTL_SECONDS` | — | — |
-| Apple 서명 키 교체 | `lib/apple-oauth.ts` `verifyAppleIdToken`·공유 JWKS 재조회 | — | 기존 로그인 응답 소비 |
-| 카카오 로그인(우리 앱의 토큰 · 인증된 이메일만 · 회원번호 먼저 · 이메일 덮어쓰지 않음 · 401/500) | `lib/kakao-oauth.ts` `verifyKakaoAccessToken` ← `routes/auth.ts` `POST /kakao` · 회귀 `test/kakao-oauth.test.ts`·`test/auth-kakao-route.test.ts` | `ui/auth/KakaoLogin.kt` `loginWithKakao` → `ui/main/MainViewModelAuthActions.kt` `finishKakaoLogin` · 회귀 `KakaoLoginWiringTest.kt` | `KakaoSignIn.swift` `signIn` → `AuthViewModel.loginWithKakao` |
+| Apple 서명 키 교체 | `lib/apple-oauth.ts` `verifyAppleIdToken`·공유 JWKS 재조회 | — | — (옛 앱만) |
+| 카카오 로그인·연결 해제 웹훅·파기 뒤 연결 끊기(옛 카카오 계정 — 2단계·3단계에서 지운다) | `lib/kakao-oauth.ts` `verifyKakaoAccessToken`·`unlinkKakaoUser` · `routes/kakao-webhook.ts` → `lib/kakao-unlink.ts` `handleKakaoUnlink` · 회귀 `test/kakao-oauth.test.ts`·`test/kakao-unlink-webhook.test.ts` | — | — |
 | 카카오 연결 해제 웹훅(대표 어드민 키 · 언제나 200 · 카카오로만 가입한 계정만 탈퇴 유예 · 회원번호 그대로) | `routes/kakao-webhook.ts` → `lib/kakao-unlink.ts` `handleKakaoUnlink` → `lib/account-deletion.ts` `requestAccountDeletion` · 회귀 `test/kakao-unlink-webhook.test.ts` | — | — |
-| 탈퇴 파기 뒤 카카오 연결 끊기(커밋 뒤 · 어드민 키 · -101 은 성공) | `index.ts` 유예 파기 → `lib/kakao-oauth.ts` `unlinkKakaoUser` · 회귀 `test/scheduled-purge-isolation.test.ts` | 기기 토큰만 버림 `signOutKakao` | 기기 토큰만 버림 `KakaoSignIn.discardDeviceToken` |
-| 로그인 수단 먼저(시작하기 → 카카오·구글/Apple·이메일로 계속하기 → 이메일 로그인) | — | `ui/auth/AuthMethodsScreen.kt` `AuthMethodsScreen` ← `AlarmTalkApp` 의 `AuthRoute.Methods` · 회귀 `KakaoLoginWiringTest.kt` | `Views/Auth/LoginView.swift` 의 `AuthMethodsView` ← `LandingView` 의 `showMethods` · UI 테스트 `SignUpFlowUITests`(CI 밖) |
-| 이메일 로그인은 칸 안 안내 글자만 · 가입·재설정은 칸 위 이름표 · 로그인 아래 `비밀번호 찾기 \| 회원가입` 한 줄 | — | `ui/auth/AuthScreen.kt` 의 `AuthTextField(placeholderOnly)`·`AuthLoginLinksRow` | `VocaTextField`·`VocaSecureField`(`placeholderOnly`) · `LoginView.loginLinksRow` |
-| 칸·버튼 높이 52(칸·주 버튼·간편 로그인·인증 받기·확인) | — | `ui/auth/LandingScreen.kt` 의 `AuthControlHeight` · 칸은 `AuthOutlinedField`(Material 칸이 스스로 거는 56 을 피해 같은 부품으로 직접 짰다) · 회귀 `AuthControlHeightTest.kt`(그려서 잰다) | `Views/Auth/AuthBackdrop.swift` 의 `AuthControlHeight` |
-| 가입 인증 버튼은 이메일 칸 옆(인증 받기 → 다시 받기 → ✓ 인증됨) | — | `ui/auth/AuthScreen.kt` `EmailVerifyButton` | `LoginView.emailVerifyButton` |
-| 코드 줄 바로 아래 안내, 거절 문장은 그 자리에 대신 · 칸 아래 문장은 칸 왼쪽 끝 · 꺼진 버튼은 한 번만 흐린다 | — | `ui/auth/AuthScreen.kt` 의 `AuthCodeConfirmRow(error)`·`AuthTextField` 의 오류 줄 | `LoginView.verificationCodeRow`·`PasswordResetView` 의 코드 묶음 · `Views/Components/GradientCta.swift` 의 `AuthPlainButtonStyle` · 화면 확인 `-UIPreviewRegisterStep code\|rejected\|verified\|invalid` |
-| 인증 화면의 안내는 위쪽 토스트(안내 3초·오류 5초 · 칸에 붙은 오류는 그대로) | — | `ui/app/AlarmTalkAppHelpers.kt` `TopMessageHost` ← `AlarmTalkApp` 의 로그인 전 갈래 | `Views/Auth/AuthToast.swift` `AuthToastModifier` ← `LoginView`·`PasswordResetView` · 로그아웃 순간의 안내(탈퇴 접수 등)는 `RootView` 의 `LandingView`(2026-11-22) |
-| 로그아웃 — 로컬 세션 먼저, 서버 뒷정리(푸시 해제 → 폐기 · 구글·카카오)는 뒤에서 · 세션을 받는 요청은 뒷정리 뒤에(2026-11-22) | `/auth/logout`(`token_epoch` +1) | `ui/main/MainViewModelAuthActions.kt` 의 `logout`(`clearSignedInSession` → `MainViewModel.serverSignOutCleanup`) · `awaitServerSignOutCleanup` ← `login`·`register`·`finishGoogleLogin`·`finishKakaoLogin` · 회귀 `SignOutWindowOpensBeforeServerCallTest` | `AuthViewModel.signOutExplicitly` → `serializeAuthServerMutation`(`runServerSignOutCleanup`) · 끊긴 뒷정리는 `PendingSignOutStore` |
-| 탈퇴 신청 중 잠금 | — | `ui/home/HomeComponents.kt` 의 `DeleteAccountConfirmDialog`(`busy`) | `Views/Settings/MenuView.swift` 의 `SettingsValueButton(showsProgress:)` ← `auth.isBusy` |
+| 탈퇴 파기 뒤 카카오 연결 끊기(커밋 뒤 · 어드민 키 · -101 은 성공) | `index.ts` 유예 파기 → `lib/kakao-oauth.ts` `unlinkKakaoUser` · 회귀 `test/scheduled-purge-isolation.test.ts` | — | — |
+| 데이터 삭제 중 잠금 | — | `ui/home/HomeComponents.kt` 의 `DeleteAccountConfirmDialog`(`busy`) | `Views/Settings/MenuView.swift` 의 `SettingsValueButton(showsProgress:)` ← `auth.isBusy` |
 | rolling refresh | `routes/auth.ts` `GET /me` 의 `rolledToken` | `MainViewModel` 앱 오픈 경로(첫 진입만 — `refreshAppSessionNow` 의 `rollToken`·`sessionTokenToSave`) | `AuthViewModel.refreshUser` |
 | 갱신 판정(90일·못 읽으면 갱신) | — | `network/SessionTokenRenewal.kt` | `SessionTokenRenewal.swift` |
 | 화면 효과의 세션 키 = 계정 + 세대(토큰 아님) | — | `network/AuthSessionStore.kt` `SessionEffectKey`·`sessionEffectKey` → `AlarmTalkApp` 의 세션 효과·탭 스로틀 | 알람·목소리·더보기 탭 모두 `EntryRefreshFreshness`(계정 + 앱 진입). 알람 탭 동기화 스로틀의 키 `MainTabsView.tabRefreshThrottleKey`(탭 + 계정)는 2026-10-29 알람 올리기와 함께 지웠다 |
@@ -684,11 +656,8 @@ iOS는 네트워크/5xx/응답 해석 실패를 받으면 `/auth/me`로 현재 �
 | APNs 설정 오류는 등록 보존(`Unregistered` 만 정리) | `lib/apns.ts` `isDeadApnsToken` → `lib/fcm.ts` `pruneDeadApnsTokens` | — | 기존 등록 캐시 유지 |
 | 푸시 등록은 스스로 낫는다(실행마다 한 번은 같은 값이어도 · iOS 는 확인될 때까지 전경마다 · 해제를 보내면 확인을 내린다 · 탈퇴 대기는 전경에서 올리지 않는다) | `routes/push.ts` 의 `/register`(같은 값을 다시 올려도 같은 한 행 — `pushRegisterStatements` 의 멱등 batch · 게이트웨이 실패는 `retryTransientTurso` 가 다시 보낸다) | `AlarmTalkApplication.onCreate`(세션이 있으면)·`onSignedIn`(탈퇴 철회도 로그인이다) → `AlarmTalkMessagingService.registerCurrentToken`(기억 없이 매번 POST) · `onNewToken`(토큰 회전) | `PushNotificationCoordinator.registerToken`(실행의 첫 콜백은 영속 캐시와 같아도 올린다 — 메모리 값 `uploadConfirmedInThisProcess`, 실패·`unregisterCurrentToken`(해제를 보내기 직전)·`clearRegistrationCache` 가 내린다) · `resumeRegistrationIfNeeded(session:)`(`registrationConfirmedInThisProcess(userID:)` 가 아니면 `start` — 세션 없음·탈퇴 대기는 하지 않는다) ← `AlarmTalkApp` 의 `scenePhase == .active` · 회귀 `AlarmTalkTests/PushRegistrationRecoveryTests`(`test_실행마다_첫_등록은_캐시와_같아도_서버에_다시_올린다`·`test_실패한_등록은_같은_실행의_전경_복귀가_다시_올린다`·`test_전경_복귀는_세션이_있고_탈퇴_대기가_아닐_때만_확인되지_않은_등록을_다시_요청한다`·`test_해제를_보낸_뒤에는_같은_계정이어도_다시_올린다`·`test_전경_복귀가_확인되지_않은_푸시_등록을_다시_올린다`) |
 | 탈퇴 취소 응답 유실·재확인 | — (철회 라우트가 없다 — 2026-10-16) | — (철회 버튼이 없다) | `refreshUser` 전환 감지 → `completeAccountRecovery` |
-| 인증 코드 판정(가장 새 것 하나 — 같은 초면 나중에 넣은 것 · 10분 · 틀린 5번 → 429 — 상한 확인과 세기는 한 문장이고 맞는 코드도 지난다(+0) · 다시 받기 60초·하루 10번은 보내지 않는 성공 · 간격은 가장 새 코드만 붙잡는다 · 상한에 닿았거나 쓴 코드는 간격을 붙잡지 않는다 · 쓰면 그 주소·용도의 쓰지 않은 코드가 모두 죽는다) | `routes/auth.ts` 의 `checkEmailVerificationCode`(`/email-code/verify`·`/register`·`/password-reset/confirm` 공용 — 읽기는 `ORDER BY created_at DESC, rowid DESC`, 대조 뒤 상한 확인과 세기는 `UPDATE … SET attempts = attempts + ? WHERE id = ? AND attempts < ?` 한 문장 — 0행이면 맞는 코드도 429)·`shouldSkipEmailCodeSend`(`/email-code`·`/password-reset` 공용 — 간격·하루 상한. 간격은 쓰지 않은 줄 가운데 판정과 같은 순서의 가장 새 것 하나만 본다)·`consumeEmailVerificationCodes`(`/register`·`/password-reset/confirm` 이 성공한 뒤 — 주소·용도의 쓰지 않은 줄 전부를 UPDATE 한 문장으로. 인증 확인은 부르지 않는다) · 숫자는 `lib/email-verification.ts`(`EMAIL_VERIFICATION_TTL_SECONDS`·`EMAIL_VERIFICATION_MAX_ATTEMPTS`·`EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS`·`EMAIL_VERIFICATION_DAILY_CAP`) · `test/auth.test.ts`(「다시 받기 간격」 — 상한에 닿은 코드·쓴 코드는 10초 만에도 새 코드, 4번 틀린 코드는 간격을 붙잡는다, 하루 상한은 그대로 · 「코드를 쓰면…」 — 소모 문장의 대상·인자 · 「POST /auth/email-code/verify」 — 상한 문장의 인자(틀리면 +1, 맞으면 +0)·0행이면 맞는 코드도 429) · `test/auth-email-code-consume.test.ts`(진짜 SQLite — 새 코드로 마친 뒤 앞 코드는 400, 다른 용도·주소의 코드는 그대로, 인증 확인은 쓰지 않는다) · `test/auth-email-code-attempts.test.ts`(진짜 SQLite — 읽은 뒤 상한이 찬 틀린 코드·맞는 코드는 429·횟수 5 그대로 / 같은 순간 열 번 틀리면 400 다섯·429 다섯 / 네 번 틀린 뒤 인증 확인과 가입이 둘 다 통과 / 같은 순간 두 번 보낸 다시 받기의 앞 코드는 간격을 붙잡지 않는다) | 응답 소비 | 응답 소비 |
-| 인증 코드 거절 문장은 코드로('맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 만) | 세 라우트가 `jsonError(c, check.status, check.code, …)` 로 같은 코드를 낸다 | `network/ApiErrorMessages.kt` 의 `apiFailureText` ← `confirmEmailVerification`·`register`·`confirmPasswordReset` · 회귀 `EmailCodeFailureMessageTest` | `APIErrorMessages.message(for:fallback:)` ← `AuthViewModel` 의 `verifyEmailCode`·`performRegisterWithEmail`·`confirmPasswordReset` · 가입 화면은 `LoginView` 의 코드 줄 아래에 그린다 · 회귀 `AlarmTalkTests/EmailCodeErrorMessageTests` |
-| 거절된 숫자를 칸에 남기지 않는다(거절 셋 · 다시 받기 성공 → 코드 칸 비우기 · 판정은 코드로 · 겹친 확인은 버린다) | — | `isEmailCodeRefusal(errorCode)`(`ui/main/MainViewModelAuthActions.kt`) → `MainViewModel.emailCodeFieldClearTick` ← 위 세 함수의 거절 갈래 + `requestEmailVerification`·`requestPasswordReset` 의 성공 갈래 → `AuthScreen`·`PasswordResetScreen` 의 `codeFieldClearTick`(바뀌면 칸을 비운다) · `confirmEmailVerification` 의 `authBusy` 가드 · 회귀 `EmailCodeFailureMessageTest`(비우는 판정표). ⚠ 화면 배선은 자동 테스트가 없다 — 실기기로 본다 | `AuthViewModel.isEmailCodeRefusal(_:)`·`emailCodeFieldClearTick`(게시 값 — 세 거절 갈래와 `requestEmailVerification`·`requestPasswordReset` 의 성공에서 올린다) → `LoginView`·`PasswordResetView` 의 `.onChange`(코드 칸 비우기) · 회귀 `AlarmTalkTests/EmailCodeErrorMessageTests`(비우는 판정표 · 뷰모델이 문장을 세우고 신호를 올리는 배선 — 다섯 요청을 `EmailCodeAPIProviding` 으로 주입한다). ⚠ 화면이 그 신호로 칸을 비우는 것은 UI 테스트의 몫이고 CI 에서 돌지 않는다 — 실기기로 본다 |
-| 거절 뒤에 다시 확인·다시 받기가 화면에 있다(가입 거절 → '인증 완료' 내리기 · 재설정은 보낸 뒤에도 다시 받기 · 가입의 다시 받기가 실패해도 코드 줄은 남고 실패는 인라인) | `/register` 가 코드를 다시 판정한다(`checkEmailVerificationCode`) | `register` 의 거절 갈래가 `registerEmailVerified = null` · `PasswordResetScreen` 의 `EmailVerifyButton`(보낸 뒤 `다시 받기` 로 눌린다) · 회귀 `EmailCodeFailureMessageTest` · `requestEmailVerification` 의 실패 갈래는 `registerEmailVerificationSentTo` 를 건드리지 않고(코드 줄 유지) 문장을 `registerError`(인증 묶음 아래 인라인)에 둔다 — 이 갈래는 자동 테스트가 없다 | `LoginView` 가 `emailCodeFieldClearTick` 에서 `verificationCompleted = false` · `PasswordResetView` 의 `AuthEmailVerifyButton`(보낸 뒤 `다시 받기` 로 눌린다) · `LoginView.verifyEmailRow` 는 요청이 **성공할 때만** `verificationSent = true`(실패로 코드 줄을 닫지 않는다) · 실패 문장은 `AuthViewModel.requestEmailVerification` 이 `emailCodeError` 에 둔다(코드 줄 아래 — 코드 줄이 없으면 '이메일 인증' 버튼 아래, 하단 `statusMessage` 가 아니다) · 회귀 `AlarmTalkTests/EmailCodeErrorMessageTests`(다시 받기 실패 → 인라인 문장 · 칸 그대로). ⚠ 코드 줄이 남는 화면 배선은 자동 테스트가 없다 — 실기기로 본다 |
-| 인증 코드는 ASCII 숫자 여섯 자(앱 1차 · 서버 2차) | `packages/shared/src/schemas/auth.ts` 의 `normalizeVerificationCode`(앞뒤 공백을 걷고 세 숫자 블록을 ASCII 로 — 코드 안의 글자(가운데 공백·하이픈·글자·세 블록 밖의 숫자)는 손대지 않아 `AUTH_VALIDATION_FAILED`) → `EmailVerificationCodeSchema`(변환 뒤 6자리 검사 — 세 요청 스키마가 함께 쓴다) · 회귀 `packages/shared/test/schemas.test.ts`·`test/auth.test.ts`(아라비아-인도 숫자로 친 맞는 코드는 200, 틀린 코드는 횟수를 센다 — 인증 확인·가입·재설정 확정 셋 다) | `ui/components/CodeRedeemField.kt` 의 `sanitizeVerificationCode` ← `AuthScreen`·`PasswordResetScreen` 의 코드 칸 · 회귀 `InputSanitizerTest` · 강제 `scripts/check-input-sanitizers.py`(`ui/auth/` 의 `onValueChange` 가 `isDigit`·`take(6)` 이면 이 함수를 불러야 한다) | `InputSanitizer.sanitizeVerificationCode` ← `LoginView`·`PasswordResetView` 의 코드 칸(키보드 `.asciiCapableNumberPad`) · 회귀 `AlarmTalkTests/InputSanitizerTests` · 강제 `scripts/check-input-sanitizers.py`(`Views/Auth/` 의 `.onChange`·`set:` 가 `isNumber`·`prefix(6)` 이면 이 함수를 불러야 한다) |
+| 인증 코드 판정(가장 새 것 하나 — 같은 초면 나중에 넣은 것 · 10분 · 틀린 5번 → 429 — 상한 확인과 세기는 한 문장이고 맞는 코드도 지난다(+0) · 다시 받기 60초·하루 10번은 보내지 않는 성공 · 간격은 가장 새 코드만 붙잡는다 · 상한에 닿았거나 쓴 코드는 간격을 붙잡지 않는다 · 쓰면 그 주소·용도의 쓰지 않은 코드가 모두 죽는다) | `routes/auth.ts` 의 `checkEmailVerificationCode`(`/email-code/verify`·`/register`·`/password-reset/confirm` 공용 — 읽기는 `ORDER BY created_at DESC, rowid DESC`, 대조 뒤 상한 확인과 세기는 `UPDATE … SET attempts = attempts + ? WHERE id = ? AND attempts < ?` 한 문장 — 0행이면 맞는 코드도 429)·`shouldSkipEmailCodeSend`(`/email-code`·`/password-reset` 공용 — 간격·하루 상한. 간격은 쓰지 않은 줄 가운데 판정과 같은 순서의 가장 새 것 하나만 본다)·`consumeEmailVerificationCodes`(`/register`·`/password-reset/confirm` 이 성공한 뒤 — 주소·용도의 쓰지 않은 줄 전부를 UPDATE 한 문장으로. 인증 확인은 부르지 않는다) · 숫자는 `lib/email-verification.ts`(`EMAIL_VERIFICATION_TTL_SECONDS`·`EMAIL_VERIFICATION_MAX_ATTEMPTS`·`EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS`·`EMAIL_VERIFICATION_DAILY_CAP`) · `test/auth.test.ts`(「다시 받기 간격」 — 상한에 닿은 코드·쓴 코드는 10초 만에도 새 코드, 4번 틀린 코드는 간격을 붙잡는다, 하루 상한은 그대로 · 「코드를 쓰면…」 — 소모 문장의 대상·인자 · 「POST /auth/email-code/verify」 — 상한 문장의 인자(틀리면 +1, 맞으면 +0)·0행이면 맞는 코드도 429) · `test/auth-email-code-consume.test.ts`(진짜 SQLite — 새 코드로 마친 뒤 앞 코드는 400, 다른 용도·주소의 코드는 그대로, 인증 확인은 쓰지 않는다) · `test/auth-email-code-attempts.test.ts`(진짜 SQLite — 읽은 뒤 상한이 찬 틀린 코드·맞는 코드는 429·횟수 5 그대로 / 같은 순간 열 번 틀리면 400 다섯·429 다섯 / 네 번 틀린 뒤 인증 확인과 가입이 둘 다 통과 / 같은 순간 두 번 보낸 다시 받기의 앞 코드는 간격을 붙잡지 않는다) | — (옛 앱만) | — (옛 앱만) |
+| 인증 코드는 ASCII 숫자 여섯 자(서버가 바꾼다 — 옛 앱용) | `packages/shared/src/schemas/auth.ts` 의 `normalizeVerificationCode`(앞뒤 공백을 걷고 세 숫자 블록을 ASCII 로 — 코드 안의 글자(가운데 공백·하이픈·글자·세 블록 밖의 숫자)는 손대지 않아 `AUTH_VALIDATION_FAILED`) → `EmailVerificationCodeSchema`(변환 뒤 6자리 검사 — 세 요청 스키마가 함께 쓴다) · 회귀 `packages/shared/test/schemas.test.ts`·`test/auth.test.ts`(아라비아-인도 숫자로 친 맞는 코드는 200, 틀린 코드는 횟수를 센다 — 인증 확인·가입·재설정 확정 셋 다) | — (옛 앱만) | — (옛 앱만) |
 | 인증 메일(ko·en·ja 한 통 · '가장 최근 코드만' 한 줄 · 가입은 제목에 코드, 재설정은 제목에 코드 없음) | `lib/email-verification.ts` 의 `buildEmailVerificationMail`·`buildPasswordResetMail`(제목·text·html 을 만드는 순수 함수) ← `sendEmailVerificationCode`·`sendPasswordResetCode` · 회귀 `test/email-verification-mail.test.ts` | — | — |
 | 회귀 테스트 | `test/auth.test.ts` (TTL·503) | `network/SessionTokenRenewalTest.kt` · `ColdStartRequestKeysTest.kt` · `EntryRefreshKeepsTokenTest.kt` | `SessionTokenRenewalTests.swift` |
 

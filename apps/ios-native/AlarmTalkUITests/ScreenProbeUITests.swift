@@ -8,7 +8,7 @@ import XCTest
 ///
 /// 열 화면은 환경변수로 준다 — 테스트 코드를 매번 고치지 않고 인자만 바꿔 돌릴 수 있다:
 ///
-///     PROBE_ARGS="-UIPreviewSeed -UIPreviewAuthScreen login" \
+///     PROBE_ARGS="-UIPreviewSeed -UIPreviewTab menu" \
 ///       xcodebuild test -only-testing:AlarmTalkUITests/ScreenProbeUITests ...
 ///
 /// 캡처는 `.xcresult` 에 첨부로 남고, `xcrun xcresulttool export attachments` 로 꺼낸다.

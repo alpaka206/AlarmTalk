@@ -28,8 +28,8 @@ final class SessionHealthCheckDestroyedAccountTests: XCTestCase {
 
         await vm.refreshUser()
 
-        XCTAssertNil(vm.session, "계정이 없는데 세션을 들고 있으면 이후 요청이 전부 401 이 된다")
-        XCTAssertEqual(vm.statusMessage, "로그인이 만료됐어요. 다시 로그인해 주세요.")
+        // 401 과 같이 같은 설치 식별자로 세션을 되찾으러 간다(로그인 없음 — `AuthViewModel.recoverSession`).
+        XCTAssertEqual(api.installCallCount, 1, "계정이 없는데 세션을 되찾지 않으면 이후 요청이 전부 401 이 된다")
     }
 
     /// ⚠ **404 전부가 아니라 그 코드일 때만이다.** 잘못된 베이스 URL·라우팅 실패도 404 라,
@@ -42,10 +42,11 @@ final class SessionHealthCheckDestroyedAccountTests: XCTestCase {
         await vm.refreshUser()
 
         XCTAssertNotNil(vm.session)
+        XCTAssertEqual(api.installCallCount, 0)
     }
 
     private func makeSession() -> AuthSession {
-        AuthSession(token: "token", user: AuthUser(id: "user-1", email: "user@example.test"))
+        AuthSession(token: "token", user: AuthUser(id: "user-1"))
     }
 }
 
@@ -68,4 +69,10 @@ private final class MeFailingAPI: AuthAPIProviding, @unchecked Sendable {
     }
     func listConsents(token: String) async throws -> ConsentListResponse { throw APIError.invalidResponse }
     func logout(token: String) async throws { throw APIError.invalidResponse }
+    private(set) var installCallCount = 0
+    func installSession(installID: String) async throws -> InstallSessionResponse {
+        installCallCount += 1
+        throw URLError(.notConnectedToInternet)
+    }
+    func adoptInstall(installID: String, token: String) async throws -> AuthSession { throw URLError(.notConnectedToInternet) }
 }

@@ -369,7 +369,7 @@ final class EntryRefreshFreshnessTests: XCTestCase {
         _ body: (BillingViewModel, AuthSession, @escaping @Sendable () -> Int, AlarmTalkAPI) async throws -> Void
     ) async throws {
         let userID = UUID().uuidString
-        let current = AuthSession(token: UUID().uuidString, user: AuthUser(id: userID, email: "entry@example.test"))
+        let current = AuthSession(token: UUID().uuidString, user: AuthUser(id: userID))
         let host = "\(UUID().uuidString.lowercased()).entry-refresh.example.test"
         let previous = KeychainStore.readSession()
         // 권한 스냅샷의 문(`EntitlementWriter`)은 키체인의 세션과 대조한다.
@@ -412,7 +412,7 @@ final class EntryRefreshFreshnessTests: XCTestCase {
         handler: EntryRefreshURLProtocol.Handler? = nil,
         _ body: (VoiceStudioViewModel, AuthSession, @escaping @Sendable () -> Int) async throws -> Void
     ) async throws {
-        let current = AuthSession(token: UUID().uuidString, user: AuthUser(id: UUID().uuidString, email: "entry@example.test"))
+        let current = AuthSession(token: UUID().uuidString, user: AuthUser(id: UUID().uuidString))
         let host = "\(UUID().uuidString.lowercased()).entry-refresh.example.test"
         if let handler {
             EntryRefreshURLProtocol.configure(host: host, handler: handler)

@@ -79,7 +79,10 @@
 | `ACCOUNT_PENDING_DELETION` | 탈퇴 유예(pending_deletion) 계정의 일반 요청 차단 | 403 | `middleware/auth.ts` |
 | `ACCOUNT_STATUS_UNVERIFIED` | 계정 상태 확인 불가(fail-closed) | 503 | `middleware/auth.ts` |
 
-### 2-2. 로그인 / 가입
+### 2-2. 세션 / 옛 로그인
+
+1.5 앱이 받는 것은 `INSTALL_*`·`AUTH_INSTALL_FAILED`·`AUTH_LOGOUT_FAILED` 뿐이다. 이메일·구글·애플·카카오·비밀번호 코드는 옛 앱(1.4.x)의
+로그인용이라, 1.5 강제 업데이트와 함께 라우트를 지우는 로그인 없애기 2단계(`docs/qa/dev-test-handoff.md` 1-1)에서 목록에서도 지운다.
 
 | 코드 | 의미 | HTTP | 위치 |
 |---|---|---|---|
@@ -97,6 +100,9 @@
 | `AUTH_REGISTER_FAILED` | 회원가입 처리 실패 | 500 | `routes/auth.ts` |
 | `AUTH_LOGIN_FAILED` | 로그인 처리 실패 | 500 | `routes/auth.ts` |
 | `AUTH_LOGOUT_FAILED` | 로그아웃 처리 실패 | 500 | `routes/auth.ts` |
+| `INSTALL_ID_INVALID` | 설치 식별자가 UUID 형식이 아님(`/auth/install`·`/auth/install/adopt`) | 400 | `routes/auth.ts` |
+| `INSTALL_ALREADY_LINKED` | 그 설치가 이미 다른 살아 있는 계정에 붙어 있음(`/auth/install/adopt`) | 409 | `routes/auth.ts` |
+| `AUTH_INSTALL_FAILED` | 설치 계정 만들기·바꾸기 처리 실패 | 500 | `routes/auth.ts` |
 | `AUTH_GOOGLE_CONFIG_MISSING` | Google client ID 미설정 | 500 | `routes/auth.ts` |
 | `AUTH_GOOGLE_FAILED` | Google 로그인 검증 실패 | 5xx | `routes/auth.ts` |
 

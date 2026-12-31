@@ -489,6 +489,14 @@ internal enum class PurchaseConfirmOrigin { UserPurchase, UserRestore, AutoRecon
 internal fun purchaseConfirmRollsToken(origin: PurchaseConfirmOrigin): Boolean =
     origin != PurchaseConfirmOrigin.AutoReconcile
 
+/**
+ * 결제 확정에 `allow_account_move` 를 싣는가 — **사용자가 누른 '구매 복원' 만**이다(`docs/spec/session-and-auth.md`
+ * 「구매 복원 — 결제가 계정을 데려온다」). 구매는 이 계정의 결제라 옮길 일이 없고, 앱 시작의 자동 대조([PurchaseConfirmOrigin.AutoReconcile])
+ * 가 싣으면 모르는 사이 계정이 바뀐다.
+ */
+internal fun purchaseConfirmAllowsAccountMove(origin: PurchaseConfirmOrigin): Boolean =
+    origin == PurchaseConfirmOrigin.UserRestore
+
 internal fun MainViewModel.confirmGooglePurchase(
     purchaseToken: String,
     productId: String,
@@ -531,12 +539,22 @@ internal fun MainViewModel.confirmGooglePurchase(
                     purchaseToken = purchaseToken,
                     productId = productId,
                     packageName = getApplication<Application>().packageName,
+                    allowAccountMove = purchaseConfirmAllowsAccountMove(origin).takeIf { it },
                 ),
             )
         }.onSuccess { response ->
             // 응답이 늦게 온 사이 계정이 바뀌었으면 **아무것도 발행하지 않는다**(위 주석).
             if (authSession?.user?.id != ownerUserId) {
                 android.util.Log.i("MainViewModel", "Dropping Play confirm result: account changed")
+                return@onSuccess
+            }
+            // **구매 복원이 결제한 계정을 데려왔다** — 세션을 그 계정으로 갈아 끼우고 화면을 다시 불러온다(알람은 이 기기에 남는다).
+            // 이용권 재조회는 새 세션의 효과(계정 + 세대 키)가 다시 돈다 — 옛 토큰으로 받은 결과를 발행하지 않게 여기서 끝낸다.
+            val movedToken = response.token
+            val movedUser = response.user
+            if (response.accountMoved && movedToken != null && movedUser != null) {
+                applyMovedAccountSession(movedToken, movedUser)
+                message = str(R.string.msg_gb_restore_account_moved)
                 return@onSuccess
             }
             recordStorePurchaseVerified(

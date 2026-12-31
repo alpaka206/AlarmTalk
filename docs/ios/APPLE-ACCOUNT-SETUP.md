@@ -91,6 +91,11 @@ Xcode 의 Signing & Capabilities 에 Keychain Sharing 이 자동으로 잡히는
 
 ## 4. Sign in with Apple — 값이 **둘로 갈린다** (로그인 검증 / 연결 해제)
 
+> **1.5(2026-12-30)부터 앱에 애플 로그인이 없다**(`docs/spec/session-and-auth.md` 「로그인 없음」). 아래 값은 옛 앱(1.4.x)의 로그인과
+> 옛 애플 계정의 **연결 해제**에만 쓰인다. 로그인 없애기 3단계가 운영에 나간 뒤(`docs/qa/dev-test-handoff.md` 1-1) `APPLE_SIGNIN_*`
+> 비밀·Sign in with Apple 키·앱 엔타이틀먼트(`com.apple.developer.applesignin`)를 함께 지운다 — 연결 해제가 다 끝나기 전에 키를
+> 지우면 남은 계정의 연결을 끊을 수 없다.
+
 ```
 APPLE_BUNDLE_ID=com.alarmtalk.app        # ① 로그인 검증(aud 대조)
 APPLE_TEAM_ID=<팀 ID>                 # ② 연결 해제용 client_secret 서명

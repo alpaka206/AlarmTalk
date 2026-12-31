@@ -467,7 +467,7 @@ export function renderUsers(nonce: string, query: string, users: UserRow[], nowM
         .join(' ');
       return `<tr>
   <td class="tnum">${escapeHtml(fmtDate(u.createdAt))}</td>
-  <td><div class="cell-main" translate="no"><a href="/admin/users/${encodeURIComponent(u.id)}">${escapeHtml(u.email || '이메일 없음')}</a></div></td>
+  <td><div class="cell-main" translate="no"><a href="/admin/users/${encodeURIComponent(u.id)}">${escapeHtml(u.email || `익명 ${u.id.slice(0, 8)}`)}</a></div></td>
   <td class="tnum">${builds.length ? builds.map((b) => escapeHtml(b)).join('<br>') : '<span class="muted">기록 없음</span>'}</td>
   <td class="tnum">${escapeHtml(fmtAgo(u.lastSeenAt, nowMs))}</td>
   <td class="num">${fmtNum(u.devices)}</td>
@@ -526,7 +526,7 @@ export function renderUserDetail(nonce: string, detail: UserDetail, now: Date): 
   );
   const body = `
 <header class="page-head reveal">
-  <div><h1 translate="no">${escapeHtml(detail.email || '이메일 없음')}</h1><p class="muted">가입 ${escapeHtml(fmtDate(detail.createdAt))}</p></div>
+  <div><h1 translate="no">${escapeHtml(detail.email || `익명 ${detail.id.slice(0, 8)}`)}</h1><p class="muted">가입 ${escapeHtml(fmtDate(detail.createdAt))}</p></div>
   <a class="btn btn-secondary btn-sm" href="/admin/users">사용자 목록</a>
 </header>
 <section class="panel reveal" style="--d:1" aria-labelledby="d-state">
@@ -668,8 +668,8 @@ export function renderPush(
           <div class="field">
             <label class="field-label" for="test-email">시험 발송 받을 계정</label>
             <div class="inline" style="flex-wrap:nowrap">
-              <input class="input" id="test-email" name="testEmail" type="email" inputmode="email" autocomplete="off" spellcheck="false"
-                value="${escapeHtml(opts.testEmail)}" placeholder="name@example.com…">
+              <input class="input" id="test-email" name="testEmail" type="text" autocomplete="off" spellcheck="false"
+                value="${escapeHtml(opts.testEmail)}" placeholder="계정 ID 또는 이메일…">
               <button class="btn btn-secondary" type="button" id="btn-test">시험 발송</button>
             </div>
             <p class="field-help" id="test-state" aria-live="polite">같은 제목·본문으로 시험 발송을 하면 60분 동안 전체 발송을 열어 둬요.</p>

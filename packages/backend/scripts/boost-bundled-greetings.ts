@@ -95,7 +95,6 @@ async function boostAll(clips: BundledClip[]): Promise<void> {
 
 function syncLandingCopies(clips: BundledClip[]): void {
   for (const clip of clips) {
-    if (!clip.landingPath) continue;
     const raw = readFileSync(clip.rawPath);
     if (existsSync(clip.landingPath) && sameBytes(readFileSync(clip.landingPath), raw)) continue;
     writeFileSync(clip.landingPath, raw);
@@ -126,11 +125,9 @@ function verify(clips: BundledClip[]): string[] {
     } catch (error) {
       problems.push(`${clip.label}: ${(error as Error).message}`);
     }
-    if (clip.landingPath) {
-      if (!existsSync(clip.landingPath)) problems.push(`${basename(clip.landingPath)}: 랜딩 사본이 없다`);
-      else if (!sameBytes(readFileSync(clip.landingPath), raw)) {
-        problems.push(`${basename(clip.landingPath)}: 랜딩 사본이 ${clip.label} 과 다르다`);
-      }
+    if (!existsSync(clip.landingPath)) problems.push(`${basename(clip.landingPath)}: 랜딩 사본이 없다`);
+    else if (!sameBytes(readFileSync(clip.landingPath), raw)) {
+      problems.push(`${basename(clip.landingPath)}: 랜딩 사본이 ${clip.label} 과 다르다`);
     }
   }
   // 목록에 없는 인사말 — 목소리·언어를 더했는데 목록을 안 고쳤다(그 파일은 올리지도 검사하지도 않는다).
@@ -138,7 +135,7 @@ function verify(clips: BundledClip[]): string[] {
   for (const name of readdirSync(resolve(REPO_ROOT, RAW_DIR))) {
     if (/^voice_greeting_.+\.mp3$/.test(name) && !rawNames.has(name)) problems.push(`${name}: 목록에 없는 인사말`);
   }
-  const landingNames = new Set(clips.flatMap((clip) => (clip.landingPath ? [basename(clip.landingPath)] : [])));
+  const landingNames = new Set(clips.map((clip) => basename(clip.landingPath)));
   for (const name of readdirSync(resolve(REPO_ROOT, LANDING_AUDIO_DIR))) {
     if (/-greeting\..+\.mp3$/.test(name) && !landingNames.has(name)) problems.push(`${name}: 목록에 없는 랜딩 인사말`);
   }
@@ -153,11 +150,10 @@ async function main(): Promise<void> {
   }
   const problems = verify(clips);
   for (const problem of problems) console.error(`⚠ ${problem}`);
-  const landingCount = clips.filter((clip) => clip.landingPath).length;
   const markerText = TTS_LOUDNESS_BOOST_DB > 0 ? `+${TTS_LOUDNESS_BOOST_DB} dB 표지` : '표지 없음(원본)';
   console.log(
     problems.length === 0
-      ? `검사 통과 — 앱 ${clips.length}개 모두 ${markerText}·온전한 프레임, 랜딩 사본 ${landingCount}개 일치`
+      ? `검사 통과 — 앱 ${clips.length}개 모두 ${markerText}·온전한 프레임, 랜딩 사본 ${clips.length}개 일치`
       : `검사 실패 ${problems.length}건`,
   );
   if (problems.length > 0) process.exitCode = 1;

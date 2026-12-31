@@ -48,6 +48,7 @@ const TABLES: Record<string, 'per-user' | 'no-personal-data' | 'retained-pseudon
   user_consents: 'per-user',
   email_verification_codes: 'per-user',
   push_tokens: 'per-user',
+  app_installs: 'per-user', // 설치 식별자 해시(#164) — 사람 행의 FK 자식
   user_app_presence: 'per-user', // 앱 빌드·접속 기록(#133)
   manual_tts_requests: 'per-user', // 직접 입력 같은 요청 표식(#135)
   apple_server_notifications: 'per-user', // 애플 서버 알림 수신 기록 — 주인을 찾은 행만 계정 id 를 담는다(#136)
@@ -84,8 +85,10 @@ const A_NAME = '탈퇴한사람';
 const A_APPLE = 'apple-sub-purged-000001';
 const A_APPLE_REFRESH = 'apple-refresh-purged-000001';
 const A_PUSH = 'push-token-purged-000001';
+// 설치 식별자 해시(#164). 원문이 아니라 해시지만 이것만 있으면 그 계정을 찾으므로 직접 식별자로 본다.
+const A_INSTALL = 'install-hash-purged-000001';
 /** 사람을 곧장 가리키는 값. 파기 뒤 어디에도 남으면 안 된다(외부 삭제 큐 제외). */
-const DIRECT_IDENTIFIERS = [A_PK, A_LOGIN, A_EMAIL, A_NAME, A_APPLE, A_APPLE_REFRESH, A_PUSH];
+const DIRECT_IDENTIFIERS = [A_PK, A_LOGIN, A_EMAIL, A_NAME, A_APPLE, A_APPLE_REFRESH, A_PUSH, A_INSTALL];
 
 // 남는 사람들 — 과잉 삭제를 잡는다.
 const B_PK = 'b0000000-0000-4000-8000-00000000000b';
@@ -329,6 +332,8 @@ async function seed(): Promise<void> {
   );
   await run(`INSERT INTO push_tokens (id, user_id, token, platform) VALUES ('pt-a', ?, ?, 'android')`, [A_PK, A_PUSH]);
   await run(`INSERT INTO push_tokens (id, user_id, token, platform) VALUES ('pt-b', ?, 'push-token-b', 'ios')`, [B_PK]);
+  await run(`INSERT INTO app_installs (install_hash, user_id, platform) VALUES (?, ?, 'android')`, [A_INSTALL, A_PK]);
+  await run(`INSERT INTO app_installs (install_hash, user_id, platform) VALUES ('install-hash-b', ?, 'ios')`, [B_PK]);
   await run(`INSERT INTO user_app_presence (user_id, platform, app_version) VALUES (?, 'android', 35)`, [A_PK]);
   await run(`INSERT INTO user_app_presence (user_id, platform, app_version) VALUES (?, 'ios', 13)`, [B_PK]);
   await run(
@@ -432,6 +437,7 @@ describe('탈퇴 파기 뒤 잔존물 (실제 SQLite)', () => {
     it('남는 사람의 데이터는 남는다 — 과잉 삭제가 없다', async () => {
       expect(await ids(`SELECT id FROM users WHERE id IN (?, ?, ?)`, [A_PK, B_PK, C_PK])).toEqual([B_PK, C_PK].sort());
       expect(await ids(`SELECT id FROM push_tokens`)).toEqual(['pt-b']);
+      expect(await ids(`SELECT install_hash FROM app_installs`)).toEqual(['install-hash-b']);
       expect(await ids(`SELECT user_id FROM user_app_presence`)).toEqual([B_PK]);
       expect(await ids(`SELECT request_id AS id FROM manual_tts_requests`)).toEqual(['req-b']);
       expect(await ids(`SELECT user_id FROM apple_server_notifications`)).toEqual([B_PK]);

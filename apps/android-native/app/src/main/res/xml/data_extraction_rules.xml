@@ -4,7 +4,8 @@
         <exclude
             domain="database"
             path="voice-alarm.db" />
-        <!-- 인증 세션(JWT) prefs 는 백업/이전에서 제외. 암호화 키는 기기 키스토어에 묶여 있어 복원해도 복호화할 수 없다. -->
+        <!-- 인증 세션(JWT)과 설치 식별자 prefs 는 백업/이전에서 제외. 암호화 키는 기기 키스토어에 묶여 있어 복원해도 복호화할 수 없고,
+             설치 식별자는 앱을 지우면 함께 사라져야 한다(docs/spec/session-and-auth.md 「설치 식별자」). -->
         <exclude
             domain="sharedpref"
             path="voice_alarm_auth.xml" />

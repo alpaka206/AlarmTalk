@@ -19,9 +19,10 @@ final class SystemAlertMetricsUITests: XCTestCase {
         guard settings.waitForExistence(timeout: 20) else { throw XCTSkip("설정 입구를 못 찾았다") }
         settings.tap()
 
-        let logout = app.buttons.containing(.staticText, identifier: "로그아웃").firstMatch
-        guard logout.waitForExistence(timeout: 10) else { throw XCTSkip("로그아웃 버튼을 못 찾았다") }
-        logout.tap()
+        // 설정에 남은 확인 알럿은 데이터 삭제 하나다(로그아웃은 2026-12-30 로그인과 함께 없앴다). 열기만 하고 누르지 않는다.
+        let delete = app.buttons.containing(.staticText, identifier: "데이터 삭제").firstMatch
+        guard delete.waitForExistence(timeout: 10) else { throw XCTSkip("데이터 삭제 버튼을 못 찾았다") }
+        delete.tap()
 
         let alert = app.alerts.firstMatch
         guard alert.waitForExistence(timeout: 10) else { throw XCTSkip("시스템 알럿이 뜨지 않았다") }

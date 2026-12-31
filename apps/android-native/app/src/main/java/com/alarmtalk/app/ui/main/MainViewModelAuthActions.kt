@@ -10,14 +10,6 @@ import com.alarmtalk.app.network.AuthSession
 import com.alarmtalk.app.network.AuthSessionStore
 import com.alarmtalk.app.network.AuthUser
 import com.alarmtalk.app.network.DynamicPromptSettings
-import com.alarmtalk.app.network.EmailVerificationConfirmRequest
-import com.alarmtalk.app.network.EmailVerificationRequest
-import com.alarmtalk.app.network.GoogleLoginRequest
-import com.alarmtalk.app.network.KakaoLoginRequest
-import com.alarmtalk.app.network.LoginRequest
-import com.alarmtalk.app.network.PasswordResetConfirmRequest
-import com.alarmtalk.app.network.PasswordResetRequest
-import com.alarmtalk.app.network.RegisterRequest
 import com.alarmtalk.app.network.AlarmTalkApiClient
 import com.alarmtalk.app.network.apiErrorCode
 import com.alarmtalk.app.network.apiFailureText
@@ -27,398 +19,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 
-internal fun MainViewModel.login(email: String, password: String) {
-    val normalizedEmail = email.trim()
-    if (normalizedEmail.isBlank() || password.isBlank()) {
-        message = str(R.string.msg_login_email_password_required)
-        return
-    }
-    viewModelScope.launch {
-        authBusy = true
-        loginError = null
-        loginErrorCode = null
-        authNotice = null
-        // 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보낸다 — 늦은 폐기가 이 세션을 죽이지 않게([awaitServerSignOutCleanup]).
-        awaitServerSignOutCleanup()
-        runCatching {
-            api.login(LoginRequest(email = normalizedEmail, password = password))
-        }.onSuccess { response ->
-            authSession = authSessionStore.saveAppSession(response)
-            recordAuthSuccess(method = "email")
-            onSignedIn()
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Email login failed", error)
-            val app = getApplication<android.app.Application>()
-            // 스낵바(전역 message) 대신 로그인 화면 인라인 에러로 — 키보드가 열려 있어도 보인다.
-            // 서버는 미가입/비밀번호 불일치를 구분하지 않고 AUTH_INVALID_CREDENTIALS 401 하나로
-            // 응답한다(계정 존재 여부 노출 방지) — 안내 문구도 이메일·비밀번호를 함께 확인하게 쓴다.
-            // 코드는 한 번 뽑아 문구와 **함께** 상태로 올린다 — 화면이 갈래를 가를 때 번역된
-            // 문구가 아니라 이 코드를 보게 한다(`apiErrorMessage` 주석).
-            val errorCode = com.alarmtalk.app.network.apiError(error).code
-            loginErrorCode = errorCode
-            // `AUTH_INVALID_CREDENTIALS` 의 문구도 공용 표(ApiErrorMessages)에 있다.
-            loginError = apiFailureText(app, error, app.getString(R.string.msg_login_failed))
-        }
-        authBusy = false
-    }
-}
-
-internal fun MainViewModel.requestEmailVerification(email: String) {
-    // 도는 동안의 두 번째 탭은 버린다([confirmEmailVerification] 주석).
-    if (authBusy) return
-    val normalizedEmail = email.trim().lowercase()
-    if (normalizedEmail.isBlank()) {
-        message = str(R.string.msg_email_required)
-        return
-    }
-    viewModelScope.launch {
-        authBusy = true
-        registerError = null
-        runCatching {
-            api.requestEmailVerification(EmailVerificationRequest(email = normalizedEmail))
-        }.onSuccess { response ->
-            registerEmailVerificationSentTo = normalizedEmail
-            registerEmailVerified = null
-            // 새 코드를 받았다 — 앞의 코드는 죽었다(서버는 가장 새 것만 본다). 칸에 남은 옛 숫자를
-            // 비운다. 안 비우면 꽉 찬 칸에 치는 새 숫자가 한 글자도 안 들어가 옛 숫자가 다시 나간다.
-            emailCodeFieldClearTick++
-            message = response.debugCode
-                ?.takeIf { BuildConfig.DEBUG && it.isNotBlank() }
-                ?.let { str(R.string.msg_verification_code_debug, it) }
-                ?: str(R.string.msg_verification_code_sent)
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Email verification request failed", error)
-            // 스낵바는 키보드에 가려 '아무 반응 없음'처럼 보인다 — 화면 인라인으로 안내한다.
-            // AUTH_EMAIL_TAKEN 은 로그인 화면으로 전환되므로 안내를 authNotice 로 넘긴다.
-            val friendly = duplicateEmailMessage(error)
-            if (authRedirectToLogin) {
-                authNotice = friendly
-            } else {
-                registerError = friendly
-                    ?: userFacingError(error, str(R.string.msg_verification_code_send_failed))
-            }
-        }
-        authBusy = false
-    }
-}
-
-// 이미 가입된 이메일로 회원가입을 시도하면 백엔드가 409 로 막는다. 가입 방식에 맞는 안내
-// 메시지를 돌려주고, 비밀번호 계정(AUTH_EMAIL_TAKEN)이면 로그인 화면으로 전환을 요청한다.
-// 중복/소셜이 아니면 null 을 돌려 호출자가 기본 메시지를 쓰게 한다.
-private fun MainViewModel.duplicateEmailMessage(error: Throwable): String? {
-    val app = getApplication<android.app.Application>()
-    val parsed = com.alarmtalk.app.network.apiError(error)
-    return when (parsed.code) {
-        "AUTH_EMAIL_TAKEN" -> {
-            authRedirectToLogin = true
-            app.getString(R.string.msg_register_email_taken)
-        }
-        // 서버가 가입한 소셜을 알려 준다(`provider`). 애플로 가입한 사람(아이폰)에게 구글로 안내하지 않는다.
-        // 'kakao' 는 2026-11-14 부터 온다 — 모르는 값은 예전처럼 구글로 읽는다.
-        "AUTH_EMAIL_SOCIAL" -> when (parsed.provider) {
-            "apple" -> app.getString(R.string.msg_register_email_social_apple)
-            "kakao" -> app.getString(R.string.msg_register_email_social_kakao)
-            else -> app.getString(R.string.msg_register_email_social_google)
-        }
-        else -> null
-    }
-}
-
 /**
- * 서버가 **인증 코드 자체를** 거절한 코드 셋 — 틀림·만료·시도 상한. 인증 확인·가입·비밀번호 재설정
- * 확정이 같은 판정(`routes/auth.ts` 의 `checkEmailVerificationCode`)을 지나므로 셋 다 같은 코드를 낸다.
- */
-private val EMAIL_CODE_REFUSAL_CODES = setOf(
-    "AUTH_EMAIL_CODE_INVALID",
-    "AUTH_EMAIL_CODE_EXPIRED",
-    "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED",
-)
-
-/**
- * 이 실패가 **코드가 거절됐다**는 뜻인가 — 그렇다면 코드 칸을 비우고, 가입 화면은 '인증 완료' 를
- * 내린다(스펙 session-and-auth 「거절된 숫자를 칸에 남기지 않는다」·「거절 뒤에 할 일이 화면에 있어야
- * 한다」). iOS `AuthViewModel.isEmailCodeRefusal(_:)` 과 짝이다.
- *
- * ⚠ **그 셋뿐이다.** 네트워크·5xx·`RATE_LIMITED`·`AUTH_VALIDATION_FAILED` 는 코드가 거절된 것이
- * 아니다 — 숫자를 그대로 두어 다시 누를 수 있게 한다.
- */
-internal fun isEmailCodeRefusal(errorCode: String?): Boolean = errorCode in EMAIL_CODE_REFUSAL_CODES
-
-/** 코드가 거절됐으면 코드 칸을 비우라는 신호를 올린다. 거절이었는지를 돌려준다. */
-private fun MainViewModel.clearEmailCodeFieldIfRefused(error: Throwable): Boolean {
-    val refused = isEmailCodeRefusal(apiErrorCode(error))
-    if (refused) emailCodeFieldClearTick++
-    return refused
-}
-
-internal fun MainViewModel.confirmEmailVerification(email: String, code: String) {
-    // 확인이 도는 동안의 두 번째 탭은 버린다. `authBusy` 는 아래 코루틴이 **곧바로** 세우지만
-    // (메인 즉시 디스패처) 버튼이 꺼지는 것은 다음 리컴포지션이다 — 그 한 프레임 사이의 탭이 같은
-    // 숫자를 한 번 더 보내 시도 횟수를 하나 더 태운다.
-    if (authBusy) return
-    val normalizedEmail = email.trim().lowercase()
-    if (normalizedEmail.isBlank() || code.trim().length != 6) {
-        registerError = str(R.string.msg_verification_code_six_digits_required)
-        return
-    }
-    viewModelScope.launch {
-        authBusy = true
-        registerError = null
-        runCatching {
-            api.confirmEmailVerification(
-                EmailVerificationConfirmRequest(
-                    email = normalizedEmail,
-                    code = code.trim(),
-                ),
-            )
-        }.onSuccess {
-            registerEmailVerified = normalizedEmail
-            message = str(R.string.msg_email_verification_completed)
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Email verification confirm failed", error)
-            val app = getApplication<android.app.Application>()
-            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([apiFailureText]).
-            registerError = apiFailureText(app, error, app.getString(R.string.api_error_server))
-            clearEmailCodeFieldIfRefused(error)
-        }
-        authBusy = false
-    }
-}
-
-internal fun MainViewModel.register(
-    email: String,
-    password: String,
-    emailVerificationCode: String,
-) {
-    if (authBusy) return
-    val normalizedEmail = email.trim().lowercase()
-    val trimmedCode = emailVerificationCode.trim()
-    if (normalizedEmail.isBlank() || password.isBlank() || trimmedCode.isBlank()) {
-        registerError = str(R.string.msg_register_all_fields_required)
-        return
-    }
-    if (registerEmailVerified != normalizedEmail) {
-        registerError = str(R.string.msg_register_verify_email_first)
-        return
-    }
-    viewModelScope.launch {
-        authBusy = true
-        registerError = null
-        // 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보낸다 — 늦은 폐기가 이 세션을 죽이지 않게([awaitServerSignOutCleanup]).
-        awaitServerSignOutCleanup()
-        runCatching {
-            api.register(
-                RegisterRequest(
-                    email = normalizedEmail,
-                    password = password,
-                    emailVerificationCode = trimmedCode,
-                ),
-            )
-        }.onSuccess { response ->
-            authSession = authSessionStore.saveAppSession(response)
-            registerEmailVerificationSentTo = null
-            registerEmailVerified = null
-            recordAuthSuccess(method = "email_register")
-            onSignedIn()
-            message = str(R.string.msg_register_success, response.user.email)
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Email registration failed", error)
-            val app = getApplication<android.app.Application>()
-            val friendly = duplicateEmailMessage(error)
-            if (authRedirectToLogin) {
-                authNotice = friendly
-            } else {
-                registerError = friendly
-                    ?: apiFailureText(app, error, app.getString(R.string.msg_register_failed))
-                // 가입은 같은 코드를 **한 번 더** 판정한다 — 인증을 통과하고도 코드를 받은 지 10분이
-                // 지났으면 여기서 만료로 거절된다. 그때 '인증 완료' 를 내려야 코드 줄과 '다시 받기' 가
-                // 돌아온다. 안 내리면 "다시 받아 주세요" 옆에 꺼진 버튼만 남고, 그 주소로는 프로세스가
-                // 죽을 때까지 풀리지 않는다.
-                if (clearEmailCodeFieldIfRefused(error)) registerEmailVerified = null
-            }
-        }
-        authBusy = false
-    }
-}
-
-// 비밀번호 재설정 코드 요청. 백엔드는 계정 존재 여부를 노출하지 않으므로(비번 계정에만 발송),
-// 응답은 항상 성공이다. 코드를 보낸 이메일을 기억해 다음 단계(코드+새 비번)를 노출한다.
-internal fun MainViewModel.requestPasswordReset(email: String) {
-    if (authBusy) return
-    val normalizedEmail = email.trim().lowercase()
-    if (normalizedEmail.isBlank()) {
-        message = str(R.string.msg_email_required)
-        return
-    }
-    viewModelScope.launch {
-        authBusy = true
-        runCatching {
-            api.requestPasswordReset(PasswordResetRequest(email = normalizedEmail))
-        }.onSuccess { response ->
-            passwordResetCodeSentTo = normalizedEmail
-            // 새 코드를 받았으면 앞의 확인은 끝났다 — 서버는 가장 새 코드만 본다.
-            passwordResetVerified = null
-            // 다시 받았으면 칸의 옛 숫자를 비운다([requestEmailVerification] 과 같은 이유).
-            emailCodeFieldClearTick++
-            message = response.debugCode
-                ?.takeIf { BuildConfig.DEBUG && it.isNotBlank() }
-                ?.let { str(R.string.msg_verification_code_debug, it) }
-                ?: str(R.string.msg_password_reset_code_sent)
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Password reset request failed", error)
-            message = userFacingError(error, str(R.string.msg_verification_code_send_failed))
-        }
-        authBusy = false
-    }
-}
-
-/**
- * 비밀번호 재설정 코드 확인(2026-11-16 오너 — 가입처럼 코드를 먼저 확인한 뒤 새 비밀번호로 넘어간다).
- * 코드를 쓰지 않는다 — 확정([confirmPasswordReset])이 같은 코드를 한 번 더 판정한다. 실패 문장·칸 비우기는
- * 확정과 같은 규칙이다(문장은 위쪽 안내, 거절이면 칸을 비운다). iOS `AuthViewModel.verifyPasswordResetCode`.
- */
-internal fun MainViewModel.verifyPasswordResetCode(email: String, code: String) {
-    // 확인이 도는 동안의 두 번째 탭은 버린다 — 같은 숫자를 한 번 더 보내 시도 횟수를 태운다.
-    if (authBusy) return
-    val normalizedEmail = email.trim().lowercase()
-    if (normalizedEmail.isBlank() || code.trim().length != 6) {
-        message = str(R.string.msg_verification_code_six_digits_required)
-        return
-    }
-    viewModelScope.launch {
-        authBusy = true
-        runCatching {
-            api.verifyPasswordResetCode(
-                EmailVerificationConfirmRequest(
-                    email = normalizedEmail,
-                    code = code.trim(),
-                ),
-            )
-        }.onSuccess {
-            passwordResetVerified = normalizedEmail
-            message = str(R.string.msg_email_verification_completed)
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Password reset code verify failed", error)
-            val app = getApplication<android.app.Application>()
-            // 폴백은 중립 문장이다 — '맞지 않아요' 는 `AUTH_EMAIL_CODE_INVALID` 일 때만([apiFailureText]).
-            message = apiFailureText(app, error, app.getString(R.string.api_error_server))
-            clearEmailCodeFieldIfRefused(error)
-        }
-        authBusy = false
-    }
-}
-
-// 비밀번호 재설정 확정(코드+새 비밀번호). 성공 시 로그인 화면으로 돌아가도록 onSuccess 콜백을 호출한다.
-internal fun MainViewModel.confirmPasswordReset(
-    email: String,
-    code: String,
-    newPassword: String,
-    onSuccess: () -> Unit,
-) {
-    if (authBusy) return
-    val normalizedEmail = email.trim().lowercase()
-    if (normalizedEmail.isBlank() || code.trim().length != 6 || newPassword.isBlank()) {
-        // 재설정 화면이다 — 가입 문구("회원가입 정보를…")를 빌려 쓰지 않는다(2026-11-22, iOS 와 같은 말).
-        message = str(R.string.msg_reset_all_fields_required)
-        return
-    }
-    viewModelScope.launch {
-        authBusy = true
-        runCatching {
-            api.confirmPasswordReset(
-                PasswordResetConfirmRequest(
-                    email = normalizedEmail,
-                    code = code.trim(),
-                    password = newPassword,
-                ),
-            )
-        }.onSuccess {
-            passwordResetCodeSentTo = null
-            passwordResetVerified = null
-            message = str(R.string.msg_password_reset_done)
-            onSuccess()
-        }.onFailure { error ->
-            AlarmTalkLog.reportError("Password reset confirm failed", error)
-            val app = getApplication<android.app.Application>()
-            message = apiFailureText(app, error, app.getString(R.string.msg_password_reset_failed))
-            // 거절된 숫자를 칸에 남기지 않는다. 확인을 마친 뒤 10분이 지나 만료로 거절되면 '인증됨' 도 내려야
-            // 코드 줄과 `다시 받기` 가 돌아온다(가입의 [register] 와 같은 이유).
-            if (clearEmailCodeFieldIfRefused(error)) passwordResetVerified = null
-        }
-        authBusy = false
-    }
-}
-
-internal fun MainViewModel.finishGoogleLogin(idToken: String) {
-    if (idToken.isBlank()) {
-        message = str(R.string.msg_google_login_not_confirmed)
-        return
-    }
-    exchangeSocialToken(
-        method = "google",
-        failureReport = "Google token exchange failed",
-        failureRes = R.string.msg_google_login_failed,
-        request = { api.loginGoogle(GoogleLoginRequest(idToken = idToken)) },
-        saveSession = { response -> authSessionStore.saveGoogleSession(response) },
-    )
-}
-
-/**
- * 카카오 SDK 가 준 액세스 토큰을 우리 세션으로 바꾼다(`POST /auth/kakao`). 계정을 찾고 붙이는 판정은 서버가 한다
- * (`docs/spec/session-and-auth.md` 「카카오 로그인」). 구글 경로([finishGoogleLogin])와 같은 길([exchangeSocialToken])이다.
- */
-internal fun MainViewModel.finishKakaoLogin(accessToken: String) {
-    if (authBusy) return
-    if (accessToken.isBlank()) {
-        showKakaoSignInFailed()
-        return
-    }
-    exchangeSocialToken(
-        method = "kakao",
-        failureReport = "Kakao token exchange failed",
-        failureRes = R.string.msg_kakao_login_failed,
-        request = { api.loginKakao(KakaoLoginRequest(accessToken = accessToken)) },
-        saveSession = { response -> authSessionStore.saveKakaoSession(response) },
-    )
-}
-
-/**
- * 외부 로그인(구글·카카오)이 준 토큰을 우리 세션으로 바꾸는 공통 길 — 앞선 로그아웃의 서버 뒷정리가 끝난 뒤에 보내고
- * (늦은 폐기가 이 세션을 죽이지 않게 — [awaitServerSignOutCleanup]), 받으면 세션을 적고 로그인 뒤처리를 한다.
- */
-private fun MainViewModel.exchangeSocialToken(
-    method: String,
-    failureReport: String,
-    @androidx.annotation.StringRes failureRes: Int,
-    request: suspend () -> com.alarmtalk.app.network.AuthTokenResponse,
-    saveSession: (com.alarmtalk.app.network.AuthTokenResponse) -> AuthSession,
-) {
-    viewModelScope.launch {
-        authBusy = true
-        awaitServerSignOutCleanup()
-        runCatching {
-            request()
-        }.onSuccess { response ->
-            authSession = saveSession(response)
-            recordAuthSuccess(method = method)
-            onSignedIn()
-            message = null
-        }.onFailure { error ->
-            AlarmTalkLog.reportError(failureReport, error)
-            message = userFacingError(error, str(failureRes))
-        }
-        authBusy = false
-    }
-}
-
-/** 카카오 SDK 로그인 자체가 실패했다(취소는 여기 오지 않는다 — `KakaoLoginResult.Cancelled`). */
-internal fun MainViewModel.showKakaoSignInFailed() {
-    message = str(R.string.msg_kakao_login_failed)
-}
-
-/**
- * 로그인 성공 직후 공통 처리. 세 경로(이메일 로그인·이메일 가입·구글)가 같은 일을 하므로
- * 한 곳으로 모은다 — 경로마다 손으로 나열하면 새 로그인 방식이 생길 때 하나씩 빠진다.
+ * 세션을 새로 받은 직후 공통 처리 — 설치 식별자로 **다른 계정**의 세션을 받았을 때(처음 실행·데이터 삭제 뒤·세션을 되찾았는데
+ * 계정이 바뀐 경우·결제가 계정을 데려온 경우) `ui/main/InstallSession.kt` 의 `applyInstallSession` 이 부른다. 예전에는 세 로그인
+ * 경로(이메일 로그인·이메일 가입·구글)가 불렀다.
  *
  * 알람 재예약이 여기 있는 이유: **자동 401** 로 세션만 끊긴 기기는 예약이 취소된 채 행이
  * 켜져 있다(그건 사용자가 그만두겠다고 한 게 아니라 토큰이 낡은 것뿐이다). 앱을 다시 켜지
@@ -430,23 +34,7 @@ internal fun MainViewModel.showKakaoSignInFailed() {
  * 애초에 들어오지 않는다 — 사용자가 직접 켜야 돌아온다. 예전 이 주석은 "행은 켜진 채로
  * 둔다" 를 재예약이 필요한 근거로 댔는데, 그 전제가 뒤집혔다.
  */
-/**
- * 로그인 결과(`auth_result`, `docs/spec/usage-events.md` §7.1). 세션을 저장한 **뒤**라 기록기가 이 계정으로 적는다.
- * ⚠ 실패는 적지 않는다 — 계정이 없어 기록기가 버리고, 가입 전 사건을 모아 두었다 붙여 보내는 길은 만들지 않는다(§7.4).
- *   막 가입한 계정은 동의 전이라 서버가 받고 버린다(§3).
- */
-private fun MainViewModel.recordAuthSuccess(method: String) {
-    com.alarmtalk.app.data.UsageSignals.record(
-        getApplication(),
-        com.alarmtalk.app.data.UsageEvents.AUTH_RESULT,
-        props = com.alarmtalk.app.data.UsageEventProps(
-            outcome = com.alarmtalk.app.data.UsageEventProps.OUTCOME_SUCCESS,
-            method = method,
-        ),
-    )
-}
-
-private suspend fun MainViewModel.onSignedIn() {
+internal suspend fun MainViewModel.onSignedIn() {
     // 로그아웃 잠금을 푼다 — 다시 로그인했으니 이후의 401 은 정상적으로 처리해야 한다.
     signingOut = false
     // 로그인이 확정된 지금만 '자동 만료 계정' 표시를 지운다. 이 계정 알람은 소유자가 일치해
@@ -508,119 +96,41 @@ internal fun MainViewModel.endSignOutMarker() {
         .onFailure { error -> Log.w(TAG, "Failed to clear sign-out marker", error) }
 }
 
-internal fun MainViewModel.logout(signOutGoogle: suspend () -> Unit = {}) {
-    val session = authSession
-    val shouldSignOutGoogle = session?.provider == AuthSessionStore.PROVIDER_GOOGLE
-    val shouldSignOutKakao = session?.provider == AuthSessionStore.PROVIDER_KAKAO
-    viewModelScope.launch {
-        authBusy = true
-        // ⚠ **표시는 서버를 부르기 전에 세운다.** 아래 `api.logout` 이 서버 `token_epoch` 를 올리는 순간부터 그때 떠 있던
-        // 워커 요청이 401 로 돌아온다 — 로컬 세대·토큰이 그대로면 두 문을 **정상적으로** 통과해 '자동 만료' 마커가 남고, 곧
-        // 떼어낼 알람이 로그인 화면 뒤에서 되살아난다(거기서는 끌 수도 없다). 내리는 것은 `clearSignedInSession` 의 finally
-        // 가 한다 — 거듭 세워도 무해하다(시작 시각을 다시 적을 뿐이고, 창은 60초 뒤 스스로 닫힌다).
-        markSignOutInProgress()
-        // ⚠ **로컬 세션을 먼저 비운다 — 화면이 곧바로 닫힌다**(2026-11-22 두 앱 통일 — iOS `AuthViewModel.signOutExplicitly`).
-        //   예전에는 푸시 해제·서버 로그아웃 왕복을 다 기다린 뒤에 비워, 느린 망에서는 로그아웃이 멈춘 것처럼 보였다.
-        //   비우면서 세대가 오른다 — 뒤에서 도는 폐기가 올린 `token_epoch` 로 돌아오는 워커의 401 은 세대 문에서 걸린다.
-        //   알람 분리·기본 목소리 초기화·세션 클리어는 모든 종료 경로 공용(clearSignedInSession).
-        clearSignedInSession(departingUserId = session?.user?.id)
-        authBusy = false
-        // 서버·로그인 공급자 뒷정리는 뒤에서 한다. 네트워크 실패가 로그아웃을 되돌리지 않는다(best-effort — 예전과 같다).
-        // 다음 로그인은 이 일이 끝난 뒤에 보낸다([awaitServerSignOutCleanup]).
-        val previous = serverSignOutCleanup
-        serverSignOutCleanup = viewModelScope.launch {
-            previous?.join()
-            // 구글·카카오 계정의 로그인 기억을 먼저 지운다 — 서버 왕복을 기다리지 않게(다음 로그인의 계정 고르기가 바로 뜬다).
-            if (shouldSignOutGoogle) {
-                runCatching {
-                    signOutGoogle()
-                }.onFailure { error ->
-                    Log.w(TAG, "Failed to sign out Google account", error)
-                }
-            }
-            if (shouldSignOutKakao) {
-                runCatching { signOutKakao() }.onFailure { error -> Log.w(TAG, "Failed to sign out Kakao account", error) }
-            }
-            if (session != null) {
-                // ⚠ **푸시 해제가 폐기보다 먼저다.** 폐기(token_epoch 상향)가 먼저면 해제가 401 로 죽어, 로그아웃한(또는
-                // 공유) 기기에 이 계정의 알람 push 가 계속 온다. 두 요청 모두 떠나는 세션의 토큰을 직접 싣는다.
-                runCatching {
-                    com.alarmtalk.app.fcm.AlarmTalkMessagingService.unregisterCurrentToken(session.token)
-                }.onFailure { error -> Log.w(TAG, "FCM unregister on logout failed (continuing)", error) }
-                // 서버에 로그아웃을 알려 token_epoch 를 올린다(남아있던 토큰 전부 401 TOKEN_REVOKED). 그 401 은 로컬 세션이
-                // 이미 비어 있어 처리기가 버린다(`handleUnauthorized`).
-                runCatching {
-                    api.logout(com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token))
-                }.onFailure { error ->
-                    Log.w(TAG, "Server logout failed (local sign-out already done)", error)
-                }
-            }
-        }
-    }
-}
-
 /**
- * 앞선 로그아웃의 **서버 뒷정리가 끝날 때까지** 기다린다 — 세션을 받는 요청(로그인·가입·구글·카카오)이 보내기 직전에 부른다.
- *
- * 로그아웃은 로컬 세션을 먼저 비우고 `/auth/logout` 을 뒤에서 보낸다([logout]). 그 요청이 처리되기 전에 **같은 계정으로**
- * 다시 로그인하면, 늦게 도착한 폐기가 `token_epoch` 를 올려 방금 받은 세션이 401 로 죽는다(iOS `AuthViewModel` 의
- * `serializeAuthServerMutation` 이 막는 사고). 기다렸다가 보내면 충분하다 — 로그아웃은 로그인한 동안에만 시작되므로, 로그인
- * 요청이 날아가는 사이에 새 폐기가 끼어들 수 없다.
+ * **데이터 삭제**(설정의 탈퇴) — `POST /user/me/deletion` 으로 계정을 탈퇴 유예에 둔다(서버가 그 계정의 설치 행도 지운다).
+ * 성공하면 이 기기에서 그 계정을 떠나 **처음 실행처럼** 다시 시작한다: 알람을 모두 끄고 로컬 데이터·세션을 지운 뒤 같은 설치
+ * 식별자로 새 익명 계정을 받는다(서버가 설치 행을 뗐다 — 약관 동의부터, `docs/spec/session-and-auth.md` 「세션을 잃었을 때 · 데이터 삭제」).
+ * 로그인이 없으니 '다시 로그인하면 철회' 도 없다 — 되돌리는 길이 없다.
  */
-internal suspend fun MainViewModel.awaitServerSignOutCleanup() {
-    serverSignOutCleanup?.join()
-}
-
-// 회원 탈퇴(유예) 신청 — 즉시 삭제 대신 POST /me/deletion 으로 30일 유예 상태로 둔다.
-// 유예 기간 내 다시 로그인해 철회하면 복구된다. 신청 후에는 로그아웃 처리한다(구글 revoke 안 함).
-internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> Unit = {}) {
-    val session = sessionOrMessage(R.string.msg_login_required_to_use) ?: return
+internal fun MainViewModel.requestAccountDeletion() {
+    val session = sessionOrMessage(R.string.r3misc_login_required_generic) ?: return
     val authorization = com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token)
-    val shouldSignOutGoogle = session.provider == AuthSessionStore.PROVIDER_GOOGLE
-    val shouldSignOutKakao = session.provider == AuthSessionStore.PROVIDER_KAKAO
     clearActionError(SignedInAction.ACCOUNT_DELETION)
     viewModelScope.launch {
         authBusy = true
-        // 유예 신청은 **모든 기기의 세션을 끊는다**(서버가 `token_epoch` 를 올린다 — user.ts). 성공하면 곧바로
-        // 아래 세션 정리로 들어가는데, 그 왕복 동안 워커가 받은 401 이 '자동 만료' 마커를 남기면 방금 떼어낸
-        // 알람이 되살아난다(로그아웃과 같은 사고). 요청이 실패해 사용자가 로그인 상태로 남는 경우에만 아래
-        // catch 에서 표시를 도로 내린다.
+        // 신청은 **모든 세션을 끊는다**(서버가 `token_epoch` 를 올린다 — user.ts). 그 왕복 동안 워커가 받은 401 이 '자동 만료'
+        // 마커를 남기면 곧 지울 알람이 되살아난다. 요청이 실패해 그대로 남는 경우에만 아래 catch 에서 표시를 도로 내린다.
+        // ⚠ 전경의 401 되찾기도 잠근다([MainViewModel.signingOut]) — 그 왕복 동안 다른 요청이 받은 401 이 같은 설치 식별자로
+        //   세션을 되찾으면(서버는 신청과 함께 설치 행을 지워 새 계정을 준다) 지울 알람을 새 계정으로 옮겨 버린다.
+        signingOut = true
         markSignOutInProgress()
         try {
             api.requestAccountDeletion(authorization)
             // 이 기기의 FCM 토큰은 **서버가 신청과 같은 트랜잭션에서 지운다**(그 계정의 모든 기기 — user.ts).
-            // 예전에는 여기서 해제를 따로 보냈는데, 이제 신청이 세션을 끊어 그 요청은 401 이다.
-            if (shouldSignOutGoogle) {
-                runCatching { signOutGoogle() }.onFailure { Log.w(TAG, "Google sign-out failed", it) }
-            }
-            // 카카오 연결 끊기는 여기서 하지 않는다 — 30일 안에 다시 로그인하면 철회되므로, 끊기는 파기가 끝난 뒤
-            // 서버가 한다(`index.ts` 의 유예 파기). 여기서는 이 기기의 카카오 토큰만 버린다.
-            if (shouldSignOutKakao) {
-                runCatching { signOutKakao() }.onFailure { Log.w(TAG, "Kakao sign-out failed", it) }
-            }
-            clearSignedInSession(departingUserId = session.user.id)
             dismissDeleteAccount()
+            leaveAccountAndStartFresh(departing = session, deletionConfirmed = true)
             message = str(R.string.msg_account_deletion_requested)
         } catch (error: Throwable) {
-            // ⚠ **이미 탈퇴 유예면 실패가 아니다**(코덱스 #904). 다른 기기가 먼저 신청했다 — 서버는 이 기기의 세션도 끊었고
-            //   푸시 등록도 지웠다. 이 흐름이 로그아웃 창(`signingOut`)을 열어 둔 채라 인터셉터의 떠나기는 그 창 때문에
-            //   물러선다 — 여기서 성공 갈래와 같은 정리(알람 떼어내기·세션 비우기)를 하지 않으면 알람이 남는다.
+            // ⚠ **이미 탈퇴 유예면 실패가 아니다**(코덱스 #904) — 앞선 신청이 이미 들어갔다. 성공 갈래와 같은 정리를 한다.
             if (AlarmTalkLog.isAccountPendingDeletion(error)) {
-                if (shouldSignOutGoogle) {
-                    runCatching { signOutGoogle() }.onFailure { Log.w(TAG, "Google sign-out failed", it) }
-                }
-                if (shouldSignOutKakao) {
-                    runCatching { signOutKakao() }.onFailure { Log.w(TAG, "Kakao sign-out failed", it) }
-                }
-                clearSignedInSession(departingUserId = session.user.id)
                 dismissDeleteAccount()
+                leaveAccountAndStartFresh(departing = session, deletionConfirmed = true)
                 message = str(R.string.msg_account_deletion_requested)
                 return@launch
             }
             AlarmTalkLog.reportError("Failed to request account deletion", error)
-            // 신청이 실패했으면 사용자는 그대로 로그인 상태다 — 표시를 남겨 두면 그 60초
-            // 동안의 **진짜** 자동 만료가 마커를 못 남겨, 업데이트 후 재예약이 이 기기의
-            // 알람을 복원하지 못한다. (성공 갈래는 `clearSignedInSession` 이 내린다.)
+            // 신청이 실패했으면 계정은 그대로다 — 표시를 남겨 두면 그 60초 동안의 **진짜** 자동 만료가 마커를 못 남긴다.
+            signingOut = false
             endSignOutMarker()
             // 확인 창이 열린 채다 — 스낵바는 그 창의 어두운 막 아래에 깔린다. 창 안에 빨간 글자로 말한다.
             failAction(
@@ -633,14 +143,12 @@ internal fun MainViewModel.requestAccountDeletion(signOutGoogle: suspend () -> U
     }
 }
 
-// 로그인 후 계정 상태를 확인한다(탈퇴 유예 계정인가). 실패 시 앱 진입을 막지 않는다.
+// 세션을 받은 뒤 계정 상태를 확인한다(탈퇴 유예 계정인가). 실패 시 앱 진입을 막지 않는다.
 //
-// ⚠ **탈퇴 유예 계정이면 이 기기에서 그 계정을 떠난다**(2026-10-15). 다시 로그인하면 서버가 탈퇴를 철회하므로
-//   (`docs/spec/session-and-auth.md` 「탈퇴 유예 — 다시 로그인하면 철회」) 유예 상태의 세션은 끝난 세션이다.
-//   예전에는 '회원 탈퇴가 진행 중이에요' 화면과 철회 버튼이 있었다 — 되살리지 말 것.
-//   ⚠ **자동 만료(`handleUnauthorized`)로 끊지 말 것**(코덱스 #904). 자동 만료는 같은 사람이 다시 로그인할 것으로
-//   보고 알람 예약을 남긴다 — 다른 기기에서 탈퇴를 신청한 사람의 이 기기에서 로그인 화면 뒤로 숨은 알람이 계속
-//   운다. 탈퇴를 신청한 기기와 같은 정리(`leaveAccountForPendingDeletion` — 알람까지 끄는 명시적 로그아웃)를 한다.
+// ⚠ **탈퇴 유예 계정이면 이 기기에서 그 계정을 떠나 처음부터 시작한다**(`leaveAccountForPendingDeletion` — 데이터 삭제와 같은
+//   정리). 로그인이 없으니 철회도 없다(`docs/spec/session-and-auth.md` 「세션을 잃었을 때 · 데이터 삭제」).
+//   ⚠ **401 처럼 다루지 말 것**(코덱스 #904). 401 은 같은 설치 식별자로 같은 계정을 되찾는다(`recoverSessionViaInstall`) —
+//   탈퇴한 계정이면 알람이 숨은 채 계속 운다.
 internal fun MainViewModel.checkAccountStatus() {
     val session = authSession ?: return
     val authorization = com.alarmtalk.app.network.AlarmTalkApiClient.bearer(session.token)
@@ -669,19 +177,23 @@ internal fun MainViewModel.checkAccountStatus() {
 }
 
 /**
- * **다른 기기에서 탈퇴를 신청한 계정을 이 기기에서 떠난다** — 알람까지 끄는 명시적 로그아웃(`requestAccountDeletion`
- * 의 성공 갈래와 같은 정리). 서버 쪽 정리는 없다: 신청이 이미 모든 세션을 끊고 푸시 등록을 지웠다(user.ts).
- * 구글 로그아웃은 하지 않는다 — 다시 로그인하면 탈퇴가 철회되는 것이 이 정책이라, 같은 계정을 다시 고르기 쉬워도 된다.
+ * **탈퇴 유예가 된 계정(403 `ACCOUNT_PENDING_DELETION`)에서 벗어난다** — 같은 설치 식별자로 세션을 받아 진짜 탈퇴면 처음부터,
+ * 계정이 옮겨졌을 뿐이면 세션만 갈아 끼운다([leaveAccountAndStartFresh]). 서버 쪽 정리는 없다: 신청이 이미 모든 세션을 끊고 푸시
+ * 등록을 지웠다(user.ts).
  */
 internal suspend fun MainViewModel.leaveAccountForPendingDeletion(session: AuthSession) {
-    // ⚠ **계정이 아니라 토큰으로 본다**(코덱스 #904). 옛 토큰으로 떠난 `/auth/me` 의 답이 같은 계정으로 다시 로그인한
-    //   뒤에 도착하면, 계정만 보고는 **새 세션**을 끊고 그 알람까지 끈다(401 경로 `handleUnauthorized` 와 같은 규칙).
+    // ⚠ **계정이 아니라 토큰으로 본다**(코덱스 #904). 옛 토큰으로 떠난 요청의 답이 새 세션을 받은 뒤에 도착하면, 계정만
+    //   보고는 **새 세션**을 끊고 그 알람까지 지운다(401 경로 `handleUnauthorized` 와 같은 규칙).
     if (authSession?.token != session.token) return
     // 같은 순간 여러 요청이 403 을 받으면 여러 번 들어온다 — 이미 떠나는 중이면 한 번만.
     if (signingOut) return
+    // 떠나는 동안 다른 요청의 401 이 같은 식별자로 세션을 되찾지 않게 잠근다([MainViewModel.signingOut]).
+    signingOut = true
     markSignOutInProgress()
-    clearSignedInSession(departingUserId = session.user.id)
-    message = str(R.string.msg_account_left_pending_deletion)
+    // 진짜 탈퇴였을 때만 알린다 — 계정이 옮겨졌을 뿐이면(`created: false`) 세션이 그대로 이어진다.
+    if (leaveAccountAndStartFresh(departing = session, deletionConfirmed = false)) {
+        message = str(R.string.msg_account_left_pending_deletion)
+    }
 }
 
 /**
@@ -1438,14 +950,6 @@ internal suspend fun MainViewModel.withdrawVoiceBiometricConsent(): Boolean {
             },
         )
     }
-}
-
-internal fun MainViewModel.showGoogleSetupRequired() {
-    message = str(R.string.r3misc_google_signin_unavailable)
-}
-
-internal fun MainViewModel.showGoogleSignInFailed(reason: String) {
-    message = reason
 }
 
 internal fun MainViewModel.clearMessage() {

@@ -7,7 +7,7 @@ import org.junit.Test
 /**
  * 입력칸 오류는 **칸을 떠날 때·제출할 때 처음** 뜨고, 맞게 고치는 순간 사라진다 — 늦게 꾸짖고 일찍 칭찬한다
  * (2026-12-30 오너 "입력 검사는 다음 칸으로 넘어갈 때만"). [DeferredFieldError] 의 시점 규칙만 본다 — 판정(형식·규칙)은
- * 각 칸의 단일 출처(`AuthEmailFormatTest`·`NewPasswordCheckTest`)가 본다.
+ * 각 칸의 단일 출처가 본다.
  */
 class DeferredFieldErrorTest {
 

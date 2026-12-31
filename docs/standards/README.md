@@ -149,11 +149,12 @@ chore(deps): production-dependencies 그룹의 hono 를 올린다
 외부 공개 정책은 `SECURITY.md`. 내부 규칙은 다음과 같다.
 
 - HTTPS 전용. Android 는 `usesCleartextTraffic=false`.
-- 비밀번호는 pepper 적용 후 SHA-256 프리해시 → bcrypt(cost 10). 프리해시는 bcrypt 의 72바이트 절단 문제를 막기 위한 것이다.
+- 1.5 부터 비밀번호를 받지 않는다. 계정은 앱 설치 식별자(앱이 만든 무작위 UUID)의 **SHA-256** 으로만 찾는다 — 원문은 저장하지 않는다.
+  옛 앱(1.4.x)의 비밀번호(pepper + SHA-256 프리해시 → bcrypt cost 10)는 로그인 없애기 3단계에서 칸째 지운다.
 - JWT HS256, TTL **365일**(`lib/jwt.ts` 의 `DEFAULT_TTL_SECONDS`). `JWT_SECRET` 은 32바이트 이상 랜덤. 90일은 수명이 아니라 **갱신을 시작하는 임계값**이다 — `docs/spec/session-and-auth.md`.
   - 길게 잡은 이유: 알람은 기기가 울리므로 앱을 몇 주씩 안 여는 게 정상인데, 그 사이 토큰이
     죽으면 다음에 열었을 때 조용히 로그아웃돼 있다. 폐기는 만료가 아니라 `users.token_epoch`
-    가 맡는다(전 기기 로그아웃·비밀번호 재설정에서 +1, 미들웨어가 매 요청 비교).
+    가 맡는다(데이터 삭제·구매 복원으로 계정을 옮길 때·앱 지운 계정 정리·로그아웃에서 +1, 미들웨어가 매 요청 비교).
   - `GET /auth/me` 가 열 때마다 새 토큰을 내려 만료를 뒤로 민다(rolling refresh).
 - 입력은 전부 zod 검증. SQL 은 예외 없이 `?` 바인딩.
 - 레이트 리밋은 IP 선차단 + 유저 단위 + 인증 라우트 강화, 3단으로 건다. 실제 수치의 출처는 `src/middleware/rateLimit.ts` 다.

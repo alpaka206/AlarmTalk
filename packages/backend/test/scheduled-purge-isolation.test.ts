@@ -190,7 +190,8 @@ describe('scheduled() — 계정 파기 격리', () => {
     );
     const purgeQuery = executeMock.mock.calls
       .map(([arg]) => (typeof arg === 'string' ? arg : (arg as { sql: string }).sql))
-      .find((sql) => sql.includes("deletion_status = 'pending_deletion'"));
+      // 앱을 지운 계정 정리(`markAbandonedAccounts`)의 UPDATE 도 같은 조각을 담는다 — 파기 대상을 고르는 SELECT 만 본다.
+      .find((sql) => sql.trimStart().startsWith('SELECT') && sql.includes("deletion_status = 'pending_deletion'"));
     expect(purgeQuery).toMatch(/ORDER BY deletion_purge_at, id/);
   });
 

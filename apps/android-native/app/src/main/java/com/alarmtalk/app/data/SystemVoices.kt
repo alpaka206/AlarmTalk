@@ -32,12 +32,11 @@ fun bundledSystemVoiceProfiles(): List<VoiceProfile> =
 
 /**
  * 기본(시스템) 목소리 한 칸 — 앱에 내장한 것의 **유일한 표**. 카탈로그([bundledSystemVoiceProfiles])·화면 이름
- * ([systemVoiceDisplayName])·내장 인사말([bundledSystemGreetingRes])·랜딩 미리듣기(`LandingScreen`)가 모두 이걸 읽는다.
- * 예전에는 네 id 를 세 함수와 랜딩이 각자 적었다.
+ * ([systemVoiceDisplayName])·내장 인사말([bundledSystemGreetingRes])이 모두 이걸 읽는다.
+ * 예전에는 네 id 를 세 함수와 랜딩(2026-12-30 에 없앴다)이 각자 적었다.
  *
  * @property seedName 서버 시드의 저장 이름(한국어) — 첫 응답 전 카탈로그에 그대로 싣는다. 화면에는 [nameRes] 를 쓴다.
  * @property greetingKo 내장 인사말(res/raw) — 언어별 셋.
- * @property landingPreviewClip 랜딩 미리듣기의 한마디(`res/raw/landing_preview_<목소리>.mp3`).
  */
 internal data class BundledSystemVoice(
     val id: String,
@@ -46,7 +45,6 @@ internal data class BundledSystemVoice(
     @RawRes val greetingKo: Int,
     @RawRes val greetingEn: Int,
     @RawRes val greetingJa: Int,
-    @RawRes val landingPreviewClip: Int,
 ) {
     @RawRes
     fun greetingRes(appLanguage: String): Int = when (appVoiceLanguageOf(appLanguage)) {
@@ -56,7 +54,7 @@ internal data class BundledSystemVoice(
     }
 }
 
-/** 순서는 시우·미나·도현·애니 — 카탈로그·랜딩이 이 순서로 그린다. 백엔드 system-stock-voices 시드와 맞춘다. */
+/** 순서는 시우·미나·도현·애니 — 카탈로그가 이 순서로 그린다. 백엔드 system-stock-voices 시드와 맞춘다. */
 internal val BundledSystemVoices: List<BundledSystemVoice> = listOf(
     BundledSystemVoice(
         id = SYSTEM_VOICE_ID_PREFIX + "000000000101",
@@ -65,7 +63,6 @@ internal val BundledSystemVoices: List<BundledSystemVoice> = listOf(
         greetingKo = R.raw.voice_greeting_siwoo_ko,
         greetingEn = R.raw.voice_greeting_siwoo_en,
         greetingJa = R.raw.voice_greeting_siwoo_ja,
-        landingPreviewClip = R.raw.landing_preview_siwoo,
     ),
     BundledSystemVoice(
         id = SYSTEM_VOICE_ID_PREFIX + "000000000102",
@@ -74,7 +71,6 @@ internal val BundledSystemVoices: List<BundledSystemVoice> = listOf(
         greetingKo = R.raw.voice_greeting_mina_ko,
         greetingEn = R.raw.voice_greeting_mina_en,
         greetingJa = R.raw.voice_greeting_mina_ja,
-        landingPreviewClip = R.raw.landing_preview_mina,
     ),
     BundledSystemVoice(
         id = SYSTEM_VOICE_ID_PREFIX + "000000000103",
@@ -83,7 +79,6 @@ internal val BundledSystemVoices: List<BundledSystemVoice> = listOf(
         greetingKo = R.raw.voice_greeting_dohyun_ko,
         greetingEn = R.raw.voice_greeting_dohyun_en,
         greetingJa = R.raw.voice_greeting_dohyun_ja,
-        landingPreviewClip = R.raw.landing_preview_dohyun,
     ),
     // 표시 이름 '애니' · 파일명 `narin` — 위 주석 참조.
     BundledSystemVoice(
@@ -93,7 +88,6 @@ internal val BundledSystemVoices: List<BundledSystemVoice> = listOf(
         greetingKo = R.raw.voice_greeting_narin_ko,
         greetingEn = R.raw.voice_greeting_narin_en,
         greetingJa = R.raw.voice_greeting_narin_ja,
-        landingPreviewClip = R.raw.landing_preview_narin,
     ),
 )
 

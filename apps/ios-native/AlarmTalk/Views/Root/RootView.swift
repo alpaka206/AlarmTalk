@@ -4,7 +4,7 @@ import UIKit
 /// 최상위 라우터. 인증 + 온보딩 상태만 게이팅한다.
 ///
 /// 분기 모델 (Android `App.kt` 의 진입 흐름과 동등)
-///   1. 세션 없음 → `NavigationStack { LandingView() }` (Landing → Login)
+///   1. 세션 없음 → `SessionStartView` — 설치 식별자로 세션을 받는다(로그인 화면은 2026-12-30 에 없앴다).
 ///   2. 세션 있고 온보딩 미완료 → `OnboardingView` 단독 노출.
 ///      완료 여부는 Android 처럼 사용자 ID별로 저장한다.
 ///   3. 온보딩 완료 → `MainTabsView()`.
@@ -60,14 +60,19 @@ struct RootView: View {
                 // (`AlarmTalkApp.kt` 의 `updateRequired || consentUnsupported`).
                 // 예전 iOS 는 이 값을 세우기만 하고 **읽는 뷰가 하나도 없었다**(2026-08-07 수정).
                 UpdateRequiredView(onUpdate: { openURL(versionGate.storeURL) })
-            } else if !auth.isAuthenticated {
-                NavigationStack {
-                    // 로그아웃한 순간의 안내(탈퇴 신청 접수 등 `signOut(message:)`)는 곧바로 이 첫 화면에 뜬다 — 안드로이드는 로그인
-                    // 전 화면도 같은 위쪽 안내 자리(`TopMessageHost`)를 쓴다. 로그인·가입 화면은 저마다 같은 토스트를 단다.
-                    // 스택 **안의 첫 화면**에 단다 — 스택 전체에 달면 그 위로 밀려 들어온 로그인 화면의 토스트와 두 장이 겹친다.
-                    LandingView()
-                        .authToast(message: auth.statusMessage, isError: auth.statusIsError) { auth.statusMessage = nil }
-                }
+            } else if UIPreviewSeed.startScreen == "consent" {
+                // DEBUG 화면 확인용 — `-UIPreviewStartScreen consent`. 동의 화면은 새 계정을 받은 뒤에만 떠서, 서버 없이 보려고 둔다.
+                ConsentView(
+                    busy: false,
+                    collect: ["age14", "terms", "privacy", "overseas_transfer", "voice_biometric", "marketing"],
+                    optional: ["voice_biometric", "marketing"],
+                    isReconsent: false,
+                    onAgree: { _ in }
+                )
+            } else if !auth.isAuthenticated || UIPreviewSeed.startScreen == "failure" {
+                // 세션이 없다 — 첫 실행·데이터 삭제 뒤. 이 화면이 설치 식별자로 세션을 받고, 못 받으면 '다시 시도' 를 그린다.
+                // 데이터 삭제 안내(`accountResetNotice`)도 이 화면의 위쪽 토스트로 뜬다 — 안드로이드는 같은 자리(`TopMessageHost`)를 쓴다.
+                SessionStartView()
             } else if !auth.consentStatusChecked && !consentCachedDone {
                 // 동의 확인 응답 전에는 온보딩·홈을 아예 그리지 않는다. 응답 전 기본값
                 // `false` 가 '아니오' 와 구분되지 않아, 그 틈에 오버레이(강등 안내·첫 권한 안내)가
@@ -81,6 +86,8 @@ struct RootView: View {
                         .progressViewStyle(.circular)
                         .tint(AuthSceneColors.accent)
                 }
+                // 데이터 삭제 뒤 새 계정으로 넘어오는 길이다 — 그 안내를 여기서도 띄운다(`accountResetNotice`).
+                .authToast(message: auth.accountResetNotice, style: .success) { auth.accountResetNotice = nil }
             } else if auth.showConsentScreen && !Self.bundledLegalDocumentsReadable {
                 // ⚠ **문서를 못 읽으면 동의를 받지 않는다 — 오류만 띄우고 지나가게 두면 안 된다**
                 //   (코덱스 #732). `submitConsents` 는 `LegalPolicy.bundledVersion` 을 함께
@@ -111,6 +118,7 @@ struct RootView: View {
                         Task { await auth.submitConsents(agreedOptional: agreedOptional) }
                     }
                 )
+                .authToast(message: auth.accountResetNotice, style: .success) { auth.accountResetNotice = nil }
             } else if stockReplacement.isPending(for: auth.session?.user.id) {
                 // **기본 목소리 교체가 아직 안 끝났다.** 중간 상태로 쓰면 알람이 이름은 새
                 // 이름인데 소리는 옛 목소리로 울 수 있어 막는다(2026-09-03 지시).
