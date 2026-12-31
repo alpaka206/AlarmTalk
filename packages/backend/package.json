@@ -36,7 +36,8 @@
     "@alarmtalk/voice": "*",
     "@libsql/client": "^0.18.0",
     "bcryptjs": "^3.0.3",
-    "date-holidays": "^3.40.1",
+    "caldate": "^3.0.0",
+    "date-holidays": "^4.0.1",
     "hono": "^5.0.3",
     "toucan-js": "^4.1.1",
     "wasm-media-encoders": "0.7.0"
