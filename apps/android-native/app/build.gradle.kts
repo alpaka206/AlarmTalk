@@ -373,6 +373,11 @@ dependencies {
     // Google Play In-App Updates(신 Play SDK). Play 설치본에서만 실제 트리거되고
     // debug/사이드로드에선 no-op(콜백에서 예외 방어). 구 com.google.android.play:core 미사용.
     implementation("com.google.android.play:app-update:2.1.0")
+    // ⚠ 앱 코드는 Fragment 를 쓰지 않지만 지우지 말 것 — play-services-base(광고·위치·결제가 끌어온다)가 fragment 1.1.0 을
+    // 끌어온다. 예전에는 play-services-auth 가 1.5.7 로 올려 두었는데 그걸 지우자 1.1.0 으로 내려가, release lint 가
+    // `registerForActivityResult`(ui/app/InAppUpdateManager.kt)에 InvalidFragmentVersionForActivityResult 오류를 냈다 —
+    // 1.3.0 아래의 Fragment 는 액티비티 결과 요청 코드를 망가뜨린다(2026-12-31 `:app:dependencies` 로 확인).
+    implementation("androidx.fragment:fragment-ktx:1.9.2")
     // play-services-auth(구글 로그인 SDK)는 없다(2026-12-31). 로그인은 2026-12-30 에 없앴고, 마지막으로 남았던 옛 계정의
     // 구글 연결 끊기(`revokeAccess`)도 지웠다 — 남은 구글 승인은 OAuth 클라이언트를 지울 때 무효가 된다
     // (`docs/spec/session-and-auth.md` 「옛 로그인 계정 → 익명 계정」). 되살리지 말 것.
