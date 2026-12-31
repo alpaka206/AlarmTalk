@@ -31,8 +31,7 @@ internal fun SettingsScreen(
     onUpdateDynamicPromptSettings: (DynamicPromptSettings) -> Unit,
     onOpenConsentHistory: () -> Unit,
     onOpenOssLicenses: () -> Unit,
-    onLogout: () -> Unit,
-    /** 회원 탈퇴 — 확인 모달은 앱 레벨에서 뜬다(`MainViewModel.requestDeleteAccount`). */
+    /** 데이터 삭제(탈퇴) — 확인 모달은 앱 레벨에서 뜬다(`MainViewModel.requestDeleteAccount`). */
     onDeleteAccount: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -61,7 +60,6 @@ internal fun SettingsScreen(
     val holidayCountryStore = remember(context) { HolidayCountryPreferenceStore(context) }
     var showWeatherLocationDialog by remember { mutableStateOf(false) }
     var showFortuneInfoDialog by remember { mutableStateOf(false) }
-    var showLogoutConfirm by remember { mutableStateOf(false) }
 
     GradientSubScreen(
         title = stringResource(R.string.hs_settings_title),
@@ -117,19 +115,10 @@ internal fun SettingsScreen(
         if (authSession != null) {
             item {
                 SettingsCard(title = stringResource(R.string.hs_settings_section_account)) {
-                    // ⚠ **행을 빨갛게 칠하지 말 것**(2026-08-17 지시 "굳이 밖에서부터
-                    // 강조를 해야 해?"). 이 행은 **문**이다 — 눌러도 아직 아무 일도
-                    // 일어나지 않고 확인 모달이 뜬다. 결정하는 자리(모달의 [로그아웃])만
-                    // 빨강이면 그 색이 "여기서 되돌릴 수 없다" 는 뜻으로 남는다.
-                    // 목록의 행마다 빨강을 뿌리면 색이 아무 말도 하지 않게 된다.
-                    SettingsRow(
-                        label = stringResource(R.string.hs_settings_logout),
-                        value = null,
-                        onClick = { showLogoutConfirm = true },
-                    )
-                    SettingsRowDivider()
-                    // 회원 탈퇴는 로그아웃과 한 카드에 둔다(2026-12-06 오너 — 더보기 탭 바깥에 두지 않는다). 이 행도 문이다 —
-                    // 빨갛게 칠하지 않는다. 확인 모달의 [탈퇴하기] 만 빨강이다.
+                    // 로그아웃은 없다(2026-12-30 — 로그인 없음). 남은 것은 데이터 삭제 하나다.
+                    // ⚠ **행을 빨갛게 칠하지 말 것**(2026-08-17 지시 "굳이 밖에서부터 강조를 해야 해?"). 이 행은 **문**이다 —
+                    // 눌러도 아직 아무 일도 일어나지 않고 확인 모달이 뜬다. 결정하는 자리(모달의 [삭제])만 빨강이면 그 색이
+                    // "여기서 되돌릴 수 없다" 는 뜻으로 남는다.
                     SettingsRow(
                         label = stringResource(R.string.hs_settings_delete_account),
                         value = null,
@@ -157,32 +146,6 @@ internal fun SettingsScreen(
             }
         }
     }
-    }
-
-    if (showLogoutConfirm) {
-        IosAlertDialog(
-            title = stringResource(R.string.settings_logout_confirm_title),
-            message = null,
-            onDismiss = { showLogoutConfirm = false },
-            actions = listOf(
-                IosAlertAction(
-                    label = stringResource(R.string.social_cancel_button),
-                    onClick = { showLogoutConfirm = false },
-                ),
-                IosAlertAction(
-                    label = stringResource(R.string.hs_settings_logout),
-                    emphasized = true,
-                    // ⚠ **빨강은 여기뿐이다**(2026-08-17). 되돌리기 어려운 행동을 실제로
-                    // 실행하는 자리라서다 — 목록의 행은 기본색으로 둔다(위 주석).
-                    // iOS 도 알럿 액션만 `role: .destructive` 다.
-                    destructive = true,
-                    onClick = {
-                        showLogoutConfirm = false
-                        onLogout()
-                    },
-                ),
-            ),
-        )
     }
 
     if (showWeatherLocationDialog) {

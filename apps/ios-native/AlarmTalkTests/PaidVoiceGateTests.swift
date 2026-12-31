@@ -183,7 +183,7 @@ final class PaidVoiceGateTests: XCTestCase {
         XCTAssertEqual(PlanTier.bestKnown(serverSubscription: noSubscription, userPlan: "family"), .free)
         XCTAssertEqual(PlanTier.bestKnown(serverSubscription: noSubscription, userPlan: "free"), .free)
         XCTAssertEqual(PlanTier.bestKnown(serverSubscription: nil, userPlan: "plus"), .personal, "응답 전")
-        let user = AuthUser(id: "u1", email: "a@example.com", plan: "plus")
+        let user = AuthUser(id: "u1", plan: "plus")
         XCTAssertEqual(PlanTier.bestKnown(serverSubscription: noSubscription, user: user), .personal, "세션 사용자도 같은 답")
     }
 

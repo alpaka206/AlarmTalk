@@ -4,7 +4,7 @@
  * 모두 `usage_events` 2판(#142) 칸에서 센다. 한 화면의 숫자는 한 번의 묶음 읽기로 가져온다(개요와 같다).
  *
  * ⚠ 숫자의 뜻을 넓히지 말 것:
- * - **가입 전은 없다.** 기록은 로그인·동의 뒤에만 쌓인다(`usage-events.md` §7.4) — 퍼널의 첫 칸은 '앱을 처음 연 사람' 이
+ * - **동의 전은 없다.** 기록은 약관 동의 뒤에만 쌓인다(`usage-events.md` §7.4) — 퍼널의 첫 칸은 '앱을 처음 연 사람' 이
  *   아니라 '동의한 계정 중 그 단계를 한 사람' 이다.
  * - **iOS 의 울림은 아래로 치우친다.** 아무도 안 누른 울림은 우리 코드가 돌지 않아 적히지 않는다(§2) — '관측한 울림' 이지
  *   울림 수가 아니고, 관측이 없다고 0회로 단정하지 않는다.
@@ -131,7 +131,7 @@ export interface UsageMetrics {
 const FUNNEL: Array<{ key: string; label: string; col: string }> = [
   { key: 'sample_started', label: '샘플 재생 시작', col: 'a' },
   { key: 'sample_completed', label: '샘플 끝까지 들음', col: 'b' },
-  { key: 'auth_success', label: '로그인 성공', col: 'l' },
+  { key: 'auth_success', label: '세션 받음', col: 'l' },
   { key: 'alarm_save_attempt', label: '알람 저장 시도', col: 'c' },
   { key: 'alarm_ready', label: '알람 준비 완료', col: 'd' },
 ];
@@ -169,7 +169,7 @@ export async function loadUsageMetrics(db: Client, f: UsageFilter, nowMs: number
               FROM usage_events e WHERE ${w.sql}
                 AND e.type IN ('sample_started', 'sample_completed', 'auth_result', 'alarm_save_attempt', 'alarm_ready')
               GROUP BY e.user_id)`),
-    // 2 로그인 결과
+    // 2 세션 결과(1.5 부터 install·install_adopt·account_move, 옛 앱은 로그인 수단)
     at(`SELECT COALESCE(e.method, '') AS method, COALESCE(e.outcome, '') AS outcome, COUNT(*) AS n
         FROM usage_events e WHERE ${w.sql} AND e.type = 'auth_result' GROUP BY method, outcome ORDER BY n DESC`),
     // 3 준비 — 범위 × 종류

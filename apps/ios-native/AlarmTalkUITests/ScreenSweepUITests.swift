@@ -93,19 +93,15 @@ final class ScreenSweepUITests: XCTestCase {
         }
     }
 
-    func test_sweep_auth() {
-        for screen in ["login", "register"] {
-            launch(["-UIPreviewAuthScreen", screen])
-            sweepScroll("auth-\(screen)", maxPages: 3)
-        }
+    /// 첫 실행 화면(설치 식별자로 계정을 받는 중·실패) — 로그인 화면은 2026-12-30 에 없앴다.
+    func test_sweep_sessionStart() {
+        launch(["-UIPreviewStartScreen", "failure"])
+        XCTAssertTrue(app.buttons["다시 시도"].waitForExistence(timeout: 15))
+        shot("session-start-failure")
     }
 
     /// App Store 목업에는 실제 iOS 화면만 넣는다. 녹음·업로드·구매는 수행하지 않는다.
     func test_capture_storeMockupSources() {
-        launch(["-UIPreviewAuthScreen", "landing"])
-        XCTAssertTrue(app.buttons["시작하기"].waitForExistence(timeout: 15))
-        shot("mockup-welcome")
-
         launch(["-UIPreviewSeed", "-UIPreviewTab", "voices"])
         let add = app.buttons["추가"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 15))

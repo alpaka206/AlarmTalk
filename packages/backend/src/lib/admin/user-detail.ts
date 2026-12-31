@@ -1,4 +1,5 @@
 import { KST_MONTH_SQL } from '../kst';
+import { publicEmail } from '../install-accounts';
 import type { Client } from '@libsql/client';
 
 /**
@@ -49,7 +50,8 @@ export async function loadUserDetail(db: Client, userPk: string): Promise<UserDe
   if (!u) return null;
   return {
     id: String(u.id),
-    email: String(u.email ?? ''),
+    // 익명(설치 식별자) 계정의 자리표시 주소는 보여 주지 않는다 — 빈 값이면 화면이 '익명' 으로 쓴다.
+    email: publicEmail(u.email) ?? '',
     plan: String(u.plan ?? 'free'),
     createdAt: String(u.created_at ?? ''),
     subscriptions: subsRes!.rows.map((r) => ({

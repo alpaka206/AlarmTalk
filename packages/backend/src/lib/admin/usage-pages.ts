@@ -1,6 +1,6 @@
 /**
  * 관리자 콘솔 **사용 지표** 화면 — `docs/spec/admin-console.md` 「사용 지표」. 동적 글자는 예외 없이 `escapeHtml` 을 지난다.
- * 숫자의 뜻(가입 전 없음·iOS 울림 하향·해제 ≠ 기상)은 칸 아래에 글로 적는다 — 그림만 보고 오해하지 않게.
+ * 숫자의 뜻(동의 전 없음·iOS 울림 하향·해제 ≠ 기상)은 칸 아래에 글로 적는다 — 그림만 보고 오해하지 않게.
  */
 import { ENTITLEMENT_SOURCES } from '@alarmtalk/shared';
 import type { Percentiles, UsageFilter, UsageMetrics } from './usage-metrics';
@@ -105,7 +105,7 @@ function funnelPanel(m: UsageMetrics): string {
     s.fromPrevious === null || s.previousUsers === null ? '-' : pct(s.fromPrevious, s.previousUsers),
   ]);
   const auth = m.auth.length
-    ? `<h3 style="font-size:13px;margin:18px 0 10px;color:var(--text-2)">로그인 결과</h3>${table(
+    ? `<h3 style="font-size:13px;margin:18px 0 10px;color:var(--text-2)">세션 결과</h3>${table(
         ['수단 · 결과', '횟수'],
         m.auth.map((a) => [`${a.method} · ${a.outcome}`, `${fmtNum(a.count)}회`]),
       )}`
@@ -114,7 +114,7 @@ function funnelPanel(m: UsageMetrics): string {
   <div class="panel-head"><h2 id="u-funnel">첫 경험</h2></div>
   ${table(['단계', '한 사람', '앞 단계도 한 사람 중', '전환'], body)}
   ${auth}
-  <p class="note">로그인하고 처리방침에 동의한 계정의 기록만 모여요. 가입 전에는 아무것도 모으지 않아서, 첫 칸은 앱을 처음 연 사람이 아니에요. 전환은 같은 기간에 앞 단계도 한 사람 중 이 단계까지 온 비율이에요.</p>
+  <p class="note">처리방침에 동의한 계정의 기록만 모여요. 동의 전에는 아무것도 모으지 않아서, 첫 칸은 앱을 처음 연 사람이 아니에요. 전환은 같은 기간에 앞 단계도 한 사람 중 이 단계까지 온 비율이에요.</p>
 </section>`;
 }
 

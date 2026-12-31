@@ -214,34 +214,26 @@ struct DynamicPromptPreferences: Codable, Equatable {
 /// (모르는 키는 무시한다 — 그 칸이 든 옛 키체인 세션도 그대로 읽힌다).
 struct AuthUser: Codable, Equatable, Identifiable {
     var id: String
-    var email: String
     var plan: String
-    /// Apple `sub` (user identifier). Apple 로그인 사용자만 비-nil.
-    /// `ASAuthorizationAppleIDProvider.credentialState(forUserID:)` 호출에 사용.
-    /// 백엔드 `/auth/apple` 와 `/auth/me` 응답이 `apple_user_id` 키로 전달한다.
-    /// legacy 세션(키 없음)도 디코드 가능하도록 옵셔널.
-    var appleUserId: String? = nil
+    // ⚠ **이메일·애플 사용자 id 칸을 되살리지 말 것**(2026-12-30 로그인 없음). 익명 계정은 서버가 `email: null` 로 답하고,
+    //   옛 키체인 세션에 남은 `email`·`apple_user_id` 는 모르는 키라 무시돼 다음 세션 저장에서 빠진다.
     var dynamicPromptSettings: DynamicPromptSettings? = nil
     /// 계정 탈퇴 유예 상태. `"active"` | `"pending_deletion"`.
     /// 백엔드 `/auth/me` 가 `deletion_status` 키로 전달한다. legacy 세션(키 없음)
-    /// 호환을 위해 기본값 `"active"`. Android `AuthApi.kt:53`.
+    /// 호환을 위해 기본값 `"active"`. Android `network/AuthApi.kt` 의 `AuthUser`.
     var deletionStatus: String = "active"
 
-    /// 30일 유예 탈퇴 진행 중인지. RootView 게이팅에 사용. Android `pendingDeletion`.
+    /// 데이터 삭제(탈퇴) 유예 중인지 — 그 세션은 끝난 세션이다(`AuthViewModel.leaveAccountForPendingDeletion`).
     var isPendingDeletion: Bool { deletionStatus == "pending_deletion" }
 
     init(
         id: String,
-        email: String,
         plan: String = "free",
-        appleUserId: String? = nil,
         dynamicPromptSettings: DynamicPromptSettings? = nil,
         deletionStatus: String = "active"
     ) {
         self.id = id
-        self.email = email
         self.plan = Self.normalizedPlan(plan)
-        self.appleUserId = (appleUserId).nilIfBlank
         self.dynamicPromptSettings = dynamicPromptSettings ?? .empty
         self.deletionStatus = deletionStatus.nilIfBlank ?? "active"
     }
@@ -250,9 +242,7 @@ struct AuthUser: Codable, Equatable, Identifiable {
     /// 무시되고, 다음 세션 저장에서 빠진다. `plan` 은 서버가 주는 원시 plan 그대로다.
     private enum CodingKeys: String, CodingKey {
         case id
-        case email
         case plan
-        case appleUserId
         case dynamicPromptSettings
         case deletionStatus
     }
@@ -261,9 +251,7 @@ struct AuthUser: Codable, Equatable, Identifiable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             id: try container.decode(String.self, forKey: .id),
-            email: try container.decode(String.self, forKey: .email),
             plan: try container.decodeIfPresent(String.self, forKey: .plan) ?? "free",
-            appleUserId: try container.decodeIfPresent(String.self, forKey: .appleUserId),
             dynamicPromptSettings: try container.decodeIfPresent(DynamicPromptSettings.self, forKey: .dynamicPromptSettings),
             deletionStatus: try container.decodeIfPresent(String.self, forKey: .deletionStatus) ?? "active"
         )
@@ -633,20 +621,20 @@ struct UpdateProfileResponse: Decodable, Equatable {
     var dynamicPromptSettings: DynamicPromptSettings?
 }
 
-/// 30일 유예 탈퇴 신청 응답. Android `AuthApi.kt:125` `AccountDeletionResponse`.
+/// 30일 유예 탈퇴 신청 응답. Android `network/AuthApi.kt` 의 `AccountDeletionResponse`.
 struct AccountDeletionResponse: Decodable, Equatable {
     var success: Bool = false
     var status: String = "pending_deletion"
 }
 
-/// 약관 동의 항목 1건. Android `AuthApi.kt:137` `ConsentItemRequest`.
+/// 약관 동의 항목 1건. Android `network/AuthApi.kt` 의 `ConsentItemRequest`.
 struct ConsentItemRequest: Encodable, Equatable {
     var type: String
     var agreed: Bool
     var version: String? = nil
 }
 
-/// 약관 동의 기록 요청. Android `AuthApi.kt:143` `RecordConsentsRequest`.
+/// 약관 동의 기록 요청. Android `network/AuthApi.kt` 의 `RecordConsentsRequest`.
 ///
 /// `documentVersion` 은 **이 빌드가 담고 있는 법무 문서의 버전**이다(snake_case 로 나간다).
 /// 서버는 이 값이 없으면 400 `DOCUMENT_VERSION_REQUIRED`, 자기가 게시 중인 버전과 다르면
@@ -658,7 +646,7 @@ struct RecordConsentsRequest: Encodable, Equatable {
     var documentVersion: String = LegalPolicy.bundledVersion
 }
 
-/// 약관 동의 기록 응답. Android `AuthApi.kt:147` `RecordConsentsResponse`.
+/// 약관 동의 기록 응답. Android `network/AuthApi.kt` 의 `RecordConsentsResponse`.
 struct RecordConsentsResponse: Decodable, Equatable {
     var success: Bool = false
     var recorded: Int = 0
@@ -699,7 +687,7 @@ struct ConsentStatusResponse: Decodable, Equatable {
     var policyVersion: String = "1"
 }
 
-/// 앱 최소지원버전 정책 응답. Android `AuthApi.kt:158` `AppVersionResponse`.
+/// 앱 최소지원버전 정책 응답. Android `network/AuthApi.kt` 의 `AppVersionResponse`.
 struct AppVersionResponse: Decodable, Equatable {
     var platform: String = "ios"
     var minSupportedVersion: Int = 1
@@ -712,59 +700,22 @@ struct AppVersionResponse: Decodable, Equatable {
     var bannerAds: Bool? = nil
 }
 
-// MARK: - 이메일/비밀번호 + 인증코드
+// MARK: - 설치 식별자 (POST auth/install, auth/install/adopt)
+// `docs/spec/session-and-auth.md` 「로그인 없음 — 설치 식별자로 계정을 만든다」.
 
-struct RequestEmailVerificationRequest: Encodable {
-    var email: String
+/// 두 요청이 같은 본문이다 — `{ install_id, platform }`.
+struct InstallIdentityRequest: Encodable {
+    var installId: String
+    var platform: String
 }
 
-struct RequestEmailVerificationResponse: Decodable, Equatable {
-    var success: Bool
-}
+/// `POST /auth/install` 응답 — `{ token, user, created }`. `created` 는 이번에 익명 계정을 새로 만들었는가다(동의를 처음 받는다).
+struct InstallSessionResponse: Decodable {
+    var token: String
+    var user: AuthUser
+    var created: Bool?
 
-struct VerifyEmailCodeRequest: Encodable {
-    var email: String
-    var code: String
-}
-
-struct VerifyEmailCodeResponse: Decodable, Equatable {
-    var success: Bool
-    var verified: Bool?
-}
-
-/// 닉네임은 받지 않는다(2026-10-29 — 서버는 옛 앱이 보낸 이름만 받아 둔다). 안드로이드 `RegisterRequest` 와 같다.
-struct EmailRegisterRequest: Encodable {
-    var email: String
-    var password: String
-    var emailVerificationCode: String
-}
-
-struct EmailLoginRequest: Encodable {
-    var email: String
-    var password: String
-}
-
-// MARK: - 비밀번호 재설정 (POST auth/password-reset, auth/password-reset/confirm)
-// Android `AuthApi.kt:96-104`, 백엔드 auth.ts:280/359, shared `PasswordReset*Schema`.
-
-/// 재설정 코드 발송 요청. 응답은 이메일 인증과 동일한 `RequestEmailVerificationResponse`.
-/// Android `PasswordResetRequest`.
-struct PasswordResetRequest: Encodable {
-    var email: String
-}
-
-/// 재설정 확정 — 코드 검증 후 새 비밀번호로 교체. 비밀번호는 8~128자 + 영문 + 숫자
-/// (shared `PasswordSchema`). Android `PasswordResetConfirmRequest`.
-struct PasswordResetConfirmRequest: Encodable {
-    var email: String
-    var code: String
-    var password: String
-}
-
-/// 재설정 확정 응답. 백엔드는 `{ success }` 만 돌려준다(auth.ts:406).
-/// Android `EmailVerificationConfirmResponse`.
-struct PasswordResetConfirmResponse: Decodable, Equatable {
-    var success: Bool
+    var session: AuthSession { AuthSession(token: token, user: user) }
 }
 
 // MARK: - 동의 목록 (GET user/consents)
@@ -798,6 +749,8 @@ struct ConsentListResponse: Decodable, Equatable {
 /// 서버가 읽지 않는다 — 읽지 않는 값을 보내면 "서버가 이걸 본다" 는 오해만 남는다.
 struct ConfirmAppleSubscriptionRequest: Encodable {
     var transactionId: String
+    /// '이전 구매 복원' 에서만 true — nil 이면 칸째 빠진다(옛 서버·자동 대조와 같은 본문).
+    var allowAccountMove: Bool? = nil
 }
 
 /// `POST /api/billing/apple/confirm` 성공 응답.
@@ -810,11 +763,18 @@ struct ConfirmAppleSubscriptionResponse: Decodable, Equatable {
     var planKey: String?
     /// 백엔드가 upsert 한 subscriptions row. 부분 응답 환경에서는 nil.
     var subscription: BillingSubscription?
+    /// 구매 복원이 계정을 옮겼으면(`allow_account_move`) 그 계정의 세션 — `accountMoved` 일 때만 쓴다.
+    var token: String?
+    var user: AuthUser?
+    var accountMoved: Bool = false
 
     private enum CodingKeys: String, CodingKey {
         case success
         case planKey
         case subscription
+        case token
+        case user
+        case accountMoved
     }
 
     /// 서버 스키마가 확정되기 전이므로 부분 필드 누락/형식 차이에도 디코드가
@@ -824,6 +784,15 @@ struct ConfirmAppleSubscriptionResponse: Decodable, Equatable {
         success = (try? container.decodeIfPresent(Bool.self, forKey: .success)) ?? false
         planKey = try? container.decodeIfPresent(String.self, forKey: .planKey)
         subscription = try? container.decodeIfPresent(BillingSubscription.self, forKey: .subscription)
+        token = (try? container.decodeIfPresent(String.self, forKey: .token))?.nilIfBlank
+        user = try? container.decodeIfPresent(AuthUser.self, forKey: .user)
+        accountMoved = (try? container.decodeIfPresent(Bool.self, forKey: .accountMoved)) ?? false
+    }
+
+    /// 옮겨 간 계정의 세션 — 서버가 옮겼다고 답하고 토큰과 사용자를 함께 실었을 때만.
+    var movedSession: AuthSession? {
+        guard accountMoved, let token, let user else { return nil }
+        return AuthSession(token: token, user: user)
     }
 }
 

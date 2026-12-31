@@ -17,79 +17,45 @@ import org.junit.Test
  *
  * ## 무엇을 지키는가
  *
- * 1. **표시는 서버 호출보다 먼저 선다.** 로그아웃의 `token_epoch` 인상도, 즉시 탈퇴의 계정
- *    삭제도 **서버에서 먼저** 일어난다. 그 await 구간에 떠 있던 워커 요청이 401 로 돌아오면
+ * 1. **표시는 서버 호출보다 먼저 선다.** 데이터 삭제 신청의 `token_epoch` 인상은 **서버에서 먼저** 일어난다
+ *    (로그아웃은 2026-12-30 에 없앴다). 그 await 구간에 떠 있던 워커 요청이 401 로 돌아오면
  *    로컬 세대·토큰은 아직 그대로라 워커의 두 문을 **정상적으로** 통과하고, 그때 남은
- *    `session_expired_owner` 가 **방금 떼어낸 알람을 되살린다** — 로그인 화면 뒤라 끌 수도
- *    없다. `clearSignedInSession` 진입에서 세우는 것만으로는 그 앞 구간이 무방비다.
+ *    `session_expired_owner` 가 **방금 떼어낸 알람을 되살린다**. `clearSignedInSession` 진입에서 세우는 것만으로는 그 앞 구간이 무방비다.
  * 2. **표시는 `finally` 에서 내려간다.** 세션 정리 중간에 예외가 나면(디스크 오류·취소)
  *    표시가 선 채로 남고, 60초 창이 닫힐 때까지의 **진짜** 자동 만료가 표시를 못 남긴다 —
  *    그 기기는 업데이트 후 재예약에서 복원 대상을 잃는다.
  */
 class SignOutWindowOpensBeforeServerCallTest {
 
+    /**
+     * 로그인은 없다(2026-12-30) — 로그아웃 창은 데이터 삭제 신청 하나에만 남았다. 그 왕복 동안 다른 요청의 401 이 같은 설치
+     * 식별자로 세션을 되찾으면(서버는 신청과 함께 설치 행을 떼어 새 계정을 준다) 지울 알람을 새 계정으로 옮겨 버린다 — 전경의
+     * 401 되찾기도 같은 자리에서 잠근다(`signingOut`).
+     */
     @Test
-    fun `로그아웃은 서버를 부르기 전에 창을 연다`() {
+    fun `데이터 삭제는 서버를 부르기 전에 401 되찾기를 잠근다`() {
         assertOrderInBody(
             source = authActions,
-            header = "internal fun MainViewModel.logout(",
-            first = "markSignOutInProgress()",
-            second = "api.logout(",
-            why = "`api.logout` 이 서버 token_epoch 를 먼저 올린다 — 그 await 구간에 돌아온 401 이 " +
-                "'자동 만료' 마커를 남기면 방금 떼어낼 알람이 로그인 화면 뒤에서 되살아난다.",
+            header = "internal fun MainViewModel.requestAccountDeletion(",
+            first = "signingOut = true",
+            second = "api.requestAccountDeletion(",
+            why = "신청 왕복 동안의 401 이 같은 식별자로 새 계정을 받아 지울 알람을 옮긴다.",
         )
     }
 
     /**
-     * 2026-11-22 두 앱 통일(iOS `AuthViewModel.signOutExplicitly`): 로그아웃은 **로컬 세션을 먼저 비워 화면을 닫고**, 푸시 해제·
-     * 서버 폐기는 뒤에서 한다. 예전에는 두 왕복을 다 기다린 뒤에 비워, 느린 망에서 로그아웃이 멈춘 것처럼 보였다.
-     * 비우면서 세대가 오르므로, 뒤늦은 폐기가 부른 워커의 401 은 세대 문에서 걸린다.
+     * 탈퇴 신청된 계정에서 벗어날 때는 **같은 설치 식별자로 세션을 먼저 받고** 답(`created`)을 본 뒤에야 지운다 — 구매 복원이
+     * 이 설치를 다른 계정으로 옮겼는데 그 응답을 놓친 경우(`created: false`)에 알람을 지우지 않게.
      */
     @Test
-    fun `로그아웃은 로컬 세션을 먼저 비우고 서버 뒷정리는 뒤에서 한다`() {
-        val body = bodyOf(authActions, "internal fun MainViewModel.logout(")
+    fun `탈퇴 신청된 계정은 설치 세션을 먼저 받고 진짜 탈퇴일 때만 지운다`() {
+        val body = bodyOf(installSession, "internal suspend fun MainViewModel.leaveAccountAndStartFresh(")
+        val install = body.indexOf("api.install(")
         val clear = body.indexOf("clearSignedInSession(")
-        val background = body.indexOf("serverSignOutCleanup = viewModelScope.launch {")
-        val unregister = body.indexOf("unregisterCurrentToken(")
-        val revoke = body.indexOf("api.logout(")
-        assertTrue("로그아웃에 세션 정리가 없다.", clear >= 0)
-        assertTrue("서버 뒷정리가 뒤에서 도는 작업이 아니다 — 로그인이 기다릴 수 없다.", background > clear)
-        assertTrue("세션을 비우기 전에 서버를 부른다 — 화면이 왕복을 기다린다.", unregister > background && revoke > background)
-        assertTrue(
-            "푸시 해제가 폐기보다 뒤다 — 폐기가 token_epoch 를 먼저 올리면 해제가 401 로 죽어 기기가 그 계정에 묶인다.",
-            unregister < revoke,
-        )
-    }
-
-    /**
-     * 늦게 처리된 `/auth/logout` 은 그 계정의 `token_epoch` 를 올린다 — 그 전에 같은 계정으로 다시 받은 세션도 죽는다. 세션을
-     * 받는 요청은 앞선 뒷정리를 기다린 뒤에 보낸다(iOS `serializeAuthServerMutation` 과 같은 이유).
-     */
-    @Test
-    fun `세션을 받는 요청은 앞선 로그아웃 뒷정리를 기다린 뒤에 보낸다`() {
-        mapOf(
-            "internal fun MainViewModel.login(" to "api.login(",
-            "internal fun MainViewModel.register(" to "api.register(",
-            // 구글·카카오는 같은 교환 길을 탄다 — 대기는 그 길에 있고, 두 입구가 그 길로 보내는지는 아래에서 본다.
-            "private fun MainViewModel.exchangeSocialToken(" to "request()",
-        ).forEach { (header, request) ->
-            assertOrderInBody(
-                source = authActions,
-                header = header,
-                first = "awaitServerSignOutCleanup()",
-                second = request,
-                why = "앞선 로그아웃의 폐기가 이 요청 뒤에 처리되면 방금 받은 세션이 401 로 죽는다.",
-            )
-        }
-        mapOf(
-            "internal fun MainViewModel.finishGoogleLogin(" to "api.loginGoogle(",
-            "internal fun MainViewModel.finishKakaoLogin(" to "api.loginKakao(",
-        ).forEach { (header, request) ->
-            val body = bodyOf(authActions, header)
-            assertTrue("$header 가 공통 교환 길로 보내지 않는다.", body.contains("exchangeSocialToken(") && body.contains(request))
-        }
-        val wait = bodyOf(authActions, "internal suspend fun MainViewModel.awaitServerSignOutCleanup(")
-        assertTrue("뒷정리 대기가 그 작업을 기다리지 않는다.", wait.contains("serverSignOutCleanup?.join()"))
+        assertTrue("설치 세션을 받지 않는다.", install >= 0)
+        assertTrue("세션 정리가 설치 세션 받기보다 앞이다 — 계정이 옮겨졌을 뿐인 경우에도 알람을 지운다.", clear > install)
+        assertTrue("created 로 가르지 않는다.", body.contains("response.created"))
+        assertTrue("설치 식별자를 버린다 — 서버가 설치 행을 떼어 같은 식별자로 새 계정을 준다.", !body.contains("clearInstallId"))
     }
 
     @Test
@@ -141,6 +107,10 @@ class SignOutWindowOpensBeforeServerCallTest {
 
     private val authActions: String by lazy {
         readSource("src/main/java/com/alarmtalk/app/ui/main/MainViewModelAuthActions.kt")
+    }
+
+    private val installSession: String by lazy {
+        readSource("src/main/java/com/alarmtalk/app/ui/main/InstallSession.kt")
     }
 
     private val viewModel: String by lazy {

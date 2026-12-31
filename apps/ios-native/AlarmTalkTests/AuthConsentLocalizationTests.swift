@@ -8,13 +8,10 @@ struct AuthConsentLocalizationTests {
         return try #require(Bundle(path: path))
     }
 
-    @Test("랜딩 강조 단어와 탭 제목을 분리하고 문장 안에서 단어 순서를 바꿀 수 있다", arguments: ["en", "ja"])
-    func landingAndTab(language: String) throws {
+    /// 랜딩 화면(강조 단어 조합)은 2026-12-30 로그인과 함께 지웠다 — 탭 제목만 남는다.
+    @Test("탭 제목은 번들에서 조회한다", arguments: ["en", "ja"])
+    func tabTitle(language: String) throws {
         let bundle = try bundle(language)
-        let keyword = bundle.localizedString(forKey: "auth.landing.voiceKeyword", value: nil, table: nil)
-        let headline = bundle.localizedString(forKey: "좋아하는 %@로\n깨어나는 아침", value: nil, table: nil)
-        #expect(String(format: headline, keyword) == (language == "en"
-                ? "Wake up to\na voice you love" : "大好きな声で\n目覚める朝"))
         #expect(bundle.localizedString(forKey: "목소리", value: nil, table: nil)
                 == (language == "en" ? "Voices" : "声"))
     }
@@ -36,12 +33,12 @@ struct AuthConsentLocalizationTests {
         }
     }
 
-    @Test("Apple·이메일·세션 오류와 동의 안내는 번들에서 조회한다", arguments: ["en", "ja"])
+    @Test("세션·데이터 삭제 안내와 동의 안내는 번들에서 조회한다", arguments: ["en", "ja"])
     func authAndConsentMessages(language: String) throws {
         let bundle = try bundle(language)
-        for key in ["Apple 로그인 정보를 확인하지 못했어요.", "Apple identity token을 받지 못했어요.",
-                    "인증 코드가 맞지 않아요.", "이메일 인증이 완료됐어요",
-                    "로그인이 만료됐어요. 다시 로그인해 주세요.", "필수 동의 내용", "선택 동의", "미동의",
+        for key in ["시작하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.", "연결이 잠시 끊겼어요. 다시 시도해 주세요.",
+                    "데이터 삭제를 신청한 계정이라 처음부터 새로 시작해요.", "데이터를 삭제했어요. 처음부터 새로 시작해요.",
+                    "구매한 계정을 불러왔어요. 그 계정의 이용권과 목소리를 쓸 수 있어요.", "필수 동의 내용", "선택 동의", "미동의",
                     "서비스 이용약관", "개인정보 처리방침", "항목 접기", "항목 펼치기"] {
             #expect(bundle.localizedString(forKey: key, value: nil, table: nil) != key)
         }

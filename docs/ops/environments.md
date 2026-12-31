@@ -33,11 +33,9 @@ OAuth client ID와 Sentry DSN은 일반적으로 앱에 포함될 수 있는 공
 - property 이름(유일 출처는 `apps/android-native/app/build.gradle.kts`):
   - `alarmTalkDevApiBaseUrl`
   - `alarmTalkProdApiBaseUrl`
-  - `alarmTalkDevGoogleWebClientId`
-  - `alarmTalkProdGoogleWebClientId`
   - `alarmTalkDevSentryDsn`
   - `alarmTalkProdSentryDsn`
-- 이름이 틀리면 Gradle 이 조용히 무시하고 빈 문자열로 폴백한다. 빌드는 성공하지만 API base URL·Google 로그인이 죽으므로, 값을 넘긴 뒤 실제로 로그인이 되는지 확인한다.
+- 이름이 틀리면 Gradle 이 조용히 무시하고 빈 문자열로 폴백한다. 빌드는 성공하지만 API base URL 이 빈 값이 되므로, 값을 넘긴 뒤 첫 실행(세션 받기)이 되는지 확인한다.
 - release AAB는 업로드 키로 서명해 Play Console에 올린다.
 
 ### Backend
@@ -108,15 +106,15 @@ OAuth client ID와 Sentry DSN은 일반적으로 앱에 포함될 수 있는 공
   `packages/backend/.dev.vars.example`(그리고 그 목록을 실제로 올리는
   `scripts/sync-worker-secrets.ts` 가 읽는 `scripts/worker-secret-keys.ts` 의 `WORKER_SECRET_KEYS`)이다. 갈래를 섞으면 한쪽이
   통째로 죽으므로 함께 적는다:
-  - **로그인 검증**: `APPLE_BUNDLE_ID`
-  - **탈퇴 시 연결 해제**: `APPLE_TEAM_ID`, `APPLE_SIGNIN_KEY_ID`, `APPLE_SIGNIN_PRIVATE_KEY`
-    (없으면 탈퇴가 **말없이 반쪽**이 된다 — 심사 지침 5.1.1(v))
+  - **로그인 검증**: `APPLE_BUNDLE_ID` — 옛 앱(1.4.x)의 애플 로그인용. 결제·푸시도 이 값을 쓰니 남긴다.
+  - **연결 해제**: `APPLE_TEAM_ID`, `APPLE_SIGNIN_KEY_ID`, `APPLE_SIGNIN_PRIVATE_KEY` — 옛 애플 로그인 계정을 익명 계정으로 바꿀 때·탈퇴할 때
+    Sign in with Apple 연결을 끊는다(심사 지침 5.1.1(v)). 1.5 로그인 없애기 3단계 뒤 `APPLE_SIGNIN_*` 은 지운다(`docs/qa/dev-test-handoff.md` 1-1).
   - **결제 검증**: `APPLE_ISSUER_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`
   - **푸시(APNs)**: `APNS_KEY_ID`, `APNS_PRIVATE_KEY`(팀·번들은 위 값을 함께 쓴다)
 
-### 이메일 인증
+### 이메일 인증 (옛 앱 전용 — 1.5 로그인 없애기 3단계 뒤 지운다)
 
-이메일 인증코드 실발송에는 인증된 발신 도메인과 다음 Worker secret이 필요하다.
+옛 앱(1.4.x)의 이메일 가입·비밀번호 찾기 인증코드 발송에 쓴다. 1.5 앱은 이메일을 받지 않는다.
 
 - `RESEND_API_KEY`
 - `AUTH_EMAIL_FROM` (예: `AlarmTalk <no-reply@alarm-talk.com>`)
@@ -127,7 +125,10 @@ OAuth client ID와 Sentry DSN은 일반적으로 앱에 포함될 수 있는 공
 - 프로덕션 배포는 `main`, 프리뷰 배포는 `develop` 기준으로 둔다.
 - 사이트 URL, 스토어 링크 같은 공개 값은 배포 플랫폼의 환경 변수로 관리한다.
 
-## Google 로그인
+## Google 로그인 (옛 앱 전용 — 1.5 로그인 없애기 3단계 뒤 지운다)
+
+1.5 앱에는 구글 로그인이 없다. 서버의 `GOOGLE_CLIENT_ID` 는 옛 앱(1.4.x)의 로그인 검증에만 쓰인다. 1.5 앱은 옛 구글 로그인 계정을 익명
+계정으로 바꾸기 직전 그 기기의 구글 연결을 끊는(`revokeAccess`) 데만 Google 로그인 SDK 를 쓰고, 클라이언트 ID 는 넘기지 않는다.
 
 Firebase Auth를 쓰지 않는다. 앱은 Google Sign-In에서 ID token을 받고, 백엔드가 그 Google ID token을 직접 검증한다. (Firebase는 푸시 발송(FCM)에만 쓴다.)
 

@@ -437,7 +437,7 @@ final class VoiceStudioViewModel: ObservableObject {
     /// 문구는 결과에 실려 온다 — 화면은 소리와 글자를 같이 보여 줘야 한다(2026-09-19 지시). 받은 직후 재고 구워
     /// 곧바로 트므로 글자가 먼저 뜨는 틈은 짧다.
     func fetchDraftPreview(draft: VoiceProfile, session: AuthSession?) async -> DraftPreviewFetch {
-        guard let token = session?.token else { return .failed(String(localized: "로그인이 필요해요.")) }
+        guard let token = session?.token else { return .failed(String(localized: "잠시 후 다시 시도해 주세요.")) }
         do {
             let response = try await api.generateTTS(
                 TtsGenerateRequest(
@@ -896,7 +896,7 @@ final class VoiceStudioViewModel: ObservableObject {
     /// 안드로이드는 받은 클립을 `AlarmEditorState.setBucketAudio` 로 묶는다. cacheKey 는 `stock_<messageId>`.
     func prepareStockClip(_ clip: StockClip, session: AuthSession?) async -> PreparedAlarmTalk? {
         guard let token = session?.token else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return nil
         }
         let stockKey = clip.cacheKey
@@ -1028,7 +1028,7 @@ final class VoiceStudioViewModel: ObservableObject {
         // 지난 등록의 말소리 거절을 이번 등록에 들고 가지 않는다([noSpeechRejected]) — 아래에서 일찍 돌아가도.
         noSpeechRejected = false
         guard session?.token != nil else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return nil
         }
         guard let cleanName = requiredVoiceName(cloneName) else { return nil }
@@ -1062,7 +1062,7 @@ final class VoiceStudioViewModel: ObservableObject {
         // 지난 등록의 말소리 거절을 이번 등록에 들고 가지 않는다([noSpeechRejected]) — 아래에서 일찍 돌아가도.
         noSpeechRejected = false
         guard let token = session?.token else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return nil
         }
         guard let cleanName = requiredVoiceName(name) else { return nil }
@@ -1129,7 +1129,7 @@ final class VoiceStudioViewModel: ObservableObject {
         useListenerTitleOverride: Bool = false
     ) async -> PreparedAlarmTalk? {
         guard let token = session?.token else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return nil
         }
         guard let profileID = selectedProfileID else {
@@ -1348,7 +1348,7 @@ final class VoiceStudioViewModel: ObservableObject {
         // ⚠ 조용히 빠지지 말 것 — 사용자는 삭제를 눌렀는데 아무 일도 안 일어난 것으로 본다.
         // 안드로이드는 같은 자리에서 `msg_voice_delete_login_required` 를 띄운다.
         guard let token = session?.token else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return false
         }
         guard !isBusy else { return false }
@@ -1766,7 +1766,7 @@ final class VoiceStudioViewModel: ObservableObject {
     /// 목소리 **이름 변경**.
     func renameProfile(_ profile: VoiceProfile, newName: String, session: AuthSession?) async {
         guard let token = session?.token else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return
         }
         let trimmed = InputSanitizer.clampVoiceName(newName)

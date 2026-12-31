@@ -40,13 +40,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
-import com.google.android.gms.tasks.Task
-import java.util.concurrent.CancellationException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** Compose 의 LocalContext(대개 Activity 를 감싼 ContextWrapper)에서 호스트 Activity 를 찾는다. */
 internal tailrec fun Context.findHostActivity(): Activity? = when (this) {
@@ -61,18 +54,6 @@ internal fun Context.openWebUrl(url: String) {
             Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
-}
-
-internal fun buildGoogleSignInOptions(requestIdToken: Boolean = false): GoogleSignInOptions {
-    val builder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-        .requestEmail()
-    if (requestIdToken) {
-        val clientId = BuildConfig.VOICE_ALARM_GOOGLE_WEB_CLIENT_ID
-        if (clientId.isNotBlank()) {
-            builder.requestIdToken(clientId)
-        }
-    }
-    return builder.build()
 }
 
 internal object AppRoute {
@@ -164,38 +145,6 @@ internal fun NavHostController.popBackStackOrHome() {
         return
     }
     popBackStack()
-}
-
-internal suspend fun signOutGoogleAccount(context: Context) {
-    GoogleSignIn
-        .getClient(context.applicationContext, buildGoogleSignInOptions())
-        .signOut()
-        .awaitCompletion()
-}
-
-internal suspend fun Task<Void>.awaitCompletion() {
-    suspendCancellableCoroutine { continuation ->
-        addOnCompleteListener { task ->
-            if (!continuation.isActive) return@addOnCompleteListener
-            when {
-                task.isCanceled -> continuation.resumeWithException(
-                    CancellationException("Google task was cancelled"),
-                )
-                task.isSuccessful -> continuation.resume(Unit)
-                else -> continuation.resumeWithException(
-                    task.exception ?: IllegalStateException("Google task failed"),
-                )
-            }
-        }
-    }
-}
-
-internal sealed interface AuthRoute {
-    data object Landing : AuthRoute
-    // '시작하기' 다음의 로그인 수단 고르기(카카오·구글·이메일로 계속하기 — `AuthMethodsScreen`). 2026-11-22.
-    data object Methods : AuthRoute
-    data object ResetPassword : AuthRoute
-    data class Auth(val mode: AuthMode) : AuthRoute
 }
 
 /** 스낵바의 색·아이콘. 문구에서 고르는 규칙은 `SnackbarSeverity.kt` 한 곳이다. */

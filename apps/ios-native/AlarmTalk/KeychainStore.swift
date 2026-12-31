@@ -20,6 +20,9 @@ enum KeychainStore {
     /// 이 표시가 없으면 '새로 깐 것' 으로 보고 세션을 지운다.
     ///
     /// ⚠ 업데이트는 UserDefaults 가 남으므로 표시가 그대로 있고, 세션도 그대로다.
+    ///
+    /// ⚠ **설치 식별자도 함께 지운다**(2026-12-30 로그인 없음). 남기면 새로 깐 앱이 지운 앱의 익명 계정으로 돌아간다 —
+    /// 스펙은 "앱을 지우면 함께 사라진다" 다(`InstallIdentity`).
     private static let installMarkerKey = "com.alarmtalk.app.installMarker\(TestIsolation.storageSuffix)"
 
     /// 앱 실행에서 **딱 한 번** 부른다(`AuthViewModel.init` 이 세션을 읽기 전에).
@@ -27,6 +30,7 @@ enum KeychainStore {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: installMarkerKey) else { return }
         deleteSession()
+        InstallIdentity.reset()
         defaults.set(true, forKey: installMarkerKey)
     }
 

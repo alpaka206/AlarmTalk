@@ -27,7 +27,7 @@ final class StockClipPrefetcherSupersededTests: XCTestCase {
     private let ownerID = "owner-superseded"
 
     private var session: AuthSession {
-        AuthSession(token: "token-superseded", user: AuthUser(id: ownerID, email: "test@example.test"))
+        AuthSession(token: "token-superseded", user: AuthUser(id: ownerID))
     }
 
     private var prefetchers: [StockClipPrefetcher] = []

@@ -50,34 +50,24 @@ val legalPolicyVersion: String = run {
     distinct.single()
 }
 
-// 카카오 네이티브 앱 키(카카오 앱 1500680). 정식 앱 키에는 iOS 번들·정식 패키지가, dev 키에는
-// `com.alarmtalk.app.dev` 가 등록돼 있다 — 패키지와 키가 어긋나면 카카오가 로그인을 거절한다.
-val KAKAO_PROD_NATIVE_APP_KEY = "5ff9bb2b1270702347556630be69905a"
-val KAKAO_DEV_NATIVE_APP_KEY = "0389478fa308f9bfa024700eb5266fcd"
-
 fun String.asBuildConfigString(): String =
     "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 /** 환경(dev·prod)마다 다른 값 — BuildConfig 필드와 매니페스트 자리표시자를 한 곳에서 단다. 두 플레이버가 같은 이름을 갖는다. */
 fun com.android.build.api.dsl.ApplicationProductFlavor.env(
     apiBaseUrl: String,
-    googleWebClientId: String,
     sentryDsn: String,
     sentryEnvironment: String,
     admobRewardedAdUnitId: String,
     admobBannerAdUnitId: String,
     admobAppId: String,
-    kakaoNativeAppKey: String,
 ) {
     buildConfigField("String", "VOICE_ALARM_API_BASE_URL", apiBaseUrl.asBuildConfigString())
-    buildConfigField("String", "VOICE_ALARM_GOOGLE_WEB_CLIENT_ID", googleWebClientId.asBuildConfigString())
     buildConfigField("String", "VOICE_ALARM_SENTRY_DSN", sentryDsn.asBuildConfigString())
     buildConfigField("String", "VOICE_ALARM_SENTRY_ENVIRONMENT", sentryEnvironment.asBuildConfigString())
     buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", admobRewardedAdUnitId.asBuildConfigString())
     buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", admobBannerAdUnitId.asBuildConfigString())
     manifestPlaceholders["admobAppId"] = admobAppId
-    buildConfigField("String", "KAKAO_NATIVE_APP_KEY", kakaoNativeAppKey.asBuildConfigString())
-    manifestPlaceholders["kakaoScheme"] = "kakao$kakaoNativeAppKey"
 }
 
 val releaseKeystoreProps = rootProject.file("keystore.properties")
@@ -137,12 +127,6 @@ android {
     val alarmTalkProdApiBaseUrl = providers.gradleProperty("alarmTalkProdApiBaseUrl")
         .orElse("https://api.alarm-talk.com/api/")
         .get()
-    val alarmTalkDevGoogleWebClientId = providers.gradleProperty("alarmTalkDevGoogleWebClientId")
-        .orElse("")
-        .get()
-    val alarmTalkProdGoogleWebClientId = providers.gradleProperty("alarmTalkProdGoogleWebClientId")
-        .orElse("")
-        .get()
     val alarmTalkDevSentryDsn = providers.gradleProperty("alarmTalkDevSentryDsn")
         .orElse("")
         .get()
@@ -194,30 +178,24 @@ android {
         create("dev") {
             dimension = "environment"
             applicationIdSuffix = ".dev"
-            // 카카오 로그인 — dev 앱(`com.alarmtalk.app.dev`) 전용 네이티브 앱 키. 같은 카카오 앱(1500680)의 두 번째
-            // 키라 서버의 앱 ID 대조는 그대로 통과한다. 네이티브 앱 키는 앱에 실리는 공개 식별자다(키 해시로 지킨다).
             env(
                 apiBaseUrl = alarmTalkDevApiBaseUrl,
-                googleWebClientId = alarmTalkDevGoogleWebClientId,
                 sentryDsn = alarmTalkDevSentryDsn,
                 sentryEnvironment = "development",
                 admobRewardedAdUnitId = alarmTalkDevAdmobRewardedAdUnitId,
                 admobBannerAdUnitId = alarmTalkDevAdmobBannerAdUnitId,
                 admobAppId = alarmTalkDevAdmobAppId,
-                kakaoNativeAppKey = KAKAO_DEV_NATIVE_APP_KEY,
             )
         }
         create("prod") {
             dimension = "environment"
             env(
                 apiBaseUrl = alarmTalkProdApiBaseUrl,
-                googleWebClientId = alarmTalkProdGoogleWebClientId,
                 sentryDsn = alarmTalkProdSentryDsn,
                 sentryEnvironment = "production",
                 admobRewardedAdUnitId = alarmTalkProdAdmobRewardedAdUnitId,
                 admobBannerAdUnitId = alarmTalkProdAdmobBannerAdUnitId,
                 admobAppId = alarmTalkProdAdmobAppId,
-                kakaoNativeAppKey = KAKAO_PROD_NATIVE_APP_KEY,
             )
         }
     }
@@ -370,9 +348,9 @@ dependencies {
     // Google Play In-App Updates(신 Play SDK). Play 설치본에서만 실제 트리거되고
     // debug/사이드로드에선 no-op(콜백에서 예외 방어). 구 com.google.android.play:core 미사용.
     implementation("com.google.android.play:app-update:2.1.0")
+    // 구글 로그인은 없앴다(2026-12-30, 로그인 없음). 옛 구글 로그인 계정을 익명 계정으로 바꾸기 직전에 그 기기의
+    // 구글 연결을 끊는(`revokeAccess`) 한 번만 쓴다 — `ui/main/InstallSession.kt` 의 `revokeGoogleAccess`.
     implementation("com.google.android.gms:play-services-auth:21.6.0")
-    // 카카오 로그인(카카오톡 앱 → 없으면 카카오계정). 저장소는 settings.gradle.kts 의 카카오 저장소.
-    implementation("com.kakao.sdk:v2-user:2.26.0")
     // ⚠ 앱 코드는 위치 API 를 쓰지 않지만 지우지 말 것 — billing 8 이 이걸 19.0.0 으로
     // 끌어온다. 이 줄이 그 전이 의존을 최신(21.x)으로 올려 두고 있어, 지우면 APK 에서 빠지는 게
     // 아니라 19.0.0 으로 내려간다(2026-09-29 `:app:dependencies` 전후 비교로 확인).

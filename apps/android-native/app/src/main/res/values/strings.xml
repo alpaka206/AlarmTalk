@@ -5,8 +5,6 @@
     <string name="ringing_notification_text">일어날 시간이에요</string>
     <string name="auth_back">뒤로</string>
     <string name="auth_confirm">확인</string>
-    <string name="auth_confirm_password_hide">비밀번호 확인 숨기기</string>
-    <string name="auth_confirm_password_show">비밀번호 확인 보기</string>
     <string name="auth_consent_age14">[필수] 만 14세 이상입니다</string>
     <string name="auth_consent_agree_all">전체 동의</string>
     <string name="auth_consent_marketing">[선택] 광고성 정보 수신 동의</string>
@@ -19,48 +17,6 @@
     <string name="auth_consent_title">서비스 이용을 위해\n약관에 동의해 주세요</string>
     <string name="auth_consent_voice_biometric">[선택] 음성 생체정보 처리 동의</string>
     <string name="auth_consent_voice_biometric_desc">내 목소리를 알람에 쓰고 싶을 때만 필요해요.\n녹음하거나 업로드한 목소리를 음성 프로필 생성·클론·TTS 생성에 쓰고, 개인을 식별·재현할 수 있는 생체정보로 처리해요.\n지금 동의하지 않아도 기본 목소리 알람은 그대로 쓸 수 있고, 나중에 목소리를 등록할 때 다시 여쭤봐요.</string>
-    <string name="auth_already_have_account">이미 계정이 있나요?</string>
-    <string name="auth_create_account">회원가입</string>
-    <string name="auth_email_verify">인증 받기</string>
-    <string name="auth_email_verify_done">인증됨</string>
-    <string name="auth_email_verify_resend_short">다시 받기</string>
-    <string name="auth_kakao_login">카카오 로그인</string>
-    <string name="msg_kakao_login_failed">카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요.</string>
-    <string name="msg_register_email_social_kakao">카카오로 가입된 이메일이에요. \'카카오 로그인\'으로 로그인해 주세요.</string>
-    <string name="auth_find_password">비밀번호 찾기</string>
-    <string name="auth_methods_title">로그인/회원가입</string>
-    <string name="auth_continue_with_email">이메일로 계속하기</string>
-    <string name="auth_label_confirm_password">비밀번호 확인</string>
-    <string name="auth_label_email">이메일</string>
-    <string name="auth_reset_title">비밀번호 재설정</string>
-    <string name="auth_reset_new_password">새 비밀번호</string>
-    <string name="auth_reset_submit">비밀번호 변경</string>
-    <string name="msg_password_reset_code_sent">인증 코드를 보냈어요. 메일을 확인해 주세요.</string>
-    <string name="msg_password_reset_done">비밀번호를 변경했어요. 새 비밀번호로 로그인해 주세요.</string>
-    <string name="msg_password_reset_failed">비밀번호 재설정에 실패했어요.</string>
-    <string name="auth_label_password">비밀번호</string>
-    <string name="auth_label_verification_code">인증 코드</string>
-    <string name="auth_landing_get_started">시작하기</string>
-    <string name="auth_landing_headline_pre">"좋아하는 "</string>
-    <string name="auth_landing_headline_keyword">목소리</string>
-    <string name="auth_landing_headline_post">로\n깨어나는 아침</string>
-    <string name="auth_landing_subcopy">날씨부터 운세까지, 원하는 목소리로 일어나세요.</string>
-    <string name="auth_landing_voice_play">미리듣기</string>
-    <string name="auth_landing_voice_pause">일시정지</string>
-    <string name="auth_landing_voice_position">%1$s 목소리, %2$d/%3$d</string>
-    <string name="auth_landing_voice_next">다음 목소리</string>
-    <string name="auth_landing_voice_previous">이전 목소리</string>
-    <string name="auth_password_hide">비밀번호 숨기기</string>
-    <string name="auth_password_mismatch">비밀번호가 일치하지 않아요.</string>
-    <string name="auth_error_email_invalid">이메일 주소 형식이 올바르지 않아요.</string>
-    <string name="auth_error_invalid_credentials">이메일 또는 비밀번호가 맞지 않아요.</string>
-    <string name="auth_password_rule_alnum">영문·숫자 포함</string>
-    <string name="auth_password_rule_match">비밀번호 확인 일치</string>
-    <string name="auth_password_rule_min">8자 이상</string>
-    <string name="auth_password_show">비밀번호 보기</string>
-    <string name="auth_title_login">로그인</string>
-    <string name="auth_title_register">회원가입</string>
-    <string name="auth_verification_code_hint">메일로 받은 6자리 코드를 입력해 주세요.</string>
     <string name="billing_cancel_at_date">%1$s에 해지</string>
     <string name="billing_cancel_at_end_date">종료일에 해지</string>
     <string name="billing_cancel_description_no_date">해지 시점을 선택해 주세요. 종료일 해지는 이번 이용 기간까지 그대로 쓸 수 있어요. 지금 해지하면 남은 기간 요금은 비례 환불돼요.</string>
@@ -122,7 +78,6 @@
     <string name="alarm_status_turned_off_many">알람 %1$d개를 꺼 두었어요. 눌러서 다시 켜 주세요.</string>
     <string name="notification_alarm_status_name">알람 상태</string>
     <string name="notification_alarm_status_description">예약하지 못한 알람을 알려요</string>
-    <string name="common_google_continue">Google로 계속하기</string>
     <string name="common_permission_gate_allow_action">허용하기</string>
     <string name="common_permission_gate_close_app">닫기</string>
     <string name="common_permission_gate_exact_alarm_title">정확한 알람 권한을 허용해야 알람을 설정할 수 있어요</string>
@@ -194,7 +149,7 @@
     <string name="editor_error_recording_start_failed">녹음을 시작할 수 없어요.</string>
     <string name="editor_error_select_voice">사용할 목소리를 선택해 주세요.</string>
     <string name="editor_error_stock_clip_select_failed">기본 제공 음성을 선택하지 못했어요.</string>
-    <string name="editor_error_voice_alarm_login_required">음성 알람은 로그인 후 사용할 수 있어요.</string>
+    <string name="editor_error_voice_alarm_login_required">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
     <string name="editor_error_voice_generation_failed">음성 생성에 실패했어요.</string>
     <string name="editor_error_manual_tts_quota">이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요.</string>
     <string name="editor_error_manual_tts_quota_free">이번 달 직접 입력 문구 만들기 횟수를 다 썼어요. 다음 달에 다시 채워져요. 플러스는 한 달에 30번 만들 수 있어요.</string>
@@ -215,8 +170,8 @@
     </string-array>
     <string name="editor_no_voice_profile">아직 사용할 목소리가 없어요.</string>
     <string name="editor_off">꺼짐</string>
-    <string name="editor_plan_gate_login_title">로그인이 필요해요</string>
-    <string name="editor_plan_gate_login_required">로그인하면 목소리 알람을 만들 수 있어요.</string>
+    <string name="editor_plan_gate_login_title">계정을 준비하고 있어요</string>
+    <string name="editor_plan_gate_login_required">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
     <string name="editor_plan_gate_system_voice_title">기본 목소리로는 직접 입력을 쓸 수 없어요</string>
     <string name="editor_plan_gate_system_voice_message">기본 목소리는 준비된 문구로만 말할 수 있어요. 직접 입력한 문구로 깨우려면 내 목소리를 등록해 주세요.</string>
     <string name="editor_plan_gate_system_voice_confirm">등록하기</string>
@@ -279,17 +234,16 @@
     <string name="editorp_random_title">문구</string>
     <string name="editorp_random_weather_region_required">아직 고르지 않았어요</string>
     <string name="editorp_random_weather_region_title">지역</string>
-    <string name="hs_delete_account_title">정말 탈퇴할까요?</string>
-    <string name="hs_delete_account_body">30일 뒤에 계정과 모든 데이터가 영구 삭제돼요. 그 전에 다시 로그인하면 탈퇴를 취소할 수 있어요.</string>
-    <string name="hs_delete_account_confirm">탈퇴</string>
+    <string name="hs_delete_account_title">데이터를 모두 삭제할까요?</string>
+    <string name="hs_delete_account_body">이 기기의 알람과 목소리, 설정이 지워지고 처음부터 다시 시작해요. 서버의 데이터는 30일 뒤에 영구 삭제되고 되돌릴 수 없어요.</string>
+    <string name="hs_delete_account_confirm">삭제</string>
     <string name="menu_profile_my_account">내 계정</string>
     <string name="hs_profile_menu_pass">이용권</string>
     <string name="hs_create_alarm_button">첫 알람 만들기</string>
-    <string name="hs_settings_delete_account">회원 탈퇴</string>
+    <string name="hs_settings_delete_account">데이터 삭제</string>
     <string name="hs_settings_fortune_info">운세 정보</string>
-    <string name="hs_settings_logout">로그아웃</string>
     <string name="hs_settings_privacy_policy">개인정보 처리방침</string>
-    <string name="hs_settings_section_account">계정</string>
+    <string name="hs_settings_section_account">데이터</string>
     <string name="hs_settings_section_random_phrase">문구 정보</string>
     <string name="hs_settings_terms_of_service">서비스 이용약관</string>
     <string name="hs_settings_theme">화면 테마</string>
@@ -299,7 +253,6 @@
     <string name="region_picker_legacy_value_hint">‘%1$s’은(는) 목록에 없어요. 다시 골라 주세요.</string>
     <string name="region_picker_hint">목록에서 지역을 골라 주세요.</string>
     <string name="legal_weather_attribution">날씨 정보: 기상청 · 気象庁 · 미국 기상청(NWS)의 예보를 바탕으로 AlarmTalk가 가공</string>
-    <string name="settings_logout_confirm_title">로그아웃할까요?</string>
     <string name="settings_marketing_load_failed">불러오지 못했어요 · 다시 시도</string>
     <string name="hs_empty_card_helper">듣고 싶은 목소리가 깨워줘요.</string>
     <string name="voice_preview_card_title">내 목소리를 녹음해 봐요</string>
@@ -315,17 +268,15 @@
     <string name="hs_status_no_alarm">아직 알람이 없어요.</string>
     <string name="hs_status_ring_in">%1$s 후에 울려요.</string>
     <string name="hs_alarm_row_date_voice">%1$s · %2$s 목소리</string>
-    <string name="msg_account_deletion_request_failed">회원 탈퇴 신청에 실패했어요</string>
-    <string name="msg_account_left_pending_deletion">탈퇴를 신청한 계정이라 이 기기에서도 로그아웃했어요. 다시 로그인하면 탈퇴가 취소돼요.</string>
-    <string name="msg_account_deletion_requested">회원 탈퇴가 접수됐어요. 30일 안에 다시 로그인하면 취소할 수 있어요.</string>
+    <string name="msg_account_deletion_request_failed">데이터 삭제에 실패했어요</string>
+    <string name="msg_account_left_pending_deletion">데이터 삭제를 신청한 계정이라 처음부터 새로 시작해요.</string>
+    <string name="msg_account_deletion_requested">데이터를 삭제했어요. 처음부터 새로 시작해요.</string>
     <string name="msg_alarm_delete_failed">알람 삭제에 실패했어요</string>
     <string name="msg_alarm_save_failed">알람 저장에 실패했어요</string>
     <string name="msg_alarm_toggle_failed">알람 상태 변경에 실패했어요</string>
     <string name="msg_alarm_update_failed">알람 수정에 실패했어요</string>
     <string name="msg_consent_record_failed">동의 기록에 실패했어요. 다시 시도해 주세요</string>
     <string name="msg_marketing_consent_update_failed">수신 설정 변경에 실패했어요. 다시 시도해 주세요</string>
-    <string name="msg_email_required">이메일을 입력해 주세요</string>
-    <string name="msg_email_verification_completed">이메일 인증이 완료됐어요</string>
     <!-- 강등 안내 모달. 알람 행 배지를 대신한다 — 알람은 **정상 작동 중**이라 행마다 경고를
          붙이면 고장난 앱처럼 읽힌다. 한 번만 말하고 끝낸다.
          ⚠ 무료 잠금은 2026-09-29 부터 **기본 목소리**로 바꾼다(알람음이 아니다 —
@@ -340,10 +291,10 @@
     <string name="downgrade_notice_free_deadline">3일 안에 이용권을 다시 구독하면 내 목소리가 돌아오고, 지나면 영구 삭제돼요.</string>
     <string name="msg_gb_google_play_start_failed">Google Play 결제를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.</string>
     <string name="msg_gb_billing_info_load_failed">이용권 정보를 불러오지 못했어요</string>
-    <string name="msg_gb_login_required_apply_plan">이용권을 적용하려면 먼저 로그인해 주세요</string>
-    <string name="msg_gb_login_required_billing_info">이용권 정보를 불러오려면 먼저 로그인해 주세요</string>
+    <string name="msg_gb_login_required_apply_plan">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
+    <string name="msg_gb_login_required_billing_info">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
 
-    <string name="msg_gb_login_required_purchase_plan">이용권을 구매하려면 먼저 로그인해 주세요</string>
+    <string name="msg_gb_login_required_purchase_plan">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
 
     <string name="msg_gb_payment_confirm_failed_retry">결제는 됐지만 이용권을 아직 확인하지 못했어요. 잠시 후 \'이전 구매 복원\'을 눌러 주세요.</string>
     <string name="msg_gb_plan_applied">이용권을 적용했어요</string>
@@ -355,47 +306,30 @@
 
 
 
-    <string name="msg_google_login_failed">Google 로그인을 완료하지 못했어요. 다시 시도해 주세요.</string>
-    <string name="msg_google_login_not_confirmed">Google 로그인을 확인하지 못했어요. 다시 시도해 주세요.</string>
-    <string name="msg_login_email_password_required">이메일과 비밀번호를 입력해 주세요.</string>
-    <string name="msg_login_failed">로그인에 실패했어요</string>
-    <string name="msg_login_required_to_use">로그인 후 사용할 수 있어요</string>
+    <string name="msg_login_required_to_use">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
     <string name="msg_permission_exact_alarms_required">정해진 시간에 울리려면 정확한 알람 권한이 필요해요.</string>
     <string name="msg_permission_full_screen_intent_required">잠금화면 위에 알람 화면을 띄우려면 전체 화면 알람 권한을 켜 주세요.</string>
     <string name="msg_permission_notifications_required">알람 화면과 종료 버튼을 표시하려면 알림 권한이 필요해요.</string>
     <string name="msg_permission_record_audio_required">음성을 녹음하려면 마이크 권한이 필요해요.</string>
-    <string name="msg_register_all_fields_required">회원가입 정보를 모두 입력해 주세요.</string>
-    <string name="msg_reset_all_fields_required">모든 항목을 입력해 주세요.</string>
-    <string name="msg_register_email_taken">이미 가입된 이메일이에요. 로그인해 주세요.</string>
-    <string name="msg_register_email_social_google">구글로 가입된 이메일이에요. \'Google로 계속하기\'로 로그인해 주세요.</string>
-    <string name="msg_register_email_social_apple">Apple로 가입된 이메일이에요. 아이폰 앱에서 Apple로 로그인해 주세요.</string>
-    <string name="msg_register_failed">회원가입에 실패했어요</string>
-    <string name="msg_register_success">%1$s 계정을 만들었어요</string>
-    <string name="msg_register_verify_email_first">이메일 인증을 먼저 완료해 주세요</string>
-    <string name="msg_sync_login_required">동기화하려면 먼저 로그인해 주세요</string>
-    <string name="msg_verification_code_debug">인증 코드: %1$s</string>
-    <string name="msg_verification_code_mismatch">인증 코드가 맞지 않아요</string>
-    <string name="msg_verification_code_send_failed">인증 코드를 보내지 못했어요</string>
-    <string name="msg_verification_code_sent">인증 코드를 보냈어요</string>
-    <string name="msg_verification_code_six_digits_required">6자리 인증 코드를 입력해 주세요</string>
+    <string name="msg_sync_login_required">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
     <string name="msg_voice_clone_audio_too_long">목소리를 만들 음성은 2분 이하로 준비해 주세요.</string>
     <string name="msg_voice_clone_audio_too_short">목소리를 만들 음성은 12초 이상이어야 해요.</string>
     <string name="msg_voice_clone_no_speech">녹음에서 말소리를 거의 찾지 못했어요. 조용한 곳에서 문장을 또렷하게 읽으며 다시 녹음해 주세요.</string>
     <string name="msg_voice_create_failed">목소리를 만들지 못했어요</string>
-    <string name="msg_voice_create_login_required">목소리를 만들려면 먼저 로그인해 주세요</string>
+    <string name="msg_voice_create_login_required">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
     <string name="msg_voice_delete_failed">목소리 삭제에 실패했어요</string>
-    <string name="msg_voice_delete_login_required">목소리를 삭제하려면 먼저 로그인해 주세요</string>
-    <string name="msg_voice_edit_login_required">목소리를 수정하려면 먼저 로그인해 주세요</string>
+    <string name="msg_voice_delete_login_required">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
+    <string name="msg_voice_edit_login_required">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
     <string name="msg_voice_fetch_failed">목소리를 불러오지 못했어요</string>
-    <string name="msg_voice_fetch_login_required">음성을 불러오려면 먼저 로그인해 주세요</string>
+    <string name="msg_voice_fetch_login_required">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
     <string name="msg_voice_info_update_failed">정보 수정에 실패했어요</string>
     <string name="msg_voice_invalid_audio_format">지원하지 않는 오디오 형식이에요. 다른 파일로 다시 시도해 주세요.</string>
     <string name="msg_voice_invalid_duration">음성 길이를 확인하지 못했어요. 파일을 다시 선택해 주세요.</string>
     <string name="msg_voice_name_required">목소리 이름을 입력해 주세요</string>
     <string name="msg_voice_slot_exhausted">지금은 목소리 생성 요청이 많아요. 잠시 후 다시 시도해 주세요.</string>
     <string name="api_error_voice_free_preview_limit">녹음으로 만드는 미리 듣기 목소리는 하루 3번까지예요. 내일 다시 시도하거나 플러스 이용권으로 지금 바로 목소리를 저장해 보세요.</string>
-    <string name="msg_voice_tts_audio_load_login_required">저장된 음성 오디오를 불러오려면 먼저 로그인해 주세요</string>
-    <string name="msg_voice_tts_generate_login_required">음성 오디오를 만들려면 먼저 로그인해 주세요</string>
+    <string name="msg_voice_tts_audio_load_login_required">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
+    <string name="msg_voice_tts_generate_login_required">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
     <string name="rd_audio_upload_local_only">로컬에 저장된 오디오만 업로드할 수 있어요.</string>
     <string name="rd_audio_upload_path_missing">오디오 파일 경로를 찾을 수 없어요.</string>
     <string name="rd_audio_upload_file_missing">오디오 파일을 찾을 수 없어요.</string>
@@ -544,8 +478,8 @@
     <string name="voices2_record_script">안녕하세요, 지금부터 알람톡에서 쓸 목소리를 함께 만들어 볼게요.\n매일 아침 이 목소리가 좋아하는 사람을 깨워 준다니, 설레지 않나요?\n\n오늘은 하늘도 맑고 바람도 부드러운, 걷기 좋은 날이에요.\n이런 날엔 따뜻한 커피 한 잔을 들고 동네를 한 바퀴 돌고 싶어지는 것 같아요.\n\n이번에는 숫자도 읽어 볼까요?\n하나, 둘, 셋, 넷, 다섯, 여섯, 일곱, 여덟, 아홉, 열.\n\n기쁜 날에는 마음껏 웃고, 지친 날에는 \"오늘도 수고했어\" 하고 말해 주세요.\n아침에 창문을 활짝 열고 시원한 공기를 들이마시면, 하루가 한결 가볍게 시작되거든요.\n\n벌써 마지막 문장이에요. 여기까지 또렷하게 읽어 주셔서 고마워요.\n내일 아침에는 이 목소리가 가장 다정한 알람이 되어 줄 거예요.</string>
     <string name="msg2_billing_fail_no_active_subscription">현재 적용된 이용권이 없어 새 이용권으로 적용할게요</string>
     <string name="msg2_billing_fail_plan_not_found">이용권 정보를 찾지 못했어요</string>
-    <string name="msg2_billing_fail_transaction_owned_by_other_user">이 결제는 다른 계정에 이미 연결돼 있어요. 그 계정으로 로그인해 주세요</string>
-    <string name="msg2_billing_fail_transaction_account_mismatch">이 결제는 다른 계정으로 구매한 거예요. 그 계정으로 로그인해 주세요.</string>
+    <string name="msg2_billing_fail_transaction_owned_by_other_user">이 결제는 다른 계정에 연결돼 있어요. \'이전 구매 복원\'을 눌러 주세요.</string>
+    <string name="msg2_billing_fail_transaction_account_mismatch">이 결제는 다른 계정으로 구매한 거예요. \'이전 구매 복원\'을 눌러 주세요.</string>
     <string name="onb_voice_title">알람에 쓸 목소리를 받고 있어요</string>
     <string name="onb_voice_loading">목소리를 받는 중이에요…</string>
     <string name="misc2_theme_mode_system">시스템 설정과 같이</string>
@@ -582,8 +516,6 @@
     <string name="r3app_update_required_title">업데이트가 필요해요</string>
     <string name="r3app_update_required_body">새 버전에서만 쓸 수 있어요.\n업데이트해도 알람과 목소리는 그대로 남아요.</string>
     <string name="r3app_update_required_button">업데이트하기</string>
-    <string name="r3app_google_signin_failed">Google 로그인에 실패했어요</string>
-    <string name="r3app_google_signin_no_info">Google 로그인 정보를 받지 못했어요. 다시 시도해 주세요.</string>
     <string name="r3dlg_duplicate_alarm_message">%1$s 알람을 새 알람으로 교체할까요?</string>
     <string name="r3dlg_duplicate_alarm_title">같은 시각 알람이 있어요</string>
     <string name="r3dlg_duplicate_alarm_replace">교체하기</string>
@@ -597,16 +529,9 @@
     <string name="r3dlg_plan_gate_confirm">이용권 보기</string>
     <string name="r3dlg_modal_dialog_close">닫기</string>
     <string name="r3dlg_feature_lock_badge_desc">이용권 필요</string>
-    <string name="r3ed_google_signin_error_config">Google 로그인 설정이 맞지 않아요. Android OAuth 클라이언트의 패키지 이름과 SHA-1을 확인해 주세요.</string>
-    <string name="r3ed_google_signin_error_network">네트워크 연결을 확인한 뒤 다시 시도해 주세요.</string>
-    <string name="r3ed_google_signin_error_failed">Google 로그인에 실패했어요.</string>
-    <string name="r3ed_google_signin_error_canceled">Google 로그인을 취소했어요.</string>
-    <string name="r3ed_google_signin_error_in_progress">Google 로그인이 이미 진행 중이에요.</string>
-    <string name="r3ed_google_signin_error_failed_status">Google 로그인에 실패했어요. status=%1$d</string>
     <string name="r3misc_billing_purchase_pending">결제가 보류 중이에요. 결제 수단 승인이 끝나면 자동으로 적용돼요.</string>
     <string name="r3misc_consent_required">계속하려면 필수 동의가 필요해요.</string>
-    <string name="r3misc_login_required_generic">로그인 후 사용할 수 있어요</string>
-    <string name="r3misc_google_signin_unavailable">현재 Google 로그인을 사용할 수 없어요. 이메일로 로그인해 주세요.</string>
+    <string name="r3misc_login_required_generic">계정을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요</string>
 
     <string name="r3misc_ringing_action_snooze">다시 울리기</string>
     <string name="r3misc_ringing_action_dismiss">알람 끄기</string>
@@ -639,7 +564,7 @@
     <string name="voice_consent_cancel">취소</string>
     <string name="auth_consent_expand">항목 펼치기</string>
     <string name="auth_consent_collapse">항목 접기</string>
-    <string name="auth_consent_marketing_detail">새 기능, 이벤트, 혜택 소식을 앱 푸시나 이메일로 보내드려요. 동의하지 않아도 가입과 이용에 아무 제한이 없고, 언제든 더보기에서 끌 수 있어요. 광고는 오전 8시~오후 9시에만 보내고, 직접 맞춘 알람은 광고가 아니라서 설정한 시각에 그대로 울려요.</string>
+    <string name="auth_consent_marketing_detail">새 기능, 이벤트, 혜택 소식을 앱 푸시로 보내드려요. 동의하지 않아도 이용에 아무 제한이 없고, 언제든 더보기에서 끌 수 있어요. 광고는 오전 8시~오후 9시에만 보내고, 직접 맞춘 알람은 광고가 아니라서 설정한 시각에 그대로 울려요.</string>
     <string name="auth_consent_title_updated">약관이 업데이트되었어요</string>
     <string name="tts_consent_title">알람 문구를 만들려면 동의가 필요해요</string>
     <string name="tts_consent_body">알람 문구를 목소리로 만들 때, 문구와 목소리가 음성 AI 제공자(ElevenLabs)를 거쳐 처리돼요. 이 과정에서 데이터가 국외로 전송돼요. 동의하지 않아도 알람 자체는 쓸 수 있지만, 목소리로 읽어주는 알람은 만들 수 없어요.</string>
@@ -649,7 +574,7 @@
     <string name="consent_withdraw_voice_title">철회하면 등록한 목소리가 모두 삭제돼요</string>
     <string name="consent_withdraw_voice_body">지금까지 만든 목소리와 녹음 원본, 생성된 음성 파일, 저장한 알람 문구가 즉시 삭제되고 되돌릴 수 없어요. 이 목소리로 울리던 알람은 기본 목소리로 바뀌어요. 다시 쓰려면 처음부터 새로 녹음해야 해요.</string>
     <string name="consent_withdraw_voice_confirm">철회하고 삭제</string>
-    <string name="consent_overseas_withdraw_notice">국외 이전 동의는 서비스 이용에 반드시 필요해요. 철회하려면 설정에서 회원 탈퇴를 진행해 주세요.</string>
+    <string name="consent_overseas_withdraw_notice">국외 이전 동의는 서비스 이용에 반드시 필요해요. 철회하려면 설정에서 데이터 삭제를 진행해 주세요.</string>
     <string name="msg_voice_consent_withdrawn">음성 생체정보 동의를 철회했어요. 등록한 목소리가 삭제됐어요.</string>
     <string name="msg_voice_consent_withdraw_failed">동의 철회에 실패했어요. 다시 시도해 주세요.</string>
     <string name="misc2_theme_mode_system_short">시스템</string>
@@ -667,11 +592,8 @@
     <string name="api_error_rate_limited">요청이 너무 많아요. 잠시 후 다시 시도해 주세요.</string>
     <string name="api_error_request_too_large">보내려는 파일이 너무 커요. 더 짧게 녹음해 주세요.</string>
     <string name="api_error_server">잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.</string>
-    <string name="api_error_email_code_invalid">인증 코드가 맞지 않아요.</string>
-    <string name="api_error_email_code_expired">인증 코드가 만료됐어요. 다시 받아 주세요.</string>
-    <string name="api_error_email_code_attempts">인증 코드를 너무 많이 틀렸어요. 다시 받아 주세요.</string>
-    <string name="api_error_account_pending_deletion">탈퇴 신청 중인 계정이에요. 다시 로그인하면 탈퇴가 취소돼요.</string>
-    <string name="api_error_session_expired">로그인이 만료됐어요. 다시 로그인해 주세요.</string>
+    <string name="api_error_account_pending_deletion">데이터 삭제를 신청한 계정이라 처음부터 새로 시작해요.</string>
+    <string name="api_error_session_expired">연결이 잠시 끊겼어요. 다시 시도해 주세요.</string>
     <string name="api_error_voice_limit_reached">등록할 수 있는 목소리를 다 채웠어요. 쓰지 않는 목소리를 지워 주세요.</string>
     <string name="api_error_voice_not_ready">목소리를 아직 만들고 있어요. 잠시 후 다시 시도해 주세요.</string>
     <string name="api_error_voice_cloning_failed">목소리를 만들지 못했어요. 잠시 후 다시 시도해 주세요.</string>
@@ -729,17 +651,20 @@
     <string name="voices_tuning_suggested_tag">추천</string>
 
     <!-- 기다리는 버튼의 진행 문구(스피너 옆, `BusyButtonLabel`). 2026-12-30. -->
-    <string name="busy_logging_in">로그인 중</string>
-    <string name="busy_signing_up">가입 중</string>
-    <string name="busy_sending">보내는 중</string>
     <string name="busy_confirming">확인 중</string>
-    <string name="busy_changing_password">변경 중</string>
     <string name="busy_purchasing">결제 중</string>
     <string name="busy_restoring">복원 중</string>
     <string name="busy_cancelling">해지 중</string>
-    <string name="busy_deleting_account">탈퇴 신청 중</string>
+    <string name="busy_deleting_account">삭제 중</string>
     <string name="busy_withdrawing">철회 중</string>
     <string name="busy_ad_loading">광고 불러오는 중</string>
     <string name="busy_ad_verifying">보상 확인 중</string>
     <string name="busy_retrying">다시 시도 중</string>
+    <!-- 로그인 없음 — 설치 식별자로 세션 받기(2026-12-30, docs/spec/session-and-auth.md) -->
+    <string name="api_error_install_id_invalid">앱 정보를 확인하지 못했어요. 다시 시도해 주세요.</string>
+    <string name="api_error_install_already_linked">이 앱은 이미 다른 계정에 연결돼 있어요. 다시 시도해 주세요.</string>
+    <string name="api_error_auth_install_failed">시작하지 못했어요. 잠시 후 다시 시도해 주세요.</string>
+    <string name="install_session_failed">시작하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.</string>
+    <string name="install_session_retry">다시 시도</string>
+    <string name="msg_gb_restore_account_moved">구매한 계정을 불러왔어요. 그 계정의 이용권과 목소리를 쓸 수 있어요.</string>
 </resources>

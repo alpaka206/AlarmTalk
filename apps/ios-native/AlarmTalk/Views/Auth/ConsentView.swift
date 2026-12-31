@@ -229,7 +229,7 @@ struct ConsentView: View {
                 onToggle: toggle,
                 label: isOptional ? String(localized: "[선택] 광고성 정보 수신 동의") : String(localized: "[필수] 광고성 정보 수신 동의"),
                 // 무엇을 언제 보내는지·끌 수 있는지를 펼쳐 읽는다 — 안드로이드 `auth_consent_marketing_detail` 과 같은 문장이다.
-                detail: String(localized: "새 기능, 이벤트, 혜택 소식을 앱 푸시나 이메일로 보내드려요. 동의하지 않아도 가입과 이용에 아무 제한이 없고, 언제든 더보기에서 끌 수 있어요. 광고는 오전 8시~오후 9시에만 보내고, 직접 맞춘 알람은 광고가 아니라서 설정한 시각에 그대로 울려요.")
+                detail: String(localized: "새 기능, 이벤트, 혜택 소식을 앱 푸시로 보내드려요. 동의하지 않아도 이용에 아무 제한이 없고, 언제든 더보기에서 끌 수 있어요. 광고는 오전 8시~오후 9시에만 보내고, 직접 맞춘 알람은 광고가 아니라서 설정한 시각에 그대로 울려요.")
             )
         default:
             EmptyView()

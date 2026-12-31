@@ -2378,7 +2378,7 @@ internal fun VoiceProfileManagementPanel(
                             }
 
                             VoiceRegistrationStep.Details -> {
-                                // 칸마다 **위에 라벨**을 둔다 — iOS 등록 화면(`VoiceCloneUploadFlow.nameSection`)·가입 화면(`AuthTextField`)과
+                                // 칸마다 **위에 라벨**을 둔다 — iOS 등록 화면(`VoiceCloneUploadFlow.nameSection`)과
                                 // 같은 모양이다(2026-11-15 오너: "목소리 만들기 입력하는곳 디자인 시안 저게 최선일까? / 위에랑 왜이렇게
                                 // 붙어있어"). M3 의 떠 있는 라벨은 첫 칸 라벨이 상단바 쪽으로 올라가 붙어 보였고, 빈 칸만 라벨이 칸 안에
                                 // 들어가 칸마다 모양이 달랐다. 라벨과 칸 사이 8, 묶음 사이 20 — iOS 와 같은 값이다.

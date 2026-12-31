@@ -25,9 +25,7 @@ import {
 /**
  * **세 구현이 같은 답을 내야 하는 케이스 표.**
  *
- * 같은 표가 앱에도 있다 — 안드로이드 `core/AuthEmailFormatTest.kt`, iOS
- * `AuthEmailFormatTests.swift`. 한 줄을 고치면 **셋을 같이 고친다.** 앱이 서버보다
- * 느슨하면 서버가 거절하고, 빡빡하면 서버가 허용하는 주소를 쓸 수 없다.
+ * 앱의 같은 표는 2026-12-30 로그인과 함께 지웠다 — 옛 앱(1.4.x)의 이메일 가입을 받는 동안 서버 쪽 표만 남는다.
  */
 const EMAIL_CASES: ReadonlyArray<readonly [string, boolean, string]> = [
   // ⚠ 이 줄이 이 표가 생긴 이유다. 서버는 받는데 앱 둘이 막아서, 이 주소로 가입한

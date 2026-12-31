@@ -259,6 +259,16 @@ describe('발송', () => {
     expect(flat).not.toContain('tok-');
   });
 
+  it('익명 계정(이메일 없음)은 계정 ID 로 받는다', async () => {
+    const id = '0f0e0d0c-0b0a-4908-8706-050403020100';
+    await run(`INSERT INTO users (id, email, plan) VALUES (?, ?, 'free')`, [id, `${id}@anonymous.invalid`]);
+    await fullConsent(id);
+    await run(`INSERT INTO push_tokens (id, user_id, platform, token) VALUES ('pt-anon', ?, 'android', 'tok-anon')`, [id]);
+    const r = await sendTestPush(db, NO_PUSH_ENV, ` ${id.toUpperCase()} `, copy);
+    expect(r).toMatchObject({ devices: 1 });
+    await run(`DELETE FROM push_tokens WHERE id = 'pt-anon'`);
+  });
+
   it('없는 계정·기기 없는 계정은 알려 준다', async () => {
     await expect(sendTestPush(db, NO_PUSH_ENV, 'nobody@example.com', copy)).rejects.toMatchObject({
       code: 'ADMIN_PUSH_TEST_RECIPIENT_NOT_FOUND',

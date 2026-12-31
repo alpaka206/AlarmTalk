@@ -15,7 +15,7 @@ final class BackgroundClipDownloaderTests: XCTestCase {
     private let ownerID = "owner-background"
 
     private var session: AuthSession {
-        AuthSession(token: "token-background-\(name.hashValue)", user: AuthUser(id: ownerID, email: "bg@example.test"))
+        AuthSession(token: "token-background-\(name.hashValue)", user: AuthUser(id: ownerID))
     }
 
     private var downloaders: [BackgroundClipDownloader] = []
@@ -402,7 +402,7 @@ final class StockClipBackgroundHandOffTests: XCTestCase {
     private var defaults: UserDefaults!
 
     private var session: AuthSession {
-        AuthSession(token: "token-handoff", user: AuthUser(id: ownerID, email: "handoff@example.test"))
+        AuthSession(token: "token-handoff", user: AuthUser(id: ownerID))
     }
 
     override func setUpWithError() throws {

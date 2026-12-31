@@ -11,7 +11,7 @@ final class UsageEventUploaderTests: XCTestCase {
         behavior: UsageUploadURLProtocol.Behavior = .respond(status: 200),
         onRequestStart: (@Sendable () -> Void)? = nil
     ) throws -> (AuthSession, UsageEventQueue, AlarmTalkAPI) {
-        let session = AuthSession(token: "usage-test-token", user: AuthUser(id: "usage-test-owner", email: "test@example.test"))
+        let session = AuthSession(token: "usage-test-token", user: AuthUser(id: "usage-test-owner"))
         let previous = KeychainStore.readSession()
         try KeychainStore.saveSession(session)
         let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -37,7 +37,7 @@ final class UsageEventUploaderTests: XCTestCase {
     /// 2판 기록은 공통 필드·정해진 칸을 snake_case 로 싣고, 옛 큐의 1판 기록은 그 키를 아예 싣지 않는다
     /// (`docs/spec/usage-events.md` §7.2 — 1판의 플랫폼은 서버가 헤더로 채운다).
     func testPayloadCarriesV2FieldsAndLegacyEventsStayV1() async throws {
-        let session = AuthSession(token: "usage-test-token", user: AuthUser(id: "usage-test-owner", email: "test@example.test"))
+        let session = AuthSession(token: "usage-test-token", user: AuthUser(id: "usage-test-owner"))
         let previous = KeychainStore.readSession()
         try KeychainStore.saveSession(session)
         let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -624,6 +624,39 @@ class AlarmRepository(
     }
 
     /**
+     * **이 기기의 알람을 새 계정으로 옮긴다** — 같은 설치가 다른 계정의 세션을 받았을 때(옛 로그인 계정을 바꾸지 못해 새 익명
+     * 계정을 받았다 · 세션을 되찾았는데 계정이 파기돼 새 계정이 됐다 · 구매 복원이 결제한 계정을 데려왔다). 로그인이 없으니
+     * 알람의 주인은 이 기기를 쓰는 사람 하나다 — 옮기지 않으면 소유자 필터가 알람을 감추고 다음 정리가 예약을 내린다.
+     * 예약은 건드리지 않는다(다음 재예약이 새 주인으로 다시 건다). 미정 임자(레거시 null)는 먼저 확정한 뒤 옮긴다.
+     *
+     * ⚠ **데이터 삭제 뒤에는 부르지 않는다** — 그때는 알람을 지우고 처음부터 시작한다([deleteAllAlarmsOnAccountReset]).
+     *
+     * 반환값은 옮긴 알람 수.
+     */
+    suspend fun transferAlarmOwnership(fromUserId: String?, toUserId: String?): Int {
+        val from = fromUserId?.takeIf { it.isNotBlank() } ?: return 0
+        val to = toUserId?.takeIf { it.isNotBlank() } ?: return 0
+        if (from == to) return 0
+        return restoreMutex.withLock {
+            settlePendingAlarmOwnership()
+            val moved = alarmDao.reassignOwner(from, to)
+            if (moved > 0) Log.i(TAG, "Transferred $moved alarms to the account this install now uses")
+            moved
+        }
+    }
+
+    /**
+     * **이 기기의 알람을 모두 지운다** — 데이터 삭제(탈퇴 신청)와 탈퇴 유예 계정 떠나기 뒤, 처음 실행처럼 다시 시작할 때만
+     * (`MainViewModel.clearSignedInSession`). 울리는 중이면 소리부터 끄고 예약을 내린 뒤 행과 오디오를 지운다.
+     */
+    suspend fun deleteAllAlarmsOnAccountReset(): Int = restoreMutex.withLock {
+        val all = alarmDao.getAllAlarms()
+        all.forEach { alarm -> runCatching { deleteAlarmLocked(alarm.id) }
+            .onFailure { error -> Log.w(TAG, "Failed to delete alarm on account reset", error) } }
+        all.size
+    }
+
+    /**
      * 세션이 끝날 때 소유자를 못 새겨 '임자 미정'으로 남은 알람을 여기서 마저 새긴다.
      *
      * 세션 종료 시점의 [claimUnownedAlarmsFor] 가 실패하거나(쓰기 오류), 로그인 뒤처리가 끝나기

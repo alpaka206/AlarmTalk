@@ -19,7 +19,7 @@ final class StockClipPrefetcherRestartTests: XCTestCase {
     }
 
     private var session: AuthSession {
-        AuthSession(token: "token-restart", user: AuthUser(id: "owner-restart", email: "test@example.test"))
+        AuthSession(token: "token-restart", user: AuthUser(id: "owner-restart"))
     }
 
     /// 네트워크는 타지 않는다 — 닿을 수 없는 호스트라 회차는 곧바로 실패로 끝나고 30초를 잔다.

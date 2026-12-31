@@ -20,13 +20,13 @@ AlarmTalk rings an alarm at a scheduled time using a voice you picked: your own 
 
 ## 3. First-time setup (5 minutes)
 
-1. **Sign up**
-   - Use email/password (8+ characters, letters and digits).
-   - Or, on the login screen, use "Sign in with Google" (Android) or "Sign in with Apple" (iPhone). Your first sign-in creates the account.
+1. **Accept the terms**
+   - There is no sign-in or sign-up. When you first open the app, accept the terms and you are ready to go.
+   - We don't ask for an email or social account. Your account belongs to the app installed on this phone (uninstalling and reinstalling starts fresh).
 
 2. **Grant permissions**
    - **Android**: allow notifications when asked. If a screen says "Allow exact alarm permission to set alarms" or "Allow lock screen permission to set alarms", tap "Allow" and turn it on in the settings screen that opens. All three (notifications, exact alarms, full-screen alarms) are needed before you can create, edit, or turn on alarms.
-   - **iPhone**: once you finish signing up and reach the app, AlarmTalk asks for notification permission. It is only used for account notices such as a payment problem or a voice that is about to be deleted. The alarm permission is asked when you create your first alarm. Allow it: without it, alarms are not scheduled and do not ring.
+   - **iPhone**: once you accept the terms and reach the app, AlarmTalk asks for notification permission. It is only used for account notices such as a payment problem or a voice that is about to be deleted. The alarm permission is asked when you create your first alarm. Allow it: without it, alarms are not scheduled and do not ring.
 
 3. **Create your first voice** (paid plans)
    - Voice profiles are a paid-plan feature. On the free plan, skip to step 4 and use the built-in voices.
@@ -120,9 +120,10 @@ Current prices and quotas are shown in the app under More → "Plan".
 
 ## 9. Switching to a new device
 
-1. Install AlarmTalk on the new device → sign in with the same account.
-2. Voice profiles and your subscription are restored on sign-in. Alarms are stored on the device, so create them again on the new one.
-3. Voice clips that were recorded locally on the old device are not transferred automatically. Re-record on the new device if needed.
+1. Install AlarmTalk on the new device and accept the terms.
+2. If you subscribe to Plus, tap "Restore purchases" on the plan screen. With the same store account, your subscription and registered voice come back. A free account can't be moved and starts fresh.
+3. Alarms are stored on the device, so create them again on the new one.
+4. Voice clips that were recorded locally on the old device are not transferred automatically. Re-record on the new device if needed.
 
 ## 10. Support
 

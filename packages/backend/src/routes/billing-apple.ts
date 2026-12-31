@@ -24,6 +24,14 @@ import { logStructured } from '../lib/logger';
 import { withWriteTransaction, type DbExecutor } from '../lib/transactions';
 import { BillingStateChangedError } from '../lib/billing-reconciliation';
 import { applyStoreEntitlement, loadPlanByKey } from '../lib/store-billing';
+import { AllowAccountMoveSchema } from '@alarmtalk/shared';
+import {
+  AccountMoveAbort,
+  loadAccountSessionRow,
+  moveInstallsToOwner,
+  signAccountSession,
+  type AccountSessionRow,
+} from '../lib/install-accounts';
 import {
   appleStoreKitConfigFromEnv,
   applePlanKeyFromProductId,
@@ -41,6 +49,8 @@ const billingApple = new Hono<AppEnv>();
 
 interface ConfirmRequest {
   transaction_id: string;
+  /** '구매 복원' 을 눌렀을 때만 true — 결제의 주인이 다른 살아 있는 계정이면 이 설치를 그 계정으로 옮긴다. */
+  allow_account_move: boolean;
 }
 
 function parseConfirmRequest(raw: unknown): ConfirmRequest | { error: string } {
@@ -50,7 +60,9 @@ function parseConfirmRequest(raw: unknown): ConfirmRequest | { error: string } {
   if (!transactionId) return { error: 'transaction_id is required' };
   // 길이 상한은 서버에도 둔다(CLAUDE.md 입력 규약) — 거대한 문자열이 URL·조회로 흘러가지 않게.
   if (transactionId.length > 128) return { error: 'transaction_id is too long' };
-  return { transaction_id: transactionId };
+  const allowAccountMove = AllowAccountMoveSchema.safeParse(body.allow_account_move);
+  if (!allowAccountMove.success) return { error: 'allow_account_move must be a boolean' };
+  return { transaction_id: transactionId, allow_account_move: allowAccountMove.data === true };
 }
 
 billingApple.post('/apple/confirm', async (c) => {
@@ -74,7 +86,11 @@ billingApple.post('/apple/confirm', async (c) => {
   }
 
   // 인증 미들웨어가 이미 users 행을 확인하고 PK 를 심었다(`middleware/auth.ts`).
-  const userPk = c.get('userIdPK');
+  const callerPk = c.get('userIdPK');
+  // 결제를 반영할 계정. 구매 복원으로 계정을 옮기면(아래 `accountMoveFromPk`) 결제의 주인 계정이 된다.
+  let userPk = callerPk;
+  // 구매 복원으로 옮길 때 — 설치를 떼어 낼 호출자 계정. 옮기지 않으면 null.
+  let accountMoveFromPk: string | null = null;
 
   // 애플에 직접 조회한다. 클라가 보낸 것은 transaction id 문자열 하나뿐이고,
   // 상품·만료·소유 여부는 전부 이 응답이 권위다.
@@ -204,10 +220,37 @@ billingApple.post('/apple/confirm', async (c) => {
       //   (예전에는 선물(소모성)만 주인이 없어도 막았다 — 코드를 새로 발행하는 일이라서. 선물은
       //   2026-10-14 에 없앴고 그 상품은 위 `UNKNOWN_PRODUCT` 에서 끝나 여기 오지 않는다.)
       const ownerAlive = await db0.execute({
-        sql: `SELECT 1 FROM users WHERE lower(id) = ? OR lower(google_id) = ? LIMIT 1`,
-        args: [appleAccountToken, appleAccountToken],
+        // id 로 맞은 행을 먼저 본다(옛 결제는 google_id 를 표식으로 실었다).
+        sql: `SELECT id, deletion_status FROM users
+              WHERE lower(id) = ? OR lower(google_id) = ?
+              ORDER BY CASE WHEN lower(id) = ? THEN 0 ELSE 1 END
+              LIMIT 1`,
+        args: [appleAccountToken, appleAccountToken, appleAccountToken],
       });
-      if (ownerAlive.rows.length > 0) {
+      const owner = ownerAlive.rows[0];
+      // ⚠ **구매 복원은 결제의 주인 계정으로 옮긴다**(2026-12-30, 1.5 — `docs/spec/session-and-auth.md` 「구매 복원」).
+      //   로그인이 없어 다시 깐 앱·바꾼 폰은 새 익명 계정이다. 사용자가 '구매 복원' 을 눌렀을 때만(`allow_account_move`)
+      //   403 대신 이 설치를 주인 계정으로 옮긴다 — 앱 시작의 자동 대조는 싣지 않는다(모르는 사이 계정이 바뀌면 안 된다).
+      //   ⚠ **가족 공유로 받은 결제는 옮기지 않는다**(`inAppOwnershipType = FAMILY_SHARED`). 가족 구성원이 복원을 누르면
+      //   결제한 사람의 계정(목소리)을 가져가 버린다. 주인이 탈퇴 유예여도 옮기지 않는다(곧 파기될 계정이다).
+      const familyShared =
+        effective.inAppOwnershipType === 'FAMILY_SHARED' || info.inAppOwnershipType === 'FAMILY_SHARED';
+      if (
+        owner &&
+        parsed.allow_account_move &&
+        !familyShared &&
+        owner.deletion_status !== 'pending_deletion'
+      ) {
+        accountMoveFromPk = callerPk;
+        userPk = String(owner.id);
+        // 스토어가 체인의 최신 결제에 찍은 표식이 옮겨 갈 계정이다.
+        purchaserVerified = true;
+        logStructured('info', {
+          at: 'billing.apple.confirm',
+          step: 'account_binding',
+          note: 'restore moves install to the purchase owner',
+        });
+      } else if (owner) {
         logStructured('warn', {
           at: 'billing.apple.confirm',
           step: 'account_binding',
@@ -220,12 +263,14 @@ billingApple.post('/apple/confirm', async (c) => {
           'Purchase is bound to another account',
         );
       }
-      // 주인 없는 표식이다 — 지금 계정이 이어받는다. 추적할 수 있게 기록은 남긴다.
-      logStructured('warn', {
-        at: 'billing.apple.confirm',
-        step: 'account_binding',
-        error: 'appAccountToken points to a deleted account; adopting',
-      });
+      if (!owner) {
+        // 주인 없는 표식이다 — 지금 계정이 이어받는다. 추적할 수 있게 기록은 남긴다.
+        logStructured('warn', {
+          at: 'billing.apple.confirm',
+          step: 'account_binding',
+          error: 'appAccountToken points to a deleted account; adopting',
+        });
+      }
     }
   } else {
     // 식별자가 없는 **최초 청구**는 거절한다(구글 갈래와 같은 규칙 — 유출 토큰
@@ -368,30 +413,58 @@ billingApple.post('/apple/confirm', async (c) => {
     return jsonError(c, 400, 'PLAN_NOT_FOUND', 'Plan not found');
   }
 
-  const result = await withWriteTransaction(db, (txDb) =>
-    applyStoreEntitlement(txDb, {
-      userPk,
-      provider: 'apple',
-      // ⚠ originalTransactionId 를 쓴다. transactionId 는 **갱신마다 바뀌므로**
-      // 그걸 키로 삼으면 매달 새 구독이 생긴다. originalTransactionId 는 구독 수명 동안
-      // 고정이라 구글의 purchaseToken 과 같은 역할을 한다.
-      providerTransactionId: effective.originalTransactionId,
-      // 애플이 **체인의 최신 결제**에 호출자의 표식을 찍었을 때만 true(위 계정 바인딩 검사
-      // 통과분). 체인의 소유권을 호출자에게 옮기는 근거다 — `lib/store-billing.ts` 주석.
-      purchaserVerified,
-      productId: effective.productId,
-      plan,
-      startsAt: new Date(effective.purchaseDate),
-      // 애플은 이 트랜잭션의 결제 시각을 준다 — 서버 시각보다 정확하다.
-      lastPaidAt: new Date(effective.purchaseDate),
-      expiresAt,
-      rawPayload: JSON.stringify({
-        transactionId: effective.transactionId,
-        type: effective.type,
-        environment: effective.environment ?? null,
-      }),
-    }),
-  );
+  // 구매 복원으로 옮기면 주인 계정의 세션 행을 같은 트랜잭션에서 읽어 둔다 — 커밋 뒤에는 서명만 한다.
+  let movedSession: AccountSessionRow | null = null;
+  let result: Awaited<ReturnType<typeof applyStoreEntitlement>>;
+  try {
+    result = await withWriteTransaction(db, async (txDb) => {
+      // ⚠ **옮기기와 결제 반영은 한 트랜잭션이다** — 결제가 거절되면 옮기기도 되돌린다(호출자 계정이 유예로 남지 않게).
+      if (accountMoveFromPk) {
+        const moved = await moveInstallsToOwner(txDb, accountMoveFromPk, userPk, new Date());
+        if (moved !== 'moved') throw new AccountMoveAbort(moved);
+      }
+      const applied = await applyStoreEntitlement(txDb, {
+        userPk,
+        provider: 'apple',
+        // ⚠ originalTransactionId 를 쓴다. transactionId 는 **갱신마다 바뀌므로**
+        // 그걸 키로 삼으면 매달 새 구독이 생긴다. originalTransactionId 는 구독 수명 동안
+        // 고정이라 구글의 purchaseToken 과 같은 역할을 한다.
+        providerTransactionId: effective.originalTransactionId,
+        // 애플이 **체인의 최신 결제**에 호출자의 표식을 찍었을 때만 true(위 계정 바인딩 검사
+        // 통과분). 체인의 소유권을 호출자에게 옮기는 근거다 — `lib/store-billing.ts` 주석.
+        purchaserVerified,
+        productId: effective.productId,
+        plan,
+        startsAt: new Date(effective.purchaseDate),
+        // 애플은 이 트랜잭션의 결제 시각을 준다 — 서버 시각보다 정확하다.
+        lastPaidAt: new Date(effective.purchaseDate),
+        expiresAt,
+        rawPayload: JSON.stringify({
+          transactionId: effective.transactionId,
+          type: effective.type,
+          environment: effective.environment ?? null,
+        }),
+      });
+      if (accountMoveFromPk) {
+        if (!applied.ok) throw new AccountMoveAbort('entitlement_rejected', applied);
+        movedSession = await loadAccountSessionRow(txDb, userPk);
+        if (!movedSession) throw new AccountMoveAbort('owner_unavailable');
+      }
+      return applied;
+    });
+  } catch (err) {
+    if (!(err instanceof AccountMoveAbort)) throw err;
+    if (err.rejection) {
+      return jsonError(c, err.rejection.status, err.rejection.errorCode, 'Purchase belongs to another account');
+    }
+    // 옮길 수 없다(주인이 그 사이 유예가 됐거나, 호출자 계정에 구독·목소리가 있다) — 예전처럼 막는다.
+    logStructured('warn', {
+      at: 'billing.apple.confirm',
+      step: 'account_binding',
+      error: `account move refused: ${err.reason}`,
+    });
+    return jsonError(c, 403, 'TRANSACTION_ACCOUNT_MISMATCH', 'Purchase is bound to another account');
+  }
 
   if (!result.ok) {
     return jsonError(c, result.status, result.errorCode, 'Purchase belongs to another account');
@@ -401,10 +474,13 @@ billingApple.post('/apple/confirm', async (c) => {
   // (FCM 은 트랜잭션 안에서 쏘지 않는다 — 커밋 뒤 여기서.)
   await notifyBillingStateChanged(db, c.env, result.planChangedUserIds);
 
+  // 옮겼으면 주인 계정의 토큰을 준다 — 앱은 세션을 갈아 끼우고 화면을 다시 불러온다(`account_moved`).
+  const moved = movedSession ? await signAccountSession(c.env.JWT_SECRET, movedSession) : null;
   return c.json({
     success: true,
     plan_key: subscriptionPlanKey,
     subscription: result.subscription,
+    ...(moved ? { token: moved.token, user: moved.user, account_moved: true } : {}),
   });
 });
 

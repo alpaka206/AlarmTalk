@@ -112,9 +112,6 @@ jobs:
       - name: Check plan constants match across shared/Android/iOS/DB
         run: python3 scripts/check-plan-constants.py
 
-      - name: Check auth email contract
-        run: python3 scripts/check-auth-email-contract.py
-
       # 날씨 지역 목록의 원본은 `packages/shared/src/weather-regions.json` 하나다. 두 앱은
       # TypeScript 를 못 쓰니 생성 파일(안드로이드 `WeatherRegions.kt`·리소스, iOS
       # `WeatherRegions.generated.swift`)을 쓰는데, JSON 만 고치고 다시 만들지 않으면 서버와

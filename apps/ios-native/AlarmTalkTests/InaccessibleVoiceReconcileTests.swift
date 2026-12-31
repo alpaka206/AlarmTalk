@@ -1029,6 +1029,8 @@ final class ServerSignOutCleanupTests: XCTestCase {
             logoutCalls += 1
             if let logoutError { throw logoutError }
         }
+        func installSession(installID: String) async throws -> InstallSessionResponse { throw APIError.invalidResponse }
+        func adoptInstall(installID: String, token: String) async throws -> AuthSession { throw APIError.invalidResponse }
     }
 
     /// ⚠ **해제는 그 계정 몫일 때만 한다**(Codex #699 P2). 서버는 토큰만 보고 지우므로,

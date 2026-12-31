@@ -233,12 +233,40 @@ class AuthSessionStore internal constructor(
     fun saveAppSession(response: AuthTokenResponse): AuthSession =
         save(token = response.token, provider = PROVIDER_APP, user = response.user)
 
-    fun saveGoogleSession(response: AuthTokenResponse): AuthSession =
-        save(token = response.token, provider = PROVIDER_GOOGLE, user = response.user)
+    /**
+     * 설치 식별자로 받은 세션을 적는다(`POST /auth/install`·`/auth/install/adopt`·결제가 데려온 계정) — **이 설치에 붙은 세션**
+     * 이라는 표시도 함께 남긴다([isInstallLinked]). 이메일은 적지 않는다 — 익명 계정이라 서버도 주지 않고, 옛 로그인 계정을
+     * 바꾼 뒤에는 기기에서도 지운다(`docs/spec/session-and-auth.md` 「옛 로그인 계정 → 익명 계정」 4).
+     */
+    fun saveInstallSession(token: String, user: AuthUser): AuthSession = synchronized(sessionWriteLock) {
+        val saved = save(token = token, provider = PROVIDER_INSTALL, user = normalizeUser(user).copy(email = ""))
+        prefs.edit().putBoolean(KEY_INSTALL_LINKED, true).apply()
+        saved
+    }
 
-    /** 카카오 로그인 세션 — 로그아웃·탈퇴 신청 때 기기의 카카오 토큰도 버리려고 공급자를 따로 적는다(`signOutKakao`). */
-    fun saveKakaoSession(response: AuthTokenResponse): AuthSession =
-        save(token = response.token, provider = PROVIDER_KAKAO, user = response.user)
+    /**
+     * 저장된 세션이 **이 설치에 붙어 있는가** — 설치 식별자로 받았거나 옛 로그인 계정을 바꾼(adopt) 세션이다. 아니면(옛 로그인
+     * 세션이 남아 있다) 앱 시작이 `POST /auth/install/adopt` 를 부른다(`ui/main/InstallSession.kt`). 세션이 없으면 false.
+     */
+    fun isInstallLinked(): Boolean =
+        prefs.getBoolean(KEY_INSTALL_LINKED, false) && !prefs.getString(KEY_TOKEN, null).isNullOrBlank()
+
+    /** 이 설치의 식별자(없으면 null). 비밀번호처럼 다룬다 — 로그에 남기지 않는다. */
+    fun installId(): String? = prefs.getString(KEY_INSTALL_ID, null)?.takeIf { it.isNotBlank() }
+
+    /**
+     * 이 설치의 식별자 — 없으면 **한 번** 만든다(무작위 UUID v4). 기기 ID(ANDROID_ID·광고 ID)를 쓰지 않는다.
+     *
+     * 이 prefs 파일은 백업·기기 이전에서 빠진다(`res/xml/data_extraction_rules.xml`, `allowBackup=false`) — 앱을 지우면 함께
+     * 사라지고, 다시 깔면 새 식별자·새 익명 계정이다(`docs/spec/session-and-auth.md` 「설치 식별자」).
+     */
+    fun installIdOrCreate(): String = synchronized(sessionWriteLock) {
+        installId() ?: java.util.UUID.randomUUID().toString().also { created ->
+            // ⚠ **곧바로 디스크에 쓴다(commit).** 이 값으로 계정이 만들어진다 — 쓰기 전에 프로세스가 죽으면 다음 실행이 새 식별자로
+            //   또 하나의 계정을 만든다.
+            prefs.edit().putString(KEY_INSTALL_ID, created).commit()
+        }
+    }
 
     fun clear() = synchronized(sessionWriteLock) {
         // '소유자 미정 알람의 임자'만 남기고 토큰·프로필은 전부 지운다. 세션이 끝날 때
@@ -266,6 +294,9 @@ class AuthSessionStore internal constructor(
         // `session_expired_owner` 를 남긴다 — 방금 떼어낸 알람이 로그인 화면 뒤에서 되살아난다.
         // (위 `pendingDisables` 와 같은 이유·같은 모양이다.)
         val signOutStartedAt = prefs.getLong(KEY_SIGN_OUT_STARTED_AT, 0L)
+        // ⚠ **설치 식별자는 세션이 아니다 — 지킨다.** 세션이 끊겨도(401) 같은 식별자로 같은 계정에 돌아온다
+        // (`docs/spec/session-and-auth.md` 「세션을 잃었을 때」). 데이터 삭제도 식별자를 버리지 않는다 — 서버가 그 계정의 설치 행을 떼어 같은 식별자로 새 계정을 준다.
+        val installId = prefs.getString(KEY_INSTALL_ID, null)
         // 세션 세대를 올린다 — 이 값이 바뀌면 "그 사이 세션이 끝났다" 는 뜻이다.
         // 자세한 계약은 [sessionGeneration] 주석 참고.
         val nextGeneration = prefs.getLong(KEY_SESSION_GENERATION, 0L) + 1L
@@ -279,6 +310,7 @@ class AuthSessionStore internal constructor(
             .also { if (expiredOwner != null) it.putString(KEY_SESSION_EXPIRED_OWNER, expiredOwner) }
             .also { if (!pendingDisables.isNullOrEmpty()) it.putStringSet(KEY_PENDING_DISABLE_ALARM_IDS, pendingDisables) }
             .also { if (signOutStartedAt > 0L) it.putLong(KEY_SIGN_OUT_STARTED_AT, signOutStartedAt) }
+            .also { if (!installId.isNullOrBlank()) it.putString(KEY_INSTALL_ID, installId) }
             .apply()
     }
 
@@ -680,8 +712,14 @@ class AuthSessionStore internal constructor(
 
     companion object {
         const val PROVIDER_APP = "app"
+        /**
+         * 옛 구글 로그인 세션(로그인은 2026-12-30 에 없앴다). 이 값이 적힌 세션을 익명 계정으로 바꾸기 전에 기기의 구글 연결을
+         * 끊는다(`revokeGoogleAccess`). 새로 적는 곳은 없다.
+         */
         const val PROVIDER_GOOGLE = "google"
-        const val PROVIDER_KAKAO = "kakao"
+
+        /** 설치 식별자로 받은 세션([saveInstallSession]). */
+        const val PROVIDER_INSTALL = "install"
         private const val APP_JWT_ISSUER = "voice-alarm"
 
         @Volatile
@@ -790,6 +828,10 @@ class AuthSessionStore internal constructor(
          */
         private const val SIGN_OUT_WINDOW_MILLIS = 60_000L
         private const val KEY_SESSION_GENERATION = "session_generation"
+
+        // 설치 식별자와 '이 설치에 붙은 세션' 표시. [clear] 는 식별자만 지킨다(표시는 세션과 함께 비운다).
+        private const val KEY_INSTALL_ID = "install_id"
+        private const val KEY_INSTALL_LINKED = "install_linked"
         private const val KEY_EMAIL = "email"
         private const val KEY_NAME = "name"
         private const val KEY_PLAN = "plan"

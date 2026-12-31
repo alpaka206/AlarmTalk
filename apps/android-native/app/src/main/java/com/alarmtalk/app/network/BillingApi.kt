@@ -59,11 +59,21 @@ data class GooglePlayConfirmRequest(
     @SerializedName("purchase_token") val purchaseToken: String,
     @SerializedName("product_id") val productId: String,
     @SerializedName("package_name") val packageName: String,
+    /**
+     * 결제의 주인이 **다른 살아 있는 계정**이면 이 설치를 그 계정으로 옮겨 달라(`docs/spec/session-and-auth.md` 「구매 복원 —
+     * 결제가 계정을 데려온다」). ⚠ **사용자가 '구매 복원' 을 눌렀을 때만** true 다 — 구매·앱 시작의 자동 대조는 null(싣지
+     * 않는다 — Gson 은 null 칸을 빼고 보낸다). 모르는 사이 계정이 바뀌면 안 된다.
+     */
+    @SerializedName("allow_account_move") val allowAccountMove: Boolean? = null,
 )
 
 data class GooglePlayConfirmResponse(
     val success: Boolean,
     val subscription: BillingSubscription? = null,
+    /** [GooglePlayConfirmRequest.allowAccountMove] 로 이 설치가 결제한 계정으로 옮겨졌다 — [token]·[user] 로 세션을 갈아 끼운다. */
+    @SerializedName("account_moved") val accountMoved: Boolean = false,
+    val token: String? = null,
+    val user: AuthUser? = null,
 )
 
 data class CancelSubscriptionRequest(

@@ -9,7 +9,7 @@ final class StockClipManifestStoreTests: XCTestCase {
     }
 
     private func session(_ owner: String) -> AuthSession {
-        AuthSession(token: "token-\(owner)", user: AuthUser(id: owner, email: "test@example.test"))
+        AuthSession(token: "token-\(owner)", user: AuthUser(id: owner))
     }
 
     private func manifest(_ messageID: String) -> StockClipListResponse {

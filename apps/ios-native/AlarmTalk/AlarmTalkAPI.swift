@@ -49,46 +49,27 @@ final class AlarmTalkAPI: @unchecked Sendable {
         return URLSession(configuration: configuration)
     }
 
-    func loginWithApple(
-        idToken: String,
-        nonce: String?,
-        authorizationCode: String?
-    ) async throws -> AuthSession {
-        // ⚠ 필드명은 서버 `AppleLoginRequestSchema`(@alarmtalk/shared) 와 정확히 같아야 한다:
-        //   identity_token / nonce.  (`convertToSnakeCase` 로 변환된다.)
-        //   예전에는 idToken/name/email 을 보내 **모든 애플 로그인이 400** 이었다.
-        //   email 은 서버가 토큰에서 직접 읽으므로 보내지 않는다. 이름(`full_name`)은 2026-10-29 닉네임을 없애면서
-        //   보내지 않는다 — 애플이 처음 한 번 주는 이름도 받지 않는다.
-        struct Body: Encodable {
-            var identityToken: String
-            var nonce: String?
-            /// 탈퇴 때 애플 연결을 끊으려면 서버가 refresh token 을 갖고 있어야 하고,
-            /// 그걸 얻는 유일한 재료가 이 코드다(애플 심사 5.1.1(v)).
-            /// ⚠ **5분·1회용**이라 로그인 요청에 같이 실어야 한다 — 나중에 쓰려고
-            /// 들고 있으면 그때는 이미 죽어 있다.
-            var authorizationCode: String?
-        }
-        return try await request(
-            "auth/apple",
+    /// 설치 식별자로 세션을 받는다(`POST /auth/install`, 인증 없음). 서버가 그 식별자의 계정을 찾고, 없으면 익명 계정을
+    /// 만들어 준다(`created`). 필드명은 서버 계약의 `install_id`·`platform` 이다(`convertToSnakeCase`).
+    /// `docs/spec/session-and-auth.md` 「로그인 없음 — 설치 식별자로 계정을 만든다」.
+    func installSession(installID: String) async throws -> InstallSessionResponse {
+        try await request(
+            "auth/install",
             method: "POST",
-            body: Body(
-                identityToken: idToken,
-                // **raw nonce** 를 보낸다 — 서버가 SHA-256 해싱해 토큰의 nonce 클레임과 맞춘다
-                // (NonceGenerator.swift 가 선언한 계약).
-                nonce: nonce?.nilIfBlank,
-                authorizationCode: authorizationCode?.nilIfBlank
-            )
+            body: InstallIdentityRequest(installId: installID, platform: "ios")
         )
     }
 
-    /// 카카오 로그인(`POST /auth/kakao`) — 카카오 SDK 가 준 **액세스 토큰**을 넘긴다(ID 토큰이 아니다). 서버가 카카오에
-    /// 직접 물어 우리 앱의 토큰인지 보고 계정을 찾는다(`docs/spec/session-and-auth.md` 「카카오 로그인」).
-    /// 필드명은 서버 `KakaoLoginRequestSchema`(@alarmtalk/shared) 의 `access_token` 이다(`convertToSnakeCase`).
-    func loginWithKakao(accessToken: String) async throws -> AuthSession {
-        struct Body: Encodable {
-            var accessToken: String
-        }
-        return try await request("auth/kakao", method: "POST", body: Body(accessToken: accessToken))
+    /// **옛 로그인 계정을 익명 계정으로 바꾼다**(`POST /auth/install/adopt`, 지금 앱 JWT). 서버가 이 설치를 그 계정에 붙이고
+    /// 로그인 정보(이메일·비밀번호·애플·카카오 연결)를 지운 뒤 새 토큰을 준다. 이미 다른 계정에 붙은 식별자면 409
+    /// `INSTALL_ALREADY_LINKED`, 형식이 틀리면 400 `INSTALL_ID_INVALID`.
+    func adoptInstall(installID: String, token: String) async throws -> AuthSession {
+        try await request(
+            "auth/install/adopt",
+            method: "POST",
+            token: token,
+            body: InstallIdentityRequest(installId: installID, platform: "ios")
+        )
     }
 
     /// `GET /auth/me` — 사용자 부트스트랩 + **rolling refresh**.
@@ -447,17 +428,17 @@ final class AlarmTalkAPI: @unchecked Sendable {
         try await request("user/me", method: "PATCH", token: token, body: requestBody)
     }
 
-    /// 30일 유예 탈퇴 신청(즉시 삭제 경로는 없다 — 2026-10-15 삭제). Android `AuthApi.kt:196`.
+    /// 30일 유예 탈퇴 신청(즉시 삭제 경로는 없다 — 2026-10-15 삭제). Android `network/AuthApi.kt` 의 `requestAccountDeletion`.
     func requestAccountDeletion(token: String) async throws -> AccountDeletionResponse {
         try await request("user/me/deletion", method: "POST", token: token)
     }
 
-    /// 필수 약관 동의 필요 여부 조회. Android `AuthApi.kt:205`.
+    /// 필수 약관 동의 필요 여부 조회. Android `network/AuthApi.kt` 의 `consentStatus`.
     func consentStatus(token: String) async throws -> ConsentStatusResponse {
         try await request("user/consents/status", token: token)
     }
 
-    /// 약관 동의 기록. Android `AuthApi.kt:247-251`.
+    /// 약관 동의 기록. Android `network/AuthApi.kt` 의 `recordConsents`.
     func recordConsents(_ requestBody: RecordConsentsRequest, token: String) async throws -> RecordConsentsResponse {
         try await request("user/consents", method: "POST", token: token, body: requestBody)
     }
@@ -468,7 +449,7 @@ final class AlarmTalkAPI: @unchecked Sendable {
         try await request("user/consents", token: token)
     }
 
-    /// 앱 최소지원버전 정책 조회. 인증 불필요. Android `AuthApi.kt:214` (`platform` 만 ios).
+    /// 앱 최소지원버전 정책 조회. 인증 불필요. Android `network/AuthApi.kt` 의 `appVersion` (`platform` 만 ios).
     func appVersion(platform: String = "ios") async throws -> AppVersionResponse {
         try await request("app/version?platform=\(platform)")
     }
@@ -557,15 +538,23 @@ final class AlarmTalkAPI: @unchecked Sendable {
     /// 본 호출이 실패해도 클라이언트는 StoreKit currentEntitlements 를 권위로 사용
     /// 하므로 currentTier 는 정확. 다음 foreground 사이클이나 명시적 재시도에서
     /// 자동 catch-up 된다.
+    ///
+    /// - Parameter allowAccountMove: 사용자가 '이전 구매 복원' 을 눌렀을 때만 true 다. 결제의 주인이 살아 있는 다른 계정이면
+    ///   서버가 403 대신 **이 설치를 그 계정으로 옮기고** 그 계정의 토큰을 준다(`account_moved`). 앱 시작·리스너의 자동 대조는
+    ///   싣지 않는다 — 모르는 사이 계정이 바뀌면 안 된다(`docs/spec/session-and-auth.md` 「구매 복원」).
     func confirmAppleSubscription(
         transactionID: String,
-        token: String
+        token: String,
+        allowAccountMove: Bool = false
     ) async throws -> ConfirmAppleSubscriptionResponse {
         try await request(
             "billing/apple/confirm",
             method: "POST",
             token: token,
-            body: ConfirmAppleSubscriptionRequest(transactionId: transactionID)
+            body: ConfirmAppleSubscriptionRequest(
+                transactionId: transactionID,
+                allowAccountMove: allowAccountMove ? true : nil
+            )
         )
     }
 
@@ -575,85 +564,6 @@ final class AlarmTalkAPI: @unchecked Sendable {
             method: "POST",
             token: token,
             body: CancelSubscriptionRequest(mode: mode)
-        )
-    }
-
-    // MARK: - Phase 3-C3: 이메일 인증 / 이메일 로그인·회원가입
-
-    /// 이메일 인증 코드 발송 요청. Android `AuthApi.requestEmailVerification` 와 동일.
-    func requestEmailVerification(email: String) async throws -> RequestEmailVerificationResponse {
-        try await request(
-            "auth/email-code",
-            method: "POST",
-            body: RequestEmailVerificationRequest(email: email)
-        )
-    }
-
-    /// 이메일 인증 코드 검증.
-    func verifyEmailCode(email: String, code: String) async throws -> VerifyEmailCodeResponse {
-        try await request(
-            "auth/email-code/verify",
-            method: "POST",
-            body: VerifyEmailCodeRequest(email: email, code: code)
-        )
-    }
-
-    /// 이메일/비밀번호 회원가입. 인증코드 검증 이후 호출되어야 한다.
-    func register(email: String, password: String, verificationCode: String) async throws -> AuthSession {
-        try await request(
-            "auth/register",
-            method: "POST",
-            body: EmailRegisterRequest(
-                email: email,
-                password: password,
-                emailVerificationCode: verificationCode
-            )
-        )
-    }
-
-    /// 이메일/비밀번호 로그인.
-    func loginWithEmail(email: String, password: String) async throws -> AuthSession {
-        try await request(
-            "auth/login",
-            method: "POST",
-            body: EmailLoginRequest(email: email, password: password)
-        )
-    }
-
-    // MARK: - 비밀번호 재설정
-
-    /// 비밀번호 재설정 코드 발송. 계정 존재 여부를 노출하지 않으므로(비번 계정에만 발송)
-    /// 응답은 항상 성공이다. Android `AuthApi.kt:199-200`, 백엔드 auth.ts:280.
-    func requestPasswordReset(email: String) async throws -> RequestEmailVerificationResponse {
-        try await request(
-            "auth/password-reset",
-            method: "POST",
-            body: PasswordResetRequest(email: email)
-        )
-    }
-
-    /// 비밀번호 재설정 코드 확인 — 코드를 쓰지 않는다(소모는 확정). 백엔드 `routes/auth.ts` 의 `/password-reset/verify`
-    /// (2026-11-16 — 이 호출을 실은 앱은 서버 배포 뒤에 낸다). Android `AuthApi.verifyPasswordResetCode`.
-    func verifyPasswordResetCode(email: String, code: String) async throws -> VerifyEmailCodeResponse {
-        try await request(
-            "auth/password-reset/verify",
-            method: "POST",
-            body: VerifyEmailCodeRequest(email: email, code: code)
-        )
-    }
-
-    /// 비밀번호 재설정 확정 — 6자리 코드 검증 후 새 비밀번호로 교체. 성공 시 서버가
-    /// token_epoch 를 올려 기존 세션을 전부 폐기한다. Android `AuthApi.kt:202-205`,
-    /// 백엔드 auth.ts:359.
-    func confirmPasswordReset(
-        email: String,
-        code: String,
-        password: String
-    ) async throws -> PasswordResetConfirmResponse {
-        try await request(
-            "auth/password-reset/confirm",
-            method: "POST",
-            body: PasswordResetConfirmRequest(email: email, code: code, password: password)
         )
     }
 

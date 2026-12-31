@@ -212,6 +212,19 @@ interface AlarmDao {
     )
     suspend fun claimUnownedAlarms(userId: String): Int
 
+    /**
+     * 한 계정의 알람을 다른 계정으로 옮긴다(소유자 컬럼 하나만 — [claimUnownedAlarms] 와 같은 이유로 행을 되쓰지 않는다).
+     * 설치 식별자가 다른 계정의 세션을 돌려줬을 때 쓴다(`AlarmRepository.transferAlarmOwnership`). 반환값은 옮긴 행 수.
+     */
+    @Query(
+        """
+        UPDATE alarms
+        SET ownerUserId = :toUserId
+        WHERE ownerUserId = :fromUserId
+        """,
+    )
+    suspend fun reassignOwner(fromUserId: String, toUserId: String): Int
+
     @Query(
         """
         UPDATE alarms

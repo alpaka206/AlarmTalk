@@ -59,7 +59,7 @@ final class VoiceStudioViewModelTests: XCTestCase {
             try? cache.deleteCachedAudio(cacheKey: clip.cacheKey)
             if let legacy = try? AudioCacheStore.url(for: legacyName) { try? FileManager.default.removeItem(at: legacy) }
         }
-        let session = AuthSession(token: "token", user: AuthUser(id: "user-1", email: "user@example.test"))
+        let session = AuthSession(token: "token", user: AuthUser(id: "user-1"))
 
         let prepared = await VoiceStudioViewModel().prepareStockClip(clip, session: session)
 
@@ -879,7 +879,7 @@ final class VoiceStudioViewModelTests: XCTestCase {
         let vm = VoiceStudioViewModel(api: AlarmTalkAPI(baseURL: URL(string: "https://\(host)/api/")!, session: urlSession))
         let session = AuthSession(
             token: UUID().uuidString,
-            user: AuthUser(id: UUID().uuidString, email: "voice-limit@example.test")
+            user: AuthUser(id: UUID().uuidString)
         )
         return (vm, session, urlSession)
     }

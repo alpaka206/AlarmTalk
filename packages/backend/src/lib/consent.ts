@@ -111,8 +111,10 @@ export const FEATURE_CONSENT_TYPES = ['voice_biometric'] as const;
  *  '3' (2026-06-29 개정): 운영 음성 AI 제공자를 ElevenLabs 기준으로 정정하고,
  *  음성=민감정보/생체정보 분류, voice_biometric·overseas_transfer 별도 동의 서버 강제,
  *  Firebase/FCM 수탁 고지를 포함한 처리방침/약관 개정과 동기화한다.
- *  (docs/legal/*.ko.md 의 "최종 개정일"·"정책 버전"과 일치) */
-export const CURRENT_POLICY_VERSION = '9';
+ *  (docs/legal/*.ko.md 의 "최종 개정일"·"정책 버전"과 일치)
+ *  '10' (2026-12-30 개정, 1.5): 로그인을 없애고 설치 식별자로 계정을 만든다(`docs/spec/session-and-auth.md` 「로그인 없음」) —
+ *  로그인·탈퇴 철회 문구를 걷어냈다. **서버 먼저**(CLAUDE.md) — 9·8 을 실은 앱은 `ACCEPTED_POLICY_VERSIONS` 로 계속 받힌다. */
+export const CURRENT_POLICY_VERSION = '10';
 
 /**
  * `POST /user/consents` 가 받는 문서 버전(`document_version`) — **앱이 실제로 보여 준 문서**의 버전이다.
@@ -129,7 +131,8 @@ export const CURRENT_POLICY_VERSION = '9';
  *   버전은 그대로 ② 새 앱 게재·옛 앱 차단 ③ 최소 버전 상향·앞 버전 제거. 앞 버전 수락은 ③의 최소 버전을 채우지
  *   못하므로 재동의가 새지 않는다(`docs/spec/consent.md`).
  */
-export const ACCEPTED_POLICY_VERSIONS: readonly string[] = [CURRENT_POLICY_VERSION, '8'];
+// 10 = 2026-12-30 로그인 없음 개정(1.5). 9 는 10판을 실은 1.5 앱을 `minSupported` 로 강제한 뒤 지운다(8 은 위 그대로).
+export const ACCEPTED_POLICY_VERSIONS: readonly string[] = [CURRENT_POLICY_VERSION, '9', '8'];
 
 /**
  * 유형별 **최소 정책 버전** — 기록된 동의가 이 버전 이상이어야 유효하다.

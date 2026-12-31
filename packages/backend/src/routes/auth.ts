@@ -15,6 +15,8 @@ import {
   GoogleLoginRequestSchema,
   AppleLoginRequestSchema,
   KakaoLoginRequestSchema,
+  InstallSessionRequestSchema,
+  InstallAdoptRequestSchema,
   EmailVerificationRequestSchema,
   EmailVerificationConfirmRequestSchema,
   PasswordResetRequestSchema,
@@ -23,9 +25,18 @@ import {
 } from '@alarmtalk/shared';
 import { verifyGoogleIdToken } from '../lib/oauth';
 import { verifyAppleIdToken } from '../lib/apple-oauth';
-import { verifyKakaoAccessToken } from '../lib/kakao-oauth';
-import { appleSignInConfig, exchangeAppleAuthorizationCode } from '../lib/apple-revoke';
+import { unlinkKakaoUser, verifyKakaoAccessToken } from '../lib/kakao-oauth';
+import { appleSignInConfig, exchangeAppleAuthorizationCode, revokeAppleToken } from '../lib/apple-revoke';
 import { cancelPendingDeletionOnSignIn } from '../lib/account-deletion';
+import {
+  anonymousEmailFor,
+  hashInstallId,
+  issueAccountSession,
+  publicEmail,
+  userJson,
+} from '../lib/install-accounts';
+import { withWriteTransaction } from '../lib/transactions';
+import { recordAppPresence } from '../middleware/appPresence';
 import {
   EMPTY_DYNAMIC_PROMPT_SETTINGS,
   dynamicPromptSettingsFromRow,
@@ -401,21 +412,6 @@ async function verifyEmailCodeOnly(
     logRouteError(c, err);
     return jsonError(c, 500, 'AUTH_EMAIL_CODE_VERIFY_FAILED', 'Failed to verify email code');
   }
-}
-
-/** 응답의 `user` — 로그인·가입·`/auth/me` 가 같은 모양으로 싣는다(`/auth/me` 는 `deletion_status` 를 하나 더). */
-function userJson(user: {
-  id: unknown;
-  email: unknown;
-  plan: unknown;
-  dynamicPromptSettings: unknown;
-}) {
-  return {
-    id: user.id,
-    email: user.email,
-    plan: user.plan ?? 'free',
-    dynamic_prompt_settings: user.dynamicPromptSettings,
-  };
 }
 
 /**
@@ -1139,6 +1135,8 @@ auth.get('/me', async (c) => {
       return jsonError(c, 401, 'TOKEN_REVOKED', 'Token has been revoked');
     }
     const dynamicPromptSettings = dynamicPromptSettingsFromRow(row);
+    // 접속 기록 — 계정 확인 워커가 앱을 안 열어도 부르는 곳이다(`recordAppPresence`).
+    recordAppPresence(c, String(row.id));
     // 세션을 굴린다(rolling refresh). 여기까지 온 토큰은 서명·만료·폐기 검사를 모두
     // 통과했으므로, 같은 수명의 새 토큰을 발급해 앱이 갈아 끼우게 한다. 앱을 열 때마다
     // 만료가 뒤로 밀려 "업데이트했더니 로그아웃돼 있다"가 사라진다.
@@ -1153,7 +1151,8 @@ auth.get('/me', async (c) => {
     const rolledToken = await signAppJwt(
       {
         sub: String(row.id),
-        email: row.email,
+        // 익명 계정의 자리표시 주소는 싣지 않는다(`publicEmail`).
+        email: publicEmail(row.email),
         epoch: Number(row.token_epoch ?? 0),
       },
       c.env.JWT_SECRET,
@@ -1175,6 +1174,282 @@ auth.get('/me', async (c) => {
     return jsonError(c, 503, 'ACCOUNT_STATUS_UNVERIFIED', 'Unable to verify account status');
   }
 });
+
+// ── 설치 식별자 계정(2026-12-30 오너, 1.5 — `docs/spec/session-and-auth.md` 「로그인 없음 — 설치 식별자로 계정을 만든다」) ──
+//
+// 앱에 로그인이 없다. 앱이 처음 열릴 때 만든 무작위 UUID(설치 식별자)를 보내면 그 설치의 계정 토큰을 준다. 서버는 식별자의
+// SHA-256 만 저장하고(`app_installs`, 마이그레이션 #164) 원문을 로그에 남기지 않는다. 옛 로그인 라우트는 옛 앱(1.4.x) 때문에
+// 그대로 둔다(스펙 「단계」 — 3단계에서 지운다).
+
+/** 설치 바디 검증 실패 — 설치 식별자가 틀렸으면 `INSTALL_ID_INVALID`, 그 밖(플랫폼 등)은 `AUTH_VALIDATION_FAILED`. */
+function installBodyInvalid(
+  c: AuthContext,
+  issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey> }>,
+): Response | undefined {
+  return issues.some((issue) => issue.path[0] === 'install_id')
+    ? jsonError(c, 400, 'INSTALL_ID_INVALID', 'install_id must be a UUID')
+    : undefined;
+}
+
+/** 설치 해시로 찾은 계정 — 설치 행은 있는데 계정 행이 없으면(`id` null) 버려진 설치다. */
+type InstallAccountRow = {
+  install_user_id: string;
+  id: string | null;
+  email: string | null;
+  plan: 'free' | 'plus' | null;
+  token_epoch: number | string | null;
+  deletion_status: string | null;
+} & Record<string, unknown>;
+
+async function findInstallAccount(db: Client, installHash: string): Promise<InstallAccountRow | null> {
+  const res = await db.execute({
+    sql: `SELECT ai.user_id AS install_user_id, u.id, u.email, u.plan, u.token_epoch, u.deletion_status,
+                 u.dynamic_prompt_settings_json
+          FROM app_installs ai
+          LEFT JOIN users u ON u.id = ai.user_id
+          WHERE ai.install_hash = ?
+          LIMIT 1`,
+    args: [installHash],
+  });
+  return res.rows.length > 0 ? typedRow<InstallAccountRow>(res.rows[0]!) : null;
+}
+
+/** 경쟁(같은 식별자의 첫 호출 둘)에서 진 쪽이 다시 읽는 횟수의 상한. 한 번이면 이긴 쪽의 행이 보인다. */
+const INSTALL_ATTEMPTS = 3;
+
+/**
+ * POST /auth/install `{ install_id, platform }` — 인증 없음(`/api/auth/*` 한도). 응답 `{ token, user, created }`.
+ *
+ * - 해시로 설치를 찾아 **살아 있는 계정**이면 그 계정의 토큰(지금 세대)을 준다(`created: false`). 세션이 끊긴 앱(만료·폐기)도
+ *   같은 식별자로 다시 불러 조용히 돌아온다.
+ * - 없으면 **익명 계정 + 설치 행**을 만든다(`created: true` — 약관 동의부터 받는다). `users.email` 은 자리표시 값
+ *   `<id>@anonymous.invalid` 이고 응답·JWT 에는 싣지 않는다.
+ * - 찾은 계정이 탈퇴 유예(또는 행이 없음)면 그 설치 행을 지우고 **새 계정**을 만든다 — 탈퇴는 되돌리지 않는다.
+ *
+ * ⚠ **경쟁에 안전하다.** 같은 식별자의 첫 호출 둘이 동시에 오면 둘 다 '없음' 을 읽는다. 만들기는 한 batch(한 트랜잭션)의
+ *   두 문장이다 — 계정 행은 그 설치가 아직 없을 때만, 설치 행은 방금 그 계정 행이 생겼을 때만 넣는다. 진 쪽은 두 문장 모두
+ *   0행이라 아무것도 남기지 않고, 다시 읽어 이긴 쪽의 계정을 받는다. 계정은 언제나 하나로 끝난다.
+ * ⚠ 마이그레이션 #164 전(배포 직후 창)에는 표가 없어 500 이다 — 앱은 다시 시도하면 된다(fail-closed, CLAUDE.md).
+ */
+auth.post('/install', async (c) => {
+  const parsed = await parseAuthBody(c, InstallSessionRequestSchema, {
+    onInvalid: (issues) => installBodyInvalid(c, issues),
+  });
+  if (!parsed.ok) return parsed.response;
+  const { install_id: installId, platform } = parsed.data;
+  const db = getDB(c.env);
+  try {
+    const installHash = await hashInstallId(installId);
+    for (let attempt = 0; attempt < INSTALL_ATTEMPTS; attempt++) {
+      const found = await findInstallAccount(db, installHash);
+      if (found?.id && found.deletion_status !== 'pending_deletion') {
+        await db.execute({
+          sql: `UPDATE app_installs SET last_seen_at = datetime('now') WHERE install_hash = ?`,
+          args: [installHash],
+        });
+        const email = publicEmail(found.email);
+        const token = await signAppJwt(
+          { sub: found.id, email, epoch: Number(found.token_epoch ?? 0) },
+          c.env.JWT_SECRET,
+        );
+        return c.json({
+          token,
+          user: userJson({
+            id: found.id,
+            email,
+            plan: found.plan,
+            dynamicPromptSettings: dynamicPromptSettingsFromRow(found),
+          }),
+          created: false,
+        });
+      }
+      if (found) {
+        // 탈퇴 유예이거나 계정 행이 없다 — 그 설치를 떼고 새 계정을 만든다. 그 계정 id 에 묶인 행만 지운다(그 사이 다른
+        // 요청이 이미 새 계정을 붙였으면 건드리지 않는다).
+        await db.execute({
+          sql: `DELETE FROM app_installs WHERE install_hash = ? AND user_id = ?`,
+          args: [installHash, found.install_user_id],
+        });
+        logStructured('info', { at: 'auth.install', op: 'stale_install_released' });
+      }
+      const userId = crypto.randomUUID();
+      const [, linked] = await db.batch(
+        [
+          {
+            sql: `INSERT INTO users (id, email)
+                  SELECT ?, ?
+                  WHERE NOT EXISTS (SELECT 1 FROM app_installs WHERE install_hash = ?)`,
+            args: [userId, anonymousEmailFor(userId), installHash],
+          },
+          {
+            sql: `INSERT INTO app_installs (install_hash, user_id, platform)
+                  SELECT ?, ?, ?
+                  WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)
+                    AND NOT EXISTS (SELECT 1 FROM app_installs WHERE install_hash = ?)`,
+            args: [installHash, userId, platform, userId, installHash],
+          },
+        ],
+        'write',
+      );
+      if ((linked?.rowsAffected ?? 0) > 0) {
+        logStructured('info', { at: 'auth.install', op: 'account_created', platform });
+        const token = await signAppJwt({ sub: userId, epoch: 0 }, c.env.JWT_SECRET);
+        return c.json({
+          token,
+          user: userJson({
+            id: userId,
+            email: null,
+            plan: 'free',
+            dynamicPromptSettings: EMPTY_DYNAMIC_PROMPT_SETTINGS,
+          }),
+          created: true,
+        });
+      }
+      // 같은 식별자의 다른 요청이 먼저 만들었다 — 다시 읽어 그 계정을 준다.
+    }
+    throw new Error('install account did not settle');
+  } catch (err) {
+    logRouteError(c, err);
+    return jsonError(c, 500, 'AUTH_INSTALL_FAILED', 'Failed to resolve install account');
+  }
+});
+
+/** adopt 트랜잭션의 결과 — 끊을 소셜 연결은 지우기 **전에** 읽어 둔다(커밋 뒤 그 값으로 끊는다). */
+type AdoptOutcome =
+  | { kind: 'conflict' }
+  | { kind: 'missing' }
+  | { kind: 'adopted'; appleRefreshToken: string | null; kakaoId: string | null };
+
+/**
+ * POST /auth/install/adopt `{ install_id, platform }` — 앱 JWT. 응답 `{ token, user }`.
+ *
+ * **옛 로그인 계정을 익명 계정으로 바꾼다**(스펙 「옛 로그인 계정 → 익명 계정」 — 업데이트한 첫 실행). 한 트랜잭션에서:
+ * 설치 행을 붙이고, `email` 을 자리표시 값으로, `password_hash`·`google_id`·`apple_id`·`apple_refresh_token`·`kakao_id` 를
+ * NULL 로 바꾼다. 계정 행·목소리·동의·한도 기록은 그대로다.
+ *
+ * - 해시가 **다른 살아 있는 계정**에 붙어 있으면 409 `INSTALL_ALREADY_LINKED`(아무것도 바꾸지 않는다). 붙은 계정이 탈퇴
+ *   유예거나 없으면 `/auth/install` 과 같이 버려진 설치로 보고 떼어 낸다.
+ * - 이미 이 계정에 붙어 있으면 멱등이다 — 다시 불러도 같은 답이다(재시도 안전).
+ * - 애플·카카오 연결은 커밋 **뒤** 끊는다(애플 `revokeAppleToken`, 카카오 어드민 키 `unlinkKakaoUser`). 실패해도 바꾸기는
+ *   되돌리지 않고 기록만 남긴다 — 값은 이미 지웠다(재시도용 토큰을 남겨 두지 않는다). 구글은 서버에 토큰이 없어 앱이 끊는다.
+ * - 토큰 세대는 올리지 않는다 — 같은 계정의 다른 기기도 자기 세션으로 adopt 를 불러야 한다(올리면 그 기기는 401 을 받고
+ *   새 계정으로 갈라진다).
+ */
+const installAdopt = new Hono<AppEnv>();
+installAdopt.use('*', authMiddleware);
+installAdopt.post('/', async (c) => {
+  const parsed = await parseAuthBody(c as unknown as AuthContext, InstallAdoptRequestSchema, {
+    onInvalid: (issues) => installBodyInvalid(c as unknown as AuthContext, issues),
+  });
+  if (!parsed.ok) return parsed.response;
+  const { install_id: installId, platform } = parsed.data;
+  const userPk = c.get('userIdPK');
+  const db = getDB(c.env);
+  let outcome: AdoptOutcome;
+  try {
+    const installHash = await hashInstallId(installId);
+    outcome = await withWriteTransaction(db, async (tx): Promise<AdoptOutcome> => {
+      const [linkedRes, accountRes] = await tx.batch([
+        {
+          sql: `SELECT ai.user_id, u.deletion_status
+                FROM app_installs ai
+                LEFT JOIN users u ON u.id = ai.user_id
+                WHERE ai.install_hash = ?
+                LIMIT 1`,
+          args: [installHash],
+        },
+        {
+          sql: `SELECT apple_refresh_token, kakao_id FROM users WHERE id = ? LIMIT 1`,
+          args: [userPk],
+        },
+      ]);
+      const account = accountRes?.rows[0];
+      if (!account) return { kind: 'missing' };
+      const linked = linkedRes?.rows[0];
+      if (linked && String(linked.user_id) === userPk) {
+        await tx.execute({
+          sql: `UPDATE app_installs SET last_seen_at = datetime('now') WHERE install_hash = ?`,
+          args: [installHash],
+        });
+      } else {
+        if (linked) {
+          const linkedStatus = (linked.deletion_status as string | null) ?? null;
+          if (linkedStatus !== null && linkedStatus !== 'pending_deletion') return { kind: 'conflict' };
+          // 탈퇴 유예거나 계정 행이 없는 설치다 — 떼어 내고 이 계정에 붙인다.
+          await tx.execute({
+            sql: `DELETE FROM app_installs WHERE install_hash = ? AND user_id = ?`,
+            args: [installHash, String(linked.user_id)],
+          });
+        }
+        await tx.execute({
+          sql: `INSERT INTO app_installs (install_hash, user_id, platform) VALUES (?, ?, ?)`,
+          args: [installHash, userPk, platform],
+        });
+      }
+      await tx.execute({
+        sql: `UPDATE users
+              SET email = ?,
+                  password_hash = NULL,
+                  google_id = NULL,
+                  apple_id = NULL,
+                  apple_refresh_token = NULL,
+                  kakao_id = NULL
+              WHERE id = ?`,
+        args: [anonymousEmailFor(userPk), userPk],
+      });
+      const appleRefreshToken = (account.apple_refresh_token as string | null) ?? null;
+      const kakaoId = account.kakao_id == null ? null : String(account.kakao_id);
+      return {
+        kind: 'adopted',
+        appleRefreshToken: appleRefreshToken && appleRefreshToken.trim() !== '' ? appleRefreshToken : null,
+        kakaoId: kakaoId && kakaoId.trim() !== '' ? kakaoId : null,
+      };
+    });
+  } catch (err) {
+    logRouteError(c, err);
+    return jsonError(c, 500, 'AUTH_INSTALL_FAILED', 'Failed to adopt install');
+  }
+  if (outcome.kind === 'missing') {
+    return jsonError(c, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
+  }
+  if (outcome.kind === 'conflict') {
+    return jsonError(c, 409, 'INSTALL_ALREADY_LINKED', 'Install is linked to another account');
+  }
+
+  // 커밋 뒤 소셜 연결을 끊는다 — 실패해도 바꾸기는 되돌리지 않는다(기록만). 오류 문구에는 상태 코드만 실린다.
+  if (outcome.appleRefreshToken) {
+    // `appleSignInConfig` 는 PEM 이 잘려 있으면 던진다 — 설정 생성까지 try 안에 둔다(파기 크론과 같은 이유).
+    try {
+      const signInConfig = appleSignInConfig(c.env, c.env.APPLE_BUNDLE_ID);
+      if (!signInConfig) throw new Error('Apple sign-in is not configured: Apple revoke skipped');
+      await revokeAppleToken(signInConfig, outcome.appleRefreshToken);
+      logStructured('info', { at: 'auth.install_adopt', op: 'apple_revoked' });
+    } catch (err) {
+      logRouteError(c, err);
+    }
+  }
+  if (outcome.kakaoId) {
+    try {
+      const adminKey = c.env.KAKAO_ADMIN_KEY?.trim();
+      if (!adminKey) throw new Error('KAKAO_ADMIN_KEY unset: Kakao unlink skipped');
+      await unlinkKakaoUser(adminKey, outcome.kakaoId);
+      logStructured('info', { at: 'auth.install_adopt', op: 'kakao_unlinked' });
+    } catch (err) {
+      logRouteError(c, err);
+    }
+  }
+
+  try {
+    const session = await issueAccountSession(db, c.env.JWT_SECRET, userPk);
+    if (!session) return jsonError(c, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
+    logStructured('info', { at: 'auth.install_adopt', op: 'adopted', platform });
+    return c.json(session);
+  } catch (err) {
+    logRouteError(c, err);
+    return jsonError(c, 500, 'AUTH_INSTALL_FAILED', 'Failed to adopt install');
+  }
+});
+auth.route('/install/adopt', installAdopt);
 
 // POST /auth/logout — 전 기기 로그아웃(sign-out-all-devices). authMiddleware 를 통과한
 // 사용자의 users.token_epoch 를 +1 하여, 현재까지 발급된 모든 앱 JWT(이전 epoch)를

@@ -243,8 +243,8 @@ v1.3 지시서 10장. 1판(위 §1~§6)은 그대로 두고 **종류와 칸을 �
 | 영역 | 종류 | 뜻 | 누가 적나 |
 | --- | --- | --- | --- |
 | 첫 경험 | `sample_started` / `sample_completed` | 샘플(목소리 미리듣기)이 **실제로 재생을 시작**했다 / **끝까지** 갔다. 화면 노출이 아니다 | 재생기(재생 시작 콜백·끝 콜백) |
-| | `onboarding_step` | 로그인 뒤 첫 경험의 한 단계를 지났다(`step`) | 그 단계 화면 |
-| | `auth_result` | 로그인 결과(`outcome`·`method`). 계정이 생긴 **뒤**에만 적힌다(§7.4) — 실패는 계정이 없어 적히지 않는다 | 로그인 처리 |
+| | `onboarding_step` | 약관 동의 뒤 첫 경험의 한 단계를 지났다(`step`) | 그 단계 화면 |
+| | `auth_result` | 세션 결과(`outcome`·`method` — 1.5 부터 `install`·`install_adopt`·`account_move`, 옛 앱은 `email`·`google`·`apple`·`kakao`). 세션을 저장한 **뒤**에만 적힌다(§7.4) — 실패는 계정이 없어 적히지 않고, 새 계정의 첫 줄은 동의 전이라 서버가 버린다 | 세션 받기 |
 | 목소리 선택 | `voice_selected` | 알람에 쓸 목소리를 **골랐다**(미리 골라 둔 값은 아니다). `is_first`(이 계정 첫 선택)·`prepared`(그 순간 기기에 준비돼 있었나). 2026-11-23 전에는 추가 음성팩의 `pack_id` 도 실었다 — 음성팩과 함께 지웠다(같은 날 `pack_selected` 종류도) | 편집기 |
 | 음성 준비 | `voice_preparation_started` / `_ready` / `_failed` | 범위(`scope`)·언어·`revision`·시작 캐시(`cache_state`)·대상/완료 수·바이트·`duration_ms`·`error_code` | **작업 소유자 한 곳**(§7.3) |
 | 알람 저장 | `alarm_save_attempt` / `alarm_save_blocked` / `alarm_ready` | 저장을 눌렀다 / 요청 전에 막혔다(`reason`) / OS 예약과 오디오 파일이 **둘 다** 갖춰졌다 | 편집기 저장 흐름 |
@@ -311,15 +311,15 @@ v1.3 지시서 10장. 1판(위 §1~§6)은 그대로 두고 **종류와 칸을 �
   `duration_ms` 만 쓴다.
 - 울림 경로는 1판 그대로 **로컬 큐에 적기만** 한다(§2). 2판 종류 중 울림 경로에서 적는 것은 없다.
 
-### 7.4 가입 전 수집은 하지 않는다 — 익명 세션은 **별도 동의·계약 필요, 미구현**
+### 7.4 동의 전 수집은 하지 않는다 — 익명 세션은 **별도 동의·계약 필요, 미구현**
 
-- 기록기는 계정을 모르면 적지 않는다(§4). 그래서 로그인 전 샘플·선택·로그인 실패는 **남지 않는다.**
-- ⚠ **가입 전 사건을 모아 두었다가 로그인 뒤 계정을 붙여 보내는 우회를 만들지 않는다**(지시서 10.3). 지금의 수신은 처리방침
+- 기록기는 계정을 모르면 적지 않는다(§4). 그래서 세션을 받기 전(첫 실행 실패)·약관 동의 전 사건은 **남지 않는다**(1.5 부터 계정은 첫 실행에 생기지만 서버가 동의 전 사건을 버린다 — §3).
+- ⚠ **동의 전 사건을 모아 두었다가 동의 뒤 보내는 우회를 만들지 않는다**(지시서 10.3). 지금의 수신은 처리방침
   고지(동의) 이전 사건을 받지 않는 구조이고(§3), 그 우회는 그 구조를 그대로 무너뜨린다.
-- 로그인 전 퍼널을 재려면 **별도 계약**이 먼저다: 고지·필요 동의 상태, 측정 거부자는 그대로 쓰고 수집하지 않음, 분모는
+- 동의 전 퍼널을 재려면 **별도 계약**이 먼저다: 고지·필요 동의 상태, 측정 거부자는 그대로 쓰고 수집하지 않음, 분모는
   '측정 허용 신규 세션' 임을 표시, 광고 ID·기기 지문을 분석 식별자로 쓰지 않음, 익명 세션과 계정의 연결은 허용한 범위에서만,
   세션 만료·삭제. **미구현**이다 — 이 계약 없이 익명 기록 경로를 만들지 말 것.
-- 그래서 관리자 퍼널의 첫 칸은 '앱을 처음 연 사람' 이 아니라 '로그인·동의한 계정 중 그 단계를 한 사람' 이다.
+- 그래서 관리자 퍼널의 첫 칸은 '앱을 처음 연 사람' 이 아니라 '동의한 계정 중 그 단계를 한 사람' 이다.
 
 ### 7.5 고지가 먼저다 — 2판 칸은 처리방침 8판 동의자부터
 
@@ -376,7 +376,7 @@ v1.3 지시서 10장. 1판(위 §1~§6)은 그대로 두고 **종류와 칸을 �
 | 2판 로컬 큐·공통 필드 | `data/UsageEventEntity.kt`(Room 30 — `MIGRATION_29_30`, 옛 행은 1판), `UsageEventRecorder.record`(schemaVersion 2·versionCode) | `UsageEventQueue.record`(옛 큐 파일은 그대로 디코드, CFBundleVersion), `UsageEventContract` | — |
 | 2판 전송 | `network/UsageEventApi.kt` 의 `UsageEventPayload`, `sync/UsageEventUploadWorker.kt` | `AlarmTalkAPI.swift` 의 사용 기록 Payload(1판 기록은 2판 키 없음) | `routes/events.ts` |
 | 샘플 재생 시작·끝까지 | `data/UsageSignals.kt` 의 `SamplePlayback` ← `ui/editor/VoicePreviewController.kt` 의 `previewVoice`, `ui/voices/VoiceProfileManagementPanel.kt` 의 `playGreeting`·`playGreetingClip` | `VoiceStudioViewModel.previewGreeting` → `trackSamplePlayback`(끝은 `AudioPreviewPlayer.onPlayedToEnd`) | — |
-| 로그인 결과 | `ui/main/MainViewModelAuthActions.kt` 의 `recordAuthSuccess`(세션 저장 뒤) | `AuthViewModel.adoptSignedInSession` | — |
+| 세션 결과 | `ui/main/InstallSession.kt` 의 `recordInstallSessionResult` ← `applyInstallSession`(세션 저장 뒤) | `AuthViewModel.adoptInstalledSession` | — |
 | 첫 경험 단계 | `ui/main/MainViewModel.kt` 의 `skipVoiceSetup`·`completeVoiceSetupIfDownloaded` | `RootView.completeVoiceSetup`·`skipVoiceSetup` → `recordOnboardingStep` | — |
 | 목소리 선택 | `ui/editor/VoiceAudioCard.kt` 의 `applyVoiceSelection` → `UsageSignals.voiceSelected` | `AlarmEditorSheet.commitVoiceSelection` → `recordVoiceSelected` | — |
 | 음성 준비(작업 소유자 한 곳) | 기본 목소리 전체 `sync/StockClipPrefetchWorker.kt` 의 `runWork`, 목소리 하나 `ui/main/MainViewModelVoiceActions.kt` 의 `cacheVoiceClips` | `StockClipPrefetcher.start` 의 `PreparationReport`(`recordStartIfNeeded`·`recordEnd`) | — |

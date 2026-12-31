@@ -2,8 +2,8 @@ import XCTest
 
 /// 동의 화면 캡처 — 「전체 동의」 라벨과 **민감 동의 2종의 접힘/펼침**을 눈으로 확인한다.
 ///
-/// 이 화면은 실제로는 가입/로그인 뒤에만 뜨고 '동의 기록이 없는 계정' 이 있어야 해서
-/// 화면 확인이 번거로웠다. `-UIPreviewAuthScreen consent` 진입점으로 바로 연다.
+/// 이 화면은 실제로는 첫 실행에서 계정을 받은 뒤에만 뜨고 '동의 기록이 없는 계정' 이 있어야 해서
+/// 화면 확인이 번거로웠다. `-UIPreviewStartScreen consent` 진입점으로 바로 연다.
 final class ConsentScreenshotUITests: XCTestCase {
 
     private func shot(_ app: XCUIApplication, _ name: String) {
@@ -15,7 +15,7 @@ final class ConsentScreenshotUITests: XCTestCase {
 
     func test_동의화면_접힘과_펼침을_캡처한다() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UIPreviewAuthScreen", "consent"]
+        app.launchArguments = ["-UIPreviewStartScreen", "consent"]
         app.launch()
 
         // 마스터 행 — 라벨이 '전체 동의' 여야 한다(예전에는 '필수 약관 전체 동의').

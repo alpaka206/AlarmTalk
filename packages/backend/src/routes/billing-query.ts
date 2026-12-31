@@ -46,14 +46,12 @@ billingQuery.get('/subscription', async (c) => {
     const result = await tx.execute({
       sql: `SELECT s.id AS sub_id, s.user_id, s.plan_id,
                    s.status, s.starts_at, s.expires_at, s.entitlement_state,
-                   s.cancel_at_period_end, s.canceled_at, s.next_plan_id,
+                   s.cancel_at_period_end, s.canceled_at,
                    p.key AS plan_key, p.name AS plan_name, p.plan_type,
-                   p.period_days, p.price_krw,
-                   np.key AS next_plan_key, np.name AS next_plan_name, np.plan_type AS next_plan_type
+                   p.period_days, p.price_krw
             FROM subscriptions s
             JOIN users u ON u.id = s.user_id
             JOIN plans p ON p.id = s.plan_id
-            LEFT JOIN plans np ON np.id = s.next_plan_id
             WHERE u.id = ?
               AND s.status = 'active'
               AND datetime(s.expires_at) > datetime('now')
@@ -103,8 +101,6 @@ billingQuery.get('/subscription', async (c) => {
       });
     }
 
-    const nextPlanId = (r.next_plan_id as string | null) ?? null;
-
     // **해지가 어느 스토어를 거쳐야 하는지 앱에 알려 준다**(코덱스 #732 P1).
     //
     // ⚠ 앱이 이걸 **로컬 스토어 상태로 흉내 내면 안 된다.** iOS 는 `purchasedProductIDs`
@@ -132,7 +128,8 @@ billingQuery.get('/subscription', async (c) => {
         expires_at: String(r.expires_at),
         cancel_at_period_end: Number(r.cancel_at_period_end ?? 0) === 1,
         canceled_at: (r.canceled_at as string | null) ?? null,
-        next_plan_id: nextPlanId,
+        // 예약 플랜 변경은 커플·가족 이용권과 함께 없앴다(2026-10-20). 옛 앱이 읽는 칸이라 null 로 남긴다.
+        next_plan_id: null,
       },
       plan: {
         id: String(r.plan_id),
@@ -142,14 +139,7 @@ billingQuery.get('/subscription', async (c) => {
         period_days: Number(r.period_days),
         price_krw: Number(r.price_krw),
       },
-      next_plan: nextPlanId
-        ? {
-            id: nextPlanId,
-            key: String(r.next_plan_key),
-            name: String(r.next_plan_name),
-            plan_type: String(r.next_plan_type),
-          }
-        : null,
+      next_plan: null,
     });
   });
 });

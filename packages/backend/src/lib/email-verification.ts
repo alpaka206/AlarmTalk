@@ -14,7 +14,7 @@ export const EMAIL_VERIFICATION_DAILY_CAP = 10;
 
 // 이메일 정규화는 `@alarmtalk/shared` 의 `normalizeEmail` 하나다 — 여기에 자체 구현(`toLowerCase().trim()`)을 다시 두지
 // 말 것. `EmailSchema`(요청 검증)와 저장·조회 키·코드 해시 입력이 다른 값을 내는 순간, 검증은 통과하는데 가입 때 쓴 키와
-// 로그인 때 만드는 키가 달라진다. 앱의 짝도 같은 규칙이다(안드로이드 `normalizeAuthEmail`, iOS `AuthEmailFormat.normalize`).
+// 로그인 때 만드는 키가 달라진다. (옛 앱 1.4.x 전용 — 두 앱의 이메일 로그인은 2026-12-30 에 지웠다.)
 
 export function generateEmailVerificationCode(): string {
   const values = new Uint32Array(1);

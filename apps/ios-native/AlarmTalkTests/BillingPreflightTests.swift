@@ -10,7 +10,7 @@ final class BillingPreflightTests: XCTestCase {
 
     private func session(token: String, userID: String) -> AuthSession {
         AuthSession(token: token, user: AuthUser(
-            id: userID, email: "preflight@example.test", plan: "plus", appleUserId: nil
+            id: userID, plan: "plus"
         ))
     }
 

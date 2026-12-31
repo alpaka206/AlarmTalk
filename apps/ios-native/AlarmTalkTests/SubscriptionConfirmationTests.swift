@@ -12,7 +12,7 @@ final class SubscriptionConfirmationTests: XCTestCase {
             var refreshes = 0
             manager.onServerEntitlementUpdated = { refreshes += 1 }
             let outcome = await manager.syncWithBackend(transactionID: "ownership-test")
-            let message = String(localized: "이 결제는 다른 계정에 이미 연결돼 있어요. 그 계정으로 로그인해 주세요")
+            let message = String(localized: "이 결제는 다른 계정에 연결돼 있어요. '이전 구매 복원'을 눌러 주세요.")
 
             XCTAssertFalse(outcome.confirmed)
             XCTAssertEqual(outcome.rejection, message, "purchase는 이 값이 없으면 구독 성공으로 처리한다")
@@ -74,7 +74,7 @@ final class SubscriptionConfirmationTests: XCTestCase {
             SubscriptionConfirmationURLProtocol.configure(host: host, fixture: nil)
         }
         let api = AlarmTalkAPI(baseURL: URL(string: "https://\(host)/api/")!, session: session)
-        let auth = AuthSession(token: "test-token", user: AuthUser(id: UUID().uuidString, email: "test@example.test"))
+        let auth = AuthSession(token: "test-token", user: AuthUser(id: UUID().uuidString))
         let manager = SubscriptionManager(api: api, authProvider: { auth }, listenForTransactions: false)
         try await body(manager)
         XCTAssertEqual(fixture.requests.count, responses.count)

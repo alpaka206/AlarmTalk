@@ -62,8 +62,6 @@ import com.alarmtalk.app.data.isSystemVoiceId
 import com.alarmtalk.app.data.DowngradeNoticeStore
 import com.alarmtalk.app.data.AlarmDraft
 import com.alarmtalk.app.data.AlarmEntity
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.common.api.ApiException
 
 
 /**
@@ -132,40 +130,6 @@ internal fun AlarmTalkApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentTab = navBackStackEntry?.destination?.route.toNativeTab()
     val selectedTab = currentTab ?: NativeTab.Alarms
-    // 인증 화면 백스택 — 로그인↔회원가입 전환 히스토리를 보존해 뒤로가기가 한 단계씩 돌아가게 한다.
-    var authBackStack by remember { mutableStateOf(listOf<AuthRoute>(AuthRoute.Landing)) }
-    val authRoute = authBackStack.last()
-    fun authNavigate(route: AuthRoute) {
-        if (route == authRoute) return
-        // 직전 화면으로 되돌아가는 전환(예: 회원가입→로그인 토글)은 push 대신 pop 해 스택이 무한정 늘지 않게.
-        val prev = authBackStack.getOrNull(authBackStack.size - 2)
-        authBackStack = if (route == prev) authBackStack.dropLast(1) else authBackStack + route
-    }
-    fun authBack() {
-        if (authBackStack.size > 1) authBackStack = authBackStack.dropLast(1)
-    }
-    fun authResetToLanding() {
-        authBackStack = listOf(AuthRoute.Landing)
-    }
-    // 인증 화면 전환 시 이전 실패 안내가 새 화면까지 따라오지 않게 정리한다.
-    // authNotice 는 '회원가입→로그인 전환 이유' 안내라 로그인 화면으로 가는 전환에서는 남기고,
-    // 그 외 화면으로 벗어날 때만 지운다.
-    LaunchedEffect(authRoute) {
-        viewModel.loginError = null
-        viewModel.registerError = null
-        val route = authRoute
-        if (!(route is AuthRoute.Auth && route.mode == AuthMode.Login)) {
-            viewModel.authNotice = null
-        }
-    }
-    // 회원가입 시도 이메일이 이미 가입돼 있으면(AUTH_EMAIL_TAKEN) 로그인 화면으로 전환한다.
-    // 입력한 이메일은 AuthScreen 의 remember 상태로 유지되므로 다시 입력할 필요가 없다.
-    LaunchedEffect(viewModel.authRedirectToLogin) {
-        if (viewModel.authRedirectToLogin) {
-            authNavigate(AuthRoute.Auth(AuthMode.Login))
-            viewModel.authRedirectToLogin = false
-        }
-    }
     val themeMode = viewModel.themeMode
     val snackbarHostState = remember { SnackbarHostState() }
     // 알람을 켠 순간의 하단 안내(§7) 전용 — 띄우는 효과는 `Scaffold` 바로 앞, 그리는 자리는 `Scaffold` 의 `snackbarHost`.
@@ -349,7 +313,6 @@ internal fun AlarmTalkApp(
         if (sessionRouteKey != null) {
             navController.navigateHomeClearingStack()
         }
-        authResetToLanding()
     }
 
     // 첫 진입 1회: 최초 로그인 직후 알림 등 알람 권한이 없으면 권한 게이트 모달을 자동으로 한 번
@@ -631,71 +594,9 @@ internal fun AlarmTalkApp(
         }
     }
 
-    val googleSignInLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        val account = runCatching {
-            GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java)
-        }.onFailure { error ->
-            if (error is ApiException) {
-                AlarmTalkLog.reportError("Google sign-in failed resultCode=${result.resultCode} statusCode=${error.statusCode}",
-                    error,
-                )
-                viewModel.showGoogleSignInFailed(googleSignInErrorMessage(context, error.statusCode))
-            } else {
-                AlarmTalkLog.reportError("Google sign-in failed resultCode=${result.resultCode}", error)
-                viewModel.showGoogleSignInFailed(
-                    userFacingError(error, resources.getString(R.string.r3app_google_signin_failed)),
-                )
-            }
-        }.getOrNull()
-        if (account == null) return@rememberLauncherForActivityResult
-
-        val idToken = account.idToken
-        if (idToken.isNullOrBlank()) {
-            viewModel.showGoogleSignInFailed(resources.getString(R.string.r3app_google_signin_no_info))
-        } else {
-            viewModel.finishGoogleLogin(idToken)
-        }
-    }
-
-    fun launchGoogleSignIn() {
-        val clientId = BuildConfig.VOICE_ALARM_GOOGLE_WEB_CLIENT_ID
-        if (clientId.isBlank()) {
-            viewModel.showGoogleSetupRequired()
-            return
-        }
-        val options = buildGoogleSignInOptions(requestIdToken = true)
-        googleSignInLauncher.launch(GoogleSignIn.getClient(context, options).signInIntent)
-    }
-
-    // 카카오 로그인 — SDK 가 카카오톡(없으면 카카오계정 웹)을 띄우고 액세스 토큰을 돌려준다. 취소는 조용히 끝낸다.
-    val kakaoSignInScope = rememberCoroutineScope()
-    fun launchKakaoSignIn() {
-        kakaoSignInScope.launch {
-            when (val result = loginWithKakao(context)) {
-                is KakaoLoginResult.Success -> viewModel.finishKakaoLogin(result.accessToken)
-                KakaoLoginResult.Cancelled -> Unit
-                is KakaoLoginResult.Failed -> {
-                    AlarmTalkLog.reportError("Kakao sign-in failed", result.error)
-                    viewModel.showKakaoSignInFailed()
-                }
-            }
-        }
-    }
-
-    fun logout() {
-        viewModel.logout {
-            signOutGoogleAccount(context)
-        }
-    }
-
     fun deleteAccount() {
-        // 즉시 삭제가 아니라 30일 유예(POST /me/deletion) 신청. 구글은 revoke 하지 않고
-        // 로컬 세션만 정리(유예 중 다시 로그인해 철회 가능해야 하므로).
-        viewModel.requestAccountDeletion {
-            signOutGoogleAccount(context)
-        }
+        // 데이터 삭제(POST /user/me/deletion) — 성공하면 이 기기도 처음 실행처럼 다시 시작한다(`requestAccountDeletion`).
+        viewModel.requestAccountDeletion()
     }
 
     fun navigateToTab(tab: NativeTab) {
@@ -839,11 +740,7 @@ internal fun AlarmTalkApp(
         whenAlarmVoiceReady(preferredVoiceId ?: initialVoiceForNewAlarm()) { openCreateAlarm(preferredVoiceId) }
     }
 
-    if (authSession == null) {
-        BackHandler(enabled = authBackStack.size > 1) {
-            authBack()
-        }
-    } else {
+    if (authSession != null) {
         BackHandler(
             enabled = currentTab != null && currentTab != NativeTab.Alarms,
             onBack = {
@@ -1151,85 +1048,17 @@ internal fun AlarmTalkApp(
           return@Scaffold
       }
       if (authSession == null) {
-          // 로그인 전 화면(랜딩·로그인·가입·비밀번호 찾기)에도 **위쪽 안내 자리**를 둔다(2026-11-15 오너 — '인증 코드를 보냈어요' 는
-          //   위쪽 토스트로). 예전에는 그 자리가 로그인 뒤 화면에만 있어서, 로그인 전에 올린 안내(코드 발송·카카오·구글 실패 등)가
-          //   화면에 뜨지 않고 쌓였다가 로그인한 뒤에야 나왔다. iOS 짝은 `AuthToast`.
+          // **로그인 화면이 없다**(2026-12-30 — `docs/spec/session-and-auth.md` 「로그인 없음」). 세션이 없으면(처음 실행·데이터
+          //   삭제 직후) 설치 식별자로 받는 동안 시작 화면을 그린다 — 받지 못하면 이유와 '다시 시도'(막다른 화면이 아니다).
+          //   위쪽 안내 자리도 둔다 — 데이터 삭제 뒤의 '접수됐어요' 가 이 화면 위에 뜬다. iOS 짝은 `AuthToast`.
           Box(modifier = Modifier.fillMaxSize()) {
-              when (val route = authRoute) {
-                  AuthRoute.Landing -> LandingScreen(
-                      contentPadding = padding,
-                      onStart = { authNavigate(AuthRoute.Methods) },
-                  )
-                  // 로그인 수단을 먼저 고른다(2026-11-22 오너) — 카카오·구글은 여기서 끝나고, 이메일만 다음 화면으로 간다.
-                  // 콜백은 람다로 넘긴다 — 지역 함수 참조는 캡처가 첫 콤포지션 값으로 굳을 수 있다(CLAUDE.md).
-                  AuthRoute.Methods -> AuthMethodsScreen(
-                      contentPadding = padding,
-                      busy = authBusy,
-                      onBack = { authBack() },
-                      onKakaoSignIn = { launchKakaoSignIn() },
-                      onGoogleSignIn = { launchGoogleSignIn() },
-                      onContinueWithEmail = { authNavigate(AuthRoute.Auth(AuthMode.Login)) },
-                  )
-                  AuthRoute.ResetPassword -> {
-                      // ⚠ **화면을 나갈 때 발송 상태를 지운다.** 안 지우면 뒤로 갔다가 다시
-                      // 들어왔을 때 아무것도 안 했는데 "인증 코드를 보냈어요" 가 떠 있고
-                      // 코드·새 비밀번호 단계가 **이미 열린 채**라, 오지도 않은 코드를
-                      // 기다리게 된다(iOS `PasswordResetView.onDisappear` 와 같은 처리).
-                      //
-                      // ⚠ 화면 이탈에서만 지운다 — 앱을 백그라운드로 보내는 것(메일 확인)은
-                      // 이탈이 아니다. `DisposableEffect` 는 컴포지션이 떠날 때만 돈다.
-                      DisposableEffect(Unit) {
-                          onDispose {
-                              viewModel.passwordResetCodeSentTo = null
-                              viewModel.passwordResetVerified = null
-                              viewModel.message = null
-                          }
-                      }
-                      PasswordResetScreen(
-                      contentPadding = padding,
-                      busy = authBusy,
-                      codeSentTo = viewModel.passwordResetCodeSentTo,
-                      verifiedEmail = viewModel.passwordResetVerified,
-                      codeFieldClearTick = viewModel.emailCodeFieldClearTick,
-                      onBack = { authBack() },
-                      onRequestCode = viewModel::requestPasswordReset,
-                      onVerifyCode = { resetEmail, resetCode -> viewModel.verifyPasswordResetCode(resetEmail, resetCode) },
-                      onConfirm = { resetEmail, resetCode, newPassword ->
-                          viewModel.confirmPasswordReset(resetEmail, resetCode, newPassword) { authBack() }
-                      },
-                      )
-                  }
-                  is AuthRoute.Auth -> AuthScreen(
-                      contentPadding = padding,
-                      mode = route.mode,
-                      busy = authBusy,
-                      emailVerificationSentTo = viewModel.registerEmailVerificationSentTo,
-                      emailVerified = viewModel.registerEmailVerified,
-                      loginError = viewModel.loginError,
-                      // 갈래 판정은 번역된 문구가 아니라 이 코드로 한다(`isEmailFormatErrorCode`).
-                      loginErrorCode = viewModel.loginErrorCode,
-                      registerError = viewModel.registerError,
-                      // 거절된 인증 코드·다시 받기 뒤에 코드 칸을 비우는 신호(문구가 아니라 코드로 판정한다).
-                      codeFieldClearTick = viewModel.emailCodeFieldClearTick,
-                      authNotice = viewModel.authNotice,
-                      onClearLoginError = {
-                          viewModel.loginError = null
-                          viewModel.loginErrorCode = null
-                          viewModel.registerError = null
-                          viewModel.authNotice = null
-                      },
-                      onBack = { authBack() },
-                      onLogin = viewModel::login,
-                      onRegister = viewModel::register,
-                      onRequestEmailVerification = viewModel::requestEmailVerification,
-                      onConfirmEmailVerification = viewModel::confirmEmailVerification,
-                      onSwitchMode = {
-                          val nextMode = if (route.mode == AuthMode.Login) AuthMode.Register else AuthMode.Login
-                          authNavigate(AuthRoute.Auth(nextMode))
-                      },
-                      onFindPassword = { authNavigate(AuthRoute.ResetPassword) },
-                  )
-              }
+              InstallSessionStartScreen(
+                  contentPadding = padding,
+                  failed = viewModel.installSessionFailed,
+                  errorText = viewModel.installSessionErrorText,
+                  busy = viewModel.installSessionBusy,
+                  onRetry = { viewModel.retryInstallSession() },
+              )
               TopMessageHost(hostState = snackbarHostState, topPadding = padding.calculateTopPadding())
           }
           return@Scaffold
@@ -1646,7 +1475,6 @@ internal fun AlarmTalkApp(
                       onUpdateDynamicPromptSettings = viewModel::updateDynamicPromptSettings,
                       onOpenConsentHistory = { navController.navigate(AppRoute.ConsentHistory) },
                       onOpenOssLicenses = { navController.navigate(AppRoute.OssLicenses) },
-                      onLogout = { logout() },
                       onDeleteAccount = { viewModel.requestDeleteAccount() },
                   )
               }

@@ -32,23 +32,18 @@ private val API_ERROR_MESSAGES: Map<String, Int> = mapOf(
     "REQUEST_BODY_TOO_LARGE" to R.string.api_error_request_too_large,
     "INTERNAL_ERROR" to R.string.api_error_server,
 
-    // ── 로그인·계정 ───────────────────────────────────────────────────────
-    "AUTH_INVALID_CREDENTIALS" to R.string.auth_error_invalid_credentials,
-    // 로그인 바디에서 **이메일만** 형식에 안 맞을 때. 예전에는 이것도
-    // `AUTH_VALIDATION_FAILED` 로 뭉뚱그려 와서 "로그인에 실패했어요" 로 읽혔고,
-    // 사용자는 멀쩡한 비밀번호를 계속 다시 쳤다.
-    "AUTH_EMAIL_INVALID" to R.string.auth_error_email_invalid,
-    "AUTH_EMAIL_TAKEN" to R.string.msg_register_email_taken,
-    "AUTH_EMAIL_SOCIAL" to R.string.msg_register_email_social_google,
-    "AUTH_EMAIL_CODE_INVALID" to R.string.api_error_email_code_invalid,
-    "AUTH_EMAIL_CODE_EXPIRED" to R.string.api_error_email_code_expired,
-    "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED" to R.string.api_error_email_code_attempts,
+    // ── 계정(설치 식별자) ─────────────────────────────────────────────────
+    // 로그인은 없다(2026-12-30) — 이메일·비밀번호·인증 코드 코드들은 옛 앱만 받는다. iOS `APIErrorMessages.swift` 와 짝이다.
     "ACCOUNT_PENDING_DELETION" to R.string.api_error_account_pending_deletion,
-    // 세션이 끊긴 셋. 앱은 이미 자동 로그아웃으로 처리하지만, 그 사이 스낵바가 뜨면
-    // "다시 로그인" 이라고 말해야 사용자가 무슨 일인지 안다.
+    // 세션이 끊긴 셋. 앱은 같은 설치 식별자로 조용히 세션을 되찾는다(`ui/main/InstallSession.kt`) — 그 사이 스낵바가 뜨면
+    // 다시 시도하라고만 말한다(다시 로그인할 화면이 없다).
     "TOKEN_REVOKED" to R.string.api_error_session_expired,
     "AUTH_TOKEN_EXPIRED" to R.string.api_error_session_expired,
     "AUTH_USER_NOT_FOUND" to R.string.api_error_session_expired,
+    // 설치 식별자로 세션을 받지 못했다. 시작 화면이 이 문장과 '다시 시도' 를 그린다.
+    "INSTALL_ID_INVALID" to R.string.api_error_install_id_invalid,
+    "INSTALL_ALREADY_LINKED" to R.string.api_error_install_already_linked,
+    "AUTH_INSTALL_FAILED" to R.string.api_error_auth_install_failed,
 
     // ── 이용권 게이트 ─────────────────────────────────────────────────────
     "VOICE_FEATURE_REQUIRES_PAID_PLAN" to R.string.plan_gate_paid_message,
@@ -121,10 +116,7 @@ fun apiErrorMessage(context: Context, code: String?): String? =
  * 실패한 요청의 문구 — 코드에 정해 둔 문구([apiErrorMessage])가 있으면 그것, 없으면
  * `userFacingError`(화면이 만든 문장 또는 [fallback]).
  *
- * 인증 코드를 확인하는 세 자리(인증 확인·가입·비밀번호 재설정 확정)도 이걸 쓴다(`docs/spec/error-codes.md` §4,
- * iOS 는 `APIErrorMessages.message(for:fallback:)` 를 직접 부른다). ⚠ 거기서 '인증 코드가 맞지 않아요' 를 [fallback] 으로
- * 넘기지 말 것 — 그 문장은 `AUTH_EMAIL_CODE_INVALID` 일 때만 표가 말한다. 예전에는 인증 확인의 폴백이 그 문장이라
- * 시도 상한(429)도 네트워크 실패도 "틀렸다" 로 읽혔다(2026-10-09 prod).
+ * iOS 는 `APIErrorMessages.message(for:fallback:)` 를 직접 부른다.
  */
 fun apiFailureText(context: Context, error: Throwable, fallback: String): String =
     apiErrorMessage(context, apiErrorCode(error)) ?: userFacingError(error, fallback)

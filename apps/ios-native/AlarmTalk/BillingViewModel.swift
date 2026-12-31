@@ -444,7 +444,7 @@ final class BillingViewModel: ObservableObject {
     @discardableResult
     func cancelSubscription(mode: CancellationMode = .atPeriodEnd, session: AuthSession?) async -> CancelOutcome {
         guard let token = session?.token else {
-            return .failed(String(localized: "로그인 후 사용할 수 있어요"))
+            return .failed(String(localized: "잠시 후 다시 시도해 주세요."))
         }
         guard !isBusy else { return .skipped }
         isBusy = true

@@ -8,6 +8,7 @@
  * `2026-10-23T06:25:01.652Z`). 문자열로 비교하지 말고 `julianday()` 로 비교하고, 날짜는 한국 시각으로 자른다.
  */
 import { kstMonth, kstWallClock } from '../kst';
+import { publicEmail } from '../install-accounts';
 import type { Client } from '@libsql/client/web';
 import { GENERAL_REQUIRED_CONSENTS, latestConsentsFromRows, missingConsentTypesFrom } from '../consent';
 
@@ -359,7 +360,8 @@ export async function searchUsers(db: Client, query: string, now: Date = new Dat
     const latest = latestConsentsFromRows(consentRows.get(id) ?? []);
     return {
       id,
-      email: String(x.email ?? ''),
+      // 익명(설치 식별자) 계정의 자리표시 주소는 보여 주지 않는다 — 빈 값이면 화면이 '익명' 으로 쓴다.
+      email: publicEmail(x.email) ?? '',
       plan: String(x.plan ?? ''),
       createdAt: String(x.created_at ?? ''),
       deletionStatus: String(x.deletion_status ?? 'active'),

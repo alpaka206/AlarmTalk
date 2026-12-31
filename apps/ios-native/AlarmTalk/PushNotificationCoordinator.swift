@@ -361,8 +361,6 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
         AlarmTalkLog.startCrashReporting()
-        // 카카오 로그인 SDK — 앱 키를 적어 둘 뿐이다(네트워크 없음). 로그인 화면보다 먼저 켜져 있어야 한다.
-        KakaoSignIn.configure()
         // 앱을 켜 둔 동안 온 알림도 배너로 보인다(아래 `willPresent`). 시스템은 델리게이트가 없으면 전경 알림을 버린다.
         UNUserNotificationCenter.current().delegate = self
         // ⚠ **BGTask 핸들러는 launch 가 끝나기 전에 등록돼 있어야 한다.**
@@ -762,9 +760,22 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate {
                 store: deps.alarmStore,
                 ownerUserId: departingUserID
             )
-            // ⚠ 여기서 표시를 내리지 않는다 — **서버 쪽 뒷정리가 아직 남았다**
-            // (푸시 해제·토큰 폐기). `signOutExplicitly` 가 그걸 마친 뒤 내린다.
+            // ⚠ 여기서 표시를 내리지 않는다 — 호출부(`AuthViewModel` 의 떠나기)가 세션까지 비운 뒤 내린다.
             return true
+        }
+        // 데이터 삭제·탈퇴 유예 떠나기 뒤 처음부터 다시 시작한다 — 예약을 끊은 행을 지운다(위 훅이 먼저 끊는다).
+        deps.auth.onAccountResetDeleteAlarms = {
+            await deps.alarmStore.waitUntilLoadedFromDisk()
+            guard deps.alarmStore.hasLoadedFromDisk else { return }
+            deps.alarmKit.deleteAlarmsAfterAccountReset(store: deps.alarmStore)
+        }
+        // 설치가 다른 계정의 세션을 받았다(옛 로그인 계정을 못 바꿨다 · 계정이 파기됐다 · 구매 복원이 계정을 데려왔다) —
+        // 이 기기의 알람을 새 계정으로 옮긴다. 로드를 못 기다렸으면 표시를 남겨 로드 뒤에 옮긴다(`AlarmOwnerTransferStore`).
+        deps.auth.onAccountReplacedTransferAlarms = { previousUserID, nextUserID in
+            AlarmOwnerTransferStore.append(from: previousUserID, to: nextUserID)
+            await deps.alarmStore.waitUntilLoadedFromDisk()
+            guard deps.alarmStore.hasLoadedFromDisk else { return }
+            AlarmOwnerTransferStore.applyPending(to: deps.alarmStore)
         }
 
         BackgroundSyncTask.register(

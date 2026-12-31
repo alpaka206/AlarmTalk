@@ -654,8 +654,8 @@ final class AlarmKitViewModel: ObservableObject {
     /// 못 쓰고 그동안 알람도 울리지 않는다 — 그렇게 지내다 돌아왔는데 옛 알람이 저절로
     /// 울리기 시작하는 편이 오히려 놀랍다.
     ///
-    /// ⚠ **로그아웃 상태에서는 알람 화면에 들어갈 수도 없다** — `RootView` 가
-    /// `!auth.isAuthenticated` 면 랜딩(`LandingView`)을 띄운다. 그래서 예약이 남아 있으면
+    /// ⚠ **세션이 없는 동안에는 알람 화면에 들어갈 수도 없다** — `RootView` 가
+    /// `!auth.isAuthenticated` 면 시작 화면(`SessionStartView`)을 띄운다. 그래서 예약이 남아 있으면
     /// 사용자가 **끌 방법이 없는 알람**이 우는 셈이다. 끊어야 하는 진짜 이유가 이것이다.
     ///
     /// 꺼 두는 것이 안전한 이유는 **돌아왔을 때** 화면이 그 사실을 말하기 때문이다 —
@@ -1422,6 +1422,25 @@ final class AlarmKitViewModel: ObservableObject {
     /// 회귀 테스트: `AlarmCancelDeletionTests`.
     nonisolated static func mayDeleteAfterCancelFailure(alarmKitID: String, scheduledIDs: Set<String>) -> Bool {
         !scheduledIDs.contains(alarmKitID)
+    }
+
+    /// **데이터 삭제 뒤 이 기기의 알람 행을 지운다** — 처음 실행처럼 다시 시작하기 위해서다(`docs/spec/session-and-auth.md`
+    /// 「세션을 잃었을 때 · 데이터 삭제」). 예약은 먼저 `stopAllScheduledAlarms` 가 끊어 둔다.
+    ///
+    /// ⚠ **예약 손잡이가 남은 행은 지우지 않는다.** 취소가 실패해 아직 AlarmKit 이 들고 있을 수 있다 — 행을 지우면 끌 수도
+    /// 지울 수도 없는 알람이 운다. 그 행은 떠난 계정 소유라 새 계정에는 안 보이고, 다음 실행의 재시도
+    /// (`retryPendingCancellations`)가 끊는다. 사용 기록은 남기지 않는다 — 지워지는 계정의 기록이다.
+    /// 안드로이드 `AlarmRepository.deleteAllAlarmsOnAccountReset` 의 짝이다.
+    @discardableResult
+    func deleteAlarmsAfterAccountReset(store: LocalAlarmStore) -> Int {
+        var deleted = 0
+        for record in store.alarms where record.alarmKitID?.nilIfBlank == nil {
+            if let released = store.delete(record) {
+                try? audioCache.deleteCachedAudio(cacheKey: released)
+            }
+            deleted += 1
+        }
+        return deleted
     }
 
     private func deleteLocalAlarm(_ record: LocalAlarmRecord, store: LocalAlarmStore) {

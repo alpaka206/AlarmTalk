@@ -497,7 +497,7 @@ final class ReceivedAlarmConversionTests: XCTestCase {
                  _ promotions: ReceivedAlarmPromotionStore, _ account: String) throws -> Void
     ) async throws {
         let account = "promotion-\(UUID().uuidString)"
-        let session = AuthSession(token: "promotion-token", user: AuthUser(id: account, email: "promotion@example.test"))
+        let session = AuthSession(token: "promotion-token", user: AuthUser(id: account))
         let (promotions, cleanup) = try isolatedPromotions()
         let clips = greetingClips("clone-a")
         let keys = (0..<3).map { AudioCacheStore.stockCacheKey(messageId: "clone-a-greeting-ko-\($0)") }

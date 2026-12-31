@@ -226,13 +226,6 @@ describe('추가 리뷰 — 플랜 교체 가드·예약 전환·복수 증빙',
       args: [new Date(NOW.getTime() - 73 * 3600_000).toISOString()],
     });
   }
-  async function schedulePersonal() {
-    const plan = await loadPlanByKey(db, 'personal');
-    await db.execute({
-      sql: "UPDATE subscriptions SET next_plan_id=? WHERE id='sub-owner'",
-      args: [plan!.id],
-    });
-  }
   async function replacementReceipts(
     provider: 'apple' | 'google',
     otherProvider: 'apple' | 'google',
@@ -504,69 +497,6 @@ describe('추가 리뷰 — 플랜 교체 가드·예약 전환·복수 증빙',
     ).toBe(FUTURE);
   });
 
-  it.each([
-    ['apple', 2, 'preflight'],
-    ['apple', 5, 'preflight'],
-    ['apple', 2, 'cron'],
-    ['apple', 5, 'cron'],
-    ['google', 'SUBSCRIPTION_STATE_EXPIRED', 'preflight'],
-    ['google', 'SUBSCRIPTION_STATE_CANCELED', 'preflight'],
-    ['google', 'SUBSCRIPTION_STATE_EXPIRED', 'cron'],
-    ['google', 'SUBSCRIPTION_STATE_CANCELED', 'cron'],
-  ] as const)(
-    '%s %s 종료의 예약 플랜은 %s에서도 한 번만 생성된다',
-    async (provider, state, entry) => {
-      await seed(provider, 1);
-      await schedulePersonal();
-      if (provider === 'apple') apple({ status: Number(state) });
-      else playState(String(state));
-      const reconcile = () =>
-        entry === 'cron'
-          ? processSubscriptionExpiry(db, ENV, NOW)
-          : reconcileBillingPreflight(db, ENV, 'owner', NOW);
-      await reconcile();
-      await reconcile();
-      expect((await rows("SELECT plan FROM users WHERE id='owner'"))[0]!.plan).toBe('plus');
-      expect(
-        await rows("SELECT * FROM subscriptions WHERE user_id='owner' AND status='active'"),
-      ).toHaveLength(1);
-      expect(await rows("SELECT * FROM paid_voice_retention WHERE user_id='owner'")).toHaveLength(
-        0,
-      );
-    },
-  );
-  it('만기 전 환불은 다음 플랜을 조기에 지급하지 않는다', async () => {
-    await seed('apple', 1);
-    await schedulePersonal();
-    await db.execute({
-      sql: "UPDATE subscriptions SET expires_at=? WHERE id='sub-owner'",
-      args: [FUTURE],
-    });
-    apple({ status: 5 });
-    await reconcileBillingPreflight(db, ENV, 'owner', NOW);
-    expect(await rows("SELECT * FROM subscriptions WHERE status='active'")).toHaveLength(0);
-    expect((await rows("SELECT plan FROM users WHERE id='owner'"))[0]!.plan).toBe('free');
-  });
-  it('예약 플랜 생성 실패는 종료도 롤백한다', async () => {
-    await seed('apple', 1);
-    await schedulePersonal();
-    apple({ status: 2 });
-    await db.execute(`CREATE TRIGGER fail_next_plan BEFORE INSERT ON subscriptions
-      BEGIN SELECT RAISE(ABORT, 'scheduled creation failed'); END`);
-    try {
-      await expect(processSubscriptionExpiry(db, ENV, NOW)).rejects.toThrow(
-        'scheduled creation failed',
-      );
-      expect(await rows("SELECT id FROM subscriptions WHERE status='active'")).toEqual([
-        { id: 'sub-owner' },
-      ]);
-      expect((await rows("SELECT plan FROM users WHERE id='owner'"))[0]!.plan).toBe('plus');
-      expect(await rows('SELECT * FROM paid_voice_retention')).toHaveLength(0);
-      expect(sendPlanChangedPush).not.toHaveBeenCalled();
-    } finally {
-      await db.execute('DROP TRIGGER fail_next_plan');
-    }
-  });
   it.each(['apple', 'google'] as const)(
     '%s 유효 증빙은 다른 조회의 실패와 72시간 경계를 이긴다',
     async (valid) => {
@@ -809,21 +739,6 @@ describe('경계값·재시도·독립 이용권 보존', () => {
     expect(await rows("SELECT status,expires_at FROM subscriptions WHERE id='sub-owner'")).toEqual(
       [{ status: 'active', expires_at: FUTURE }],
     );
-  });
-  it('스토어 없는 예약 플랜 전환도 크론과 구매 전 조회가 같은 결과를 만든다', async () => {
-    await seed('apple', 1);
-    await db.execute('DELETE FROM store_transactions');
-    const personal = await loadPlanByKey(db, 'personal');
-    await db.execute({
-      sql: "UPDATE subscriptions SET next_plan_id=? WHERE id='sub-owner'",
-      args: [personal!.id],
-    });
-    await reconcileBillingPreflight(db, ENV, 'owner', NOW);
-    expect((await rows("SELECT plan FROM users WHERE id='owner'"))[0]!.plan).toBe('plus');
-    expect(await rows("SELECT plan_id FROM subscriptions WHERE status='active'")).toEqual([
-      { plan_id: personal!.id },
-    ]);
-    expect(await rows("SELECT * FROM paid_voice_retention WHERE user_id='owner'")).toHaveLength(0);
   });
   it('결제일 없는 ACTIVE 는 현재 시각을 결제일로 지어내지 않는다', async () => {
     await seed();

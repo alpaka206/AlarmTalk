@@ -17,7 +17,7 @@ final class VoiceStudioLoadStockClipsSupersededTests: XCTestCase {
     private let ownerID = "owner-vm-superseded"
 
     private var session: AuthSession {
-        AuthSession(token: "token-vm-superseded", user: AuthUser(id: ownerID, email: "test@example.test"))
+        AuthSession(token: "token-vm-superseded", user: AuthUser(id: ownerID))
     }
 
     override func setUpWithError() throws {

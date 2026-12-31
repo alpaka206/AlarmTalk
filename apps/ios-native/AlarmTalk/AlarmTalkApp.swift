@@ -68,8 +68,6 @@ struct AlarmTalkApp: App {
                     // 'Larger Text' 지원 표시 기준은 200%(≈`accessibility2`)라, 그걸
                     // 선언하려면 그 훑기가 선행돼야 한다.
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                    // 카카오톡이 로그인을 마치고 돌려보낸 주소(`kakao<앱 키>://oauth`) — SDK 가 받아야 로그인이 끝난다.
-                    .onOpenURL { url in KakaoSignIn.handleOpenURL(url) }
                     .environmentObject(alarmStore)
                     .environmentObject(alarmKit)
                     .environmentObject(auth)
@@ -136,6 +134,10 @@ struct AlarmTalkApp: App {
                             //   경로에서 정확히 그 일이 난다.
                             await auth.refreshUser()
                         }
+                        // '이전 구매 복원' 이 결제한 계정을 데려왔다 — 그 계정의 세션으로 갈아 끼우고 화면을 다시 불러온다.
+                        subscriptions.onAccountMoved = { [weak auth] moved, sentWith in
+                            await auth?.adoptMovedAccount(moved, sentWith: sentWith)
+                        }
                         await subscriptions.bootstrap()
                     }
                     .task {
@@ -184,7 +186,7 @@ struct AlarmTalkApp: App {
                         alarmKit.configure(holidayStore: holidayStore)
                         // 공휴일 달력이 바뀌면 공휴일off 알람을 다시 거는 일은 아래
                         // `.onChange(of: holidayOffRescheduleKey)` 가 한다(`HolidayOffRescheduler`).
-                        await auth.restoreSession()
+                        if AuthViewModel.startsSessionAutomatically { await auth.restoreSession() }
                         await alarmKit.startObserving(store: alarmStore)
 
                         // ⚠ **여기서 날씨 갱신을 돌리지 않는다**(2026-09-29). 로그인된 채 켜지면 아래 계정 키
@@ -398,6 +400,10 @@ struct AlarmTalkApp: App {
                         // **아직 저장되지 않은 UUID** 를 못 보므로 그것만으로는 못 닫힌다.
                         alarmKit.noteActiveAccount(auth.session?.user.id)
                         guard alarmStore.hasLoadedFromDisk, let signedIn = auth.session?.user.id else { return }
+                        // ⚠ **못 옮긴 알람 소유자 이전을 먼저 마친다**(로그인 없음, 2026-12-30). 설치가 다른 계정의 세션을 받을 때
+                        //   저장소가 로드 전이면 옮기지 못하고 표시만 남는다 — 그대로 아래 정리를 돌리면 이 기기의 알람 예약이 앞 계정
+                        //   것으로 보여 내려간다(`AlarmOwnerTransferStore`).
+                        AlarmOwnerTransferStore.applyPending(to: alarmStore)
                         await alarmKit.cancelScheduledAlarmsNotOwnedBy(signedIn, store: alarmStore)
                     }
                     .task(id: alarmStore.hasLoadedFromDisk) {
@@ -562,12 +568,14 @@ struct AlarmTalkApp: App {
                     )
                 }
                 // Phase 4-D2: 포그라운드 진입 시 세션 정합성을 직렬로 점검.
-                //  1) Apple credentialState — revoke/notFound 이면 즉시 signOut
-                //  2) /auth/me 갱신 — 401 만 signOut, 5xx/네트워크 단절은 lastNetworkError 만 갱신
-                //  3) 정상 세션이 남아 있으면 알람 동기화(push) 한 사이클
+                //  1) /auth/me 갱신 — 401 이면 같은 설치 식별자로 세션을 되찾고, 5xx/네트워크 단절은 세션을 그대로 둔다
+                //  2) 정상 세션이 남아 있으면 동의·날씨 한 사이클
+                //  세션이 없으면(첫 실행이 오프라인이었다) 첫 화면이 스스로 다시 받는다(`SessionStartView`).
                 Task {
-                    await auth.verifyAppleCredentialStateIfNeeded()
-                    guard auth.session != nil else { return }
+                    guard auth.session != nil else {
+                        if AuthViewModel.startsSessionAutomatically { await auth.ensureSession() }
+                        return
+                    }
                     await auth.refreshUser()
                     guard auth.session != nil else { return }
                     // ⚠ **개정을 여기서도 집는다.** 예전에는 콜드 스타트와 로그인 직후에만

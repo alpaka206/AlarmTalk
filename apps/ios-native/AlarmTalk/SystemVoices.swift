@@ -14,7 +14,7 @@ struct SystemVoice {
     let idSuffix: String
     /// 서버가 내려주는 이름이자 `Localizable.xcstrings` 의 번역 키.
     let koName: String
-    /// 번들 클립 이름의 목소리 자리(`voice_greeting_<slug>_<언어>`·`landing_preview_<slug>`).
+    /// 번들 클립 이름의 목소리 자리(`voice_greeting_<slug>_<언어>`).
     let slug: String
 
     var id: String { systemVoiceIDPrefix + idSuffix }

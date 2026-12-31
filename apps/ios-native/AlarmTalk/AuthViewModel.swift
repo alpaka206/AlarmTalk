@@ -1,4 +1,3 @@
-import AuthenticationServices
 import Foundation
 import OSLog
 
@@ -16,38 +15,13 @@ protocol AuthAPIProviding: AnyObject, Sendable {
     func recordConsents(_ requestBody: RecordConsentsRequest, token: String) async throws -> RecordConsentsResponse
     func listConsents(token: String) async throws -> ConsentListResponse
     func logout(token: String) async throws
+    /// 설치 식별자로 세션을 받는다(`POST /auth/install`) — 첫 실행·세션 만료·데이터 삭제 뒤.
+    func installSession(installID: String) async throws -> InstallSessionResponse
+    /// 옛 로그인 세션을 익명 계정으로 바꾼다(`POST /auth/install/adopt`) — 업데이트한 첫 실행.
+    func adoptInstall(installID: String, token: String) async throws -> AuthSession
 }
 
 extension AlarmTalkAPI: AuthAPIProviding {}
-
-/// 이메일 인증 코드를 다루는 다섯 요청(코드 요청 둘 + 코드를 확인하는 세 자리).
-///
-/// `AuthAPIProviding` 과 따로 둔다 — 거기 더하면 그 프로토콜의 mock 셋이 쓰지도 않는 다섯
-/// 메서드를 채워야 한다. 가르는 이유는 하나다: **거절 갈래의 배선**(문장 자리 · 코드 칸 비우기)을
-/// 회귀 테스트가 뷰모델에서 직접 볼 수 있게 한다(`EmailCodeErrorMessageTests`). 예전에는 다섯
-/// 요청이 모두 `AlarmTalkAPI.shared` 를 직접 불러 문구 고르기 말고는 고정할 길이 없었다.
-protocol EmailCodeAPIProviding: AnyObject, Sendable {
-    func requestEmailVerification(email: String) async throws -> RequestEmailVerificationResponse
-    func verifyEmailCode(email: String, code: String) async throws -> VerifyEmailCodeResponse
-    func register(email: String, password: String, verificationCode: String) async throws -> AuthSession
-    func requestPasswordReset(email: String) async throws -> RequestEmailVerificationResponse
-    func verifyPasswordResetCode(email: String, code: String) async throws -> VerifyEmailCodeResponse
-    func confirmPasswordReset(email: String, code: String, password: String) async throws -> PasswordResetConfirmResponse
-}
-
-extension AlarmTalkAPI: EmailCodeAPIProviding {}
-
-/// Apple 자격 증명 상태를 조회하는 의존성. 단위 테스트에서 mock 가능.
-/// 실제 구현은 `ASAuthorizationAppleIDProvider.credentialState(forUserID:)`(SDK 의 async 판)를 호출.
-protocol AppleCredentialStateProviding: Sendable {
-    func credentialState(forUserID userID: String) async throws -> ASAuthorizationAppleIDProvider.CredentialState
-}
-
-struct LiveAppleCredentialStateProvider: AppleCredentialStateProviding {
-    func credentialState(forUserID userID: String) async throws -> ASAuthorizationAppleIDProvider.CredentialState {
-        try await ASAuthorizationAppleIDProvider().credentialState(forUserID: userID)
-    }
-}
 
 @MainActor
 final class AuthViewModel: ObservableObject {
@@ -62,14 +36,12 @@ final class AuthViewModel: ObservableObject {
 
     /// 지금 `statusMessage` 가 오류인가.
     ///
-    /// ⚠ **이게 없으면 화면이 성공까지 빨간색으로 그린다.** 로그인 화면은 이 값 하나에
-    /// "인증 코드를 보냈어요"(안내)와 "비밀번호가 달라요"(오류)를 모두 실어 보내는데,
-    /// iOS 는 전부 error 색으로 칠하고 있었다 — 코드를 잘 받은 사용자에게 빨간 글씨가
-    /// 뜨면 뭔가 잘못된 줄 안다. 안드로이드는 `AuthErrorText`/`AuthNoticeText` 로 나눈다.
+    /// 안내와 오류를 한 칸에 실으므로 색을 가를 표시가 따로 있어야 한다. 이 칸을 그리던 로그인 화면은 2026-12-30 에
+    /// 없앴다 — 지금 사용자에게 보이는 실패는 그 동작의 자리(`actionError`)와 첫 화면(`sessionStartFailure`)이 그린다.
     @Published private(set) var statusIsError = false
 
     /// 로그인한 동안 실패한 동작 — 그 동작이 있는 자리에 **빨간 글자로** 이유를 그린다(2026-10-29 오너: 알림을 띄우지 않는다).
-    /// `statusMessage` 는 로그인·비밀번호 재설정 화면만 그린다 — 로그인한 뒤의 실패를 거기에만 적으면 아무도 못 보고, 사용자는
+    /// `statusMessage` 를 그리는 화면은 없다(로그인 화면과 함께 지웠다) — 실패를 거기에만 적으면 아무도 못 보고, 사용자는
     /// 된 줄 안다(마케팅을 끈 줄 아는데 서버는 켜진 채 등). 같은 동작을 다시 시작하면 지운다.
     enum SignedInAction: Equatable {
         case accountDeletion, consent, sensitiveConsent, marketing, withdrawal
@@ -103,114 +75,6 @@ final class AuthViewModel: ObservableObject {
         statusIsError = message != nil
     }
 
-    /// 로그인 실패를 **비밀번호 입력창 바로 아래**에 붙이기 위한 값.
-    ///
-    /// ⚠ **하단 `statusMessage` 로 보내지 말 것.** 그 자리는 제출 버튼·비밀번호 찾기·
-    /// 애플 로그인 행을 지나서야 나와, 비밀번호를 틀린 사람이 **틀린 줄도 모른다**
-    /// (2026-08-19 실기기 사용자 보고: "틀리고도 뭐지? 했다"). 게다가 그 자리에는
-    /// "인증 코드를 보냈어요" 같은 안내도 함께 오므로 눈에 걸리지도 않는다.
-    /// 안드로이드는 처음부터 `OutlinedTextField.supportingText` 로 붙이고 있었다
-    /// (`ui/auth/AuthScreen.kt` 의 `loginError`).
-    @Published var loginError: String?
-
-    /// 그 실패의 **에러 코드**. 화면이 갈래를 가를 때(이메일 형식이냐 자격증명이냐) 쓰는 값이다.
-    ///
-    /// ⚠ **문구로 가르지 말 것.** 예전에는 `LoginView` 가
-    /// `auth.loginError == APIErrorMessages.emailInvalid` 로 비교했다 — 문구를 한 글자
-    /// 고치거나 다른 코드가 같은 문장을 쓰게 되면 **아무 경고 없이** 갈래가 어긋난다.
-    /// 판정은 `AuthEmailFormat.isEmailFormatErrorCode` 하나다. 안드로이드도 같은 방식이다
-    /// (`ui/main/MainViewModel.kt` 의 `loginErrorCode`).
-    @Published private(set) var loginErrorCode: String?
-
-    /// **가입에서 로그인으로 넘어간 이유.** 이미 가입된 이메일(`AUTH_EMAIL_TAKEN`)로 가입을 시도하면 화면을 로그인으로
-    /// 돌리고 이 문장을 로그인 제목 아래에 띄운다 — 안드로이드 `ui/main/MainViewModel.kt` 의 `authNotice` 와 같은 자리·같은 말이다.
-    /// 예전 iOS 는 이 코드를 몰라 "인증 코드를 보내지 못했어요" 라고만 해서, 이미 가입한 사람이 다시 받기만 눌렀다(2026-10-29 두 앱 비교).
-    @Published private(set) var authNotice: String?
-    /// 화면을 로그인으로 돌리라는 신호(`LoginView` 가 받는다). 문장이 아니라 숫자로 준다 — 같은 이메일로 두 번 와도 다시 돌린다.
-    @Published private(set) var redirectToLoginTick: UInt = 0
-
-    /// 있을 때만 지운다 — 입력창이 글자마다 부른다. `@Published` 는 nil 에 nil 을 넣어도 변경을 알려, 타자마다 이 뷰모델을
-    /// 관측하는 화면 전체가 다시 그려졌다(아래 두 `clear…Error` 도 같다).
-    func clearAuthNotice() {
-        if authNotice != nil { authNotice = nil }
-    }
-
-    /// 이미 가입된 이메일로 가입을 시도했을 때의 답 — 그 밖의 실패면 nil(호출부가 원래 문장을 쓴다).
-    /// 비밀번호 계정이면 로그인으로 돌리고, 소셜 계정이면 그 자리에서 말한다. 소셜은 어느 쪽인지 말하지 않는다 —
-    /// 서버는 `provider` 를 싣지만 이 앱의 오류 값(`APIError.server`)이 그 칸을 들고 오지 않는다. 그래서 세 간편 로그인을
-    /// 다 적는다(2026-11-14 카카오 추가 — 예전 문장 "Apple 또는 Google" 은 카카오로 가입한 사람에게 틀린 말이 된다).
-    /// 안드로이드는 `provider` 로 가른다(`MainViewModelAuthActions.kt` 의 `duplicateEmailMessage`).
-    nonisolated static func duplicateEmailOutcome(for error: Error) -> (message: String, redirectsToLogin: Bool)? {
-        switch (error as? APIError)?.serverErrorCode {
-        case "AUTH_EMAIL_TAKEN":
-            return (String(localized: "이미 가입된 이메일이에요. 로그인해 주세요."), true)
-        case "AUTH_EMAIL_SOCIAL":
-            return (String(localized: "간편 로그인으로 가입된 이메일이에요. 카카오, Apple, Google 중 처음 가입한 방법으로 로그인해 주세요."), false)
-        default:
-            return nil
-        }
-    }
-
-    /// [duplicateEmailOutcome] 을 화면에 옮긴다. 처리했으면 true.
-    private func showDuplicateEmailIfNeeded(_ error: Error) -> Bool {
-        guard let outcome = Self.duplicateEmailOutcome(for: error) else { return false }
-        if outcome.redirectsToLogin {
-            statusMessage = nil
-            authNotice = outcome.message
-            redirectToLoginTick &+= 1
-        } else {
-            showEmailCodeError(outcome.message, refused: false)
-        }
-        return true
-    }
-
-    /// 문구와 코드를 **함께** 지운다.
-    ///
-    /// ⚠ 둘 중 하나만 지우면 코드는 남고 문구만 사라져, 이메일 칸이 아무 문구도 없이
-    /// 빨갛게 남는다. 지우는 자리를 한 곳으로 모아 그 어긋남 자체를 없앤다.
-    func clearLoginError() {
-        if loginError != nil { loginError = nil }
-        if loginErrorCode != nil { loginErrorCode = nil }
-    }
-
-    /// 가입 화면의 **이메일 인증 묶음 안**(인라인 오류 자리)에 붙는 실패 문장 — 코드 요청(다시 받기
-    /// 포함)·인증 확인·가입(`POST /auth/register`)의 실패다. 코드 줄이 떠 있으면 그 아래에 뜬다.
-    /// 가입이 코드를 거절했으면 코드 줄이 되돌아와 그 아래에, 코드와 무관한 가입 실패는 '이메일
-    /// 인증 완료' 줄 아래에, 아직 코드를 받지 못했으면 '이메일 인증' 버튼 바로 아래에 뜬다(`LoginView`).
-    ///
-    /// ⚠ **하단 `statusMessage` 로 보내지 말 것.** 그 자리는 비밀번호 칸과 제출 버튼을 지난 화면
-    /// 맨 아래라 키패드 뒤에 놓인다 — iOS 숫자 키패드에는 닫는 키가 없다. 2026-10-09 까지
-    /// 세 실패가 전부 거기로 갔다. 안드로이드는 처음부터 이 자리에 붙인다
-    /// (`ui/auth/AuthScreen.kt` 의 `registerError`). 규칙은 `docs/spec/session-and-auth.md`
-    /// 「이메일 인증 코드」.
-    @Published private(set) var emailCodeError: String?
-
-    #if DEBUG
-    /// 화면 확인용 — `-UIPreviewRegisterStep rejected` 가 코드 줄 아래 오류 자리를 띄운다(`LoginView`). 릴리스에는 없다.
-    func setPreviewEmailCodeError(_ message: String?) { emailCodeError = message }
-    #endif
-
-    /// 코드 칸을 **비우라는 신호** — 화면은 값이 아니라 바뀌었다는 사실만 본다
-    /// (`LoginView`·`PasswordResetView` 의 `.onChange`).
-    ///
-    /// 올리는 자리는 둘이다: 서버가 코드를 거절했을 때(`isEmailCodeRefusal` — 인증 확인·가입·
-    /// 재설정 확정 어디서든)와 **다시 받기가 성공했을 때**.
-    /// - 확인 버튼은 6자리가 찼을 때만 눌린다. 칸이 비면 방금 거절된 숫자를 그대로 다시 보낼
-    ///   수 없다 — 2026-10-09 prod 의 신규 가입자는 같은 여섯 자리를 3초 사이에 다섯 번 보내
-    ///   시도 상한을 태웠다.
-    /// - 칸은 6자에서 자른다. 꽉 찬 칸에 새 코드를 치면 한 글자도 안 들어간다 — 비우지 않으면
-    ///   다시 받은 뒤에도 옛 숫자가 나간다.
-    ///
-    /// ⚠ **오류 문장에 얹지 말 것.** 문장은 번역되고(화면이 글자를 비교하면 en·ja 에서 조용히
-    /// 어긋난다), 쓰는 곳이 여럿이라 함께 지워지지 않는다. 신호는 이것 하나다.
-    @Published private(set) var emailCodeFieldClearTick = 0
-
-    /// 코드·이메일·비밀번호를 고쳐 치기 시작하면 화면이 부른다 — 이미 고친 값 곁에 옛 경고를
-    /// 남기지 않는다(`clearLoginError` 와 같은 시점이다).
-    func clearEmailCodeError() {
-        if emailCodeError != nil { emailCodeError = nil }
-    }
-
     /// 진행 중인 **서버 쪽 로그아웃 뒷정리**. 로그인은 이게 끝난 뒤에 세션을 심는다.
     ///
     /// ⚠ 표시를 지우는 것으로는 **이미 날아간 요청을 취소하지 못한다**(Codex #699 P1).
@@ -242,144 +106,6 @@ final class AuthViewModel: ObservableObject {
         await withBusy(else: (), body)
     }
 
-    // MARK: - 로그인 (서버 뒷정리와 한 줄로)
-
-    /// ⚠ **줄에 서기 **전에** busy 를 세운다**(Codex #699 P2). 앞선 뒷정리가 느리면 줄에서
-    /// 기다리는 동안 화면이 열려 있어, 사용자가 더 누르는 만큼 로그인이 **쌓인다** —
-    /// 먼저 끝난 것이 세션을 심은 뒤 다음 것이 **다른 계정을 계정-이탈 뒷정리 없이** 심을 수 있다.
-    ///
-    /// ⚠ **로그인 요청 자체를 줄에 태운다**(Codex #699 P1). "기다렸다가 보낸다" 로는 부족하다 —
-    /// 그 기다림은 **그 시점의 줄**만 보므로, 요청이 날아가는 사이에 복구가 새로 넣은
-    /// `/auth/logout` 이 그 뒤에 처리되면 `token_epoch` 가 올라가 **방금 받은 토큰이 무효**가 된다.
-    /// 줄에 태우면 그 뒷정리는 로그인이 끝난 뒤로 밀리고, 그때는 이 계정의 표시가 지워져 있어
-    /// (`PendingSignOutStore.clear`) 서버 호출 자체가 멈춘다.
-    func loginWithApple(
-        idToken: String,
-        rawNonce: String?,
-        authorizationCode: String? = nil,
-        appleUserIdHint: String? = nil
-    ) async {
-        await withBusy {
-            await serializeAuthServerMutation { [weak self] in
-                await self?.performLoginWithApple(idToken: idToken, rawNonce: rawNonce, authorizationCode: authorizationCode, appleUserIdHint: appleUserIdHint)
-            }
-        }
-    }
-
-    /// 카카오 로그인 — SDK 가 카카오톡(없으면 카카오계정 웹)을 띄우고, 받은 액세스 토큰을 우리 세션으로 바꾼다.
-    /// 취소는 조용히 끝낸다. 안드로이드 `MainViewModel.finishKakaoLogin` 의 짝.
-    ///
-    /// ⚠ **SDK 단계에서는 `isBusy` 를 세우지 않는다.** 카카오톡으로 넘어갔다가 로그인을 마치지 않고 손으로 돌아오면
-    /// SDK 가 결과를 영영 주지 않을 수 있다 — 그동안 화면 전체가 잠긴다. 잠그는 것은 서버 교환뿐이다.
-    func loginWithKakao() async {
-        guard !isBusy else { return }
-        let outcome: KakaoSignIn.Outcome
-        do {
-            outcome = try await KakaoSignIn.signIn()
-        } catch {
-            reportFailure("Kakao sign-in failed", error)
-            failStatus(String(localized: "카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요."))
-            return
-        }
-        guard case .token(let accessToken) = outcome else { return }
-        await withBusy {
-            await serializeAuthServerMutation { [weak self] in
-                await self?.performLoginWithKakao(accessToken: accessToken)
-            }
-        }
-    }
-
-    /// 애플·카카오·이메일 로그인의 공통 걸음. `exchange` 만 던지고, 던지면 세션을 건드리지 않은 채 호출부가 문구를 고른다.
-    /// 가입(`performRegisterWithEmail`)은 뒤처리가 달라(`/auth/me` 를 부르지 않는다) 여기를 쓰지 않는다.
-    private func signIn(method: String, _ exchange: () async throws -> AuthSession) async throws {
-        // 보낸 순번을 응답까지 들고 간다(`recordAccountAnswer`).
-        let accountRequest = beginAccountRequest()
-        let nextSession = try await exchange()
-        // 로그인 응답의 user 도 계정 응답이다(plan 이 실려 온다).
-        await adoptSignedInSession(nextSession, accountRequest: accountRequest, method: method)
-        // 탈퇴 유예 상태 점검 — 유예 중인 계정이 다시 로그인하면 복구 화면을 띄운다.
-        await refreshUser()
-        // 필수 약관 미동의면 동의 화면으로 게이팅.
-        await checkConsentStatus()
-    }
-
-    private func performLoginWithKakao(accessToken: String) async {
-        do {
-            try await signIn(method: "kakao") {
-                try await AlarmTalkAPI.shared.loginWithKakao(accessToken: accessToken)
-            }
-        } catch {
-            reportFailure("Kakao token exchange failed", error)
-            failStatus(userFacingErrorMessage(error, fallback: String(localized: "카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요.")))
-        }
-    }
-
-    func loginWithEmail(email: String, password: String) async {
-        await withBusy {
-            await serializeAuthServerMutation { [weak self] in
-                await self?.performLoginWithEmail(email: email, password: password)
-            }
-        }
-    }
-
-    func registerWithEmail(
-        email: String,
-        password: String,
-        verificationCode: String
-    ) async {
-        await withBusy {
-            await serializeAuthServerMutation { [weak self] in
-                await self?.performRegisterWithEmail(email: email, password: password, verificationCode: verificationCode)
-            }
-        }
-    }
-
-    /// 로그인 실패를 사용자 문구로 바꾼다.
-    ///
-    /// 서버는 **미가입과 비밀번호 불일치를 구분하지 않고** `AUTH_INVALID_CREDENTIALS` 401
-    /// 하나로 답한다(계정 존재 여부 노출 방지). 그래서 문구도 둘을 함께 확인하게 쓴다 —
-    /// 안드로이드 `ui/main/MainViewModelAuthActions.kt` 의 같은 갈래와 같은 말이다.
-    ///
-    /// `loginWithEmail` 이 주입된 `api` 가 아니라 `AlarmTalkAPI.shared` 를 직접 부르는 탓에
-    /// 로그인 경로 자체는 단위 테스트로 못 덮는다. 갈림만이라도 순수 함수로 빼서 고정한다.
-    nonisolated static func loginErrorMessage(for error: Error) -> String {
-        let code = (error as? APIError)?.serverErrorCode
-        if code == "AUTH_INVALID_CREDENTIALS" {
-            return String(localized: "이메일 또는 비밀번호가 맞지 않아요.")
-        }
-        // 화면이 맡지 않은 코드는 **공용 표**가 받는다 — 안드로이드
-        // `ui/main/MainViewModelAuthActions.kt` 의 로그인 갈래와 같은 층 순서다
-        // (화면 전용 → 공용 표 → 화면 폴백). 로그인은 `authRateLimitMiddleware`
-        // 뒤에 있어 `RATE_LIMITED` 가 실제로 온다 — 표가 없으면 그 429 가
-        // "로그인에 실패했어요" 로 읽혀 사용자가 계속 다시 시도한다.
-        return APIErrorMessages.message(for: code)
-            ?? userFacingErrorMessage(error, fallback: String(localized: "로그인에 실패했어요"))
-    }
-
-    // 인증 코드를 확인하는 세 자리(인증 확인 · 가입 · 비밀번호 재설정 확정)의 실패 문구는
-    // `APIErrorMessages.message(for:fallback:)` 로 고른다 — 층 순서는 **공용 표 → 그 화면의 폴백**이고,
-    // 셋 다 서버의 같은 판정(`checkEmailVerificationCode`)을 지나므로 문장도 같은 표에서 고른다
-    // (`docs/spec/error-codes.md` §4 — 표를 부르는 아홉 자리).
-    //
-    // ⚠ **'맞지 않아요' 를 `fallback` 으로 넘기지 말 것.** 그 말은 `AUTH_EMAIL_CODE_INVALID` 일
-    // 때만 한다(표가 그 문장을 준다). 예전에는 인증 확인의 폴백이 "인증 코드가 맞지 않아요" 였고
-    // 폴백 헬퍼는 코드를 보지 않아, 시도 상한(429)·만료·네트워크 실패까지 전부 그렇게 읽혔다 —
-    // 상한에 닿은 사람은 맞는 코드를 넣어도 같은 답을 들었고, 다시 받으라는 말은 어디에도
-    // 없었다(2026-10-09 prod).
-
-    /// 서버가 **코드를 거절한** 답인가 — 틀림 · 만료 · 시도 상한 셋뿐이다. 이때만 코드 칸을 비우고
-    /// (`emailCodeFieldClearTick`), 가입 화면은 '인증 완료' 를 내려 코드 줄과 다시 받기를 되돌린다.
-    ///
-    /// ⚠ **네트워크·5xx·`RATE_LIMITED`·`AUTH_VALIDATION_FAILED` 는 거절이 아니다.** 코드가
-    /// 틀렸다는 답이 아니므로 숫자를 그대로 두어 다시 누를 수 있게 한다.
-    nonisolated static func isEmailCodeRefusal(_ errorCode: String?) -> Bool {
-        switch errorCode {
-        case "AUTH_EMAIL_CODE_INVALID", "AUTH_EMAIL_CODE_EXPIRED", "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED":
-            return true
-        default:
-            return false
-        }
-    }
     @Published var isBusy = false
     /// 30일 유예 탈퇴 진행 중 여부. true 면 RootView 가 복구 화면으로 게이팅한다.
     /// `/auth/me` 응답의 `deletion_status == "pending_deletion"` 에서 설정된다.
@@ -606,12 +332,6 @@ final class AuthViewModel: ObservableObject {
         pendingSensitiveConsent = SensitiveConsentRequest(types: wanted, registeringVoice: registeringVoice)
         return false
     }
-    /// 비밀번호 재설정 코드를 발송한 이메일. 비어 있지 않으면 UI(PasswordResetView)가
-    /// "코드 + 새 비밀번호" 입력 단계를 노출한다. Android `MainViewModel.passwordResetCodeSentTo`.
-    @Published var passwordResetCodeSentTo: String?
-    /// 재설정 코드를 확인한 이메일. 입력 이메일과 같으면 새 비밀번호 단계를 노출한다(2026-11-16).
-    /// Android `MainViewModel.passwordResetVerified`.
-    @Published var passwordResetVerifiedEmail: String?
     /// 설정 화면의 마케팅(광고성 정보 수신) 동의 토글 상태. `loadMarketingConsent` 로 채운다.
     /// **nil = 아직 서버에서 못 읽음** — 그동안 스위치는 비활성이다. false 로 시작하면 동의한 사람에게
     /// '꺼짐' 을 그리고 눌리기까지 한다. Android `MainViewModel.marketingConsentAgreed`.
@@ -633,32 +353,16 @@ final class AuthViewModel: ObservableObject {
     @Published private(set) var consentUnsupported = false
 
     private let api: AuthAPIProviding
-    private let emailCodeAPI: EmailCodeAPIProviding
-    /// 인증 코드 갈래 다섯(코드 요청 둘 · 인증 확인 · 가입 · 재설정 확정)이 잡은 실패를 올리는 자리 —
-    /// 기본은 `AlarmTalkLog.reportError`. 유닛 테스트는 Sentry 를 켜지 않아 무엇이 올라갔는지 SDK 로는
-    /// 볼 수 없으므로(`AlarmTalkLog.shouldStartCrashReporting`), 이 자리를 주입해 「실패마다 한 번, 정해진
-    /// 글자로」 를 회귀 테스트가 직접 본다(`EmailCodeErrorMessageTests`). `UsageEventUploader.flush` 의
-    /// `reportFailure` 와 같은 모양이다.
+    /// 설치 식별자로 세션을 받지 못한 실패를 올리는 자리 — 기본은 `AlarmTalkLog.reportError`. 유닛 테스트는 Sentry 를 켜지
+    /// 않으므로 이 자리를 주입해 무엇이 올라갔는지 본다(`UsageEventUploader.flush` 의 `reportFailure` 와 같은 모양).
     ///
-    /// ⚠ **메시지는 안드로이드 `ui/main/MainViewModelAuthActions.kt` 의 보고와 같은 글자다.**
-    /// 번역하거나 다듬지 말 것 — 그 글자가 `log.key` 태그이자 묶음 키의 셋째 마디라
-    /// (`AlarmTalkLog.apiFailureFingerprint`), 한 글자만 달라도 같은 실패가 두 프로젝트에서 다른 이름으로
-    /// 묶인다. 2026-10-11 전에는 iOS 가 이 다섯 갈래를 아예 올리지 않았다 — 1.2.10 의 막다른 길(시도
-    /// 상한 뒤의 429)은 Sentry 에서 한쪽 앱으로만 보였다.
-    ///
-    /// ⚠ **호출부에서 거르지 말 것.** 취소·일시적 네트워크·401·예상된 거절(틀린·만료된 코드 등)을 브레드크럼으로
-    /// 내리는 판정은 그 함수 한 곳이다(`AlarmTalkLog.handledFailureCategory`, `docs/spec/error-codes.md` §3).
+    /// ⚠ **호출부에서 거르지 말 것.** 취소·일시적 네트워크·401 을 브레드크럼으로 내리는 판정은 그 함수 한 곳이다
+    /// (`AlarmTalkLog.handledFailureCategory`, `docs/spec/error-codes.md` §3).
     private let reportFailure: (String, Error) -> Void
-    private let appleCredentialProvider: AppleCredentialStateProviding
     private let accessSnapshotStore: AccessSnapshotStore
-    /// `addObserver(forName:object:queue:using:)` 가 반환한 토큰. deinit 시
-    /// 명시 해제해야 NotificationCenter 내부 strong reference 가 풀린다.
-    /// `nonisolated(unsafe)` — deinit 은 nonisolated 컨텍스트인데 본 프로퍼티는
-    /// init/deinit 외에서 건드리지 않으므로 동시성 race 없음.
-    private nonisolated(unsafe) var appleRevokeObserver: NSObjectProtocol?
-    /// 모든 API 요청이 401 을 받으면 `AlarmTalkAPI` 가 쏘는 세션 만료 알림의 옵저버 토큰.
-    /// Android `UnauthorizedAuthenticator` → `handleUnauthorized` 강제 로그아웃과 동등.
-    /// `appleRevokeObserver` 와 동일한 수명 관리(deinit 에서 removeObserver).
+    /// 모든 API 요청이 401 을 받으면 `AlarmTalkAPI` 가 쏘는 세션 만료 알림의 옵저버 토큰 — 받으면 같은 설치 식별자로 조용히
+    /// 세션을 다시 받는다(`recoverSession`). `addObserver(forName:object:queue:using:)` 가 돌려준 토큰이라 deinit 에서
+    /// 명시 해제한다. `nonisolated(unsafe)` — init/deinit 밖에서 건드리지 않는다.
     private nonisolated(unsafe) var unauthorizedObserver: NSObjectProtocol?
     /// 데이터 라우트가 403 CONSENT_REQUIRED 를 받으면 `AlarmTalkAPI` 가 쏘는 알림의 옵저버.
     /// 세션은 유지하되 동의 화면으로 게이팅하기 위해 `needsConsent=true` 로 둔다.
@@ -666,22 +370,27 @@ final class AuthViewModel: ObservableObject {
     private nonisolated(unsafe) var accountPendingDeletionObserver: NSObjectProtocol?
     /// 진행 중인 탈퇴 유예 떠나기(그 세션의 토큰과 작업) — 겹쳐 들어온 호출이 이 작업이 끝날 때까지 기다린다.
     private var pendingDeletionLeave: (token: String, task: Task<Void, Never>)?
-    /// `verifyAppleCredentialStateIfNeeded` 가 같은 사용자에 대해 중복 동시 호출되는
-    /// 일을 막는다. SwiftUI scenePhase 가 짧은 시간 안에 두 번 .active 가 되는
-    /// 경우(예: 시스템 알림창 → 복귀) 가 있어 직렬화.
-    private var isVerifyingAppleCredential = false
+    /// 진행 중인 세션 받기(첫 실행·데이터 삭제 뒤 — 세션이 없을 때). 겹쳐 들어온 호출은 이 작업을 기다린다(`ensureSession`).
+    private var sessionStartTask: Task<Void, Never>?
+    /// 진행 중인 세션 되찾기(그 401 을 받은 토큰과 작업). 연발 401 이 설치 요청을 여럿 띄우지 않게 한다(`recoverSession`).
+    private var sessionRecovery: (token: String, task: Task<Void, Never>)?
+
+    /// 세션이 없는데 받지 못했다 — 첫 화면이 이 문장과 '다시 시도' 를 그린다(`SessionStartView`). nil 이면 받는 중이거나 받았다.
+    /// ⚠ **막다른 화면을 만들지 말 것.** 오프라인·서버 점검이면 이 값이 서고, 다시 시도가 같은 요청을 다시 보낸다.
+    @Published private(set) var sessionStartFailure: String?
+    /// 데이터 삭제 뒤 처음부터 다시 시작한다는 안내 — 첫 화면·동의 확인·동의 화면이 위쪽 토스트로 띄운다(`RootView`).
+    /// `statusMessage` 와 따로 둔다: 그 값은 다른 실패도 적어서 동의 화면에 옛 문장이 뜰 수 있다.
+    @Published var accountResetNotice: String?
+    /// 세션을 받는 중 — 첫 화면의 '다시 시도' 버튼이 스피너를 그린다.
+    @Published private(set) var isStartingSession = false
 
     init(
         api: AuthAPIProviding = AlarmTalkAPI.shared,
-        emailCodeAPI: EmailCodeAPIProviding = AlarmTalkAPI.shared,
-        appleCredentialProvider: AppleCredentialStateProviding = LiveAppleCredentialStateProvider(),
         accessSnapshotStore: AccessSnapshotStore = AccessSnapshotStore(),
         reportFailure: @escaping (String, Error) -> Void = { AlarmTalkLog.reportError($0, error: $1) }
     ) {
         self.api = api
-        self.emailCodeAPI = emailCodeAPI
         self.reportFailure = reportFailure
-        self.appleCredentialProvider = appleCredentialProvider
         self.accessSnapshotStore = accessSnapshotStore
         // ⚠ **읽기 전에** 판정한다 — 새로 깐 앱이 옛 키체인 세션을 물고 뜨지 않게.
         KeychainStore.clearSessionIfFreshInstall()
@@ -702,22 +411,8 @@ final class AuthViewModel: ObservableObject {
         }
         #endif
 
-        // Apple 자격 증명이 다른 디바이스에서 revoke 되면 시스템이 이 알림을 쏜다.
-        // block-based observer 는 deinit 에서 명시 removeObserver 가 필요하므로
-        // 토큰을 보관한다. [weak self] 로 self 가 strong 으로 capture 되지 않게.
-        appleRevokeObserver = NotificationCenter.default.addObserver(
-            forName: ASAuthorizationAppleIDProvider.credentialRevokedNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            // userInfo 가 없으므로 단순히 trigger 로만 사용.
-            Task { @MainActor [weak self] in
-                self?.handleAppleCredentialRevoked()
-            }
-        }
-
-        // 모든 API 요청 레이어가 401 을 받으면 강제 로그아웃. `AlarmTalkAPI` 가
-        // 디바운스(연발 401 → 1회) 후 알림을 쏘고, 여기서 main actor 로 받아 signOut.
+        // 모든 API 요청 레이어가 401 을 받으면 같은 설치 식별자로 세션을 다시 받는다. `AlarmTalkAPI` 가
+        // 디바운스(연발 401 → 1회) 후 알림을 쏘고, 여기서 main actor 로 받는다.
         unauthorizedObserver = NotificationCenter.default.addObserver(
             forName: AlarmTalkAPI.unauthorizedNotification,
             object: nil,
@@ -757,10 +452,7 @@ final class AuthViewModel: ObservableObject {
 
     deinit {
         // nonisolated deinit — main-actor isolated property 에는 접근하지 않는다.
-        // appleRevokeObserver 는 nonisolated(unsafe) 이라 안전하게 읽을 수 있다.
-        if let token = appleRevokeObserver {
-            NotificationCenter.default.removeObserver(token)
-        }
+        // 옵저버 토큰은 nonisolated(unsafe) 라 안전하게 읽을 수 있다.
         if let token = unauthorizedObserver {
             NotificationCenter.default.removeObserver(token)
         }
@@ -797,247 +489,202 @@ final class AuthViewModel: ObservableObject {
         session = stored
     }
 
+    /// 앱 시작의 세션 확정 — 로그인 화면이 없다(`docs/spec/session-and-auth.md` 「로그인 없음」).
+    ///
+    /// - 저장된 세션이 없다(새로 깐 앱·데이터 삭제 뒤) → 설치 식별자로 새 익명 계정을 받는다(`ensureSession`).
+    /// - 저장된 세션이 이 설치에 붙어 있다 → 지금처럼 계정 확인(`refreshUser`)·동의 확인.
+    /// - 저장된 세션이 **업데이트 전의 로그인 세션**이다 → 먼저 익명 계정으로 바꾼다(`adoptLegacySession`).
+    ///
+    /// ⚠ 동의 확인은 세션이 정해진 **뒤에** 한다 — 동의 화면은 `consentStatusChecked` 가 올 때까지 뜨지 않는다
+    /// (`docs/spec/gates-and-overlays.md`).
+    /// **유닛 테스트 호스트로 뜬 앱은 스스로 계정을 받지 않는다.** 테스트는 TEST_HOST 로 이 앱을 띄우는데, 그 앱이 시작하자마자
+    /// `/auth/install` 을 부르면 테스트를 돌릴 때마다 dev 서버에 익명 계정이 하나씩 쌓인다(세션이 비어 있으니 매번 새 계정이다).
+    /// 테스트는 `restoreSession`·`ensureSession` 을 직접 부르므로 이 판정은 앱의 자동 시작 자리에서만 본다.
+    static var startsSessionAutomatically: Bool { !TestIsolation.isRunningUnitTests }
+
     func restoreSession() async {
-        guard let saved = KeychainStore.readSession() else { return }
-        session = saved
+        // 화면 확인 모드는 init 이 심은 가짜 세션으로 서버 없이 돈다.
+        if UIPreviewSeed.isEnabled { return }
+        guard let saved = KeychainStore.readSession() else {
+            await ensureSession()
+            return
+        }
+        if session == nil { session = saved }
+        if !InstallIdentity.isLinked(userID: saved.user.id) {
+            await adoptLegacySession()
+        }
+        guard session != nil else {
+            await ensureSession()
+            return
+        }
         await refreshUser()
         await checkConsentStatus()
     }
 
-    func handleAppleAuthorization(_ authorization: ASAuthorization, rawNonce: String?) async {
-        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
-            statusMessage = String(localized: "Apple 로그인 정보를 확인하지 못했어요.")
+    /// **세션이 없으면 설치 식별자로 받는다** — 첫 실행·데이터 삭제 뒤의 유일한 입구다. 겹쳐 부르면 하나만 돈다.
+    ///
+    /// 첫 화면(`SessionStartView`)이 나타날 때·'다시 시도' 를 누를 때, 그리고 앱 시작(`restoreSession`)이 부른다. 실패하면
+    /// `sessionStartFailure` 를 세운다 — 그 화면이 이유와 '다시 시도' 를 그린다(막다른 화면이 없다).
+    func ensureSession() async {
+        if let running = sessionStartTask {
+            await running.value
             return
         }
-        guard
-            let tokenData = credential.identityToken,
-            let idToken = String(data: tokenData, encoding: .utf8)
-        else {
-            statusMessage = String(localized: "Apple identity token을 받지 못했어요.")
+        guard session == nil, !UIPreviewSeed.isEnabled else { return }
+        let task = Task<Void, Never> { @MainActor in
+            await self.performEnsureSession()
+        }
+        sessionStartTask = task
+        isStartingSession = true
+        await task.value
+        sessionStartTask = nil
+        isStartingSession = false
+    }
+
+    /// ⚠ 실패 문장은 다시 시도하는 동안에도 남긴다 — 지우면 '다시 시도' 를 누르는 순간 화면이 스피너로 바뀌었다가 같은 실패로
+    /// 돌아와 깜박인다. 받으면 `adoptInstalledSession` 이 지운다.
+    private func performEnsureSession() async {
+        guard session == nil else { return }
+        guard let installID = InstallIdentity.ensure() else {
+            sessionStartFailure = Self.sessionStartFailedMessage
             return
         }
-
-        // 이름은 보내지 않는다(2026-10-29 닉네임 삭제 — 애플이 처음 한 번 주는 이름도 받지 않는다).
-        // 탈퇴 시 애플 연결 해제에 쓸 authorization code. 매 로그인마다 새로 오고
-        // 5분·1회용이라 그대로 흘려보낸다.
-        let authorizationCode = credential.authorizationCode
-            .flatMap { String(data: $0, encoding: .utf8) }
-        await loginWithApple(
-            idToken: idToken,
-            rawNonce: rawNonce,
-            authorizationCode: authorizationCode,
-            // Apple 의 stable user identifier. 백엔드 응답이 비어 있어도
-            // 이 값을 세션에 보존해 credentialState 조회에 사용한다.
-            appleUserIdHint: credential.user
-        )
-    }
-
-    func handleAppleAuthorizationFailure(_ error: Error) {
-        failStatus(userFacingErrorMessage(error, fallback: String(localized: "Apple 로그인에 실패했어요. 다시 시도해 주세요.")))
-    }
-
-    private func performLoginWithApple(
-        idToken: String,
-        rawNonce: String?,
-        authorizationCode: String? = nil,
-        appleUserIdHint: String? = nil
-    ) async {
-
+        let accountRequest = beginAccountRequest()
         do {
-            try await signIn(method: "apple") {
-                var nextSession = try await AlarmTalkAPI.shared.loginWithApple(
-                    idToken: idToken,
-                    nonce: rawNonce,
-                    authorizationCode: authorizationCode
-                )
-                // 백엔드가 `apple_user_id` 를 비워서 돌려주는 경우에도 클라이언트가
-                // 갖고 있던 credential.user 를 보존. 백엔드 변경 전/후 모두 호환.
-                if nextSession.user.appleUserId.nilIfBlank == nil,
-                   let hint = appleUserIdHint, !hint.isEmpty {
-                    nextSession.user.appleUserId = hint
-                }
-                return nextSession
-            }
-        } catch {
-            failStatus(userFacingErrorMessage(error, fallback: String(localized: "Apple 로그인에 실패했어요. 다시 시도해 주세요.")))
-        }
-    }
-
-    // MARK: - Phase 3-C3: 이메일/비밀번호 + 인증코드
-
-    /// 이메일 인증 코드를 발송한다. 보냈다는 안내는 `statusMessage`, 실패 문장은 `emailCodeError`
-    /// (인증 묶음의 인라인 자리)로 간다.
-    /// 인증 코드를 보낸다. **성공하면 true** — 호출부는 이 값으로 다음 단계를 연다. false 는 그
-    /// 단계를 **닫으라는** 뜻이 아니다(`LoginView.verifyEmailRow`).
-    ///
-    /// ⚠ **반환값을 없애고 `statusMessage` 를 비교하는 방식으로 되돌리지 말 것.**
-    /// 예전에는 호출부가 `auth.statusMessage == "인증 코드를 보냈어요…"` 로 성공을
-    /// 판정했다. 사용자에게 보여 주는 **문장**을 제어 신호로 쓴 것이라, 문구를 다듬거나
-    /// 번역하는 순간(en/ja 기기에서는 영어·일본어가 들어온다) 비교가 어긋나 코드 입력칸이
-    /// 영영 안 열린다. 형제 함수 `verifyEmailCode` 는 이미 Bool 을 돌려준다.
-    @discardableResult
-    func requestEmailVerification(email: String) async -> Bool {
-        guard !email.isEmpty else { return false }
-        return await withBusy(else: false) {
-            // 새 시도다 — 앞 코드에 대한 경고("…다시 받아 주세요")를 다시 받는 중에 남기지 않는다.
-            emailCodeError = nil
-
-            do {
-                _ = try await emailCodeAPI.requestEmailVerification(email: email)
-                // 안드로이드 `msg_verification_code_sent` 와 같은 말이다(2026-11-16 — 재설정 화면도 안드로이드와 맞췄다).
-                statusMessage = String(localized: "인증 코드를 보냈어요")
-                // 다시 받았으면 칸에 남은 앞 코드를 비운다(`emailCodeFieldClearTick` 주석).
-                // 서버가 보내지 않고 답한 성공(다시 받기 간격 · 하루 상한)도 응답이 같아 구분하지 못하고 같이
-                // 비운다. 그 뒤에 할 일은 둘이 다르다:
-                // - 간격이면 쥐고 있던 코드가 아직 살아 있다 — 서버는 간격 안의 코드를 **아직 쓸 수 있을
-                //   때만** 붙잡는다(`routes/auth.ts` 의 `shouldSkipEmailCodeSend`). 가장 새 메일의 숫자를 다시
-                //   치면 된다.
-                // - 하루 상한이면 아니다 — 새 코드가 오지 않으므로, 쥐고 있던 코드가 상한에 닿았거나
-                //   만료됐으면 최근 24시간에 보낸 수가 상한 아래로 내려갈 때까지 이 주소로는 가입을 마칠 수
-                //   없다(`docs/spec/session-and-auth.md` 「거절된 숫자를 칸에 남기지 않는다」).
-                emailCodeFieldClearTick &+= 1
-                return true
-            } catch {
-                reportFailure("Email verification request failed", error)
-                if showDuplicateEmailIfNeeded(error) { return false }
-                // 실패도 인라인 자리로 보낸다 — 다시 받기를 누르는 사람은 대개 방금 "…다시 받아 주세요"
-                // 를 읽은 사람이다. 그 답이 하단 상태 줄(키패드 뒤)로 가면 눌러도 아무 반응이 없는 것처럼
-                // 보인다(2026-10-11 리뷰). 안드로이드도 같은 실패를 인라인 `registerError` 에 둔다.
-                // 문장은 그대로다 — 코드 요청은 공용 표를 부르는 자리가 아니다(`docs/spec/error-codes.md` §4).
-                // 칸은 건드리지 않는다 — 쥐고 있는 코드가 아직 살아 있을 수 있다.
-                showEmailCodeError(
-                    userFacingErrorMessage(error, fallback: String(localized: "인증 코드를 보내지 못했어요")),
-                    refused: false
-                )
-                return false
-            }
-        }
-    }
-
-    /// 이메일 인증 코드를 검증한다. 성공하면 true, 실패하면 false.
-    /// UI 는 반환값으로 다음 단계(비밀번호 입력 활성화)를 결정.
-    ///
-    /// 실패 문장은 하단 `statusMessage` 가 아니라 **코드 줄 아래**(`emailCodeError`)로 간다.
-    @discardableResult
-    func verifyEmailCode(email: String, code: String) async -> Bool {
-        // 확인이 도는 동안의 두 번째 탭은 버린다 — 겹쳐 보낸 같은 숫자가 틀린 횟수를 태운다.
-        return await withBusy(else: false) {
-            emailCodeError = nil
-
-            do {
-                let response = try await emailCodeAPI.verifyEmailCode(email: email, code: code)
-                if response.verified == false {
-                    // 지금 서버는 거절을 4xx 로만 답한다(`routes/auth.ts` 의 `/email-code/verify`).
-                    // 이 갈래는 옛 응답 모양을 위한 것이고, 틀린 코드와 같은 자리·같은 신호로 다룬다.
-                    showEmailCodeError(String(localized: "인증 코드가 맞지 않아요."), refused: true)
-                    return false
-                }
-                statusMessage = String(localized: "이메일 인증이 완료됐어요")
-                return true
-            } catch {
-                reportFailure("Email verification confirm failed", error)
-                showEmailCodeError(
-                    // 코드가 없거나 표에 없는 실패(네트워크·5xx)는 중립 문장이다 — 맞는 코드를 든
-                    // 사람에게 틀렸다고 말하지 않는다.
-                    APIErrorMessages.message(for: error, fallback: APIErrorMessages.temporaryFailure),
-                    refused: Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode)
-                )
-                return false
-            }
-        }
-    }
-
-    /// 코드 요청·인증 확인·가입의 실패 문장을 이메일 인증 묶음의 인라인 자리에 세운다(`emailCodeError`).
-    /// 서버가 코드를 거절한 것이면 코드 칸도 비우게 한다(`emailCodeFieldClearTick`).
-    ///
-    /// 하단 안내는 지운다 — 남겨 두면 "인증 코드를 보냈어요" 와 실패 문장이 한 화면의 두 자리에
-    /// 함께 떠 있다.
-    private func showEmailCodeError(_ message: String, refused: Bool) {
-        statusMessage = nil
-        emailCodeError = message
-        if refused { emailCodeFieldClearTick &+= 1 }
-    }
-
-    /// 이메일/비밀번호 로그인.
-    private func performLoginWithEmail(email: String, password: String) async {
-
-        clearLoginError()
-        authNotice = nil
-        do {
-            try await signIn(method: "email") {
-                try await AlarmTalkAPI.shared.loginWithEmail(email: email, password: password)
-            }
-        } catch {
-            // ⚠ **하단 `failStatus` 로 보내지 말 것** — 그 자리는 눈에 안 걸린다.
-            // 판정과 문구는 `loginErrorMessage(for:)` 에 있다.
-            loginError = Self.loginErrorMessage(for: error)
-            // ⚠ **코드도 함께 올린다.** 화면은 이메일 형식 갈래를 이 값으로 가른다 —
-            // 번역되는 문구로 가르면 문구 한 글자에 조용히 어긋난다.
-            loginErrorCode = (error as? APIError)?.serverErrorCode
-        }
-    }
-
-    /// 이메일/비밀번호 회원가입. 인증코드 검증 직후 호출.
-    private func performRegisterWithEmail(
-        email: String,
-        password: String,
-        verificationCode: String
-    ) async {
-
-        emailCodeError = nil
-        do {
-            // 보낸 순번을 응답까지 들고 간다(`recordAccountAnswer`).
-            let accountRequest = beginAccountRequest()
-            let nextSession = try await emailCodeAPI.register(
-                email: email,
-                password: password,
-                verificationCode: verificationCode
+            let response = try await serializedInstallRequest { api in try await api.installSession(installID: installID) }
+            // 기다리는 사이 다른 경로가 세션을 세웠으면(같은 요청의 다른 입구) 그 세션을 둔다.
+            guard session == nil else { return }
+            await adoptInstalledSession(
+                response.session,
+                created: response.created == true,
+                accountRequest: accountRequest,
+                method: "install",
+                previousUserID: nil
             )
-            // 가입 응답이 곧 서버 값이다 — 가입 경로는 `/auth/me` 를 따로 부르지 않는다.
-            await adoptSignedInSession(nextSession, accountRequest: accountRequest, method: "email_register")
-            statusMessage = String(localized: "환영해요! 계정이 만들어졌어요.")
-            // 신규 가입자는 필수 약관 동의가 필요 — 동의 화면으로 게이팅.
             await checkConsentStatus()
         } catch {
-            reportFailure("Email registration failed", error)
-            if showDuplicateEmailIfNeeded(error) { return }
-            // ⚠ **가입은 같은 코드를 한 번 더 판정한다** — 인증을 통과하고도 가입 버튼을 누를 때
-            // 코드를 받은 지 10분이 지났으면 여기서 만료로 거절된다. 그때는 문장만 바꾸고 끝내지
-            // 않는다: 신호를 올리면 화면이 '인증 완료' 를 내려 코드 줄과 다시 받기를 되돌린다
-            // (`LoginView`). '인증 완료' 를 그대로 두면 꺼진 다시 받기 옆에서 "다시 받아 주세요" 라고
-            // 말하게 된다. 코드와 무관한 실패(네트워크·`RATE_LIMITED`)는 인증 상태를 건드리지 않는다 —
-            // 같은 코드로 다시 누르면 된다.
-            showEmailCodeError(
-                APIErrorMessages.message(for: error, fallback: String(localized: "회원가입에 실패했어요")),
-                refused: Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode)
-            )
+            guard session == nil else { return }
+            reportFailure("Install session failed", error)
+            sessionStartFailure = APIErrorMessages.message(for: error, fallback: Self.sessionStartFailedMessage)
         }
     }
 
-    // MARK: - 비밀번호 재설정
+    /// 세션을 받지 못했을 때의 기본 문장 — 안드로이드 `install_session_failed` 와 같다.
+    static var sessionStartFailedMessage: String {
+        String(localized: "시작하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.")
+    }
 
-    /// 비밀번호 재설정 코드를 발송한다. 백엔드는 계정 존재 여부를 노출하지 않으므로(비번
-    /// 계정에만 발송) 응답은 항상 성공이다. 성공 시 `passwordResetCodeSentTo` 를 채워 UI 가
-    /// 다음 단계(코드 + 새 비밀번호)를 노출한다. Android `MainViewModel.requestPasswordReset`.
-    func requestPasswordReset(email: String) async {
-        let normalized = AuthEmailFormat.normalize(email)
-        guard !normalized.isEmpty else { return }
-        await withBusy {
-            do {
-                _ = try await emailCodeAPI.requestPasswordReset(email: normalized)
-                passwordResetCodeSentTo = normalized
-                // 새 코드를 받았으면 앞의 확인은 끝났다 — 서버는 가장 새 코드만 본다.
-                passwordResetVerifiedEmail = nil
-                // 안드로이드 `msg_password_reset_code_sent` 와 같은 말이다(2026-11-16 오너 "안드로이드랑 통일").
-                statusMessage = String(localized: "인증 코드를 보냈어요. 메일을 확인해 주세요.")
-                // 다시 받았으면 칸에 남은 앞 코드를 비운다 — 가입 화면과 같은 규칙이다
-                // (`emailCodeFieldClearTick` 주석).
-                emailCodeFieldClearTick &+= 1
-            } catch {
-                reportFailure("Password reset request failed", error)
-                failStatus(userFacingErrorMessage(error, fallback: String(localized: "인증 코드를 보내지 못했어요")))
+    /// **업데이트 전의 로그인 세션을 익명 계정으로 바꾼다**(`POST /auth/install/adopt`). 계정 id·목소리·동의·한도는 그대로이고
+    /// 서버가 로그인 정보와 애플·카카오 연결을 지운다. 성공하면 받은 토큰으로 세션을 갈아 끼운다(기기의 이메일도 함께 빠진다 —
+    /// `AuthUser` 에 그 칸이 없다).
+    ///
+    /// - 409 `INSTALL_ALREADY_LINKED`·400 `INSTALL_ID_INVALID` → `/auth/install` 로 다시 받는다(400 이면 식별자를 새로 만든다).
+    /// - 401(옛 토큰이 이미 죽었다) → 통신 계층이 알린 401 과 같은 되찾기(`recoverSession`)로 간다.
+    /// - 네트워크·5xx → 옛 세션 그대로 쓴다(토큰은 아직 살아 있다). 다음 실행이 다시 바꾼다.
+    private func adoptLegacySession() async {
+        guard let legacy = session, let installID = InstallIdentity.ensure() else { return }
+        let accountRequest = beginAccountRequest()
+        do {
+            let adopted = try await serializedInstallRequest { api in
+                try await api.adoptInstall(installID: installID, token: legacy.token)
             }
+            guard session?.token == legacy.token else { return }
+            await adoptInstalledSession(
+                adopted,
+                created: false,
+                accountRequest: accountRequest,
+                method: "install_adopt",
+                previousUserID: legacy.user.id
+            )
+        } catch let apiError as APIError {
+            guard session?.token == legacy.token else { return }
+            switch apiError {
+            case .server(let status, _, let code)
+                where (status == 409 && code == "INSTALL_ALREADY_LINKED") || (status == 400 && code == "INSTALL_ID_INVALID"):
+                await recoverSession(from: legacy.token, resetInstallID: code == "INSTALL_ID_INVALID")
+            case .server(let status, _, _) where status == 401:
+                await recoverSession(from: legacy.token)
+            default:
+                reportFailure("Install adopt failed", apiError)
+            }
+        } catch {
+            reportFailure("Install adopt failed", error)
         }
+    }
+
+    /// **세션을 잃었을 때 같은 설치 식별자로 조용히 다시 받는다**(401·`TOKEN_REVOKED`·`AUTH_USER_NOT_FOUND`). 화면은 그대로다.
+    /// 계정이 파기됐으면 서버가 새 익명 계정을 주고 — 이 기기의 알람을 그 계정으로 옮긴 뒤 약관 동의부터 다시 받는다.
+    ///
+    /// ⚠ **그 토큰이 지금 세션의 것일 때만** 돈다 — 늦게 온 옛 토큰의 401 이 방금 받은 세션을 갈아 끼우지 않게(코덱스 #734 4차).
+    /// 연발 401 은 토큰별로 하나로 모은다. 실패(오프라인·5xx)하면 죽은 세션을 그대로 둔다 — 다음 401·전경 복귀가 다시 시도한다.
+    /// 세션을 비우면 첫 화면으로 튕기는데, 사용자가 할 수 있는 일이 없다.
+    ///
+    /// - Parameter resetInstallID: 서버가 식별자 형식을 거절했을 때(`INSTALL_ID_INVALID`)만 — 새 식별자로 받는다.
+    func recoverSession(from failedToken: String, resetInstallID: Bool = false) async {
+        guard let current = session, current.token == failedToken else { return }
+        if UIPreviewSeed.isEnabled { return }
+        if let running = sessionRecovery, running.token == failedToken {
+            await running.task.value
+            return
+        }
+        let task = Task<Void, Never> { @MainActor in
+            await self.performRecoverSession(from: failedToken, resetInstallID: resetInstallID)
+        }
+        sessionRecovery = (failedToken, task)
+        await task.value
+        if sessionRecovery?.token == failedToken { sessionRecovery = nil }
+    }
+
+    private func performRecoverSession(from failedToken: String, resetInstallID: Bool) async {
+        guard let previous = session, previous.token == failedToken else { return }
+        if resetInstallID { InstallIdentity.reset() }
+        guard let installID = InstallIdentity.ensure() else { return }
+        let accountRequest = beginAccountRequest()
+        do {
+            let response = try await serializedInstallRequest { api in try await api.installSession(installID: installID) }
+            guard session?.token == failedToken else { return }
+            await adoptInstalledSession(
+                response.session,
+                created: response.created == true,
+                accountRequest: accountRequest,
+                method: "install",
+                previousUserID: previous.user.id
+            )
+            await checkConsentStatus()
+        } catch {
+            reportFailure("Install session recovery failed", error)
+        }
+    }
+
+    /// **구매 복원이 결제한 계정을 데려왔다**(`account_moved`) — 서버가 이 설치를 그 계정으로 옮기고 준 세션으로 갈아 끼운 뒤
+    /// 화면을 다시 불러온다(계정 id 가 바뀌어 계정별 `.task` 가 다시 돈다). `SubscriptionManager.onAccountMoved` 가 부른다.
+    ///
+    /// - Parameter sentWith: 그 결제 확정을 보낸 토큰 — 그 사이 세션이 바뀌었으면 아무것도 하지 않는다.
+    func adoptMovedAccount(_ moved: AuthSession, sentWith token: String) async {
+        guard let previous = session, previous.token == token, moved.token != token else { return }
+        let accountRequest = beginAccountRequest()
+        await adoptInstalledSession(
+            moved,
+            created: false,
+            accountRequest: accountRequest,
+            method: "account_move",
+            previousUserID: previous.user.id
+        )
+        await refreshUser()
+        await checkConsentStatus()
+    }
+
+    /// 설치 요청(`/auth/install`·adopt)을 서버 쪽 뒷정리와 한 줄로 보낸다 — 끝내지 못한 옛 로그아웃의 `/auth/logout` 이 그 사이
+    /// `token_epoch` 를 올려 방금 받은 토큰을 죽이지 않게(`authServerMutation` 주석).
+    private func serializedInstallRequest<T>(
+        _ body: @escaping @MainActor (AuthAPIProviding) async throws -> T
+    ) async throws -> T {
+        var outcome: Result<T, Error> = .failure(CancellationError())
+        let api = self.api
+        await serializeAuthServerMutation {
+            do { outcome = .success(try await body(api)) } catch { outcome = .failure(error) }
+        }
+        return try outcome.get()
     }
 
     /// 동의 기록은 잠깐 끊긴 네트워크·서버 오류에 **두 번 더** 보낸다(2026-11-16 오너 "되도록 해줘야지"). 버튼은 그동안
@@ -1066,73 +713,6 @@ final class AuthViewModel: ObservableObject {
         return error is URLError
     }
 
-    /// 비밀번호 재설정 코드 확인(2026-11-16 오너 — 가입처럼 코드를 먼저 확인한 뒤 새 비밀번호로 넘어간다).
-    /// 코드를 쓰지 않는다 — 확정(`confirmPasswordReset`)이 같은 코드를 한 번 더 판정한다. 실패 문장과 칸 비우기는
-    /// 확정과 같은 규칙이다(위쪽 토스트, 거절이면 칸을 비운다). Android `MainViewModel.verifyPasswordResetCode`.
-    @discardableResult
-    func verifyPasswordResetCode(email: String, code: String) async -> Bool {
-        let normalized = AuthEmailFormat.normalize(email)
-        let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        // 확인이 도는 동안의 두 번째 탭은 버린다 — 겹쳐 보낸 같은 숫자가 틀린 횟수를 태운다.
-        guard !normalized.isEmpty, trimmedCode.count == 6 else { return false }
-        return await withBusy(else: false) {
-            do {
-                _ = try await emailCodeAPI.verifyPasswordResetCode(email: normalized, code: trimmedCode)
-                passwordResetVerifiedEmail = normalized
-                statusMessage = String(localized: "이메일 인증이 완료됐어요")
-                return true
-            } catch {
-                reportFailure("Password reset code verify failed", error)
-                // 코드가 없거나 표에 없는 실패(네트워크·5xx)는 중립 문장이다 — 맞는 코드를 든 사람에게 틀렸다고 말하지 않는다.
-                failStatus(APIErrorMessages.message(for: error, fallback: APIErrorMessages.temporaryFailure))
-                if Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode) {
-                    emailCodeFieldClearTick &+= 1
-                }
-                return false
-            }
-        }
-    }
-
-    /// 비밀번호 재설정 확정. 6자리 코드 검증 후 새 비밀번호로 교체한다. 성공하면 true 를
-    /// 돌려주고 `passwordResetCodeSentTo` 를 비워 UI 가 로그인 화면으로 돌아가게 한다.
-    /// 비밀번호 정책은 서버(8~128자 + 영문 + 숫자)와 동일하게 호출 측에서 1차 검증한다.
-    /// Android `MainViewModel.confirmPasswordReset`.
-    @discardableResult
-    func confirmPasswordReset(email: String, code: String, newPassword: String) async -> Bool {
-        let normalized = AuthEmailFormat.normalize(email)
-        let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isBusy else { return false }
-        guard !normalized.isEmpty, trimmedCode.count == 6, !newPassword.isEmpty else {
-            statusMessage = String(localized: "모든 항목을 입력해 주세요.")
-            return false
-        }
-        isBusy = true
-        defer { isBusy = false }
-
-        do {
-            _ = try await emailCodeAPI.confirmPasswordReset(
-                email: normalized,
-                code: trimmedCode,
-                password: newPassword
-            )
-            passwordResetCodeSentTo = nil
-            passwordResetVerifiedEmail = nil
-            statusMessage = String(localized: "비밀번호를 변경했어요. 새 비밀번호로 로그인해 주세요.")
-            return true
-        } catch {
-            reportFailure("Password reset confirm failed", error)
-            // 재설정 확정도 같은 판정으로 코드를 본다 — 문장은 표에서 고르고, 코드가 거절됐으면
-            // 칸을 비운다. 다시 받는 길은 그 화면의 요청 버튼이다(`PasswordResetView.sendCodeButton`).
-            failStatus(APIErrorMessages.message(for: error, fallback: String(localized: "비밀번호 재설정에 실패했어요.")))
-            if Self.isEmailCodeRefusal((error as? APIError)?.serverErrorCode) {
-                emailCodeFieldClearTick &+= 1
-                // 확인을 마친 뒤 10분이 지나 만료로 거절되면 '인증됨' 도 내려야 코드 줄과 `다시 받기` 가 돌아온다.
-                passwordResetVerifiedEmail = nil
-            }
-            return false
-        }
-    }
-
     /// 세션을 메모리에 반영하고 Keychain 에도 남긴다.
     ///
     /// ⚠ **Keychain 쓰기 실패로 세션 반영을 통째로 버리지 말 것.** 예전에는
@@ -1149,43 +729,58 @@ final class AuthViewModel: ObservableObject {
         category: "AuthSessionPersistence"
     )
 
-    /// 로그인·가입 응답으로 받은 세션을 확정한다 — 애플·이메일 로그인과 가입이 같은 순서를 쓴다.
+    /// 설치 식별자로 받은 세션을 확정한다 — 새 익명 계정·옛 로그인 계정 바꾸기·세션 되찾기·구매 복원의 계정 이동이 같은 순서를 쓴다.
     ///
-    /// ⚠ **세션을 공개하기 전에 그 계정의 옛 행을 확정한다**(Codex #699 P2).
-    /// `persistSession` 이 먼저 돌면 다른 화면 태스크(무료 플랜 목소리 잠금 등)가
-    /// 곧바로 깨어나, A 의 **소유자 미기록** 행을 B 것으로 보고 강등·재예약한다.
-    /// ⚠ **내리기 전에 그 계정의 옛 행을 확정한다**(Codex #699 P1). 콜드 스타트에서
-    /// A 가 자동 401 로 끊긴 뒤 저장소가 로드되기 전에 B 가 로그인하면, 이 표시가
-    /// **A 의 소유자 미기록 행이 A 것이라는 유일한 증거**다. 그냥 지우면 로드 완료
-    /// 후의 재시도(`AlarmTalkApp`)가 "세션이 있으니 건너뛴다" 로 빠져, A 의 행이
-    /// B 것으로 노출되고 **B 가 나중에 로그아웃할 때 영구히 꺼진다.**
-    /// ⚠ **새기지 못했으면 표시를 남긴다**(Codex #699 P1). 저장소 로드가 상한(3초)을
-    /// 넘기면 위 호출은 아무것도 못 새기고 돌아오는데, 그때 표시까지 지우면 로드 완료
-    /// 후의 재시도는 "세션이 있으니 건너뛴다" 로 빠진다 — A 의 옛 행이 임자 없이 남아
-    /// B 것으로 노출되고, **B 가 나중에 로그아웃할 때 영구히 꺼진다.**
-    /// ⚠ **다시 로그인했으면 그 계정의 미완 로그아웃은 무효다**(Codex #699 P1).
-    /// 남겨 두면 진행 중이던 뒷정리가 `/auth/logout` 으로 `token_epoch` 를 올려
-    /// **방금 발급받은 세션까지 죽인다**(그 엔드포인트는 계정 전체에 걸린다).
-    /// - Parameter method: 로그인 수단 코드(`apple`·`email`·`email_register`) — `auth_result` 기록용.
-    private func adoptSignedInSession(_ nextSession: AuthSession, accountRequest: AccountRequest, method: String) async {
+    /// ⚠ **계정이 바뀌었으면 세션을 공개하기 전에 이 기기의 알람을 새 계정으로 옮긴다.** 로그인이 없으니 알람의 주인은 이 기기를
+    /// 쓰는 사람 하나다 — 옮기지 않으면 소유자 필터가 알람을 감추고, 계정이 바뀐 직후의 정리(`cancelScheduledAlarmsNotOwnedBy`)가
+    /// 예약을 내린다. 안드로이드 `AlarmRepository.transferAlarmOwnership` 의 짝이다.
+    /// ⚠ **세션을 공개하기 전에 자동 만료 계정의 옛 행을 확정한다**(Codex #699 — 업데이트 전 버전이 남긴 `SessionExpiryStore`).
+    /// ⚠ **그 계정의 미완 로그아웃은 무효다**(Codex #699 P1). 남겨 두면 뒷정리가 `/auth/logout` 으로 `token_epoch` 를 올려
+    /// 방금 받은 세션까지 죽인다.
+    /// - Parameter created: 이번에 익명 계정을 새로 만들었는가 — 동의 조회가 실패해도 가입 필수 동의를 받는다(받은 적이 없다).
+    /// - Parameter method: `auth_result` 기록용 코드(`install`·`install_adopt`·`account_move`).
+    /// - Parameter previousUserID: 바로 전 세션의 계정. 다르면 계정이 바뀐 것이다.
+    private func adoptInstalledSession(
+        _ nextSession: AuthSession,
+        created: Bool,
+        accountRequest: AccountRequest,
+        method: String,
+        previousUserID: String?
+    ) async {
         PendingSignOutStore.clear(nextSession.user.id)
         if await claimAlarmsForExpiredOwnerBeforeSignIn() {
-            // 로그인 확정 — 자동 만료 표시를 내린다(`SessionExpiryStore` 주석).
             SessionExpiryStore.clear()
         }
-        // 새 로그인 세션이다 — 앞 세션에 보낸 요청의 응답은 이 세션에 적지 않는다(`sessionRevision`).
+        if let previousUserID = previousUserID?.nilIfBlank, previousUserID != nextSession.user.id {
+            await onAccountReplacedTransferAlarms(previousUserID, nextSession.user.id)
+            // 앞 계정의 화면 상태(동의·마케팅·떠 있는 요청)를 새 계정에 남기지 않는다 — 세션은 지우지 않고 곧바로 갈아 끼운다.
+            resetUserScopedState(message: nil)
+        }
+        InstallIdentity.markLinked(userID: nextSession.user.id)
+        sessionStartFailure = nil
+        // 새 세션이다 — 앞 세션에 보낸 요청의 응답은 이 세션에 적지 않는다(`sessionRevision`).
         sessionRevision &+= 1
-        // 확정이 끝난 뒤에 세션을 공개한다.
         persistSession(nextSession)
         recordAccountAnswer(accountRequest)
-        // 로그인 결과(`docs/spec/usage-events.md` §7.1). ⚠ 계정이 생긴 **뒤**에만 적는다 — 실패·취소는 계정이 없어
-        // 남기지 않고, 가입 전 기록을 모아 두었다 붙여 보내지도 않는다(§7.4). 신규 가입자는 동의 전이라 서버가 버린다.
+        if created {
+            // 새 계정은 동의한 적이 없다 — 동의 조회가 실패해도 가입 필수 동의로 화면을 연다(`checkConsentStatus` 의 실패 갈래).
+            consentGatePendingUserID = nextSession.user.id
+        }
+        // 세션 결과(`docs/spec/usage-events.md` §7.1). 신규 계정은 동의 전이라 서버가 버린다.
         UsageEventQueue.shared.record(
             .authResult,
             props: UsageEventProps(outcome: .success, method: method),
             userID: nextSession.user.id
         )
     }
+
+    /// 설치가 다른 계정의 세션을 받았을 때 이 기기의 알람을 그 계정으로 옮기는 훅(앞 계정, 새 계정). launch 에서 꽂는다
+    /// (`PushAppDelegate`) — 저장소 로드를 기다리고, 못 기다렸으면 표시(`AlarmOwnerTransferStore`)를 남겨 로드 뒤에 옮긴다.
+    var onAccountReplacedTransferAlarms: @MainActor (String, String) async -> Void = { _, _ in }
+
+    /// 데이터 삭제·탈퇴 유예 계정 떠나기 뒤 이 기기의 알람을 **모두 지우는** 훅 — 예약은 그 전에 끊는다
+    /// (`onLeaveAccountStopAlarms`). launch 에서 꽂는다. 안드로이드 `AlarmRepository.deleteAllAlarmsOnAccountReset` 의 짝.
+    var onAccountResetDeleteAlarms: @MainActor () async -> Void = {}
 
     private func persistSession(_ nextSession: AuthSession) {
         let previous = session
@@ -1343,13 +938,7 @@ final class AuthViewModel: ObservableObject {
         let recoveryRevision = accountRecoveryRevision
         do {
             let (rolledToken, user) = try await api.me(token: token)
-            // Apple 로그인 사용자라면 기존에 보관 중이던 appleUserId 가 유실되지 않도록
-            // merge 한다. (백엔드가 `apple_user_id` 를 빈 채로 반환하는 경우 대비.)
             var merged = user
-            if merged.appleUserId.nilIfBlank == nil,
-               let prev = session?.user.appleUserId, !prev.isEmpty {
-                merged.appleUserId = prev
-            }
             // **rolling refresh** — 서버가 준 새 토큰으로 갈아 끼운다. 이걸 빠뜨리면 최초
             // 발급 토큰이 90일 뒤 죽고, 조용히 로그아웃된 상태로 소유자 게이트에 걸려
             // 알람이 사라진다. 서버가 재발급에 실패하면 token 키가 빠져 오므로 그때는 유지.
@@ -1434,14 +1023,12 @@ final class AuthViewModel: ObservableObject {
                     await leaveAccountForPendingDeletion(token: token)
                     return nil
                 } else if status == 401 || (status == 404 && errorCode == "AUTH_USER_NOT_FOUND") {
-                    // ⚠ **그 사이 세션이 바뀌었으면 로그아웃하지 않는다**(코덱스 #730 4차).
-                    //   401 은 **이 요청에 쓴 옛 토큰**이 죽었다는 뜻이다 — 그 사이 새로
-                    //   로그인했다면 방금 만든 멀쩡한 세션을 끊게 된다.
+                    // 세션을 잃었다 — 같은 설치 식별자로 조용히 다시 받는다(`recoverSession`). 계정이 파기됐으면 새 익명
+                    // 계정이 온다. ⚠ **그 사이 세션이 바뀌었으면 아무것도 하지 않는다**(코덱스 #730 4차) — 401 은 이 요청에
+                    // 쓴 옛 토큰이 죽었다는 뜻이다. 화면 확인 모드는 서버 없이 돌아 첫 /auth/me 가 401 이다 — 그대로 둔다.
                     guard session?.token == token else { return nil }
-                    // 화면 확인 모드는 서버 없이 도는 모드라 첫 /auth/me 가 401 이다.
-                    // 여기서 로그아웃하면 랜딩으로 튕겨 아무 화면도 못 본다.
                     if !UIPreviewSeed.isEnabled {
-                        signOut(message: String(localized: "로그인이 만료됐어요. 다시 로그인해 주세요."))
+                        await recoverSession(from: token)
                     }
                 }
                 // 그 밖의 403(권한 박탈)·5xx·4xx 는 세션을 유지한다.
@@ -1476,24 +1063,23 @@ final class AuthViewModel: ObservableObject {
         return reconciled
     }
 
-    /// 어떤 API 요청이든 401 을 받으면 호출 — 세션 만료로 보고 강제 로그아웃.
-    /// `AlarmTalkAPI` 의 401 알림 핸들러가 호출한다. 이미 로그아웃된 상태면 no-op 으로
-    /// 두어 연발 401 이 단 한 번의 signOut 으로 수렴하게 한다.
-    /// Android `MainViewModel.handleUnauthorized()` 의 `if (authSession == null) return` 과 동등.
+    /// 어떤 API 요청이든 401 을 받으면 호출 — 같은 설치 식별자로 조용히 세션을 다시 받는다(`recoverSession`).
+    /// `AlarmTalkAPI` 의 401 알림 핸들러가 호출한다. 연발 401 은 토큰별 되찾기 하나로 모인다.
+    /// 안드로이드 `MainViewModel.handleUnauthorized` 와 같은 자리다.
     private func handleUnauthorized(failedToken: String?) {
         guard let current = session, let failedToken, failedToken == current.token else { return }
         if let stored = KeychainStore.readSession(), stored.token != failedToken {
             absorbStoredSession(from: failedToken)
-            return
+            // 저장된 세션으로 갈아 끼웠으면 끝이다. 못 갈아 끼웠으면(다른 계정의 저장본 등) 아래 되찾기로 간다.
+            if session?.token != failedToken { return }
         }
         // ⚠ **그 401 이 지금 세션의 것일 때만 끊는다**(코덱스 #734 4차). A 의 요청이 날아가는
         //   사이 로그아웃하고 B 로 로그인하면, 뒤늦게 도착한 A 의 401 이 여기까지 와서
         //   **방금 만든 B 의 세션을 끊는다.** 호출부에서 막아도 이 중앙 처리기가 남는다.
         //   토큰이 없는 로그인 요청의 401 은 현재 세션의 만료 근거가 아니다.
-        // UI 미리보기 모드에서는 401 로 로그아웃하지 않는다 — 서버 없이 화면만 보는 모드라
-        // 첫 요청이 실패하는 순간 로그인 화면으로 튕겨 아무것도 못 본다.
+        // UI 미리보기 모드는 서버 없이 화면만 보는 모드라 401 을 무시한다.
         if UIPreviewSeed.isEnabled { return }
-        signOut(message: String(localized: "로그인이 만료됐어요. 다시 로그인해 주세요."))
+        Task { @MainActor in await self.recoverSession(from: failedToken) }
     }
 
     /// 데이터 라우트가 403 CONSENT_REQUIRED 를 받았을 때. 세션은 유지한다(로그아웃하지 않음).
@@ -1538,47 +1124,12 @@ final class AuthViewModel: ObservableObject {
         }
     }
 
-    /// Apple 자격 증명이 외부에서 revoke 되었을 때 — 강제 로그아웃.
-    /// `credentialRevokedNotification` 핸들러가 호출한다.
-    private func handleAppleCredentialRevoked() {
-        // Apple 로그인 사용자가 아니라면 무시. (이메일/Google 사용자는 영향 없음.)
-        guard session?.user.appleUserId.nilIfBlank != nil else { return }
-        signOut(message: String(localized: "Apple ID 로그인이 해제되었어요."))
-    }
-
-    /// 앱 foreground 진입 시 호출 — Apple credentialState 점검. Apple 로그인 사용자만.
-    /// 이메일/Google 사용자는 즉시 return (no-op).
-    func verifyAppleCredentialStateIfNeeded() async {
-        guard let appleUserId = session?.user.appleUserId.nilIfBlank else { return }
-        guard !isVerifyingAppleCredential else { return }
-        isVerifyingAppleCredential = true
-        defer { isVerifyingAppleCredential = false }
-
-        do {
-            let state = try await appleCredentialProvider.credentialState(forUserID: appleUserId)
-            switch state {
-            case .authorized:
-                // OK — 정상 세션
-                return
-            case .revoked, .notFound:
-                signOut(message: String(localized: "Apple ID 로그인이 더 이상 유효하지 않아요. 다시 로그인해 주세요."))
-            case .transferred:
-                // iCloud 가족 공유로 디바이스가 다른 사용자에게 이전 — 세션 유지
-                return
-            @unknown default:
-                return
-            }
-        } catch {
-            // credentialState 조회 실패(드물게 시스템 오류) — 세션 보존
-        }
-    }
-
     /// 계정 설정(지역·사주)을 올린다. 닉네임은 2026-10-29 에 없앴다 — 이 요청은 이름을 싣지 않는다.
     func updateProfile(
         dynamicPromptSettings: DynamicPromptSettings? = nil
     ) async {
         guard let token else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return
         }
         guard !isBusy else {
@@ -1656,12 +1207,12 @@ final class AuthViewModel: ObservableObject {
         await updateProfile(dynamicPromptSettings: settings)
     }
 
-    /// 30일 유예 탈퇴 신청 — 유예 상태로 전환하고
-    /// 로그아웃 처리한다. 유예 기간 내 다시 로그인하면 서버가 철회한다.
-    /// Android `MainViewModel.requestAccountDeletion()`.
+    /// **데이터 삭제 신청**(서버의 30일 유예 탈퇴) — 성공하면 이 기기의 알람·데이터·세션·설치 식별자를 지우고 처음 실행처럼
+    /// 다시 시작한다(`docs/spec/session-and-auth.md` 「세션을 잃었을 때 · 데이터 삭제」). 로그인이 없으니 철회할 길이 없다 —
+    /// 서버가 그 계정의 설치 행을 지워 남은 식별자로 되살아나지도 않는다. 안드로이드 `MainViewModel.requestAccountDeletion` 과 같은 자리다.
     func requestAccountDeletion() async {
         guard let token else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            failAction(.accountDeletion, APIErrorMessages.temporaryFailure)
             return
         }
         // ⚠ **말없이 돌아가지 않는다**(2026-10-29 두 앱 비교). 확인 알럿은 누르는 순간 이미 닫혔다 — 여기서 그냥 돌아가면
@@ -1676,9 +1227,6 @@ final class AuthViewModel: ObservableObject {
 
         // 복구 표시를 남긴다 — 아래 알람 끄기는 저장소가 로드 전이면 조용히 물러서는데, 그때 되짚을 근거가 있어야
         // 탈퇴한 계정의 알람이 예약된 채 남지 않는다(다음 실행이 마저 한다 — `PendingSignOutStore`).
-        // ⚠ 유예 탈퇴는 30일 안에 **복구할 수 있다** — 그때 다시 로그인하면 푸시가 다시
-        // 등록되고(`registerToken`) 알람도 사용자가 켠다. 지금 떼는 것이 맞다:
-        // 그 30일 동안 이 기기는 그 계정을 쓰지 않는데 알림만 받고 있을 이유가 없다.
         // ⚠ **푸시 등록은 서버가 지운다**(2026-10-15). 탈퇴 신청이 같은 트랜잭션에서 `token_epoch` 를 올리고 그 계정의
         // `push_tokens` 를 지운다(user.ts) — 그 뒤 이 토큰으로 `/push/unregister` 를 보내면 401 이라, 실패로 남아
         // 다음 실행마다 다시 시도했다(코덱스 #904). 기기 쪽 등록 기록만 비운다.
@@ -1686,11 +1234,12 @@ final class AuthViewModel: ObservableObject {
             _ = try await api.requestAccountDeletion(token: token)
             // ⚠ **정리는 '이미 유예' 403 의 떠나기와 같은 작업 하나로 한다**(코덱스 #904). 신청이 성공하는 사이 다른
             //   요청(또는 서버가 보낸 탈퇴 신청 푸시가 부른 조회)이 403 을 받으면 그 떠나기가 함께 돈다 — 따로 정리하면
-            //   먼저 끝난 쪽이 로그아웃하고 화면 잠금을 풀어, 다시 로그인한 새 세션의 알람에 다른 쪽이 닿는다.
+            //   먼저 끝난 쪽이 세션을 비우고 화면 잠금을 풀어, 새로 받은 세션의 알람에 다른 쪽이 닿는다.
             //   표시(`PendingSignOutStore`)는 그 작업이 요청 성공 뒤에 남긴다. 서버가 세션을 이미 끊었으니 폐기하지 않는다.
             await leaveAccountForPendingDeletion(
                 token: token,
-                message: String(localized: "회원 탈퇴가 접수됐어요. 30일 안에 다시 로그인하면 취소할 수 있어요.")
+                message: String(localized: "데이터를 삭제했어요. 처음부터 새로 시작해요."),
+                confirmedDeletion: true
             )
         } catch {
             // ⚠ **이미 탈퇴 유예면 실패가 아니다**(코덱스 #904) — 다른 기기가 먼저 신청했다. 통신 계층이 같은 403 을
@@ -1699,19 +1248,30 @@ final class AuthViewModel: ObservableObject {
                 await leaveAccountForPendingDeletion(token: token)
                 return
             }
-            failAction(.accountDeletion, userFacingErrorMessage(error, fallback: String(localized: "회원 탈퇴 신청에 실패했어요")))
+            failAction(.accountDeletion, userFacingErrorMessage(error, fallback: String(localized: "데이터 삭제에 실패했어요")))
         }
     }
 
-    /// **다른 기기에서 탈퇴를 신청한 계정을 이 기기에서 떠난다** — 알람까지 끄는 명시적 로그아웃(`requestAccountDeletion`
-    /// 의 성공 갈래와 같은 로컬 정리). 서버 쪽 정리는 없다: 신청이 이미 모든 세션을 끊고 푸시 등록을 지웠다(user.ts).
-    /// Android `leaveAccountForPendingDeletion`.
+    /// **탈퇴(데이터 삭제)를 신청한 계정을 이 기기에서 떠난다** — 데이터 삭제 신청의 성공 갈래와 403 `ACCOUNT_PENDING_DELETION`
+    /// 이 같은 길을 쓴다(`docs/spec/session-and-auth.md` 「세션을 잃었을 때 · 데이터 삭제」). 서버는 탈퇴 신청 때 그 계정의 설치
+    /// 행을 떼므로, **같은 설치 식별자**로 `POST /auth/install` 을 부르면 답이 갈래를 정한다:
     ///
-    /// ⚠ **자동 만료(`signOut` 기본값)로 끊지 말 것**(코덱스 #904) — 자동 만료는 같은 사람이 다시 로그인할 것으로 보고
-    /// 알람 예약을 남겨, 로그인 화면 뒤로 숨은 알람이 계속 운다.
+    /// - `created: true` → 진짜 탈퇴였다. 알람을 모두 끄고 지우고 계정 설정을 지운 뒤, 이 새 계정으로 처음 실행처럼 시작한다
+    ///   (약관 동의부터).
+    /// - `created: false` → 다른 기기의 구매 복원이 이 설치를 결제한 계정으로 옮겼는데 그 응답을 놓쳤다. 세션만 갈아 끼우고
+    ///   그대로 이어 간다(알람은 새 주인으로 옮긴다).
+    /// - 받지 못했다(오프라인·5xx) → 403 갈래면 지금 세션을 그대로 두고 다음 403·진입에서 다시 한다(옮긴 계정일지 모르는데
+    ///   지울 수는 없다). 사용자가 방금 신청한 삭제면 진짜 탈퇴가 확실하니 지우고 첫 화면(`SessionStartView`)이 다시 받는다.
+    ///
+    /// 설치 식별자는 지우지 않는다 — 앱을 지웠다 깔 때만 새로 만든다(`KeychainStore.clearSessionIfFreshInstall`).
+    /// 안드로이드 `ui/main/InstallSession.kt` 의 `leaveAccountAndStartFresh` 와 같은 자리다.
+    ///
+    /// ⚠ **자동 만료처럼 세션만 되찾지 말 것**(코덱스 #904) — `created: true` 인데 알람을 두면 떠난 계정의 예약이 새 계정 뒤에 남는다.
+    /// - Parameter confirmedDeletion: 이 기기에서 방금 삭제 신청이 성공했는가(`requestAccountDeletion`).
     private func leaveAccountForPendingDeletion(
         token: String,
-        message: String = String(localized: "탈퇴를 신청한 계정이라 이 기기에서도 로그아웃했어요. 다시 로그인하면 탈퇴가 취소돼요.")
+        message: String = String(localized: "데이터 삭제를 신청한 계정이라 처음부터 새로 시작해요."),
+        confirmedDeletion: Bool = false
     ) async {
         guard session?.token == token else { return }
         if UIPreviewSeed.isEnabled { return }
@@ -1723,45 +1283,89 @@ final class AuthViewModel: ObservableObject {
             return
         }
         let task = Task<Void, Never> { @MainActor in
-            await self.performLeaveAccountForPendingDeletion(token: token, message: message)
+            await self.performLeaveAccountForPendingDeletion(
+                token: token, message: message, confirmedDeletion: confirmedDeletion
+            )
         }
         pendingDeletionLeave = (token, task)
         await task.value
         if pendingDeletionLeave?.token == token { pendingDeletionLeave = nil }
     }
 
-    private func performLeaveAccountForPendingDeletion(token: String, message: String) async {
-        guard session?.token == token else { return }
-        // ⚠ **정리하는 동안 화면을 잠근다**(`isBusy`, 코덱스 #904) — `signOutExplicitly` 와 같다. 기다리는 사이 로그아웃·
-        //   재로그인이 끼어들면 아래 정리가 **새 세션**에 닿는다.
+    private func performLeaveAccountForPendingDeletion(token: String, message: String, confirmedDeletion: Bool) async {
+        guard let departing = session, departing.token == token else { return }
+        // ⚠ **정리하는 동안 화면을 잠근다**(`isBusy`, 코덱스 #904). 기다리는 사이 세션이 바뀌면 아래 정리가 **새 세션**에 닿는다.
         isBusy = true
         defer { isBusy = false }
-        let currentUserID = session?.user.id.trimmingCharacters(in: .whitespacesAndNewlines)
         /// 기다린 뒤마다 다시 본다 — 그 세션이 아직 이 세션인가. 아니면 그 자리에서 멈춘다(이미 한 정리는 떠나는 계정의 것).
         func stillThisSession() -> Bool { session?.token == token }
+
+        // 1) 같은 설치 식별자로 세션을 받는다 — 답의 `created` 가 진짜 탈퇴인지 계정 이동인지 가른다.
+        let accountRequest = beginAccountRequest()
+        var next: InstallSessionResponse?
+        if let installID = InstallIdentity.ensure() {
+            do {
+                next = try await serializedInstallRequest { api in try await api.installSession(installID: installID) }
+            } catch {
+                reportFailure("Install session after pending deletion failed", error)
+            }
+        }
+        guard stillThisSession() else { return }
+        if let next, next.created != true {
+            // 계정이 옮겨졌다(구매 복원) — 지우지 않고 갈아 끼운다.
+            await adoptInstalledSession(
+                next.session,
+                created: false,
+                accountRequest: accountRequest,
+                method: "account_move",
+                previousUserID: departing.user.id
+            )
+            await refreshUser()
+            await checkConsentStatus()
+            return
+        }
+        // 받지 못했고 이 기기에서 신청한 삭제도 아니다 — 옮긴 계정일 수 있으니 지우지 않고 다음에 다시 한다.
+        guard next != nil || confirmedDeletion else { return }
+
+        // 2) 진짜 탈퇴다 — 알람을 끄고 지우고 계정 설정을 지운다.
+        let currentUserID = departing.user.id.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank
         PendingSignOutStore.mark(currentUserID)
         await onServerRemovedPushRegistration()
         guard stillThisSession() else { return }
         beginLeavingAccount()
-        if let currentUserID, !currentUserID.isEmpty {
+        if let currentUserID {
             accessSnapshotStore.clear(userID: currentUserID)
             clearAccountPreferences(currentUserID)
         }
         _ = await onSessionEndClaimAlarms(currentUserID)
         guard stillThisSession() else { return }
         let cleaned = await onLeaveAccountStopAlarms(currentUserID)
-        // ⚠ **기다린 뒤 그 세션이 아직 이 세션인지 다시 본다**(코덱스 #904). 알람 정리를 기다리는 사이 사용자가
-        //   로그아웃하고 다시 로그인했으면, 여기서 끊는 것은 **새 세션**이다 — 방금 로그인한 사람을 도로 내보내고 그
-        //   계정 설정까지 지운다. 떠나는 계정의 알람은 이미 껐으니 그대로 둔다.
+        // ⚠ **기다린 뒤 그 세션이 아직 이 세션인지 다시 본다**(코덱스 #904). 알람 정리를 기다리는 사이 세션이 바뀌었으면,
+        //   여기서 끊는 것은 **새 세션**이다. 떠나는 계정의 알람은 이미 껐으니 그대로 둔다.
         guard stillThisSession() else {
             if cleaned { PendingSignOutStore.clear(currentUserID) }
             return
         }
-        signOut(message: message, revokeOnServer: false)
-        if let currentUserID, !currentUserID.isEmpty { clearAccountPreferences(currentUserID) }
+        // 예약을 끊은 뒤에만 행을 지운다(끊지 못한 예약이 남으면 행이 있어야 다음 실행이 마저 끈다).
+        if cleaned { await onAccountResetDeleteAlarms() }
+        guard stillThisSession() else { return }
+        signOut(revokeOnServer: false)
+        accountResetNotice = message
+        if let currentUserID { clearAccountPreferences(currentUserID) }
         // 사용자가 끝낸 계정이다 — 자동 만료 표시를 남기지 않는다(그 표시가 있으면 떼어낸 알람이 되살아난다).
         SessionExpiryStore.clear()
         if cleaned { PendingSignOutStore.clear(currentUserID) }
+
+        // 3) 받아 둔 새 계정으로 처음 실행처럼 시작한다 — 알람은 옮기지 않는다(방금 지웠다). 못 받았으면 첫 화면이 받는다.
+        guard let next, session == nil else { return }
+        await adoptInstalledSession(
+            next.session,
+            created: true,
+            accountRequest: beginAccountRequest(),
+            method: "install",
+            previousUserID: nil
+        )
+        await checkConsentStatus()
     }
 
     /// 저장된 유예 세션이 `active` 로 돌아온 것을 확인했을 때의 복구 후처리(`refreshUser`).
@@ -1949,7 +1553,7 @@ final class AuthViewModel: ObservableObject {
     /// 동의 화면 제출. 성공 시 `needsConsent` 를 내려 정상 진입. Android `MainViewModel.submitConsents()`.
     func submitConsents(agreedOptional: Set<String>) async {
         guard let token else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return
         }
         clearActionError(.consent)
@@ -2020,7 +1624,7 @@ final class AuthViewModel: ObservableObject {
     /// 안 지우면 목소리 등록 화면이 이미 받은 동의를 또 묻는다.
     private func recordSensitiveConsents(types: [String]) async -> Bool {
         guard let token else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return false
         }
         clearActionError(.sensitiveConsent)
@@ -2088,7 +1692,7 @@ final class AuthViewModel: ObservableObject {
     /// 그리고, 쓰기가 끝나면 서버 값과 다를 때만 이어 보낸다 — 쓰기는 언제나 한 번에 하나다(`MarketingConsentNext`).
     func updateMarketingConsent(_ agreed: Bool) async {
         guard token != nil, session?.user.id != nil else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return
         }
         clearActionError(.marketing)
@@ -2166,7 +1770,7 @@ final class AuthViewModel: ObservableObject {
         audioCache: AudioCacheStore?
     ) async -> Bool {
         guard let token else {
-            statusMessage = String(localized: "로그인이 필요해요.")
+            statusMessage = String(localized: "잠시 후 다시 시도해 주세요.")
             return false
         }
         clearActionError(.withdrawal)
@@ -2217,13 +1821,7 @@ final class AuthViewModel: ObservableObject {
         return true
     }
 
-    /// **사용자가 직접 누른 로그아웃.** 취향 기록(마지막 목소리·문구·사주·날씨 지역)까지 지운다.
-    ///
-    /// ⚠ **`signOut` 안에 넣지 말 것.** 같은 함수를 자동 401(세션 만료·Apple 자격 무효)
-    /// 경로도 쓰는데, 거기서 지우면 **같은 사람이 다시 로그인할 때 취향을 잃는다**
-    /// (Codex #646 회귀). 안드로이드가 `clearSignedInSession`(명시적)과
-    /// `clearSessionKeepingAlarms`(자동)를 함수로 갈라 놓은 것과 같은 분리다.
-    /// 로그아웃·탈퇴 신청 때 이 기기의 푸시 토큰을 서버에서 지우는 훅.
+    /// 업데이트 전 버전이 끝내지 못한 로그아웃·탈퇴 신청 때 이 기기의 푸시 토큰을 서버에서 지우는 훅.
     /// `AlarmTalkApp` 이 `PushNotificationCoordinator` 를 꽂는다 — 여기서 코디네이터를
     /// 직접 들면 순환 참조가 된다(코디네이터의 `onVoiceChanged` 와 같은 방식).
     var onSignOutUnregisterPush: (String, String?, @escaping @Sendable () -> Bool) async -> Bool = { _, _, _ in true }
@@ -2262,8 +1860,7 @@ final class AuthViewModel: ObservableObject {
     /// 뒷정리가 함께 사라졌기 때문이다** — 기기 토큰이 그 계정에 묶인 채라 **로그아웃한
     /// 사용자에게 그 계정의 알림이 계속 오고**, 서버 토큰도 유효한 채 남는다.
     /// 그래서 여기서 순서대로 마저 한다: 푸시 해제 → 토큰 폐기 → 로컬 세션 정리.
-    /// (순서가 뒤바뀌면 폐기가 먼저 `token_epoch` 를 올려 해제가 401 로 죽는다 —
-    /// `signOutExplicitly` 주석과 같은 이유다.)
+    /// (순서가 뒤바뀌면 폐기가 먼저 `token_epoch` 를 올려 해제가 401 로 죽는다.)
     /// **서버 쪽 뒷정리만** 마저 한다. 로컬 세션은 건드리지 않는다.
     ///
     /// ⚠ 끊긴 로그아웃을 이어서 끝내려는데 **그 사이 다른 계정이 로그인해 있는** 경우가 있다.
@@ -2317,9 +1914,9 @@ final class AuthViewModel: ObservableObject {
         // 탈퇴를 철회할 수 있는데, 그때 세션 id 는 **그대로**라 계정 비교만으로는 못 걸러진다.
         // 그대로 나아가면 **방금 계정을 되살린 사람을 로그아웃시킨다.**
         guard PendingSignOutStore.isPending(userId) else { return }
-        // ⚠ **그 계정이 아직 활성일 때만 로그아웃한다.** await 사이에 다른 계정이
-        // 로그인했으면 그 사람을 끊게 된다.
-        if session == nil || session?.user.id.nilIfBlank == userId?.nilIfBlank {
+        // ⚠ **그 계정이 아직 활성일 때만 세션을 비운다.** await 사이에 다른 계정의 세션을 받았으면 그 세션을 끊게 된다.
+        // 세션이 비면 첫 화면이 같은 설치 식별자로 다시 받는다(서버가 탈퇴 계정의 설치 행을 뗐으면 새 계정이 온다).
+        if let current = session, current.user.id.nilIfBlank == userId?.nilIfBlank {
             signOut(revokeOnServer: false)
         }
         if cleaned { PendingSignOutStore.clear(userId) }
@@ -2382,81 +1979,11 @@ final class AuthViewModel: ObservableObject {
         ReceivedAlarmPromotionStore().clear(userID: userID)
     }
 
-    func signOutExplicitly() {
-        // 탈퇴 유예 떠나기가 이 세션을 이미 정리하는 중이면 그 흐름이 로그아웃까지 한다 — 겹쳐 시작하면 그 정리가
-        // 알람을 기다리는 사이 세션이 바뀌어, 다음 로그인의 알람에 닿을 수 있다(코덱스 #904).
-        if let running = pendingDeletionLeave, running.token == session?.token { return }
-        let userID = session?.user.id
-        beginLeavingAccount()
-        clearAccountPreferences(userID)
-        // ⚠ **순서가 중요하다 — 시작만 해 놓으면 소용없다**(2026-08-18 Codex #697 P2).
-        // 예전에는 `Task { }` 로 띄우기만 하고 곧바로 `signOut()` 을 불렀는데, 그 안의
-        // `/auth/logout` 이 먼저 `token_epoch` 를 올려 버리면 `/push/unregister` 가 401 로
-        // 죽고(그 실패는 삼켜진다) **기기가 그 계정에 묶인 채 남는다.**
-        // 그래서 해제 → 폐기를 **한 흐름에서 순서대로** 돌리고, 로컬 세션은 즉시 지운다
-        // (사용자를 네트워크 왕복만큼 기다리게 하지 않는다).
-        let revokeToken = session?.token.nilIfBlank
-        let unregister = onSignOutUnregisterPush
-        let stopAlarms = onLeaveAccountStopAlarms
-        let api = self.api
-        // ⚠ **세션을 지우기 전에 예약 끊기가 끝나야 한다 — 띄우기만 하면 소용없다**
-        // (Codex #699 P1). 예전에는 `Task { await stopAlarms() }` 로 띄우고 곧바로
-        // `signOut()` 을 불렀다. 그 사이에 세션이 비므로:
-        //   * 취소 루프가 AlarmKit 을 기다리는 동안 앱이 백그라운드로 가거나 종료되면
-        //     **켜진 OS 예약이 그대로 남아** 로그인 게이트 뒤에서 운다. 화면에 들어갈 수
-        //     없으니 사용자가 끌 방법이 없다.
-        //   * 뒤늦게 도는 복구 sweep 는 이제 계정이 nil 이라 **아직 안 꺼진 행을 다시
-        //     건다**(`recoverScheduledAlarms` 의 nil 갈래).
-        // 두 사고가 같은 창에서 나므로 그 창을 없앤다.
-        //
-        // 네트워크 왕복(`unregister`/`logout`)은 여전히 기다리지 않는다 — 그건 서버 쪽
-        // 정리라 로컬 상태를 붙잡아 둘 이유가 없다.
-        let departingUserID = userID
-        // ⚠ **끄기 전에 소유자를 새긴다.** 아래 `stopAlarms` 가 소유자 미기록 행을
-        // '떠나는 계정 것' 으로 보고 끄는데, 그 판단이 맞으려면 지금 확정해 둬야 한다.
-        // 사용자가 끝낸 것이다 — 다시 로그인하기 전까지 아무것도 되살리지 않는다.
-        SessionExpiryStore.clear()
-        isBusy = true
-        // ⚠ **뒷정리가 끝났다는 보장이 없다.** 저장소가 아직 로드 전이면 아래 두 훅이
-        // 빈 목록을 보고 아무것도 못 끈다 — 그 계정의 OS 예약은 살아 있는데 화면에는
-        // 못 들어간다. 표시를 남겨 다음 실행이 마저 하게 한다(`PendingSignOutStore`).
-        PendingSignOutStore.mark(departingUserID)
-        // ⚠ 서버 뒷정리에 쓸 토큰을 **로컬 세션을 지우기 전에** 따로 남긴다 — 지운 뒤에
-        // 프로세스가 죽으면 다시 시도할 방법이 없다(`PendingSignOutStore` 주석).
-        PendingSignOutStore.markServerCleanup(token: session?.token, for: departingUserID)
-        let claimAlarms = onSessionEndClaimAlarms
-        Task {
-            // ⚠ **끄기 전에 소유자를 새긴다.** 아래 `stopAlarms` 가 소유자 미기록 행을
-            // '떠나는 계정 것' 으로 보고 끄는데, 그 판단이 맞으려면 지금 확정해 둬야 한다.
-            await claimAlarms(departingUserID)
-            await stopAlarms(departingUserID)
-            isBusy = false
-            signOut(revokeOnServer: false)
-            // ⚠ **세션을 비운 뒤 한 번 더 지운다**(멱등, Codex #837 검증). 위 알람 정리를 기다리는 동안에도 세션은
-            //   살아 있어, 그 사이 도착한 `/auth/me` 를 앱 루트가 받아 적으면(`AlarmTalkApp` 의 계정 설정 관찰) 떠나는
-            //   계정의 지역·사주가 기기에 다시 적힌다. 세션이 비면 더는 적히지 않는다.
-            clearAccountPreferences(departingUserID)
-            // 서버 쪽까지 끝났을 때만 표시를 내린다 — 실패하면 남겨서 다음 실행이 재시도한다.
-            // ⚠ 줄에 태운다 — 이 요청이 날아가는 동안 새 로그인이 끝나면 `token_epoch` 가
-            // 올라가 **그 새 세션이 죽는다**(`authServerMutation` 주석).
-            await serializeAuthServerMutation { [weak self] in
-                guard let self else { return }
-                if await Self.runServerSignOutCleanup(
-                    token: revokeToken,
-                    ownerUserId: departingUserID,
-                    unregister: unregister,
-                    api: self.api,
-                    stillNeeded: { PendingSignOutStore.isPending(departingUserID) }
-                ) {
-                    PendingSignOutStore.clear(departingUserID)
-                }
-            }
-        }
-    }
-
-    /// - Parameter revokeOnServer: 서버 토큰 폐기(`/auth/logout`)를 **여기서** 할지.
-    ///   명시적 로그아웃은 `false` 로 부른다 — 푸시 토큰 해제를 먼저 끝내야 하는데,
-    ///   여기서 폐기를 띄우면 그 둘이 경주해 해제가 401 로 죽는다(`signOutExplicitly` 주석).
+    /// **세션을 비운다.** 로그아웃 버튼은 없다(2026-12-30) — 지금 부르는 곳은 데이터 삭제·탈퇴 유예 떠나기와, 업데이트 전
+    /// 버전이 끝내지 못한 로그아웃 뒷정리(`finishInterruptedSignOut`)뿐이다. 세션이 비면 첫 화면이 설치 식별자로 세션을 받는다.
+    ///
+    /// - Parameter revokeOnServer: 서버 토큰 폐기(`/auth/logout`)를 **여기서** 할지. 계정을 떠나는 경로는 `false` 로
+    ///   부른다 — 푸시 토큰 해제를 먼저 끝내야 하는데, 여기서 폐기를 띄우면 그 둘이 경주해 해제가 401 로 죽는다.
     func signOut(message: String? = nil, revokeOnServer: Bool = true) {
         // ⚠ **자동으로 끊긴 계정을 남긴다**(Codex #699 P1). 비로그인 상태에서 어떤 알람을
         // 되살려도 되는지 가르는 유일한 근거다 — 자동 401 과 명시적 로그아웃은 둘 다
@@ -2490,11 +2017,13 @@ final class AuthViewModel: ObservableObject {
         }
         KeychainStore.deleteSession()
         session = nil
-        // 이 기기의 카카오 토큰도 버린다(로그아웃·탈퇴 신청·자동 만료 모두) — 카카오로 로그인한 적이 없으면 아무것도
-        // 하지 않는다. 카카오 **연결 끊기**는 여기서 하지 않는다: 탈퇴는 30일 안에 다시 로그인하면 철회되므로 서버가 파기
-        // 뒤에 끊는다(`index.ts` 의 유예 파기).
-        KakaoSignIn.discardDeviceToken()
-        // 세션이 끝났다 — 떠 있던 요청의 응답은 다음 세션에 적지 않는다(`sessionRevision`).
+        resetUserScopedState(message: message)
+    }
+
+    /// 계정에 딸린 화면 상태를 처음으로 되돌린다 — 세션을 비울 때(`signOut`)와 설치가 **다른 계정**의 세션을 받았을 때
+    /// (`adoptInstalledSession`) 같은 목록을 쓴다. 안드로이드 `clearUserScopedRemoteState` 와 같다.
+    private func resetUserScopedState(message: String?) {
+        // 세션이 끝났다(또는 바뀌었다) — 떠 있던 요청의 응답은 다음 세션에 적지 않는다(`sessionRevision`).
         sessionRevision &+= 1
         invalidateInFlightConsentStatus(clearGateRequest: true)
         pendingDeletion = false
@@ -2520,7 +2049,6 @@ final class AuthViewModel: ObservableObject {
         signedOutRequestSeq = accountRequestSeq
         // 사용자 범위 상태 초기화 — 계정 전환 시 옛 사용자 값이 새지 않게 한다.
         // Android `clearUserScopedRemoteState` 와 동등.
-        passwordResetCodeSentTo = nil
         marketingConsentAgreed = nil
         // 떠 있던 조회·쓰기의 답은 앞 계정의 것이다 — 세대를 올려 버리고, 쓰기 잠금도 푼다.
         marketingConsentGeneration &+= 1

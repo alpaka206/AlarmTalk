@@ -86,7 +86,7 @@ struct SettingsView: View {
                 if let user = auth.session?.user {
                     AccountPanel(
                         user: user,
-                        onSignOut: onClose
+                        onAccountReset: onClose
                     )
 
                     // ⚠ 마케팅 수신 토글은 여기가 아니라 **동의 내역 화면의 '선택 동의'**
@@ -94,7 +94,7 @@ struct SettingsView: View {
                     // 개인정보보호법 제22조의 구분 수령 취지에도 맞는다.
                 }
 
-                // ⚠ **회원 탈퇴는 더보기 탭 한 곳뿐이다.** 예전에는 여기와 더보기 양쪽에
+                // ⚠ **데이터 삭제(옛 회원 탈퇴)는 이 화면 한 곳뿐이다.** 예전에는 여기와 더보기 양쪽에
                 // 있었고 확인 문구까지 서로 달랐다 — 같은 행동을 두 문구로 설명하면
                 // 어느 쪽이 진짜인지 알 수 없다(안드로이드는 더보기에만 둔다).
 

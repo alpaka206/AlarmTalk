@@ -17,18 +17,8 @@ import Foundation
 /// ⚠ **안드로이드 `network/ApiErrorMessages.kt` 와 같은 표다.** 한쪽에만 코드를 더하면
 /// 같은 실패가 두 앱에서 다르게 읽힌다 — 「iOS 는 안드로이드를 원본으로 삼는다」.
 enum APIErrorMessages {
-    /// 이메일 형식 오류 문구.
-    ///
-    /// **앱 1차 방어선과 서버 응답이 같은 말을 해야 한다** — `LoginView` 가 제출 전에
-    /// 잡을 때도, 서버가 `AUTH_EMAIL_INVALID` 로 돌려줄 때도 이 한 줄을 쓴다. 두 자리에
-    /// 리터럴을 따로 두면 번역 카탈로그 항목이 둘로 갈라진다(안드로이드는
-    /// `R.string.auth_error_email_invalid` 한 곳이다).
-    static var emailInvalid: String {
-        String(localized: "이메일 주소 형식이 올바르지 않아요.")
-    }
-
-    /// 원인을 가를 수 없는 일시 실패의 중립 문구 — `INTERNAL_ERROR` 의 문장이자, 이메일 인증
-    /// 확인의 화면 폴백이다(`AuthViewModel.verifyEmailCode`). 두 자리에 리터럴을 따로 두지 않는다.
+    /// 원인을 가를 수 없는 일시 실패의 중립 문구 — `INTERNAL_ERROR` 의 문장이자, 세션을 받지 못했을 때의 화면 폴백이다
+    /// (`AuthViewModel.ensureSession`). 두 자리에 리터럴을 따로 두지 않는다.
     static var temporaryFailure: String {
         String(localized: "잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.")
     }
@@ -48,26 +38,21 @@ enum APIErrorMessages {
         case "INTERNAL_ERROR":
             return temporaryFailure
 
-        // ── 로그인·계정 ───────────────────────────────────────────────────
-        case "AUTH_INVALID_CREDENTIALS":
-            return String(localized: "이메일 또는 비밀번호가 맞지 않아요.")
-        // 로그인 바디에서 **이메일만** 형식에 안 맞을 때. 예전에는 이것도
-        // `AUTH_VALIDATION_FAILED` 로 뭉뚱그려 와서 "로그인에 실패했어요" 로 읽혔고,
-        // 사용자는 멀쩡한 비밀번호를 계속 다시 쳤다.
-        case "AUTH_EMAIL_INVALID":
-            return emailInvalid
-        case "AUTH_EMAIL_CODE_INVALID":
-            return String(localized: "인증 코드가 맞지 않아요.")
-        case "AUTH_EMAIL_CODE_EXPIRED":
-            return String(localized: "인증 코드가 만료됐어요. 다시 받아 주세요.")
-        case "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED":
-            return String(localized: "인증 코드를 너무 많이 틀렸어요. 다시 받아 주세요.")
+        // ── 계정(설치 식별자) ─────────────────────────────────────────────
+        // 로그인은 없다(2026-12-30) — 이메일·비밀번호·인증 코드 코드들은 옛 앱만 받는다. 안드로이드 `ApiErrorMessages.kt` 와 짝이다.
         case "ACCOUNT_PENDING_DELETION":
-            return String(localized: "탈퇴 신청 중인 계정이에요. 다시 로그인하면 탈퇴가 취소돼요.")
-        // 세션이 끊긴 셋. 앱은 자동 로그아웃으로도 처리하지만, 그 사이 문구가 뜨면
-        // "다시 로그인" 이라고 말해야 사용자가 무슨 일인지 안다.
+            return String(localized: "데이터 삭제를 신청한 계정이라 처음부터 새로 시작해요.")
+        // 세션이 끊긴 셋. 앱은 같은 설치 식별자로 조용히 세션을 되찾는다(`AuthViewModel.recoverSession`) — 그 사이 문구가 뜨면
+        // 다시 시도하라고만 말한다(다시 로그인할 화면이 없다).
         case "TOKEN_REVOKED", "AUTH_TOKEN_EXPIRED", "AUTH_USER_NOT_FOUND":
-            return String(localized: "로그인이 만료됐어요. 다시 로그인해 주세요.")
+            return String(localized: "연결이 잠시 끊겼어요. 다시 시도해 주세요.")
+        // 설치 식별자로 세션을 받지 못했다. 첫 화면(`SessionStartView`)이 이 문장과 '다시 시도' 를 그린다.
+        case "INSTALL_ID_INVALID":
+            return String(localized: "앱 정보를 확인하지 못했어요. 다시 시도해 주세요.")
+        case "INSTALL_ALREADY_LINKED":
+            return String(localized: "이 앱은 이미 다른 계정에 연결돼 있어요. 다시 시도해 주세요.")
+        case "AUTH_INSTALL_FAILED":
+            return String(localized: "시작하지 못했어요. 잠시 후 다시 시도해 주세요.")
 
         // ── 이용권 게이트 ─────────────────────────────────────────────────
         case "VOICE_FEATURE_REQUIRES_PAID_PLAN":
