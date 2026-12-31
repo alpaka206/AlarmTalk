@@ -62,18 +62,3 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    # 아래 판부터는 compileSdk 37 + AGP 9.1 이 있어야 빌드된다(2026-12-31 확인 — AAR 메타데이터 검사가 막는다). AGP 9 로
-    # 옮기는 일(docs/qa/dev-test-handoff.md 5장)을 하면 이 목록을 지운다.
-    ignore:
-      - dependency-name: "androidx.compose:compose-bom"
-        versions: [">=2026.09.00"]
-      - dependency-name: "androidx.core:*"
-        versions: [">=1.19.0"]
-      - dependency-name: "androidx.lifecycle:*"
-        versions: [">=2.11.0"]
-      - dependency-name: "androidx.navigation:*"
-        versions: [">=2.10.0"]
-      # 22 에서 옛 GoogleSignIn 이 빠졌다 — 1.5 가 옛 구글 로그인 계정의 연결을 끊는 데 쓴다(ui/main/InstallSession.kt).
-      # 로그인 없애기 3단계 뒤 이 의존성째 지운다.
-      - dependency-name: "com.google.android.gms:play-services-auth"
-        versions: [">=22.0.0"]
