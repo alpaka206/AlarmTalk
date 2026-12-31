@@ -1,5 +1,7 @@
 package com.alarmtalk.app
 
+import com.alarmtalk.app.billing.productIds
+import com.alarmtalk.app.billing.renewsAutomatically
 import com.alarmtalk.app.network.AlarmTalkApiClient
 import com.alarmtalk.app.data.DowngradeNoticeStore
 import android.app.Application
@@ -71,7 +73,7 @@ internal suspend fun MainViewModel.refreshStoreEntitlement() {
         }
         val purchases = query.mine
         val nextKey = purchases
-            .flatMap { it.products }
+            .flatMap { it.productIds }
             .firstNotNullOfOrNull { com.alarmtalk.app.billing.PlayBillingProducts.planKeyFor(it) }
         // ⚠ **해지 예약된 구독은 TTL 로 늘리지 않는다**(2026-09-01 리뷰). TTL 은 '언제
         // 물어봤는가' 에서 시작하므로, 기간 말 해지를 만료 하루 전에 확인하면 그 뒤 **39일**
@@ -81,7 +83,7 @@ internal suspend fun MainViewModel.refreshStoreEntitlement() {
         // 기간 말로 상한을 둔다. 자동갱신 중이면 갱신이 기간을 늘리므로 TTL 그대로 둔다
         // (그게 「스토어가 권위다」를 지키는 쪽이다).
         val ttlUntil = System.currentTimeMillis() + STORE_ENTITLEMENT_TTL_MILLIS
-        val willNotRenew = purchases.isNotEmpty() && purchases.none { it.isAutoRenewing }
+        val willNotRenew = purchases.isNotEmpty() && purchases.none { it.renewsAutomatically }
         val serverPeriodEnd = subscriptionResponse?.subscription?.expiresAt?.let { raw ->
             runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrNull()
         }

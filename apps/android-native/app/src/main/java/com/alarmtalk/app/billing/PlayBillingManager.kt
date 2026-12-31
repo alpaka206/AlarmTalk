@@ -55,6 +55,27 @@ object PlayBillingProducts {
 }
 
 /**
+ * 구매에 든 상품 ID — billing 9.2 가 폐기 예고한 `Purchase.products` 를 **여기서만** 부른다.
+ *
+ * ⚠ 9.2 의 대체(`Purchase.productsList` → `Purchase.Product.productId`)로 옮기지 않은 이유: 폐기 예고된 쪽은 8.x 와
+ * **같은 칸**(구매 JSON 의 `productIds`)을 그대로 읽는다. 새 쪽은 Play 가 새로 싣는 `products` 배열을 먼저 보고 없을 때만
+ * 옛 칸으로 물러난다 — 실결제로 확인하지 못한 채 읽는 칸을 바꾸지 않는다(2026-12-31 billing 9 로 올리며). 옮길 때는 실기기
+ * 결제 하나로 두 값이 같은지 본 뒤 이 함수 하나만 바꾼다. 회귀 `PlayPurchaseFieldsTest`.
+ */
+@Suppress("DEPRECATION")
+internal val Purchase.productIds: List<String>
+    get() = products
+
+/**
+ * 자동 갱신 중인가 — billing 9.2 가 폐기 예고한 `Purchase.isAutoRenewing` 을 **여기서만** 부른다. 9.2 부터 이 값은 첫 상품의
+ * `Purchase.Product.isAutoRenewing` 을 먼저 보고, 그게 없으면(옛 구매 JSON) 예전처럼 구매의 `autoRenewing` 칸을 읽는다
+ * (AAR 바이트코드로 확인). 상품 하나짜리 구독이라 두 칸은 같은 값이어야 한다.
+ */
+@Suppress("DEPRECATION")
+internal val Purchase.renewsAutomatically: Boolean
+    get() = isAutoRenewing
+
+/**
  * Google Play Billing 연동 매니저.
  *
  * - BillingClient 연결/재연결, 구독 상품 조회, 결제 플로우 실행을 담당한다.
@@ -105,7 +126,7 @@ class PlayBillingManager(
     private val billingClient: BillingClient = BillingClient.newBuilder(context.applicationContext)
         .setListener(this)
         // ⚠ **`enableOneTimeProducts()` 는 선물(1회성 상품)의 잔재가 아니다 — 지우지 말 것.**
-        // 1회성 상품을 하나도 팔지 않아도 billing 8.0.0 의 `PendingPurchasesParams.Builder.build()` 가
+        // 1회성 상품을 하나도 팔지 않아도 billing 8.0.0~9.2.1 의 `PendingPurchasesParams.Builder.build()` 가
         // 이게 없으면 `IllegalArgumentException`("Pending purchases for one-time products must be
         // supported.")을 던진다 — 결제 매니저를 만드는 순간 앱이 죽는다.
         .enablePendingPurchases(
@@ -383,7 +404,7 @@ class PlayBillingManager(
         purchases
             .filter { it.purchaseState == Purchase.PurchaseState.PURCHASED && !it.isAcknowledged }
             .forEach { purchase ->
-                val productId = purchase.products.firstOrNull() ?: return@forEach
+                val productId = purchase.productIds.firstOrNull() ?: return@forEach
                 Log.i(TAG, "Resending unconfirmed Play purchase productId=$productId")
                 listener.onPurchaseReady(purchase.purchaseToken, productId)
                 resent++
@@ -413,7 +434,7 @@ class PlayBillingManager(
         purchases
             .filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
             .forEach { purchase ->
-                val productId = purchase.products.firstOrNull() ?: return@forEach
+                val productId = purchase.productIds.firstOrNull() ?: return@forEach
                 Log.i(TAG, "Restoring Play purchase productId=$productId")
                 listener.onPurchaseRestored(purchase.purchaseToken, productId, userInitiated, ownerUserId)
                 sent++
@@ -425,7 +446,7 @@ class PlayBillingManager(
         when (billingResult.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
                 purchases.orEmpty().forEach { purchase ->
-                    val productId = purchase.products.firstOrNull() ?: return@forEach
+                    val productId = purchase.productIds.firstOrNull() ?: return@forEach
                     when (purchase.purchaseState) {
                         Purchase.PurchaseState.PURCHASED ->
                             listener.onPurchaseReady(purchase.purchaseToken, productId)
