@@ -11,7 +11,7 @@ import org.junit.Test
 
 /**
  * 기본 목소리 받기의 순서(`docs/spec/voice-and-message.md` 「알람마다 필요한 목소리만 본다」) — 저장된 다음 알람 →
- * 고르려는 목소리·테마 → 고르려는 목소리의 나머지 → 저장된 알람 목소리의 나머지 → 그 밖. 받는 대상은 줄지 않는다.
+ * 고르려는 목소리·테마 → 고르려는 목소리의 나머지 → 저장된 알람 목소리의 나머지 → 그 밖. 받는 대상(폰에 둘 목소리) 안의 순서다.
  */
 class StockClipPrefetchPriorityTest {
     private fun clip(id: String, voice: String, category: String) =
@@ -118,5 +118,35 @@ class StockClipPrefetchPriorityTest {
         // 내 목소리는 받은 준비도 그대로(그 목소리 하나만).
         val clone = com.alarmtalk.app.data.ClipReadiness.VoiceProgress("clone-1", isRendering = true, renderFailed = false, expected = 5, cached = 2)
         assertEquals(listOf(clone), shownPreparationReadiness("clone-1", allLanguages + clone, mapOf(voice to (3 to 19))))
+    }
+
+    @Test
+    fun 폰에_둘_기본_목소리는_받겠다고_한_것_알람이_쓰는_것_이미_받은_것뿐이다() {
+        val a = "70000000-0000-4000-9000-00000000000a"
+        val b = "70000000-0000-4000-9000-00000000000b"
+        val c = "70000000-0000-4000-9000-00000000000c"
+        // 아무 단서가 없으면 아무 기본 목소리도 받지 않는다(받기 화면이 첫 목소리를 받겠다고 적는다).
+        assertEquals(emptySet<String>(), StockClipPrefetchPriority.keptDefaultVoices(emptySet(), emptyList(), emptySet()))
+        assertEquals(
+            setOf(a, b, c),
+            StockClipPrefetchPriority.keptDefaultVoices(wanted = setOf(a), savedAlarmVoices = listOf(b), cachedVoices = setOf(c)),
+        )
+        // 내 목소리(클론)는 기본 목소리가 아니라 여기서 고르지 않는다.
+        assertEquals(setOf(a), StockClipPrefetchPriority.keptDefaultVoices(setOf(a), listOf("clone-1"), emptySet()))
+    }
+
+    @Test
+    fun 목소리_탭_행은_다_받으면_아무것도_안_그리고_받는_중이면_퍼센트_아니면_받기_버튼이다() {
+        assertEquals(null, systemVoiceDownloadState(progress = 67 to 67, downloading = true, onDownload = {}))
+        assertEquals(null, systemVoiceDownloadState(progress = null, downloading = false, onDownload = {}))
+        assertEquals(null, systemVoiceDownloadState(progress = 0 to 0, downloading = false, onDownload = {}))
+        assertEquals(
+            VoiceDownloadState.Downloading(50),
+            systemVoiceDownloadState(progress = 10 to 20, downloading = true, onDownload = {}),
+        )
+        assertTrue(
+            systemVoiceDownloadState(progress = 10 to 20, downloading = false, onDownload = {}) is
+                VoiceDownloadState.NotDownloaded,
+        )
     }
 }

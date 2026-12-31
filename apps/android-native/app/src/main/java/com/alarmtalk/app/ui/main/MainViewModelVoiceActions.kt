@@ -865,10 +865,8 @@ internal fun MainViewModel.deviceAppVoiceLanguage(): String {
 }
 
 /**
- * 기본(시스템) 목소리 **전체**의 무료 버킷 클립(날씨·약)을 기기 언어로 미리 내려받는다.
- *
- * 예전에는 온보딩에서 고른 목소리 1개분만 받았다. 이제 목소리를 알람마다 자유롭게 고를 수
- * 있으므로 4개를 모두 받아 둬야 고르는 즉시 오프라인으로 울릴 수 있다.
+ * 알람에 쓴 기본(시스템) 목소리의 무료 버킷 클립을 기기 언어로 미리 내려받는다(알람 저장 성공 뒤 `rememberVoiceUsed`).
+ * 다른 기본 목소리는 받지 않는다 — 필요할 때 받는다(스펙 voice-and-message 「필요할 때 받는다」).
  *  - 기기 언어 1개만 받는다. 3개 언어를 다 받으면 약 3배(≈30MB)가 되는데 앱은 한 번에 한
  *    언어만 쓰고, 언어를 바꾸면 그때 이 함수가 다시 돌아 부족분을 채운다.
  *  - 이미 캐시된 클립은 건너뛴다 -> 중간에 끊겨도 다시 부르면 빠진 것만 이어받는다.
@@ -876,48 +874,36 @@ internal fun MainViewModel.deviceAppVoiceLanguage(): String {
  *    유료 클론 전용이라 받아도 쓰지 못한 채 저장 공간만 먹는다(Codex #607).
  * best-effort: 실패해도 알람 저장 시점의 기존 다운로드 경로가 다시 시도한다.
  */
-internal fun MainViewModel.prefetchFreeBucketClips(voiceProfileId: String? = null) {
+internal fun MainViewModel.prefetchFreeBucketClips(voiceProfileId: String) {
     // 목소리를 연달아 바꾸면 이전 프리페치는 취소하고 마지막 선택만 받는다.
     voicePrefetchJob?.cancel()
-    var job: kotlinx.coroutines.Job? = null
-    job = viewModelScope.launch(Dispatchers.IO) {
+    voicePrefetchJob = viewModelScope.launch(Dispatchers.IO) {
         try {
             val language = deviceAppVoiceLanguage()
             // 무료 버킷에서 실제로 쓰이는 카테고리(날씨·약)만 받는다 — greeting 제외 전부를 받으면
             // 무료 사용자의 클론처럼 운세/사랑 사전렌더가 섞인 보이스에서 제한 편집기가 노출하지
             // 않는 유료 전용 클립까지 내려받아 저장 공간만 차지한다(Codex #607).
-            // voiceProfileId 를 주면 그 목소리만(레거시 호출), 안 주면 시스템 목소리 전체.
             val clips = stockClips.filter {
-                (if (voiceProfileId != null) it.voiceProfileId == voiceProfileId else isSystemVoiceId(it.voiceProfileId)) &&
+                it.voiceProfileId == voiceProfileId &&
                     (it.language ?: "ko") == language &&
                     // 테마로 본다 — `cheer_v2` 카테고리는 테마 `cheer` 다(스펙 voice-and-message §5-4).
                     it.bucketTheme in FreeBucketOrder
             }
             if (clips.isEmpty()) return@launch
-            // 이미 캐시된 클립도 진행 수에 포함해 n/전체가 실제 준비율을 보여주게 한다.
-            voicePrefetchProgress = 0 to clips.size
             // ⚠ **목소리마다 받기 자리(`voiceClipDownloads`)를 거친다**(Codex #825). 제자리 교체 수리·
             // 클론 구동도 같은 자리를 쓰므로, 누가 먼저 시작했든 같은 `stock_` 클립을 동시에 받지 않는다 —
             // 뒤에 온 쪽은 앞 벌이 끝난 뒤 **그때 다시 세어** 빠진 것만 받는다. 목소리는 차례로, 한
             // 목소리 안에서 동시에 4개(약전파에서 순차는 1분을 넘긴다). 한 클립이 실패해도 나머지는 받는다.
-            val doneByVoice = HashMap<String, Int>()
             clips.groupBy { it.voiceProfileId }.forEach { (voiceId, voiceClips) ->
-                cacheVoiceClips(voiceId, voiceClips) { done, _ ->
-                    doneByVoice[voiceId] = done
-                    voicePrefetchProgress = doneByVoice.values.sum() to clips.size
-                }
+                cacheVoiceClips(voiceId, voiceClips) { _, _ -> }
             }
         } catch (error: kotlin.coroutines.cancellation.CancellationException) {
             throw error
         } catch (error: Exception) {
             // 실패는 조용히 — 편집기의 온디맨드 다운로드가 폴백한다.
             Log.w(TAG, "Failed to prefetch free bucket clips voice=$voiceProfileId", error)
-        } finally {
-            // 새 프리페치가 이미 시작됐다면 그쪽 진행 표시를 지우지 않는다.
-            if (voicePrefetchJob === job) voicePrefetchProgress = null
         }
     }
-    voicePrefetchJob = job
 }
 
 /** 유료 클론 사전렌더 진행 상태 조회 — 실패는 호출측(목소리 탭 폴링)이 처리한다. */

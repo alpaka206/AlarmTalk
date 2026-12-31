@@ -63,6 +63,9 @@ final class StockClipPrefetcher: ObservableObject {
     private(set) var runningOwnedVoiceProfileIDs: Set<String> = []
     /// 지금 도는 회차의 '신호 뒤' 요구(`start(manifestDepartedAfter:)`). 넓히기로 다시 시작할 때 잇는다.
     private(set) var runningManifestDepartedAfter: Date?
+    /// 지금 도는 회차가 받기로 한 **기본 목소리**(폰에 둘 목소리 — `keptDefaultVoices`). 회차가 매니페스트를 본 뒤 채운다.
+    /// 그 밖의 목소리를 받겠다고 하면(`request`) 다음 `start` 가 회차를 끊고 넓혀 다시 시작한다(`shouldRestart`).
+    private(set) var runningKeptVoiceIDs: Set<String>?
     /// `start` 마다 올리는 세대. **취소된 앞 회차가 뒤늦게 상태를 덮어쓰지 못하게** 한다 —
     /// 취소는 배치 경계에서만 확인되므로, 앞 회차가 마지막 배치를 끝내고 `.finished` 를
     /// 쓰면 새 회차가 받는 중인데도 받기 화면이 닫혔다.
@@ -219,6 +222,60 @@ final class StockClipPrefetcher: ObservableObject {
         !requested.isSubset(of: running)
     }
 
+    /// 도는 회차가 받지 않기로 한 기본 목소리를 받겠다고 했는가 — 그러면 넓혀 다시 시작한다. 회차가 아직 대상을 정하기 전이면
+    /// (nil) 끊지 않는다 — 그 회차가 대상을 정할 때 받겠다고 한 목록을 이미 읽는다.
+    static func shouldRestartForVoice(runningKept: Set<String>?, requestedVoiceID: String?) -> Bool {
+        guard let runningKept, let requestedVoiceID, isSystemVoiceId(requestedVoiceID) else { return false }
+        return !runningKept.contains(requestedVoiceID)
+    }
+
+    // MARK: - 필요할 때 받는다 (2026-12-31 — `docs/spec/voice-and-message.md` 「필요할 때 받는다」)
+
+    private static func wantedKey(userID: String) -> String { "stockClipWantedVoices_\(userID)" }
+
+    /// 이 계정이 받겠다고 한 적이 있는 기본 목소리(받기 화면·편집기·관문·목소리 탭의 받기 버튼). 안드로이드
+    /// `StockClipPrefetchPriority.wanted` 짝.
+    static func wantedVoiceIDs(userID: String?, defaults: UserDefaults = .standard) -> Set<String> {
+        guard let userID = userID?.nilIfBlank else { return [] }
+        return Set(defaults.stringArray(forKey: wantedKey(userID: userID)) ?? [])
+    }
+
+    static func clearWantedVoices(userID: String, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: wantedKey(userID: userID))
+    }
+
+    static func addWantedVoice(_ voiceID: String, userID: String?, defaults: UserDefaults = .standard) {
+        guard let userID = userID?.nilIfBlank else { return }
+        let next = wantedVoiceIDs(userID: userID, defaults: defaults).union([voiceID])
+        defaults.set(next.sorted(), forKey: wantedKey(userID: userID))
+    }
+
+    /// **폰에 둘 기본 목소리** — 받겠다고 한 것 + 저장된 알람이 쓰는 것 + 이미 한 개라도 받아 둔 것(어느 언어든). 그 밖의 기본
+    /// 목소리는 받지 않는다. 안드로이드 `StockClipPrefetchPriority.keptDefaultVoices` 짝.
+    static func keptDefaultVoices(wanted: Set<String>, savedAlarmVoices: [String], cachedVoices: Set<String>) -> Set<String> {
+        wanted.union(savedAlarmVoices).union(cachedVoices).filter { isSystemVoiceId($0) }
+    }
+
+    /// 이미 한 개라도 받아 둔 기본 목소리(어느 언어든 — 언어를 바꾸면 그 목소리만 새 언어로 다시 받는다). 메인 밖에서 센다.
+    static func cachedDefaultVoicesOffMain(in manifest: StockClipListResponse) async -> Set<String> {
+        let candidates = manifest.clips.filter {
+            isSystemVoiceId($0.voiceProfileId) && freeBucketCategories.contains($0.bucketTheme ?? "")
+        }
+        let missing = Set(await missingClipsOffMain(candidates).map(\.messageId))
+        return Set(candidates.filter { !missing.contains($0.messageId) }.map(\.voiceProfileId))
+    }
+
+    /// 이 회차가 받을 기본 목소리 — 지금 받겠다고 한 것까지 넣는다.
+    private func keptVoices(in manifest: StockClipListResponse, userID: String) async -> Set<String> {
+        var wanted = Self.wantedVoiceIDs(userID: userID)
+        if let requested = requestedTarget?.voiceID { wanted.insert(requested) }
+        return Self.keptDefaultVoices(
+            wanted: wanted,
+            savedAlarmVoices: savedTargets().map(\.voiceID),
+            cachedVoices: await Self.cachedDefaultVoicesOffMain(in: manifest)
+        )
+    }
+
     /// - Parameter manifestDepartedAfter: **'신호 뒤'** — 서버가 바뀐 것을 아는 자리(클론 생성 완료 뒤,
     ///   준비 화면이 서버에서 새로 본 부족분)가 넘긴다. 이 시각 **뒤에 출발한** 매니페스트만 쓴다 —
     ///   신선도 창 안이라도 그보다 먼저 출발한 공개본은 새 클립을 모른다. nil 이면 창을 그대로 쓴다.
@@ -234,7 +291,9 @@ final class StockClipPrefetcher: ObservableObject {
         var owned = ownedVoiceProfileIDs
         var departedAfter = manifestDepartedAfter
         if task != nil {
-            guard Self.shouldRestart(running: runningOwnedVoiceProfileIDs, requested: owned) else { return }
+            guard Self.shouldRestart(running: runningOwnedVoiceProfileIDs, requested: owned)
+                || Self.shouldRestartForVoice(runningKept: runningKeptVoiceIDs, requestedVoiceID: requestedTarget?.voiceID)
+            else { return }
             // 좁아지는 쪽으로는 끊지 않으니, 다시 시작하는 회차는 두 대상의 합이다.
             owned.formUnion(runningOwnedVoiceProfileIDs)
             // '신호 뒤' 도 더 엄한 쪽을 이어 간다 — 창만 쓰는 넓히기가 신호 뒤 회차를 끊고 옛 목록으로
@@ -280,20 +339,23 @@ final class StockClipPrefetcher: ObservableObject {
                 self?.task = nil
                 self?.runningOwnedVoiceProfileIDs = []
                 self?.runningManifestDepartedAfter = nil
+                self?.runningKeptVoiceIDs = nil
             }
         }
     }
 
     /// 한 회차가 받는 클립 — 기본 목소리(기기 언어 × 무료 테마) + 내가 등록한 목소리의 사전렌더 전부. 포그라운드 회차(`run`)와
     /// 백그라운드 넘기기(`handOffToBackground`)가 **같은 대상**을 본다 — 둘이 따로 세면 한쪽만 받는 클립이 생긴다.
+    /// - Parameter keptVoiceIDs: 폰에 둘 기본 목소리(`keptDefaultVoices`). 그 밖의 기본 목소리는 받지 않는다.
     static func targetClips(
         in manifest: StockClipListResponse,
         language: String,
-        ownedVoiceProfileIDs: Set<String>
+        ownedVoiceProfileIDs: Set<String>,
+        keptVoiceIDs: Set<String>
     ) -> [StockClip] {
         manifest.clips.filter { clip in
             if isSystemVoiceId(clip.voiceProfileId) {
-                return isDefaultVoiceTarget(clip, language: language)
+                return keptVoiceIDs.contains(clip.voiceProfileId) && isDefaultVoiceTarget(clip, language: language)
             }
             // 내가 등록한 클론 — **카테고리·언어를 거르지 않는다.**
             // 클론 사전렌더는 '등록 때 고른 언어' 단일 세트라 기기 언어로 거르면
@@ -332,7 +394,9 @@ final class StockClipPrefetcher: ObservableObject {
             StockClipManifestStore.load(ownerUserID: owner)
         }.value
         guard let manifest, currentUserID() == owner else { return 0 }
-        let clips = Self.targetClips(in: manifest, language: language, ownedVoiceProfileIDs: owned)
+        let kept = await keptVoices(in: manifest, userID: owner)
+        guard currentUserID() == owner else { return 0 }
+        let clips = Self.targetClips(in: manifest, language: language, ownedVoiceProfileIDs: owned, keptVoiceIDs: kept)
         let missing = await Self.missingClipsOffMain(clips)
         guard !missing.isEmpty, currentUserID() == owner else { return 0 }
         let ordered = Self.prioritized(missing, saved: savedTargets(), requested: requestedTarget)
@@ -349,7 +413,7 @@ final class StockClipPrefetcher: ObservableObject {
             && freeBucketCategories.contains(clip.bucketTheme ?? "")
     }
 
-    /// 기본 목소리 클립을 **몇 개 중 몇 개 받았는가**. 알람 설정 관문과 목소리 탭 진행 표시가 본다.
+    /// 폰에 둘 기본 목소리 클립을 **몇 개 중 몇 개 받았는가**. 목소리를 모를 때의 알람 설정 관문과 교체 차단 화면이 본다.
     ///
     /// 기준은 서버 매니페스트에 **실제로 있는** 클립이다(기대 개수표가 아니다) — 서버가 아직
     /// 못 만든 클립까지 세면 받을 수 없는 몫 때문에 관문이 영영 안 열린다.
@@ -363,8 +427,13 @@ final class StockClipPrefetcher: ObservableObject {
     ) -> (done: Int, total: Int)? {
         guard let manifest else { return nil }
         let targets = manifest.clips.filter { isDefaultVoiceTarget($0, language: language) }
-        let missing = missingClips(targets).count
-        return (targets.count - missing, targets.count)
+        let missing = Set(missingClips(targets).map(\.messageId))
+        // 폰에 둘 목소리만 센다(필요할 때 받는다 — 받지 않기로 한 목소리 몫으로 100% 에 못 닿으면 안 된다): 받겠다고 한 것 +
+        // 이미 한 개라도 받은 것. 아무것도 없으면 (0, 0) — 줄 것이 없으니 막지 않는다. 안드로이드 `defaultVoiceProgress` 짝.
+        let wanted = wantedVoiceIDs(userID: KeychainStore.readSession()?.user.id)
+        let started = Set(targets.filter { !missing.contains($0.messageId) }.map(\.voiceProfileId))
+        let kept = targets.filter { wanted.contains($0.voiceProfileId) || started.contains($0.voiceProfileId) }
+        return (kept.filter { !missing.contains($0.messageId) }.count, kept.count)
     }
 
     /// 기본 목소리를 다 받아 **알람을 설정해도 되는가**(2026-09-17 지시: 다 받기 전에는 알람
@@ -405,6 +474,26 @@ final class StockClipPrefetcher: ObservableObject {
         }
         let missing = missingClips(targets).count
         return (targets.count - missing, targets.count)
+    }
+
+    /// 기본 목소리마다 (받은 수, 전체) — 목소리 탭 행의 받기 버튼·퍼센트가 본다. 메인 밖에서 센다(캐시 디렉터리 한 번).
+    /// 매니페스트를 한 번도 못 받았으면 nil. 안드로이드 `StockClipPrefetchWorker.defaultVoiceProgressByVoice` 짝.
+    static func defaultVoiceProgressByVoiceOffMain(
+        language: String = AppLanguage.current
+    ) async -> [String: (done: Int, total: Int)]? {
+        let owner = KeychainStore.readSession()?.user.id
+        let manifest = await Task.detached(priority: .utility) {
+            StockClipManifestStore.load(ownerUserID: owner)
+        }.value
+        guard let manifest else { return nil }
+        let targets = manifest.clips.filter { isDefaultVoiceTarget($0, language: language) }
+        let missing = Set(await missingClipsOffMain(targets).map(\.messageId))
+        var result: [String: (done: Int, total: Int)] = [:]
+        for clip in targets {
+            let current = result[clip.voiceProfileId] ?? (0, 0)
+            result[clip.voiceProfileId] = (current.done + (missing.contains(clip.messageId) ? 0 : 1), current.total + 1)
+        }
+        return result
     }
 
     /// 알람 설정 관문 **한 번**의 답 — 그 알람이 쓸 목소리만 센다. 기본 목소리가 아니면(내 목소리) 이 관문은 볼 것이 없다
@@ -454,6 +543,10 @@ final class StockClipPrefetcher: ObservableObject {
     /// `start` 한다.
     func request(voiceID: String, category: String? = nil) {
         requestedTarget = PrefetchTarget(voiceID: voiceID, category: category)
+        // 한 번 고른 기본 목소리는 폰에 둔다 — 마지막 하나만 남는 순서 칸과 달리 쌓인다(「필요할 때 받는다」).
+        if isSystemVoiceId(voiceID) {
+            Self.addWantedVoice(voiceID, userID: KeychainStore.readSession()?.user.id)
+        }
     }
 
     /// 몇 번째 칸인가(작을수록 먼저). 안드로이드 `StockClipPrefetchPriority.rank` 와 같은 칸이다:
@@ -507,6 +600,7 @@ final class StockClipPrefetcher: ObservableObject {
         task = nil
         runningOwnedVoiceProfileIDs = []
         runningManifestDepartedAfter = nil
+        runningKeptVoiceIDs = nil
         generation += 1
     }
 
@@ -625,7 +719,14 @@ final class StockClipPrefetcher: ObservableObject {
                 departedAfter: manifestDepartedAfter,
                 gen: gen
             ) else { return }
-            let clips = Self.targetClips(in: manifest, language: language, ownedVoiceProfileIDs: ownedVoiceProfileIDs)
+            let kept = await keptVoices(in: manifest, userID: session.user.id)
+            if gen == generation, !Task.isCancelled { runningKeptVoiceIDs = kept }
+            let clips = Self.targetClips(
+                in: manifest,
+                language: language,
+                ownedVoiceProfileIDs: ownedVoiceProfileIDs,
+                keptVoiceIDs: kept
+            )
             guard !clips.isEmpty else { setState(.finished, gen: gen); return }
 
             var missing = await Self.missingClipsOffMain(clips)

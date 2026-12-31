@@ -577,7 +577,8 @@
     <string name="voices_not_ready_title">Still downloading voices</string>
     <string name="voices_not_ready_message_progress">Downloading the voice for this alarm first. (%1$d%%)\nThe other default voices keep downloading after it.</string>
     <string name="voices_not_ready_message">Downloading the voice for this alarm.\nPlease stay connected to the internet for a moment.</string>
-    <string name="voices_default_download_progress">Downloading %1$d%%</string>
+    <string name="voices_default_download_action">Download</string>
+    <string name="voices_default_download_percent">%1$d%%</string>
     <plurals name="billing_trial_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>

@@ -69,9 +69,13 @@ struct MainTabsView: View {
         guard gate.ready else {
             voicesNotReadyProgress = gate.progress
             if let voiceID { stockClipPrefetcher.request(voiceID: voiceID) }
-            // 막았으면 받기부터 깨운다 — 멈춰 있던 다운로드를 사용자가 따로 찾게 하지 않는다. 돌고 있으면 그 회차가 다음
-            // 배치부터 순서를 다시 읽는다.
-            if !stockClipPrefetcher.isRunning { restartDefaultVoiceDownload() }
+            // 막았으면 받기부터 깨운다 — 멈춰 있던 다운로드를 사용자가 따로 찾게 하지 않는다. 돌고 있는 회차가 그 목소리를 받기로
+            // 했으면 다음 배치부터 순서를 다시 읽고, 받지 않기로 한 목소리면(필요할 때 받는다) `start` 가 넓혀 다시 시작한다.
+            if stockClipPrefetcher.isRunning {
+                stockClipPrefetcher.start(session: auth.session, ownedVoiceProfileIDs: voiceStudio.ownedVoiceProfileIDs)
+            } else {
+                restartDefaultVoiceDownload()
+            }
             voicesNotReadyAlert = true
             return
         }

@@ -291,3 +291,21 @@ private fun SnackbarBody(
         }
     }
 }
+
+/**
+ * 목소리 탭 기본 목소리 행의 받기 상태(스펙 voice-and-message 「필요할 때 받는다」). 다 받았거나 셀 것이 없거나 모르면 null —
+ * 아무것도 더 그리지 않는다. [downloading] 이면 0~100% 원, 아니면 받기 버튼.
+ */
+internal fun systemVoiceDownloadState(
+    progress: Pair<Int, Int>?,
+    downloading: Boolean,
+    onDownload: () -> Unit,
+): VoiceDownloadState? {
+    val (done, total) = progress ?: return null
+    if (total <= 0 || done >= total) return null
+    return if (downloading) {
+        VoiceDownloadState.Downloading(com.alarmtalk.app.data.ClipReadiness.percent(done, total))
+    } else {
+        VoiceDownloadState.NotDownloaded(onDownload)
+    }
+}

@@ -66,7 +66,9 @@ class StockClipPrefetchRunBudgetTest {
     @Test
     fun theWorkerChecksTheBudgetBetweenBatches() {
         // 배치는 받을 순서를 배치마다 다시 세우며 하나씩 꺼낸다(`StockClipPrefetchPriority` — 알람마다 필요한 목소리부터).
-        val loop = runWork.indexOf("while (remaining.isNotEmpty())")
+        // 배치마다 '폰에 둘 목소리' 가 늘었는지 먼저 보고(받는 도중 받겠다고 한 목소리를 잇는다) 남은 것이 없으면 끝낸다.
+        val loop = runWork.indexOf("while (true)")
+        assertTrue("남은 것이 없으면 끝낸다", runWork.indexOf("if (remaining.isEmpty()) break", loop) > loop)
         assertTrue("배치마다 몇 번째인지 센다", loop >= 0 && runWork.indexOf("batchIndex++", loop) > loop)
         val reorder = runWork.indexOf("StockClipPrefetchPriority.order(", loop)
         assertTrue("배치마다 순서를 다시 세운다", reorder > loop)

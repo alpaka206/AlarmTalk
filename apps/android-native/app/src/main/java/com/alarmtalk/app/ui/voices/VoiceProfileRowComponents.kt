@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -15,13 +16,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -161,6 +165,7 @@ internal fun VoiceCatalogRow(
     onPreview: () -> Unit,
     enabled: Boolean = true,
     onOpenActions: (() -> Unit)? = null,
+    download: VoiceDownloadState? = null,
     belowContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     // 관리할 게 있는 행(내 목소리)은 행 전체가 그 입구, 나머지는 행 전체가 재생.
@@ -214,6 +219,10 @@ internal fun VoiceCatalogRow(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            } else if (download != null) {
+                // 아직 폰에 없는 기본 목소리 — 받기 버튼, 받는 동안은 그 자리에 0~100% 원(스펙 voice-and-message 「필요할 때 받는다」).
+                // 미리듣기는 앱에 들어 있어 받지 않아도 들린다 — 재생 버튼은 그대로 둔다.
+                VoiceDownloadControl(download, enabled)
             } else {
                 // ⋮ 가 없는 행도 같은 폭을 비워 둔다 — 안 그러면 '듣기'가 행마다
                 // 좌우로 어긋나 목록이 들쭉날쭉해 보인다.
@@ -231,6 +240,46 @@ internal fun VoiceCatalogRow(
             }
         }
         belowContent?.invoke(this)
+    }
+}
+
+/** 기본 목소리 행의 받기 상태 — 다 받은 목소리는 null 이다(아무것도 더 그리지 않는다). */
+internal sealed interface VoiceDownloadState {
+    /** 아직 폰에 없다 — 누르면 받는다. */
+    data class NotDownloaded(val onDownload: () -> Unit) : VoiceDownloadState
+
+    /** 받는 중 — [percent] 는 0~100. */
+    data class Downloading(val percent: Int) : VoiceDownloadState
+}
+
+@Composable
+private fun VoiceDownloadControl(state: VoiceDownloadState, enabled: Boolean) {
+    when (state) {
+        is VoiceDownloadState.NotDownloaded -> IconButton(onClick = state.onDownload, enabled = enabled) {
+            Icon(
+                imageVector = Icons.Outlined.FileDownload,
+                contentDescription = stringResource(R.string.voices_default_download_action),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        is VoiceDownloadState.Downloading -> Box(
+            modifier = Modifier.size(VoiceCatalogRowContentHeight),
+            contentAlignment = Alignment.Center,
+        ) {
+            val percent = state.percent.coerceIn(0, 100)
+            CircularProgressIndicator(
+                progress = { percent / 100f },
+                modifier = Modifier.size(34.dp),
+                strokeWidth = 3.dp,
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.voices_default_download_percent, percent),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

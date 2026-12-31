@@ -608,7 +608,7 @@ internal fun AlarmTalkApp(
         navController.popBackStackOrHome()
     }
 
-    // 선다운로드 워커의 진행(받는 중일 때만). 목소리 탭 '기본 목소리' 헤더 옆에 뜬다.
+    // 선다운로드 워커의 진행(받는 중일 때만). 목소리 교체 차단 화면이 본다.
     // ⚠ `observe()` 는 부를 때마다 새 Flow 다 — `remember` 없이 두면 다시 그릴 때마다 구독을 새로 시작한다.
     // 값은 State 로 들고 있다가 **쓰는 자리에서** 읽는다 — 진행이 오를 때마다 앱 전체를 다시 그리지 않는다.
     val backgroundPrefetchInfoState = remember(context) {
@@ -1142,8 +1142,8 @@ internal fun AlarmTalkApp(
               }
           }
           // ⚠ **기다리는 것은 첫 알람에 쓸 목소리 하나다**(2026-12-14 — `voiceSetupTargetVoiceId`). 넷을 다 기다리면
-          // 1분 반~4분이 걸렸다. 그 목소리를 먼저 받게 적고, 다 받으면 화면을 닫는다 — 나머지는 워커가 뒤에서 계속 받는다
-          // (진행은 목소리 탭 헤더의 「받는 중 N%」). 세는 일은 디스크를 읽으므로 IO 에서 1초마다 한 번만 한다.
+          // 1분 반~4분이 걸렸다. 그 목소리를 받겠다고 적고, 다 받으면 화면을 닫는다 — 나머지 기본 목소리는 저절로 받지 않는다
+          // (목소리 탭 행의 받기 버튼 — 스펙 「필요할 때 받는다」). 세는 일은 디스크를 읽으므로 IO 에서 1초마다 한 번만 한다.
           val setupUserId = authSession.user.id
           val setupVoiceId = voiceSetupTargetVoiceId(
               gateVoiceId = initialVoiceForNewAlarm(),
@@ -1157,6 +1157,9 @@ internal fun AlarmTalkApp(
                   setupUserId,
                   com.alarmtalk.app.sync.PrefetchTarget(voiceId, null),
               )
+              // 받을 목소리를 정한 뒤 받기를 건다 — 기본 목소리는 받겠다고 한 것만 받으므로(필요할 때 받는다) 먼저 돈 회차는
+              // 이 목소리를 모를 수 있다. 돌고 있으면 그 회차가 배치 사이에 붙인다.
+              com.alarmtalk.app.sync.StockClipPrefetchWorker.enqueue(context)
               while (true) {
                   val progress = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                       com.alarmtalk.app.sync.StockClipPrefetchWorker.defaultVoiceProgress(context, setupUserId, voiceId)
@@ -1312,6 +1315,28 @@ internal fun AlarmTalkApp(
               NativeTab.values().forEach { tab ->
                   composable(tab.route) {
                       if (tab == NativeTab.Voices) {
+                          // 기본 목소리마다 폰에 받았는가 — 행의 받기 버튼·퍼센트가 읽는다(필요할 때 받는다). 이 탭이 떠 있는 동안만
+                          // IO 에서 센다(캐시 디렉터리 한 번). 받는 중이면 1초, 아니면 5초마다.
+                          val voicesUserId = authSession?.user?.id
+                          var systemVoiceProgress by remember(voicesUserId) {
+                              mutableStateOf<Map<String, Pair<Int, Int>>?>(null)
+                          }
+                          var wantedSystemVoices by remember(voicesUserId) { mutableStateOf(emptySet<String>()) }
+                          LaunchedEffect(voicesUserId) {
+                              while (true) {
+                                  val (progress, wanted) = withContext(Dispatchers.IO) {
+                                      com.alarmtalk.app.sync.StockClipPrefetchWorker.defaultVoiceProgressByVoice(context, voicesUserId) to
+                                          com.alarmtalk.app.sync.StockClipPrefetchPriority.wanted(context, voicesUserId)
+                                  }
+                                  systemVoiceProgress = progress
+                                  wantedSystemVoices = wanted
+                                  val downloading = progress.orEmpty().any { (id, p) -> id in wanted && p.first < p.second }
+                                  kotlinx.coroutines.delay(if (downloading) 1_000 else 5_000)
+                              }
+                          }
+                          val prefetchActive = backgroundPrefetchInfoState.value?.state?.let {
+                              it == androidx.work.WorkInfo.State.RUNNING || it == androidx.work.WorkInfo.State.ENQUEUED
+                          } == true
                           // 목소리 탭은 패널을 라우트에서 바로 그린다 — 알람 목록 화면을 거치지 않는다(`VoicesTabScreen`).
                           VoicesTabScreen(
                               contentPadding = padding,
@@ -1353,7 +1378,22 @@ internal fun AlarmTalkApp(
                                   voiceDraftQuota = viewModel.voiceDraftQuota,
                                   // 워커(온보딩·앱 시작의 선다운로드)가 받는 중이면 그 진행을 먼저 보여 준다.
                                   // '백그라운드에서 계속' 으로 받기 화면을 닫은 뒤 진행을 볼 곳이 여기다.
-                                  voicePrefetchProgress = { backgroundPrefetchProgressState.value ?: viewModel.voicePrefetchProgress },
+                                  systemVoiceDownload = { voiceId ->
+                                      systemVoiceDownloadState(
+                                          progress = systemVoiceProgress?.get(voiceId),
+                                          // 받는 중으로 그리는 것은 받겠다고 했고 받기가 살아 있을 때뿐이다 — 멈춘 받기를 퍼센트로 붙잡아 두지 않는다.
+                                          downloading = voiceId in wantedSystemVoices && prefetchActive,
+                                          onDownload = {
+                                              com.alarmtalk.app.sync.StockClipPrefetchPriority.request(
+                                                  context,
+                                                  voicesUserId,
+                                                  com.alarmtalk.app.sync.PrefetchTarget(voiceId, null),
+                                              )
+                                              wantedSystemVoices = wantedSystemVoices + voiceId
+                                              com.alarmtalk.app.sync.StockClipPrefetchWorker.enqueue(context)
+                                          },
+                                      )
+                                  },
                                   onGetVoicePrerenderStatus = viewModel::fetchVoicePrerenderStatus,
                                   onRetryVoicePrerender = viewModel::retryVoicePrerender,
                                   // 목소리 탭이 '서버는 다 만들었는데 목록에 없다' 를 볼 때 부른다 — 그 뒤에

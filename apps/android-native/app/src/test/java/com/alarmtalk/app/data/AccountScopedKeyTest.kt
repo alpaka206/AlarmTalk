@@ -55,6 +55,6 @@ class AccountScopedKeyTest {
         assertEquals(setOf("pending_u1"), keys("voice_alarm_former_received_alarms"))
 
         StockClipPrefetchPriority.request(context, "u1", PrefetchTarget("mina", null))
-        assertEquals(setOf("requested_u1"), keys("stock_clip_prefetch_priority"))
+        assertEquals(setOf("requested_u1", "wanted_u1"), keys("stock_clip_prefetch_priority"))
     }
 }

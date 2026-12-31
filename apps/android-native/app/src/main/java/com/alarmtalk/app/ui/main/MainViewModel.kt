@@ -803,11 +803,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var lastUsedVoiceId by mutableStateOf<String?>(null)
         internal set
 
-    // 기본 목소리 무료 버킷 프리페치 진행(다운로드 완료 수 to 전체). null = 진행 중 아님.
-    // 목소리 탭의 기본 목소리 행 아래에 "알람 음성 준비 중 n/전체"로 표시된다.
-    var voicePrefetchProgress by mutableStateOf<Pair<Int, Int>?>(null)
-        internal set
-
     // 진행 중인 프리페치 잡 — 목소리를 연달아 바꾸면 이전 잡을 취소하고 마지막 선택만 받는다.
     internal var voicePrefetchJob: kotlinx.coroutines.Job? = null
 
@@ -1387,7 +1382,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // 컴포저블 로컬 상태라 아래 voiceProfiles 초기화로 폴링 대상이 비면서 함께 멈춘다.)
         voicePrefetchJob?.cancel()
         voicePrefetchJob = null
-        voicePrefetchProgress = null
         pendingPrefetchVoiceId = null
         prerenderDriveJob?.cancel()
         prerenderDriveJob = null

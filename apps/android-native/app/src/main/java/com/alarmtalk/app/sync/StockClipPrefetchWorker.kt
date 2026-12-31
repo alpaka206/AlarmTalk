@@ -414,8 +414,30 @@ class StockClipPrefetchWorker(
             // 클립 × 키마다 따로 물으면 그만큼 디렉터리를 다시 읽는다. 그 사이 이 회차는 아무것도
             // 쓰지 않으므로 답은 한 키씩 물은 것과 같다(`AlarmAudioStore.snapshot`).
             val cache = withContext(Dispatchers.IO) { audioStore.snapshot() }
+            // **폰에 둘 기본 목소리만** 받는다(2026-12-31 오너 — 필요할 때 받는다, [StockClipPrefetchPriority.keptDefaultVoices]).
+            // 저장된 알람이 쓰는 목소리는 켜짐과 상관없이 넣는다 — 꺼 둔 알람도 다시 켜면 울려야 한다. 못 읽으면 그 몫만 잃는다.
+            val alarmVoiceIds = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.alarmtalk.app.data.AlarmDatabase.getInstance(applicationContext).alarmDao().getAllAlarms()
+                        .filter { StockClipLanguageRebinder.ownedBy(it, session.user.id) }
+                        .mapNotNull { it.voiceProfileId }
+                        .toSet()
+                }.getOrDefault(emptySet())
+            }
+            // 이미 받아 둔 목소리 — 어느 언어든 한 개라도 있으면 둔다(언어를 바꾸면 그 목소리만 새 언어로 다시 받는다).
+            val cachedVoiceIds = allClips.asSequence()
+                .filter { isSystemVoiceId(it.voiceProfileId) && it.bucketTheme in FREE_BUCKET_CATEGORIES }
+                .filter { !cache.isMissingOrStale(cacheKeyFor(it), it.audioUrl) }
+                .map { it.voiceProfileId }
+                .toSet()
+            fun keptVoices(): Set<String> = StockClipPrefetchPriority.keptDefaultVoices(
+                wanted = StockClipPrefetchPriority.wanted(applicationContext, session.user.id),
+                savedAlarmVoices = alarmVoiceIds,
+                cachedVoices = cachedVoiceIds,
+            )
+            var keptVoiceIds = keptVoices()
             val clips = allClips.filter {
-                val isDefaultVoiceClip = it.isDefaultVoiceTarget(language)
+                val isDefaultVoiceClip = it.isDefaultVoiceTarget(language) && it.voiceProfileId in keptVoiceIds
                 // 클론 사전렌더는 '등록 때 고른 언어' 단일 세트라 기기 언어로 거르지 않는다 —
                 // 거르면 일본어로 만든 목소리가 한국어 기기에서 한 개도 안 받아진다.
                 val isOwnedCloneClip = it.voiceProfileId in ownedProfileIds
@@ -566,8 +588,12 @@ class StockClipPrefetchWorker(
                 }.onFailure { AlarmTalkLog.reportError("Stock replacement status probe failed", it) }
             }
 
+            // 이 회차가 대상을 정한 뒤 받기를 새로 부탁받았으면(목소리 탭 받기 버튼 등) 다시 돈다 — 유니크 작업이라 그사이의
+            // enqueue 는 버려졌다. 받는 도중의 부탁은 아래 배치 사이에서 곧바로 붙인다.
+            fun keptVoicesGrew(): Boolean = !keptVoiceIds.containsAll(keptVoices())
             if (clips.isEmpty()) {
                 rebind()
+                if (keptVoicesGrew()) return@runCatching Result.retry()
                 // 도중에 계정이 바뀌었으면 이 회차는 **앞 계정의 것**이다 — 재시도로 넘겨
                 // 다음 실행이 지금 세션을 읽게 한다(유니크 작업이라 enqueue 는 버려진다).
                 if (accountChangedDuringRun) return@runCatching Result.retry()
@@ -575,7 +601,8 @@ class StockClipPrefetchWorker(
             }
 
             val missing = clips.mapNotNull { clip ->
-                val prefetchStock = clip.isDefaultVoiceTarget(language) || clip.voiceProfileId in ownedProfileIds
+                val prefetchStock = (clip.isDefaultVoiceTarget(language) && clip.voiceProfileId in keptVoiceIds) ||
+                    clip.voiceProfileId in ownedProfileIds
                 val keys = AlarmAudioStore.messageCacheKeys(clip.messageId).filter { key ->
                     cache.isStale(key, clip.audioUrl) ||
                         (prefetchStock && key == cacheKeyFor(clip) &&
@@ -590,7 +617,7 @@ class StockClipPrefetchWorker(
             if (!shouldPromoteToForeground(missing.size)) {
                 setProgress(progressData(done = alreadyCached, total = clips.size))
                 rebind()
-                if (accountChangedDuringRun) return@runCatching Result.retry()
+                if (accountChangedDuringRun || keptVoicesGrew()) return@runCatching Result.retry()
                 return@runCatching Result.success()
             }
             publishProgress(done = alreadyCached, total = clips.size)
@@ -628,6 +655,7 @@ class StockClipPrefetchWorker(
             var remaining = missing
 
             var done = alreadyCached
+            var total = clips.size
             // ⚠ **격리는 하되 실패를 삼키지는 않는다**(2026-08-31 리뷰). 클립별로 예외를 잡아
             // 형제 요청을 살리는 것과, 그 회차를 '성공' 으로 보고하는 것은 다른 문제다.
             // 성공으로 끝내면 WorkManager 가 백오프 재시도를 걸지 않아, 약전파에서 한두 개를
@@ -650,7 +678,20 @@ class StockClipPrefetchWorker(
             // 클립당 HTTP 왕복 1회다. 44개를 순차로 받으면 약전파에서 1분을 넘기므로 소량 병렬로
             // 겹친다(서버·기기 부담을 감안해 4로 제한).
             var batchIndex = -1
-            while (remaining.isNotEmpty()) {
+            while (true) {
+                // 받는 도중 새로 받겠다고 한 목소리가 있으면 그 몫을 붙인다 — 아래 줄 세우기가 그 목소리를 먼저 둔다.
+                val grown = keptVoices() - keptVoiceIds
+                if (grown.isNotEmpty()) {
+                    keptVoiceIds = keptVoiceIds + grown
+                    val freshCache = withContext(Dispatchers.IO) { audioStore.snapshot() }
+                    val extra = allClips
+                        .filter { it.isDefaultVoiceTarget(language) && it.voiceProfileId in grown }
+                        .filter { freshCache.isMissingOrStale(cacheKeyFor(it), it.audioUrl) }
+                        .map { it to listOf(cacheKeyFor(it)) }
+                    remaining = remaining + extra
+                    total += extra.size
+                }
+                if (remaining.isEmpty()) break
                 batchIndex++
                 // ⚠ **배치마다 다시 줄 세운다.** 받는 도중 편집기가 다른 목소리를 고르면([StockClipPrefetchPriority.request])
                 //   그 목소리가 다음 배치부터 먼저다 — 앞서 고른 것의 남은 몫이 새 선택을 앞지르지 않는다. 유니크 작업이라
@@ -718,7 +759,7 @@ class StockClipPrefetchWorker(
                     }.awaitAll()
                 }
                 done += batch.size
-                publishProgress(done = done, total = clips.size)
+                publishProgress(done = done, total = total)
             }
             rebind()
             // 준비 결과 — 실패 코드는 정해진 몇 개뿐이다(서버 원문을 싣지 않는다).
@@ -867,7 +908,7 @@ class StockClipPrefetchWorker(
                 bucketTheme in FREE_BUCKET_CATEGORIES
 
         /**
-         * 기본 목소리 클립을 **몇 개 중 몇 개 받았는가**(done to total). 매니페스트를 한 번도
+         * 폰에 둘 기본 목소리 클립을 **몇 개 중 몇 개 받았는가**(done to total). 매니페스트를 한 번도
          * 못 받았으면 null(= 모른다).
          *
          * 기준은 서버 매니페스트에 **실제로 있는** 클립이다 — 기대 개수표로 세면 서버가 아직
@@ -885,7 +926,11 @@ class StockClipPrefetchWorker(
          */
         fun defaultVoiceProgress(context: Context, userId: String?): Pair<Int, Int>? {
             val byVoice = defaultVoiceProgressByVoice(context, userId) ?: return null
-            return byVoice.values.sumOf { it.first } to byVoice.values.sumOf { it.second }
+            // 폰에 둘 목소리만 센다(필요할 때 받는다 — 받지 않기로 한 목소리 몫으로 100% 에 못 닿으면 안 된다): 받겠다고 한 것 +
+            // 이미 한 개라도 받은 것. 아무것도 없으면 0 to 0 — 줄 것이 없으니 막지 않는다.
+            val wanted = StockClipPrefetchPriority.wanted(context, userId)
+            val kept = byVoice.filter { (voiceId, progress) -> progress.first > 0 || voiceId in wanted }.values
+            return kept.sumOf { it.first } to kept.sumOf { it.second }
         }
 
         /**

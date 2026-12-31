@@ -435,6 +435,7 @@ final class StockClipBackgroundHandOffTests: XCTestCase {
         BackgroundClipURLProtocol.reset()
         StockClipManifestStore.clear()
         defaults.removePersistentDomain(forName: "StockClipBackgroundHandOffTests")
+        StockClipPrefetcher.clearWantedVoices(userID: ownerID)
         try await super.tearDown()
     }
 
@@ -484,20 +485,23 @@ final class StockClipBackgroundHandOffTests: XCTestCase {
             currentUserID: { "owner-handoff" },
             downloader: downloader
         )
-        XCTAssertEqual(handed, 4, "남의 클론은 대상이 아니다(포그라운드와 같은 대상)")
-        _ = await waitUntil { BackgroundClipURLProtocol.requests.count == 4 }
+        // 미나는 받겠다고 한 적도, 알람이 쓰지도, 받아 둔 것도 없다 — 넘기지 않는다(필요할 때 받는다).
+        XCTAssertEqual(handed, 3, "남의 클론·받기로 하지 않은 기본 목소리는 대상이 아니다(포그라운드와 같은 대상)")
+        _ = await waitUntil { BackgroundClipURLProtocol.requests.count == 3 }
         let requested = BackgroundClipURLProtocol.requests.compactMap { $0.url?.pathComponents.dropLast().last }
-        XCTAssertEqual(Set(requested), ["mina-weather", "siwoo-weather", "siwoo-fortune", "mine-1"])
+        XCTAssertEqual(Set(requested), ["siwoo-weather", "siwoo-fortune", "mine-1"])
         XCTAssertFalse(requested.contains("other-1"))
+        XCTAssertFalse(requested.contains("mina-weather"))
         XCTAssertNotNil(downloader.loadBatch())
         // 넘긴 차례는 포그라운드의 받는 순서(`prioritized`) 그대로다 — 저장된 다음 알람(시우 × 운세)이 맨 앞, 같은 칸은 매니페스트 순서.
         let order = await downloader.pendingTasksInOrder().map(\.messageId)
-        XCTAssertEqual(order, ["siwoo-fortune", "siwoo-weather", "mina-weather", "mine-1"])
+        XCTAssertEqual(order, ["siwoo-fortune", "siwoo-weather", "mine-1"])
     }
 
     func test_무료_계정이면_내_목소리_클립을_넘기지_않는다() async {
         let mina = systemVoiceIDPrefix + "000000000001"
         publish([clip("mina-weather", voice: mina), clip("mine-1", voice: "clone-mine")])
+        StockClipPrefetcher.addWantedVoice(mina, userID: ownerID)
         let prefetcher = StockClipPrefetcher()
         // 무료면 앱이 내 목소리 id 를 비워 부른다(포그라운드 `start` 와 같은 입력).
         let handed = await prefetcher.handOffToBackground(
