@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -98,18 +99,20 @@ internal fun WakerStepSlider(
     val steps = (intervals - 1).coerceAtLeast(0)
     val active = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.surfaceVariant
+    // material3 1.5 부터 손잡이·트랙을 직접 그리는 갈래는 `SliderState` 를 받는 것 하나뿐이다. 상태는 옛 값 갈래가 속으로 하던
+    // 그대로 만든다(범위·마디가 바뀔 때만 새로 만들고, 바깥 값을 매번 다시 싣는다) — 값의 주인은 여전히 호출부다.
+    val state = remember(steps, valueRange) { SliderState(value, steps, valueRange) }
+    state.value = value
     Slider(
-        value = value,
+        state = state,
         // ⚠ **반올림해서 올려보낸다.** 호출부가 `toInt()` 로 자르면 46 이 45 로 떨어진다
         // (부동소수 오차). 값이 눈금과 어긋나면 옆 숫자와 슬라이더 위치가 서로 다른 말을 한다.
-        onValueChange = { raw ->
+        onValueChange = { raw: Float ->
             val snapped = valueRange.start +
                 (((raw - valueRange.start) / stepSize).let { Math.round(it) } * stepSize)
             onValueChange(snapped.coerceIn(valueRange.start, valueRange.endInclusive))
         },
         onValueChangeFinished = onValueChangeFinished,
-        valueRange = valueRange,
-        steps = steps,
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier,
@@ -127,17 +130,17 @@ internal fun WakerStepSlider(
             )
         },
         track = { state ->
-            val fraction = if (state.valueRange.endInclusive > state.valueRange.start) {
-                (state.value - state.valueRange.start) /
-                    (state.valueRange.endInclusive - state.valueRange.start)
+            val fraction = if (state.trackRange.endInclusive > state.trackRange.start) {
+                (state.value - state.trackRange.start) /
+                    (state.trackRange.endInclusive - state.trackRange.start)
             } else {
                 0f
             }
             if (fillOrigin != null) {
                 OriginFilledTrack(
                     fraction = fraction.coerceIn(0f, 1f),
-                    originFraction = ((fillOrigin - state.valueRange.start) /
-                        (state.valueRange.endInclusive - state.valueRange.start)).coerceIn(0f, 1f),
+                    originFraction = ((fillOrigin - state.trackRange.start) /
+                        (state.trackRange.endInclusive - state.trackRange.start)).coerceIn(0f, 1f),
                     active = active,
                     inactive = inactive,
                     tick = MaterialTheme.colorScheme.onSurfaceVariant,
