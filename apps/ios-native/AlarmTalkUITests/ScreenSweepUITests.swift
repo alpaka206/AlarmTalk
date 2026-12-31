@@ -70,7 +70,7 @@ final class ScreenSweepUITests: XCTestCase {
         launch(["-UIPreviewSeed", "-UIPreviewEditor"])
         sweepScroll("editor")
 
-        // 목소리 고르기 시트 — '직접 녹음' 이 마지막 항목으로 붙었는지 본다.
+        // 목소리 고르기 시트 — 새 알람에는 '직접 녹음' 이 없다(2026-12-31 오너 — 녹음으로 우는 알람을 열었을 때만 붙는다).
         //
         // ⚠ `app.buttons["목소리"]` 로 찾지 말 것 — 하단 탭바에도 같은 이름이 있어서
         // 그쪽을 눌러 편집기가 닫힌다(실제로 그랬다). 전용 식별자로 집는다.

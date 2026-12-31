@@ -1859,6 +1859,10 @@ internal fun AlarmEditorScreen(
                             // 목소리 고르기에서 연 준비 화면 — 다 받으면 이 목소리를 붙인다(`preparationAppliesVoice`).
                             onOpenClipPreparation = { profileId -> openClipPreparation(profileId, appliesVoiceWhenReady = true) },
                             editor = editor,
+                            // '직접 녹음' 은 이미 녹음으로 우는 알람에만 둔다(2026-12-31 오너 — 편집기에서 뺐다).
+                            offersRecording = offersRecordingOption(alarm),
+                            // 덜 받은 기본 목소리는 목록에 없다 — 고른 목소리는 남는다(「필요할 때 받는다」).
+                            systemVoiceDownload = systemVoiceDownload,
                                 voiceProfiles = visibleVoiceProfiles,
                                 settlingVoiceProfileIds = settlingVoiceProfileIds,
                                 // 미리듣기는 id 로 인사말 클립을 찾는다(기본 목소리는 내장 인사말).

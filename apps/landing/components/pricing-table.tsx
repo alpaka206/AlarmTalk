@@ -29,7 +29,6 @@ type Cell =
   | "monthly"
   | "manualFree"
   | "manualPlus"
-  | "recorded30"
   | "adsFree"
   | "adsNone";
 
@@ -42,7 +41,6 @@ const GROUPS: readonly Group[] = [
     rows: [
       { key: "alarms", cells: { free: "unlimited", personal: "unlimited" } },
       { key: "builtin", cells: { free: true, personal: true } },
-      { key: "recorded", cells: { free: "recorded30", personal: "recorded30" } },
       { key: "presets", cells: { free: true, personal: true } },
       { key: "languages", cells: { free: true, personal: true } },
       { key: "ads", cells: { free: "adsFree", personal: "adsNone" } },

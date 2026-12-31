@@ -86,6 +86,7 @@ iOS 만 위아래 22% 를 지우는 페이드 마스크를 씌워 같은 이웃 
   사람 + 음파·종 아이콘을 두 앱에서 걷었다. ⚠ **아래 설명 줄도 두지 않는다** — 11-09 에 "고른 목소리가 문구를 읽어 줘요." /
   "알람음만 울려요." 를 붙였다가 오너가 지웠다. 카드 두 장·목소리 고르기에 합치기 안은 고르지 않았다.
 - 목소리 목록 마지막의 **'직접 녹음' 에는 설명 줄이 없다**(2026-11-09 오너 — '이 알람에만 쓸 소리를 직접 녹음하기' 삭제).
+  그 항목은 이제 **녹음으로 우는 알람을 열었을 때만** 있다 — 아래 §5 「목소리 목록」.
 - 선택 표시는 **트랙 안에서 배경 하나가 미끄러져 옮겨간다.** 칸마다 색을 즉시 바꾸면
   전환이 툭 끊긴다.
 - ⚠ **세그먼트 구현은 앱마다 하나다.** 트랙을 따로 그리는 두 번째 구현을 만들면, 선택
@@ -196,6 +197,20 @@ iOS 26 의 `UIAlertController` 를 시뮬레이터에서 재서 얻은 값이다
 
 ## 5. 목소리 카드 · 세부 설정
 
+- **목소리 목록(고르기 시트)에 오르는 것**(2026-12-31 오너, 양 앱 같다):
+  - **내 목소리**: 예전 그대로(무료면 없다, 교체 정리 중이면 없다).
+  - **기본 목소리: 이 폰에 지금 언어로 다 받은 것만.** 기본 목소리는 필요할 때 받으므로(첫 실행은 미나 하나, 나머지는 목소리 탭의
+    받기 버튼 — [voice-and-message.md](voice-and-message.md) 「필요할 때 받는다」) 받지 않은 목소리를 늘어놓으면 고를 때마다 준비
+    화면으로 갔다. 판정은 편집기 준비 관문이 쓰는 「다 받았는가」 그대로다(안드로이드 `systemVoiceStillDownloading`, iOS
+    `StockClipPrefetcher.isStillDownloading` — 아직 못 셌으면 숨기지 않는다). 편집기가 떠 있는 동안 2초마다 다시 세므로 뒤에서 다
+    받으면 목록에 나타난다. **안내 줄은 두지 않는다.**
+  - **이 알람이 이미 고른 목소리는 덜 받았어도 남긴다**(기존 알람의 목소리, ＋ 관문이 고른 목소리). 목록에서 빠지면 무엇이 골라져
+    있는지 보이지 않는다.
+  - **'직접 녹음' 은 편집기에서 뺐다**(2026-12-31 오너 — 운영 기록상 지난 한 달 쓴 사람 1명). 새 알람과 녹음이 아닌 알람에는 없다.
+    **이미 녹음으로 우는 알람**(재생 방식이 '목소리' 이고 소스가 녹음)을 열면 예전처럼 '직접 녹음' 이 골라진 채 열리고 목록 끝에
+    그 항목이 있다 — 녹음을 그대로 두거나 다시 녹음할 수 있다. 다른 목소리로 바꿔 저장하면 사라진다. 알람 전용 행도 소스가 녹음으로
+    저장되므로 재생 방식을 함께 본다. 녹음 알람의 울림·재생·저장 형식, 마이크 권한(목소리 등록이 녹음한다)은 그대로다.
+    안드로이드 `offersRecordingOption`(`ui/editor/VoiceAudioCard.kt`), iOS `AlarmEditorSheet.offersRecordingOption`.
 - ⚠ **'삭제된 목소리' 배너를 두지 않는다**(2026-09-29 지시, 양 앱). 목소리를 잃은 알람은
   모달이 이미 알린다 — 앱에 들어올 때 강등 안내(무료 전환·다른 기기의 삭제·제자리 교체), 직접 지울
   때 삭제 확인. 편집기에 같은 말을 또 띄우면 이미 읽은 안내가 편집할 때마다 경고처럼 남는다.
@@ -393,6 +408,7 @@ iOS 26 의 `UIAlertController` 를 시뮬레이터에서 재서 얻은 값이다
 | 오전/오후 | `ui/editor/AmPmWheelColumn.kt` | `Views/Editor/TimeWheelPicker.swift` 의 `AmPmWheelColumn` |
 | 재생 방식 세그먼트 | `ui/editor/AlarmEditorControls.kt` 의 `EditorSegmentedSelector` | `Views/Editor/VoicePlayModePicker.swift` |
 | '알람' → '목소리' 전환(TTS 갈래 + 직전 선택 잇기) | `AlarmEditorScreen` 의 `applyAlarmOutput` → `AlarmEditorState.applyAlarmOutput` → `enterVoiceModeFromAlarmOnly` | `Views/Editor/AlarmEditorSheet+AlarmModeSection.swift` 의 재생 방식 `.onChange` → `AlarmEditorSheet.adoptLastMessageChoiceIfUnset` |
+| 목소리 목록 — 기본 목소리는 이 폰에 다 받은 것만(고른 것은 남김) · '직접 녹음' 은 녹음으로 우는 알람에만(§5) | `ui/editor/VoiceAudioCard.kt` 의 `showsSystemVoiceInEditorPicker`(← `systemVoiceStillDownloading`, 진행은 `AlarmTalkApp.EditorRoute` 의 `systemVoiceDownload`)·`offersRecordingOption` ← `AlarmEditorScreen` · 회귀 `AlarmEditorStateTest` | `AlarmEditorSheet.voiceProfileOptions`(`showsSystemVoiceInPicker` ← `undownloadedSystemVoiceIDs`, `StockClipPrefetcher.isStillDownloading(voiceID:progress:)`)·`voiceOptions`(`offersRecordingOption`) · 회귀 `AlarmTalkTests/EditorVoicePickerTests.swift` |
 | 쓸 수 없는 목소리 — 배너 없음, 저장 시 알럿 | `ui/editor/AlarmEditorScreen.kt` 의 `editorSaveBlockReason`(`SaveBlockReason.VOICE_UNAVAILABLE`) | `AlarmEditDraft.selectedVoiceUnusable` → `AlarmEditorSheet.saveFlow` 첫머리 |
 | 저장할 수 없는 사유 — 버튼은 끄지 않고 누르면 알럿(녹음·목소리·지역·운세 정보·문구 준비 중) | `ui/editor/AlarmEditorScreen.kt` 의 `editorSaveBlockReason` → `saveBlockAlertStrings` | `AlarmEditorSheet.editorSaveBlockReason` → `saveFlow` 의 알럿 · 문구 `AlarmEditDraft.swift` 의 `EditorSaveBlockReason`(iOS 는 2026-10-29 까지 이 사유로 버튼을 회색으로 껐다) |
 | 저장 버튼의 로컬 확인 — IO 에서 · 찾는 동안은 '저장 중'(두 번째 탭은 버림) · 오프라인 판정도 그 확인으로(§6) | `ui/editor/ManualAudioReuseGate.kt` 의 `ManualAudioReuseGate`(`request` · `inFlight` — 편집기의 `busy` 가 함께 본다) ← `AlarmEditorScreen` 의 `saveEditor`(찾으면 `onSave(editor.toDraft())`, 못 찾으면 오프라인 알럿 또는 `startGeneration` · 그 사이 편집기가 바뀌었으면 `resaveAfterChange`) · 찾기 `data/AlarmAudioStore.kt` 의 `findReusableTtsAudio` · 알럿 문자열 `saveBlockAlertStrings`(저장 버튼과 저장 흐름이 함께 쓴다) | — |

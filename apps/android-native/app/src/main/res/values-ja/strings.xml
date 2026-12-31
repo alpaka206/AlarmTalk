@@ -575,7 +575,7 @@
     <string name="api_error_voice_pitch_locked">トーンは声を登録するときにだけ設定できます。</string>
     <string name="api_error_tts_generation_failed">音声を作成できませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="voices_not_ready_title">声をダウンロード中です</string>
-    <string name="voices_not_ready_message_progress">このアラームで使う声を先にダウンロードしています。(%1$d%%)\nほかの基本の声も続けてダウンロードします。</string>
+    <string name="voices_not_ready_message_progress">このアラームで使う声をダウンロードしています。(%1$d%%)\nインターネットに接続したまま少しお待ちください。</string>
     <string name="voices_not_ready_message">このアラームで使う声をダウンロードしています。\nインターネットに接続したまま少しお待ちください。</string>
     <string name="voices_default_download_action">ダウンロード</string>
     <string name="voices_default_download_percent">%1$d%%</string>

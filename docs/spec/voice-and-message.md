@@ -2048,7 +2048,8 @@ AlarmKit 예약을 다시 만들 수 있다.
     받지 않기로 한 목소리는 세지 않는다(그 몫으로 영영 100% 에 못 닿는다). 셀 것이 하나도 없으면 막지 않는다.
   막히면 알럿 「목소리를 아직 받는 중이에요」 가 **그 목소리가 몇 퍼센트인지**와 함께 이유를 말하고, 그 목소리를 **먼저** 받게
   순서를 적고(아래 「받는 순서」) 받기를 다시 건다(누를 버튼을 따로 두지 않는다). 알람 켜기·끄기·삭제는 막지 않는다.
-- **편집기에서 다른 기본 목소리를 고를 때도 같다.** 폰에 다 받지 못한 기본 목소리는 고르지 못하고 준비 화면으로 간다(진행·
+- **편집기에서 다른 기본 목소리를 고를 때도 같다.** 2026-12-31 부터 편집기 목소리 목록에는 폰에 다 받은 기본 목소리만 오른다(아래
+  「필요할 때 받는다」 — 이 알람이 고른 목소리는 남는다). 그래도 덜 받은 기본 목소리를 고르게 되면(아직 못 셌다) 고르지 못하고 준비 화면으로 간다(진행·
   다시 시도) — 그 목소리를 먼저 받게 순서를 적는다. 준비 화면의 진행률·저절로 닫힘·'다시 시도'·폴링 멈춤은 **그 목소리 하나**로
   센다(안드로이드 `shownPreparationReadiness`, iOS `ClipPreparationView.shownVoices` — 전부를 세면 고른 목소리를 다 받아도 다른
   목소리 때문에 100% 에 닿지 못한다, 코덱스 #952. iOS 는 2026-11-09 에 맞췄다). 고른 목소리는 다 받기 전까지 **적용하지 않는다** — 지금 목소리가 그대로
@@ -2079,8 +2080,14 @@ p90 305초), 고른 사람 수도 미나 9·애니 5·시우 4·도현 4 로 갈
   버튼**이 있고, 누르면 그 자리에서 **0~100% 원**으로 바뀐다. 다 받으면 아무것도 더 그리지 않는다. 헤더 옆 「받는 중 N%」 는
   지웠다(진행이 행마다 보인다). 받기 버튼을 누르지 않은 목소리는 퍼센트를 그리지 않는다 — 다른 목소리를 받는 회차가 돈다고
   남의 행에 0% 원을 띄우지 않는다.
-- 잃는 것을 알고 택했다: 받지 않은 목소리를 처음 고르면 그 자리에서 준비 화면을 지나야 한다(위 「알람마다 필요한 목소리만 본다」 —
-  관문·편집기는 그 목소리를 받겠다고 적고 받기를 건다). 오프라인이면 그 목소리는 고를 수 없다.
+- **알람 편집기의 목소리 목록에는 이 폰에 (지금 언어로) 다 받은 기본 목소리만 오른다**(2026-12-31 오너). 받지 않은 목소리를 늘어놓으면
+  고를 때마다 준비 화면을 지나야 했다. 판정은 편집기 준비 관문의 「다 받았는가」 그대로다(안드로이드 `systemVoiceStillDownloading`,
+  iOS `StockClipPrefetcher.isStillDownloading` — 두 번째 판정을 쓰지 않는다. 아직 못 셌으면 숨기지 않는다). 이 알람이 이미 고른
+  목소리(기존 알람·＋ 관문이 고른 목소리)는 덜 받았어도 남는다. 내 목소리는 그대로다. 안내 줄은 두지 않는다. 편집기가 떠 있는 동안
+  2초마다 다시 세므로 뒤에서 다 받으면 목록에 나타난다. 상세는 [alarm-editor.md](alarm-editor.md) §5.
+- 잃는 것을 알고 택했다: 다른 기본 목소리를 쓰려면 먼저 **목소리 탭에서 받아야** 편집기 목록에 나타난다 — 편집기 안에서는 받지 않은
+  목소리가 있다는 것조차 보이지 않는다. ＋ 관문이 고른 목소리·기존 알람의 목소리는 예전처럼 그 자리에서 준비 화면을 지난다(위
+  「알람마다 필요한 목소리만 본다」 — 관문은 그 목소리를 받겠다고 적고 받기를 건다). 오프라인이면 받지 않은 목소리는 쓸 수 없다.
 
 ##### 받는 순서
 
@@ -2998,6 +3005,7 @@ R2 파일·ElevenLabs 클론은 DB 트랜잭션 안에서 지울 수 없으므�
 | 재바인딩 뒤 서버 반영 | — (서버 사본과 함께 없앴다 — Room 칸은 `MIGRATION_31_32` 가 지웠다) | 없음 — 서버 사본을 지워(2026-10-29) 동기 칸을 고치지 않는다 | — |
 | 알람마다 필요한 목소리만 본다(설정 관문) | `StockClipPrefetchWorker.defaultVoiceProgress(context, userId, voiceId)` → `AlarmTalkApp.whenAlarmVoiceReady`(`requestCreateAlarm` 은 `initialVoiceForNewAlarm`, `onEditAlarm` 은 그 알람의 목소리) ← `DefaultVoiceGate`(IO·탭당 1회·도는 중 탭은 버림·화면/계정이 바뀌면 결과 버림, 회귀 `DefaultVoiceGateTest`) | `StockClipPrefetcher.voiceGate`(탭당 1회) → `MainTabsView.openEditorIfVoiceReady` · 받기 화면 판정(`RootView`)은 첫 알람에 쓸 목소리 하나 · 회귀 `StockClipProgressScanTests` | `GET /tts/stock-clips` |
 | 편집기에서 다 받지 못한 기본 목소리는 못 고른다 | `systemVoiceStillDownloading`(`ClipPreparationGate.kt`) ← `AlarmEditorScreen` 의 `onNeedsClipPreparation`·`openClipPreparation`(`onPrioritizeVoice`) ← `EditorRoute` 의 `systemVoiceDownload`(`defaultVoiceProgressByVoice`, 2초 폴링) · 회귀 `StockClipPrefetchPriorityTest` | `StockClipPrefetcher.isStillDownloading` ← `AlarmEditorSheet` 목소리 선택 · 회귀 `StockClipProgressScanTests`(`test_관문은_그_알람의_목소리만_본다`) | — |
+| 편집기 목소리 목록엔 다 받은 기본 목소리만(고른 것은 남김, 안내 줄 없음) | `VoiceAudioCard` 의 `showsSystemVoiceInEditorPicker`(← `systemVoiceStillDownloading`, 진행 `EditorRoute` 의 `systemVoiceDownload`) · 회귀 `AlarmEditorStateTest.editorPickerHidesUndownloadedSystemVoicesButKeepsSelected` | `AlarmEditorSheet.voiceProfileOptions` 의 `showsSystemVoiceInPicker` ← `undownloadedSystemVoiceIDs`(편집기 `.task` 2초 폴링, `defaultVoiceProgressByVoiceOffMain` → `isStillDownloading(voiceID:progress:)`) · 회귀 `EditorVoicePickerTests` | — |
 | 미리듣기로 가는 입구(알람 목록 안내 카드) | `VoicePreviewEntryGate`·`VoicePreviewEntryCard`(`ui/home/HomeCards.kt`) → `AlarmListScreen`, 닫음 기억 `DefaultVoicePreferenceStore.markPreviewCardDismissed` | `VoicePreviewEntryGate`·`VoicePreviewEntryCard`(`Views/Alarms/VoicePreviewEntryCard.swift`) → `AlarmsListView`, 같은 저장소 | — |
 | 앱을 닫아도 받는다(백그라운드로 넘기기·앞으로 오면 거두기·계정을 떠나면 버리기) | `StockClipPrefetchWorker`(WorkManager — 처음부터 앱 밖에서 돈다) | `StockClipPrefetcher.handOffToBackground`(대상 `targetClips`·순서 `prioritized`) → `BackgroundClipDownloader`(`enqueue`·`cancelAll`·`accountChanged`·델리게이트·`handleDownloaded`) ← `AlarmTalkApp` 의 `scenePhase`(`.background` 넘기기·`.active` 거두기)·계정 키 `.task` · 재실행 `PushAppDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:)`·`reconcileAfterBackgroundClips` · 요청·해석 `AlarmTalkAPI.ttsMessageAudioRequest`·`interpret` · 격리 lint `scripts/check-bgtask-handler-isolation.py` · 회귀 `BackgroundClipDownloaderTests`·`StockClipBackgroundHandOffTests` | `GET /tts/messages/:id/audio` |
 | 받는 순서(저장된 다음 알람 → 고른 목소리 → 나머지) | `StockClipPrefetchPriority.order`·`request` ← `StockClipPrefetchWorker` 배치마다 다시 줄 세움 · 회귀 `StockClipPrefetchPriorityTest` | `StockClipPrefetcher.prioritized`·`request(voiceID:)` · 회귀 `StockClipProgressScanTests`(`test_받는_순서는_저장된_다음_알람과_고른_목소리가_먼저다`) | — |
