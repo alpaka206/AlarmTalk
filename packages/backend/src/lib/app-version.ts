@@ -141,7 +141,9 @@ const ANDROID: AppVersionPolicy = {
   // 새로 깐 기기의 기본 목소리 '정리 중' 수정과 울린 뒤 한 줄 질문을 싣는다.
   // 44(2026-12-29): Play `44 (1.4.4)` 이 `PUBLISHED` 인 것을 Play Developer API 로 확인하고 올렸다. 배너다 — 1.4.4 는
   // 서버 500 수정 뒤의 안정화 빌드다(동시 요청 대기열).
-  latest: 44,
+  // 45(2026-12-31): Play `45 (1.4.5)` 이 `PUBLISHED` 인 것을 Play Developer API 로 확인하고 올렸다. 배너다 — 1.4.5 는
+  // 목록 끝 배너 광고를 먼저 받아 두고 입력 검사·저장 중 스피너를 고친 빌드다.
+  latest: 45,
   storeUrl: 'https://play.google.com/store/apps/details?id=com.alarmtalk.app',
 };
 

@@ -1,4 +1,4 @@
-import { Check, Minus } from "lucide-react";
+import { Check, Minus } from "@/components/icons";
 import { useTranslations } from "next-intl";
 import { Reveal } from "./motion/reveal";
 import { RevealGroup, RevealItem } from "./motion/reveal-group";

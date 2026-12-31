@@ -7,25 +7,24 @@
 
 | 스토어 | 게재 중 | 대기 |
 | --- | --- | --- |
-| Google Play | `44 (1.4.4)`, `PUBLISHED`(2026-12-29) | 없음 |
-| App Store | 1.4.4(빌드 20), `READY_FOR_SALE`(2026-12-29) | 없음 |
+| Google Play | `45 (1.4.5)`, `PUBLISHED`(2026-12-31 확인) | 없음 |
+| App Store | 1.4.5(빌드 21), `READY_FOR_SALE`(2026-12-30) | 없음 |
 
-- 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 44(develop — main 은 다음 운영 반영 때). 법무 문서 9판(재동의 없음).
-- 확인은 API 로 한다: `.claude/release-tools/play-probe.mjs`(Play `releaseLifecycleState`), `asc-144.mjs state`(ASC `appStoreState`).
+- 운영 서버: 강제 업데이트 하한 Android 39·iOS 15, 권장(`latest`) Android 45(develop — main 은 다음 운영 반영 때). 법무 문서 9판(재동의 없음).
+- 확인은 API 로 한다: `.claude/release-tools/play-probe.mjs`(Play `releaseLifecycleState`), `asc-145.mjs state`(ASC `appStoreState`).
 
 ## 1. 운영에 올리기 전
 
-- develop 이 main 보다 앞서 있다: #1071(스토어 오퍼 코드로 시작한 구독의 첫 연결)·#1072(Android 권장 버전 44). main 반영은 오너.
-- 2026-12-29: 검은망고 제휴 코드(2개월 무료, 이름은 스토어 콘솔, 두 스토어에 생성 완료 — `docs/spec/plan-gates.md` 「스토어 오퍼 코드」).
-  코드로 시작한 구독을 서버가 받게 한 수정은 **develop 까지만** 올렸다 — main 에 오르기 전에는 운영 서버가 그 구독을 403 으로 막아
-  **앱에서 플러스가 열리지 않는다.** 코드는 main 에 올린 뒤 검은망고에 넘긴다.
+- develop 이 main 보다 앞서 있다: 1.5 로그인 없애기 1단계(#1082)·Android 권장 버전 45. main 반영은 오너(처리방침 10판 검토 뒤, 1.5 제출 직전 — 아래 1-1).
+- 검은망고 제휴 코드(2개월 무료, 이름은 스토어 콘솔, 두 스토어에 생성 완료 — `docs/spec/plan-gates.md` 「스토어 오퍼 코드」)는 코드로 시작한
+  구독을 받는 서버가 운영에 있다(#1078, 2026-12-30). 실계정으로 한 번 확인한 뒤 검은망고에 넘긴다.
 
 ## 1-1. 1.5 로그인 없애기 — 순서 (2026-12-30)
 
 규칙은 [`docs/spec/session-and-auth.md`](../spec/session-and-auth.md) 「로그인 없음」. **단계마다 앞 단계가 끝나야 한다** — 한 번에 올리면
 심사 중인 동안 옛 앱(1.4.x)의 로그인·가입이 막히거나(서버가 앱보다 먼저 나간다), 받을 버전이 없는 강제 업데이트로 옛 앱이 멈춘다.
 
-1. **1단계 PR**(`feat/no-login` → develop): 서버(설치 식별자 계정·옛 계정 바꾸기·구매 복원 계정 이동·앱 지운 계정 정리, 마이그레이션
+1. **1단계 PR**(`feat/no-login` → develop, **#1082 머지·dev 배포 2026-12-31**): 서버(설치 식별자 계정·옛 계정 바꾸기·구매 복원 계정 이동·앱 지운 계정 정리, 마이그레이션
    #164·#165) + 두 앱 1.5 + 처리방침 10판(서버가 8·9·10 을 모두 받는다). dev 에서 아래 「2. 1.5 실기기」 를 본다.
 2. **main**(오너 — 처리방침 10판 검토 뒤): 서버가 먼저 나가도 옛 앱은 그대로 로그인한다(옛 라우트를 지우지 않았다).
    ⚠ 랜딩도 같은 main 으로 나간다 — FAQ '로그인해야 쓸 수 있나요?'·`llms.txt`·계정 삭제 안내가 '로그인 없음' 을 말한다. 스토어에
@@ -117,8 +116,10 @@
 ## 5. 개발 남은 일 (급하지 않다)
 
 - `cheer_v1` 은퇴.
-- 미룬 메이저 업데이트: AGP 9·compileSdk 37(그래야 Compose 1.12·AndroidX 최신), Kotlin 2.4+, Billing 9, play-services-auth 22
-  (옛 계정 바꾸기의 구글 연결 끊기 한 곳 — 2단계 뒤 의존째 지운다), 광고 25·UMP 4, Retrofit 3, Firebase BoM 34+, sentry-cocoa 9, date-holidays 4(Temporal).
+- 미룬 메이저 업데이트(2026-12-31 판 올림 뒤 남은 것): **AGP 9·compileSdk 37**(그래야 Compose 1.12+·core 1.19+·lifecycle 2.11·
+  navigation 2.10 — 지금은 dependabot 이 무시하게 해 두었다, 옮기면 `.github/dependabot.yml` 의 gradle ignore 를 지운다), Kotlin 2.4+,
+  Billing 9(결제 흐름이라 실결제 확인과 함께), play-services-auth 22(옛 계정 바꾸기의 구글 연결 끊기 한 곳 — 로그인 없애기 3단계 뒤 의존째
+  지운다), Retrofit 3·OkHttp 5, sentry-cocoa 9, date-holidays 4. 광고 25·UMP 4·Firebase BoM 35 는 올렸다.
 - Android 스낵바 색을 문장에서 되짚는 `SnackbarSeverity` 를 '문구 + 종류' 로 넘기기 — 57곳이라 이번에 미뤘다.
 - 생성 음성(`generated-tts/`)이 DB 행 없이 R2 에 남는 경로 찾기.
 - 직접 입력 오디오 교체 판정을 기기 시계 없이(서버가 세대를 싣고 앱이 비교).

@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check } from "@/components/icons";
 import { useTranslations } from "next-intl";
 import { RevealGroup, RevealItem } from "../motion/reveal-group";
 import { ScrollDrift } from "../motion/scroll-drift";

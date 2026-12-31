@@ -1,4 +1,4 @@
-import { AlarmClock, Mic, Menu, Plus } from "lucide-react";
+import { AlarmClock, Mic, Menu, Plus } from "@/components/icons";
 import { useTranslations } from "next-intl";
 
 /**
