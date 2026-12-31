@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Play, Square } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Square } from "@/components/icons";
 import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import { usePrefersReducedMotion } from "./motion/use-prefers-reduced-motion";

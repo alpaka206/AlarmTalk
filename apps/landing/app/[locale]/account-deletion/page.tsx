@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Mail, Smartphone, ShieldCheck } from "lucide-react";
+import { Mail, Smartphone, ShieldCheck } from "@/components/icons";
 import { hasLocale } from "next-intl";
 import { setRequestLocale } from "next-intl/server";
 import { routing, type Locale } from "@/i18n/routing";

@@ -17,11 +17,10 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
-    # date-holidays 3.39 부터 한국 설날이 '전날부터 3일' 한 건으로 바뀌어 우리 계산(당일을 가운데로 펼친다)이 연휴를 하루
-    # 당긴다(테스트 6건, #999·#1000). 계산을 새 규칙에 맞추기 전에는 3.38 까지만 받는다 — 그 일을 하면 이 줄을 지운다.
-    ignore:
-      - dependency-name: "date-holidays"
-        versions: [">=3.39.0"]
+    # ⚠ **나온 지 7일이 안 된 판은 올리지 않는다**(2026-12-31 공급망 대비). npm 계정 탈취로 심긴 판은 대개 며칠 안에
+    # 발견돼 내려간다 — 그 며칠을 피한다. 보안 수정(advisory)은 cooldown 과 상관없이 곧바로 온다.
+    cooldown:
+      default-days: 7
     groups:
       dev-dependencies:
         dependency-type: "development"
@@ -33,11 +32,48 @@ updates:
         update-types:
           - "patch"
 
+  # 액션은 **커밋 SHA 로 못 박는다**(`uses: owner/repo@<sha> # vX.Y.Z`) — 태그는 주인이 옮길 수 있어 탈취되면 그대로
+  # 따라간다(2025-03 tj-actions 사고). dependabot 은 SHA 와 뒤의 판 주석을 함께 올린다.
   - package-ecosystem: "github-actions"
     directory: "/"
     target-branch: "develop"
+    cooldown:
+      default-days: 7
     schedule:
       interval: "weekly"
     labels:
       - "dependencies"
       - "ci"
+
+  # 안드로이드(Gradle). 묶어서 한 주에 한 번 — 큰 판(major)은 따로 온다.
+  - package-ecosystem: "gradle"
+    directory: "/apps/android-native"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    groups:
+      android-minor:
+        update-types:
+          - "minor"
+          - "patch"
+    # 아래 판부터는 compileSdk 37 + AGP 9.1 이 있어야 빌드된다(2026-12-31 확인 — AAR 메타데이터 검사가 막는다). AGP 9 로
+    # 옮기는 일(docs/qa/dev-test-handoff.md 5장)을 하면 이 목록을 지운다.
+    ignore:
+      - dependency-name: "androidx.compose:compose-bom"
+        versions: [">=2026.09.00"]
+      - dependency-name: "androidx.core:*"
+        versions: [">=1.19.0"]
+      - dependency-name: "androidx.lifecycle:*"
+        versions: [">=2.11.0"]
+      - dependency-name: "androidx.navigation:*"
+        versions: [">=2.10.0"]
+      # 22 에서 옛 GoogleSignIn 이 빠졌다 — 1.5 가 옛 구글 로그인 계정의 연결을 끊는 데 쓴다(ui/main/InstallSession.kt).
+      # 로그인 없애기 3단계 뒤 이 의존성째 지운다.
+      - dependency-name: "com.google.android.gms:play-services-auth"
+        versions: [">=22.0.0"]

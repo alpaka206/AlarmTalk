@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import { ChevronDown, EllipsisVertical, Volume2 } from "lucide-react";
+import { ChevronDown, EllipsisVertical, Volume2 } from "@/components/icons";
 
 /**
  * 앱 화면 미니어처의 부품. 랜딩은 스크린샷을 자르지 않고 **앱 UI 를 DOM 으로 다시 그린다**

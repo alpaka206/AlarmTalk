@@ -318,7 +318,7 @@ dependencies {
 
     implementation(composeBom)
 
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui")
@@ -328,7 +328,7 @@ dependencies {
     // 앱 프로세스 포그라운드 복귀 감지(ProcessLifecycleOwner) — 복귀 시 계정 확인 워커를 건다.
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     // FCM(플랜·목소리·계정 신호) — 앱이 백그라운드/종료여도 data push 를 받는다. BoM 으로 버전 통일.
-    implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.navigation:navigation-compose:2.9.8")
     implementation("androidx.room:room-ktx:2.8.5")
@@ -357,10 +357,10 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.4.0")
     // 보상형 광고 — 무료 사용자의 직접 입력 한 번(`docs/spec/ad-rewards.md`).
     // ⚠ 24.9.0 부터 Kotlin 2.3 메타데이터로 빌드됐다 — Kotlin 플러그인을 2.3 아래로 내리면 못 읽는다(2026-10-19 확인).
-    implementation("com.google.android.gms:play-services-ads:24.9.0")
+    implementation("com.google.android.gms:play-services-ads:25.6.0")
     // 광고 동의(UMP) — 광고 SDK 가 이미 끌어오는 판(3.2.0)을 직접 쓰므로 명시한다(`ads/RewardedAds.kt`).
-    implementation("com.google.android.ump:user-messaging-platform:3.2.0")
-    implementation("io.sentry:sentry-android-core:8.69.0")
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
+    implementation("io.sentry:sentry-android-core:8.69.1")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("com.squareup.retrofit2:converter-gson:2.12.0")
     implementation("com.squareup.retrofit2:retrofit:2.12.0")
@@ -373,9 +373,9 @@ dependencies {
     // runTest 의 가상 시계 — 저장이 날씨 응답을 기다리는 상한(WeatherResolveTimeoutTest)을 8초
     // 실제로 기다리지 않고 검증한다. 버전은 앱이 실제로 쓰는 coroutines-core(1.9.0 — lifecycle 2.11 등이
     // 끌어오는 값, `:app:dependencies` 로 확인)와 맞춘다. core 와 test 가 어긋나면 내부 API 가 갈려 테스트 러너가 깨진다.
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     // Context/리소스가 필요한 라벨 함수의 단위 테스트용(앱 기본 로케일 = 한국어 리소스 로드).
-    testImplementation("org.robolectric:robolectric:4.15.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     // Robolectric 이 테스트 도중에 내려받던 안드로이드 런타임 jar 를 Gradle 이 미리 받는다(아래 `robolectricRuntime`).
     robolectricRuntime("org.robolectric:android-all-instrumented:$robolectricAndroidAll") { isTransitive = false }
     testImplementation("androidx.test:core-ktx:1.7.0")

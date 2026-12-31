@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "@/components/icons";
 import { setRequestLocale } from "next-intl/server";
 import { useTranslations } from "next-intl";
 import { SiteHeader } from "@/components/site-header";

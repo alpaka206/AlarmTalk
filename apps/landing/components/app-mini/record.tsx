@@ -1,4 +1,4 @@
-import { ChevronDown, Mic } from "lucide-react";
+import { ChevronDown, Mic } from "@/components/icons";
 import { useTranslations } from "next-intl";
 import { InkPanel } from "./primitives";
 
