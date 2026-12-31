@@ -2368,8 +2368,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/getsentry/sentry-cocoa";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 8.0.0;
+				kind = exactVersion;
+				version = 9.38.0;
 			};
 		};
 		D8290EFA5C6FA5A842178215 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */ = {
