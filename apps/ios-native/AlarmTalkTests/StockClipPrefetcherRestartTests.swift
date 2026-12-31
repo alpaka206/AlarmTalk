@@ -40,6 +40,41 @@ final class StockClipPrefetcherRestartTests: XCTestCase {
         XCTAssertTrue(StockClipPrefetcher.shouldRestart(running: ["a"], requested: ["b"]))
     }
 
+    /// 필요할 때 받는다(`docs/spec/voice-and-message.md`) — 폰에 둘 기본 목소리는 받겠다고 한 것·알람이 쓰는 것·이미 받은 것뿐이다.
+    /// 안드로이드 `StockClipPrefetchPriorityTest` 의 같은 표.
+    func testKeptDefaultVoicesAreWantedSavedOrCachedOnly() {
+        let mina = systemVoiceIDPrefix + "000000000001"
+        let annie = systemVoiceIDPrefix + "000000000002"
+        let siwoo = systemVoiceIDPrefix + "000000000003"
+        XCTAssertEqual(StockClipPrefetcher.keptDefaultVoices(wanted: [], savedAlarmVoices: [], cachedVoices: []), [])
+        XCTAssertEqual(
+            StockClipPrefetcher.keptDefaultVoices(wanted: [mina], savedAlarmVoices: [annie, "clone-1"], cachedVoices: [siwoo]),
+            [mina, annie, siwoo],
+            "내 목소리는 기본 목소리 목록에 넣지 않는다"
+        )
+        // 받지 않기로 한 목소리를 받겠다고 하면 도는 회차를 넓혀 다시 시작한다. 대상을 아직 정하기 전(nil)이면 끊지 않는다.
+        XCTAssertTrue(StockClipPrefetcher.shouldRestartForVoice(runningKept: [mina], requestedVoiceID: annie))
+        XCTAssertFalse(StockClipPrefetcher.shouldRestartForVoice(runningKept: [mina], requestedVoiceID: mina))
+        XCTAssertFalse(StockClipPrefetcher.shouldRestartForVoice(runningKept: nil, requestedVoiceID: annie))
+        XCTAssertFalse(StockClipPrefetcher.shouldRestartForVoice(runningKept: [mina], requestedVoiceID: "clone-1"))
+        // 받겠다고 한 목록은 계정마다 쌓인다.
+        let defaults = UserDefaults(suiteName: "StockClipWantedVoicesTests")!
+        defaults.removePersistentDomain(forName: "StockClipWantedVoicesTests")
+        StockClipPrefetcher.addWantedVoice(mina, userID: "u1", defaults: defaults)
+        StockClipPrefetcher.addWantedVoice(annie, userID: "u1", defaults: defaults)
+        XCTAssertEqual(StockClipPrefetcher.wantedVoiceIDs(userID: "u1", defaults: defaults), [mina, annie])
+        XCTAssertEqual(StockClipPrefetcher.wantedVoiceIDs(userID: "u2", defaults: defaults), [])
+        defaults.removePersistentDomain(forName: "StockClipWantedVoicesTests")
+    }
+
+    func testRowDownloadStateIsNilWhenDoneElsePercentOrButton() {
+        XCTAssertNil(VoiceDownloadState.of(progress: nil, downloading: true))
+        XCTAssertNil(VoiceDownloadState.of(progress: (0, 0), downloading: false))
+        XCTAssertNil(VoiceDownloadState.of(progress: (67, 67), downloading: true))
+        XCTAssertEqual(VoiceDownloadState.of(progress: (0, 67), downloading: false), .notDownloaded)
+        XCTAssertEqual(VoiceDownloadState.of(progress: (33, 67), downloading: true), .downloading(percent: ClipReadiness.percent(done: 33, total: 67)))
+    }
+
     func testWiderOwnedSetRestartsRunningPrefetchAndNarrowerCallIsIgnored() {
         let prefetcher = makePrefetcher()
         self.prefetcher = prefetcher

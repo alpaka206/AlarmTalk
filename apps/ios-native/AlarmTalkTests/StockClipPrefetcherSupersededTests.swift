@@ -42,6 +42,9 @@ final class StockClipPrefetcherSupersededTests: XCTestCase {
             try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
         }
         SupersededManifestURLProtocol.reset()
+        // 기본 목소리는 받겠다고 한 것만 받는다(필요할 때 받는다) — 이 계정이 그 목소리를 골랐다고 둔다.
+        StockClipPrefetcher.clearWantedVoices(userID: ownerID)
+        StockClipPrefetcher.addWantedVoice(systemVoiceIDPrefix + "000000000001", userID: ownerID)
     }
 
     override func tearDown() async throws {
@@ -55,6 +58,7 @@ final class StockClipPrefetcherSupersededTests: XCTestCase {
         sessions.removeAll()
         SupersededManifestURLProtocol.reset()
         StockClipManifestStore.clear()
+        StockClipPrefetcher.clearWantedVoices(userID: ownerID)
         try await super.tearDown()
     }
 

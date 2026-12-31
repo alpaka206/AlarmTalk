@@ -603,7 +603,8 @@
     <string name="voices_not_ready_title">목소리를 아직 받는 중이에요</string>
     <string name="voices_not_ready_message_progress">이 알람에 쓸 목소리를 받고 있어요. 이 목소리부터 먼저 받아요. (%1$d%%)\n다른 기본 목소리도 이어서 받아요.</string>
     <string name="voices_not_ready_message">이 알람에 쓸 목소리를 받고 있어요.\n인터넷에 연결된 상태에서 잠시 기다려 주세요.</string>
-    <string name="voices_default_download_progress">받는 중 %1$d%%</string>
+    <string name="voices_default_download_action">받기</string>
+    <string name="voices_default_download_percent">%1$d%%</string>
     <plurals name="billing_trial_days">
         <item quantity="other">%d일</item>
     </plurals>

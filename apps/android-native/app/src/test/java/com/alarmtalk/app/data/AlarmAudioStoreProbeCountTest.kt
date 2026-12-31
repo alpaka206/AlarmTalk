@@ -7,6 +7,8 @@ import com.alarmtalk.app.FreeBucketOrder
 import com.alarmtalk.app.alarm.AlarmScheduler
 import com.alarmtalk.app.network.StockClip
 import com.alarmtalk.app.network.StockClipListResponse
+import com.alarmtalk.app.sync.PrefetchTarget
+import com.alarmtalk.app.sync.StockClipPrefetchPriority
 import com.alarmtalk.app.sync.StockClipPrefetchWorker
 import java.io.File
 import org.junit.After
@@ -62,6 +64,8 @@ class AlarmAudioStoreProbeCountTest {
     fun clean() {
         audioDir.listFiles()?.forEach { it.delete() }
         StockClipManifestStore.clearAndInvalidate(context)
+        // 전체 진행은 폰에 둘 목소리만 센다(필요할 때 받는다) — 이 계정이 그 목소리를 받겠다고 했다고 둔다.
+        StockClipPrefetchPriority.request(context, userId, PrefetchTarget(systemVoiceId, null))
     }
 
     @After

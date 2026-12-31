@@ -264,11 +264,15 @@ final class StockClipProgressScanTests: XCTestCase {
         XCTAssertFalse(StockClipPrefetcher.isStillDownloading(voiceID: otherVoice, language: "ko", manifest: nil))
 
         XCTAssertTrue(StockClipPrefetcher.voiceGate(voiceID: "clone-1", language: "ko", manifest: manifest).ready)
-        XCTAssertFalse(StockClipPrefetcher.voiceGate(voiceID: nil, language: "ko", manifest: manifest).ready, "모르면 전부를 본다")
+        // 모르면 폰에 둘 목소리 전부를 본다 — 받기 시작한 목소리(mine)는 다 받았고, 받기로 하지 않은 목소리(other)로는 막지 않는다
+        // (필요할 때 받는다).
+        let unknown = StockClipPrefetcher.voiceGate(voiceID: nil, language: "ko", manifest: manifest)
+        XCTAssertTrue(unknown.ready)
+        XCTAssertEqual(unknown.progress?.total, 3)
     }
 
     /// 받는 순서(안드로이드 `StockClipPrefetchPriorityTest` 와 같은 표) — 저장된 다음 알람 → 고른 목소리·테마 → 고른 목소리의
-    /// 나머지 → 저장된 알람 목소리의 나머지 → 그 밖. 받는 대상은 줄지 않는다.
+    /// 나머지 → 저장된 알람 목소리의 나머지 → 그 밖. 받는 대상(폰에 둘 목소리) 안의 순서다.
     func test_받는_순서는_저장된_다음_알람과_고른_목소리가_먼저다() {
         func clip(_ id: String, _ voice: String, _ category: String) -> StockClip {
             StockClip(

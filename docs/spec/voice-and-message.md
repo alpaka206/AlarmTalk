@@ -1835,7 +1835,7 @@ Open-Meteo 무료 엔드포인트는 비상업용이고 유료 키는 사지 않
 
 | 목소리 | 언제 받나 | 없으면 |
 | --- | --- | --- |
-| 기본(시스템) | 선다운로드(앱 시작·언어 변경·전경 복귀) | 채운다 |
+| 기본(시스템) | **필요한 목소리만** 선다운로드(앱 시작·언어 변경·전경 복귀) — 아래 「필요할 때 받는다」 | 채운다 |
 | **내가 등록한 클론** | **선다운로드.** 생성(서버 사전렌더) + 다운로드가 **끝나야 등록이 끝난 것**이다 | 채운다 |
 
 ⚠ **개수를 박아 두지 말 것. 기준은 언제나 서버 매니페스트다.**
@@ -1996,8 +1996,7 @@ AlarmKit 예약을 다시 만들 수 있다.
       포그라운드 서비스에는 시스템이 세는 시간 한도가 있고, 한도에 닿았다고 보면 `Service.onTimeout`
       으로 끝내라고 한다. 그러면 **진행률 알림은 사라지지만 받기는 거기서 끝나지 않는다** — 일반
       백그라운드 작업으로 이어 받고(그 회차는 멈췄다가 다시 예약된다 — 받아 둔 클립은 건너뛴다), 진행은
-      **앱 안에서 다시 보인다**(받기 화면, 목소리 탭 '기본 목소리' 헤더 옆 「받는 중 N%」 — 아래 「알람마다
-      필요한 목소리만 본다」). 알림이 사라진 것을 실패로 읽지 않는다.
+      **앱 안에서 다시 보인다**(받기 화면, 목소리 탭 기본 목소리 행의 퍼센트 원 — 아래 「필요할 때 받는다」). 알림이 사라진 것을 실패로 읽지 않는다.
     - ⚠ **WorkManager 는 2.10 이상이어야 한다 — 내리지 말 것.** 그 전 버전은 `Service.onTimeout` 을
       처리하지 않는다. 시스템은 끝내라고 한 서비스가 그대로 떠 있으면 10초 뒤 **앱을 죽인다**
       (2026-10-09 prod, ALARMTALK-ANDROID-Y — 1.2.10 은 2.9.1 이었다. 그 계정은 가입한 지 3분 뒤였다 —
@@ -2036,8 +2035,8 @@ AlarmKit 예약을 다시 만들 수 있다.
 
 ⚠ **2026-09-17 의 「기본 목소리를 다 받아야 알람을 설정한다」 를 좁혔다.** 그때는 기본 목소리 **넷 전부**(× 기기 언어 ×
 무료 테마, 76개 남짓)를 다 받아야 알람 설정 화면을 열었다. 신규 사용자가 쓰지도 않을 세 목소리를 기다렸다. 이제는 **그 알람이
-쓸 목소리 하나**를 다 받았는지 본다. 받는 대상은 그대로다 — 나머지 기본 목소리도 뒤에서 **계속 받는다**(고른 하나만 받고
-멈추는 단일 팩 방식이 아니다). 받다 만 목소리로 들어가면 문구 행이 「문구를 준비하고 있어요」 에 머물고 테마 회전이 비어 우는
+쓸 목소리 하나**를 다 받았는지 본다. (받는 대상도 2026-12-31 에 좁혔다 — 아래 「필요할 때 받는다」. 나머지 기본 목소리는
+뒤에서 저절로 받지 않는다.) 받다 만 목소리로 들어가면 문구 행이 「문구를 준비하고 있어요」 에 머물고 테마 회전이 비어 우는
 옛 사고는, 그 목소리 하나를 다 받았는지로 그대로 막힌다.
 
 - **막는 곳: 알람 설정 화면 전부** — 새로 만들기(＋·빈 상태 카드)와 기존 알람 열기. 보는 목소리는:
@@ -2045,7 +2044,8 @@ AlarmKit 예약을 다시 만들 수 있다.
     `preferredInitialVoiceProfileId` / iOS `AlarmEditorSheet` 의 첫 선택).
   - 기존 알람: 그 알람의 목소리.
   - 내 목소리(클론)면 이 관문은 보지 않는다 — 편집기의 클립 관문(`ClipGate` / `needsClipPreparation`)이 본다.
-  - 목소리를 모르면(목록이 비었다) 예전처럼 기본 목소리 전부를 본다 — 모르는 것으로 열지 않는다.
+  - 목소리를 모르면(목록이 비었다) **폰에 둘 기본 목소리 전부**(아래 「필요할 때 받는다」)를 본다 — 모르는 것으로 열지 않는다.
+    받지 않기로 한 목소리는 세지 않는다(그 몫으로 영영 100% 에 못 닿는다). 셀 것이 하나도 없으면 막지 않는다.
   막히면 알럿 「목소리를 아직 받는 중이에요」 가 **그 목소리가 몇 퍼센트인지**와 함께 이유를 말하고, 그 목소리를 **먼저** 받게
   순서를 적고(아래 「받는 순서」) 받기를 다시 건다(누를 버튼을 따로 두지 않는다). 알람 켜기·끄기·삭제는 막지 않는다.
 - **편집기에서 다른 기본 목소리를 고를 때도 같다.** 폰에 다 받지 못한 기본 목소리는 고르지 못하고 준비 화면으로 간다(진행·
@@ -2060,9 +2060,31 @@ AlarmKit 예약을 다시 만들 수 있다.
   매니페스트가 늘어난다. 테마 안의 variant 는 절대 인덱스 그대로 받는다(부분 목록의 순번으로 압축하지 않는다 — 날씨·운세가
   인덱스로 고른다).
 
+##### 필요할 때 받는다 (2026-12-31 오너 "목소리 다운로드는 그렇게 해")
+
+기본 목소리 넷을 다 받지 않는다. 언어마다 넷이 268클립·약 45MB 이고(운영 기록 — 안드로이드 콜드 전체 받기 중앙값 89초,
+p90 305초), 고른 사람 수도 미나 9·애니 5·시우 4·도현 4 로 갈렸다. 미나 하나(한국어 67클립, 11.8MB)는 dev 실측 29초다.
+
+- **폰에 둘 기본 목소리 = 받겠다고 한 것 + 저장된 알람이 쓰는 것 + 이미 한 개라도 받아 둔 것(어느 언어든).** 그 밖의 기본
+  목소리는 받기 회차(안드로이드 워커·iOS 프리페처·iOS 백그라운드 넘김)가 받지 않는다. 받아 둔 클립은 지우지 않는다.
+  - '받겠다고 한 것' 은 계정마다 쌓이는 목록이다 — 받기 화면·알람 설정 관문·편집기에서 고른 목소리·목소리 탭 받기 버튼이 더한다
+    (안드로이드 `StockClipPrefetchPriority.request` → `wanted`, iOS `StockClipPrefetcher.request` → `wantedVoiceIDs`).
+    아래 「받는 순서」의 '고르려는 목소리'(마지막 하나)와는 다른 칸이다.
+  - 첫 실행 받기 화면은 그 화면이 기다리는 목소리(기본은 미나) 하나를 받겠다고 적고 받기를 건다.
+- **언어를 바꾸면 폰에 둘 목소리만 새 언어로 다시 받는다** — 옛 언어로 받아 둔 목소리는 '이미 받아 둔 것' 으로 센다.
+- **받는 도중 새 목소리를 받겠다고 하면 이어서 받는다.** 안드로이드는 워커가 배치마다 '폰에 둘 목소리' 를 다시 세어 늘어난 목소리의
+  빠진 클립을 뒤에 붙인다(유니크 작업이라 도는 동안의 재요청이 버려지므로). 받을 것이 없어 끝나려던 회차도 그 사이 목록이 늘었으면
+  다시 시도로 넘긴다. iOS 는 도는 회차가 받지 않기로 한 목소리를 받겠다고 하면 `start` 가 회차를 끊고 넓혀 다시 시작한다.
+- **목소리 탭 기본 목소리 행**: 듣기 버튼은 그대로다(인사말 미리듣기는 앱에 들어 있다). 폰에 다 받지 못한 목소리는 그 옆에 **받기
+  버튼**이 있고, 누르면 그 자리에서 **0~100% 원**으로 바뀐다. 다 받으면 아무것도 더 그리지 않는다. 헤더 옆 「받는 중 N%」 는
+  지웠다(진행이 행마다 보인다). 받기 버튼을 누르지 않은 목소리는 퍼센트를 그리지 않는다 — 다른 목소리를 받는 회차가 돈다고
+  남의 행에 0% 원을 띄우지 않는다.
+- 잃는 것을 알고 택했다: 받지 않은 목소리를 처음 고르면 그 자리에서 준비 화면을 지나야 한다(위 「알람마다 필요한 목소리만 본다」 —
+  관문·편집기는 그 목소리를 받겠다고 적고 받기를 건다). 오프라인이면 그 목소리는 고를 수 없다.
+
 ##### 받는 순서
 
-받는 대상은 줄지 않는다. 줄 세우는 법만 정한다(안드로이드 `StockClipPrefetchPriority` / iOS `StockClipPrefetcher.prioritized`):
+받는 대상(위 「필요할 때 받는다」) 안에서 줄 세우는 법을 정한다(안드로이드 `StockClipPrefetchPriority` / iOS `StockClipPrefetcher.prioritized`):
 
 | 차례 | 무엇 |
 | --- | --- |
@@ -2070,7 +2092,7 @@ AlarmKit 예약을 다시 만들 수 있다.
 | 2 | 지금 고르려는 목소리 × 테마(관문·편집기가 적는다) |
 | 3 | 고르려는 목소리의 나머지 테마 |
 | 4 | 저장된 알람 목소리의 나머지 테마 |
-| 5 | 그 밖 — 다른 기본 목소리, 내 목소리 사전렌더 |
+| 5 | 그 밖 — 폰에 둘 다른 기본 목소리, 내 목소리 사전렌더 |
 
 - 같은 차례 안에서는 매니페스트 순서를 지킨다.
 - **받는 도중 다른 목소리를 고르면 다음 배치부터 그 목소리가 먼저다.** 안드로이드 받기는 유니크 작업이라 도는 동안의 재요청이
@@ -2101,15 +2123,16 @@ AlarmKit 예약을 다시 만들 수 있다.
     목록이 비었으면 예전처럼 회차 전체가 끝날 때 닫는다.
   - 화면이 뜨면 그 목소리를 **먼저 받게 적는다**(아래 「받는 순서」의 '고른 목소리' 칸). 퍼센트도 그 목소리 기준이다 — 전체
     기준이면 25% 쯤에서 화면이 닫힌다.
-  - **나머지 목소리는 뒤에서 계속 받는다**(워커·프리페처는 그대로 돈다). 진행은 목소리 탭 헤더의 「받는 중 N%」, 아직 덜 받은
-    목소리는 편집기에서 고를 때 준비 페이지가 막는다(기존 규칙).
+  - **나머지 목소리는 저절로 받지 않는다**(위 「필요할 때 받는다」). 목소리 탭 행의 받기 버튼으로 받거나, 편집기에서 고를 때
+    준비 페이지가 그 목소리를 받는다(기존 규칙).
   - '한 개라도 받았으면 끝' 으로 닫지 않는다 — 그 목소리의 빠진 것이 0개일 때만 끝이다(받을 것이 0개인 '모른다' 로도 닫지 않는다).
     세는 일은 1초에 한 번, 캐시 디렉터리 한 번이다(클립마다 세지 않는다 — 안드로이드는 IO 에서).
   - 실패 상태('다시 시도' / '나중에 받기')는 그대로다 — 회차가 실패로 끝나면 띄운다. iOS 는 받기 화면이 **앱 전역 프리페처**를
     같이 본다. iOS 가 다음 실행에 이 화면을 다시 띄울지도 같은 목소리로 본다(넷을 보면 방금 닫힌 화면이 도로 뜬다).
-- **'백그라운드에서 계속' 으로 닫은 뒤의 진행은 목소리 탭 '기본 목소리' 헤더 옆**에 보인다
-  (「받는 중 N%」). 섹션을 접어도 보이게 목록 아래가 아니라 헤더에 둔다.
-- **목소리 교체 차단 화면에도 같은 퍼센트를 보여 준다**(2026-09-17 지시). 분모는 기본 목소리 전부다. 분모가 0이면 줄을
+- **'백그라운드에서 계속' 으로 닫은 뒤의 진행은 목소리 탭 기본 목소리 행**에 보인다(그 목소리 행의 0~100% 원 — 위 「필요할 때
+  받는다」. 헤더 옆 「받는 중 N%」 는 2026-12-31 에 지웠다).
+- **목소리 교체 차단 화면에도 같은 퍼센트를 보여 준다**(2026-09-17 지시). 분모는 폰에 둘 기본 목소리 전부다(받겠다고 한 것 +
+  이미 받기 시작한 것 — 받지 않기로 한 목소리로 100% 에 못 닿으면 안 된다). 분모가 0이면 줄을
   그리지 않는다 — 뜻 없는 0% 를 보여 주지 않는다.
 - 잃는 것을 알고 택했다: 새로 깔고 **그 목소리**를 받기 전에 네트워크가 끊기면 그동안 그 목소리로는 알람을 설정할 수 없다.
 - **앱을 닫아도 받는다** — 아래 「앱을 닫아도 받는다 (iOS)」. 진행·'준비 완료' 는 언제나 실제 캐시 파일 기준이다.
@@ -2123,7 +2146,7 @@ AlarmKit 예약을 다시 만들 수 있다.
 
 - **앞에 있는 동안은 그대로** — 프리페처가 받는 순서(위 「받는 순서」)대로 받는다.
 - **백그라운드로 갈 때**(장면이 `.background`) 아직 빠진 클립을 **받는 순서 그대로** 넘긴다. 대상은 포그라운드와 같다 —
-  기본 목소리(기기 언어 × 무료 테마) + 내 목소리 사전렌더(무료면 내 목소리 id 가 비어 넘기지 않는다). 목록은 **디스크에 공개된
+  폰에 둘 기본 목소리(기기 언어 × 무료 테마 — 위 「필요할 때 받는다」) + 내 목소리 사전렌더(무료면 내 목소리 id 가 비어 넘기지 않는다). 목록은 **디스크에 공개된
   매니페스트**다 — 그 몇 초 안에 매니페스트를 새로 받지 않고, 없으면 넘기지 않는다. 넘길 것이 있으면 도는 포그라운드 회차를 끊는다.
 - **요청과 해석은 포그라운드와 같다** — 같은 요청 빌더(경로·Bearer·앱 메타 헤더), 받은 파일(서버 JSON, base64 음원)은 같은 해석
   (2xx 디코드·401 세션 만료·403 동의·탈퇴 유예 알림)과 같은 캐시 쓰기(무결성·'지나간 응답' 가드 포함)로 넣는다. 받는 길만 다르다.
@@ -2979,7 +3002,8 @@ R2 파일·ElevenLabs 클론은 DB 트랜잭션 안에서 지울 수 없으므�
 | 앱을 닫아도 받는다(백그라운드로 넘기기·앞으로 오면 거두기·계정을 떠나면 버리기) | `StockClipPrefetchWorker`(WorkManager — 처음부터 앱 밖에서 돈다) | `StockClipPrefetcher.handOffToBackground`(대상 `targetClips`·순서 `prioritized`) → `BackgroundClipDownloader`(`enqueue`·`cancelAll`·`accountChanged`·델리게이트·`handleDownloaded`) ← `AlarmTalkApp` 의 `scenePhase`(`.background` 넘기기·`.active` 거두기)·계정 키 `.task` · 재실행 `PushAppDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:)`·`reconcileAfterBackgroundClips` · 요청·해석 `AlarmTalkAPI.ttsMessageAudioRequest`·`interpret` · 격리 lint `scripts/check-bgtask-handler-isolation.py` · 회귀 `BackgroundClipDownloaderTests`·`StockClipBackgroundHandOffTests` | `GET /tts/messages/:id/audio` |
 | 받는 순서(저장된 다음 알람 → 고른 목소리 → 나머지) | `StockClipPrefetchPriority.order`·`request` ← `StockClipPrefetchWorker` 배치마다 다시 줄 세움 · 회귀 `StockClipPrefetchPriorityTest` | `StockClipPrefetcher.prioritized`·`request(voiceID:)` · 회귀 `StockClipProgressScanTests`(`test_받는_순서는_저장된_다음_알람과_고른_목소리가_먼저다`) | — |
 | 교체 화면 퍼센트 | `StockReplacementScreen(progress)` ← 워커 진행 또는 `defaultVoiceProgress` | `StockReplacementView` 의 `defaultVoiceProgress` 폴링 | — |
-| 받기 진행 = 헤더 옆 | `VoiceProfileManagementPanel` 기본 목소리 `VoiceCatalogSectionHeader(trailing)` ← 워커 진행 | `VoiceProfileManagementPanel.defaultVoiceDownloadBadge` ← `StockClipPrefetcher.state` | — |
+| 필요할 때 받는다 — 폰에 둘 기본 목소리(받겠다고 한 것·알람이 쓰는 것·이미 받은 것) | `StockClipPrefetchPriority.keptDefaultVoices`·`wanted` ← `StockClipPrefetchWorker`(배치마다 다시 셈·`keptVoicesGrew`) · 회귀 `StockClipPrefetchPriorityTest` | `StockClipPrefetcher.keptDefaultVoices`·`wantedVoiceIDs`·`targetClips(keptVoiceIDs:)`·`shouldRestartForVoice` · 회귀 `StockClipPrefetcherRestartTests` | — |
+| 받기 진행 = 행마다(받기 버튼 → 0~100% 원) | `VoiceCatalogRow(download)`·`VoiceDownloadControl` ← `systemVoiceDownloadState` ← `AlarmTalkApp`(목소리 탭 `defaultVoiceProgressByVoice` 폴링) | `VoiceCatalogRow(download:)`·`VoiceDownloadControl` ← `VoiceDownloadState.of` ← `VoiceProfileManagementPanel`(`defaultVoiceProgressByVoiceOffMain` 폴링) | — |
 | 받기 화면 완료 = 첫 알람에 쓸 목소리의 빠진 것 0 | `voiceSetupTargetVoiceId`·`voiceSetupTargetReady`(`ui/main/VoiceSetupProbe.kt`) ← `AlarmTalkApp` 의 받기 화면 블록(먼저 받게 적기 `StockClipPrefetchPriority.request`, 1초 폴링) · 회차 성공도 닫는다(`completeVoiceSetupIfDownloaded`) · 회귀 `VoiceSetupTargetTest` | `StockClipPrefetcher.setupVoiceID`·`setupVoiceReady` ← `RootView.setupVoiceID`(다시 띄울지 판정도 같은 목소리) → `VoiceSetupView(voiceID:)` · 회귀 `VoiceSetupTargetTests` | — |
 | 기본 목소리 즉시 카탈로그 | `data/SystemVoices.kt` + `MainViewModel.voiceProfiles` | `SystemVoices.swift` + `VoiceStudioViewModel.profiles` | 성공한 `GET /voice` 가 전체 목록 권위 |
 | 편집기 목소리 프리셀렉트 | `AlarmEditorScreen` 화면 스코프 | `AlarmEditorSheet.selectDefaultVoiceProfileIfNeeded` | — |

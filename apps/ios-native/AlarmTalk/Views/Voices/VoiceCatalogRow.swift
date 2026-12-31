@@ -21,6 +21,10 @@ struct VoiceCatalogRow<Below: View>: View {
     var enabled: Bool = true
     /// 있으면 ⋮ 버튼이 생기고 행 전체가 이 액션으로 간다(내 목소리 전용).
     var onOpenActions: (() -> Void)?
+    /// 기본 목소리 행의 받기 상태 — 다 받았으면 nil(아무것도 더 그리지 않는다). 안드로이드 `VoiceDownloadState` 짝.
+    var download: VoiceDownloadState?
+    /// 받기 버튼을 눌렀을 때.
+    var onDownload: () -> Void = {}
     @ViewBuilder var below: () -> Below
 
     /// 행 내용 높이 — 미리듣기 버튼(48pt) 기준. 부가설명이 있든 없든 같게 둬야
@@ -61,6 +65,10 @@ struct VoiceCatalogRow<Below: View>: View {
                     // 잠긴 행은 행 전체가 아니라 **버튼만** 흐리다 — 안드로이드 `IconButton(enabled = false)` 의 0.38 과 같다(2026-11-22).
                     .opacity(enabled ? 1 : 0.38)
                     .accessibilityLabel("더보기")
+                } else if let download {
+                    // 아직 폰에 없는 기본 목소리 — 받기 버튼, 받는 동안은 그 자리에 0~100% 원(스펙 voice-and-message 「필요할 때 받는다」).
+                    // 미리듣기는 앱에 들어 있어 받지 않아도 들린다 — 듣기 버튼은 그대로 둔다.
+                    VoiceDownloadControl(state: download, enabled: enabled, size: Self.contentHeight, onDownload: onDownload)
                 } else {
                     // ⋮ 가 없는 행도 같은 폭을 비워 둔다 — 안 그러면 '듣기' 가 행마다
                     // 좌우로 어긋나 목록이 들쭉날쭉해 보인다.
@@ -119,6 +127,8 @@ extension VoiceCatalogRow where Below == EmptyView {
         isPlaying: Bool,
         enabled: Bool = true,
         onOpenActions: (() -> Void)? = nil,
+        download: VoiceDownloadState? = nil,
+        onDownload: @escaping () -> Void = {},
         onPreview: @escaping () -> Void
     ) {
         self.init(
@@ -128,8 +138,67 @@ extension VoiceCatalogRow where Below == EmptyView {
             onPreview: onPreview,
             enabled: enabled,
             onOpenActions: onOpenActions,
+            download: download,
+            onDownload: onDownload,
             below: { EmptyView() }
         )
+    }
+}
+
+/// 기본 목소리 행의 받기 상태(스펙 voice-and-message 「필요할 때 받는다」). 안드로이드 `VoiceDownloadState` 짝.
+enum VoiceDownloadState: Equatable {
+    /// 아직 폰에 없다 — 누르면 받는다.
+    case notDownloaded
+    /// 받는 중 — 0~100.
+    case downloading(percent: Int)
+
+    /// 다 받았거나 셀 것이 없거나 모르면 nil. 받는 중이면 퍼센트, 아니면 받기 버튼. 안드로이드 `systemVoiceDownloadState` 짝.
+    static func of(progress: (done: Int, total: Int)?, downloading: Bool) -> VoiceDownloadState? {
+        guard let progress, progress.total > 0, progress.done < progress.total else { return nil }
+        return downloading ? .downloading(percent: ClipReadiness.percent(done: progress.done, total: progress.total)) : .notDownloaded
+    }
+}
+
+/// 받기 버튼 / 받는 중 원. 눌림은 행이 아니라 이 버튼이 가져간다(행 전체 탭은 미리듣기다).
+struct VoiceDownloadControl: View {
+    @Environment(\.voiceAlarmTheme) private var theme
+    let state: VoiceDownloadState
+    let enabled: Bool
+    let size: CGFloat
+    var onDownload: () -> Void = {}
+
+    var body: some View {
+        switch state {
+        case .notDownloaded:
+            Button(action: onDownload) {
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(theme.palette.primary)
+                    .frame(width: size, height: size)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.38)
+            .accessibilityLabel(String(localized: "voice.download.action", defaultValue: "받기"))
+        case let .downloading(percent):
+            ZStack {
+                Circle()
+                    .stroke(theme.palette.surfaceVariant, lineWidth: 3)
+                Circle()
+                    .trim(from: 0, to: CGFloat(min(max(percent, 0), 100)) / 100)
+                    .stroke(theme.palette.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text(verbatim: "\(percent)%")
+                    .font(theme.typography.labelSmall)
+                    .foregroundStyle(theme.palette.onSurfaceVariant)
+                    .monospacedDigit()
+            }
+            .frame(width: 34, height: 34)
+            .frame(width: size, height: size)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(String(localized: "voice.download.progress", defaultValue: "받는 중 \(Int(percent))%"))
+        }
     }
 }
 

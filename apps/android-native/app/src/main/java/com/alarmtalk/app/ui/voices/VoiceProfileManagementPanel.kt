@@ -401,9 +401,8 @@ internal fun VoiceProfileManagementPanel(
     voiceDraftQuota: com.alarmtalk.app.network.VoiceDraftQuotaResponse? = null,
     // ⚠ 유료 안내 모달의 코드 입력(`onRegisterCode`)은 2026-10-14 에 지웠다 — 되살리지 말 것
     // (선물 코드 폐지, App Store 3.1.1 두 번째 반려 — `PlanGateDialog` 머리말).
-    // 기본 목소리 무료 버킷 프리페치 진행(다운로드 n to 전체). null = 진행 중 아님.
-    // 값이 아니라 읽는 함수로 받는다 — 진행이 오를 때 헤더만 다시 그리고 패널 전체를 다시 부르지 않는다.
-    voicePrefetchProgress: () -> Pair<Int, Int>? = { null },
+    // 기본 목소리 행의 받기 상태(받기 버튼 / 0~100% / 다 받았으면 null). 읽는 함수로 받는다 — 진행이 오를 때 그 행만 다시 그린다.
+    systemVoiceDownload: (String) -> VoiceDownloadState? = { null },
     // 유료 클론 사전렌더(R2 21클립) 상태 조회/재시도 — 목소리 탭 준비 표시가 폴링한다.
     onGetVoicePrerenderStatus: suspend (String) -> com.alarmtalk.app.network.VoicePrerenderStatusResponse =
         { com.alarmtalk.app.network.VoicePrerenderStatusResponse() },
@@ -2043,31 +2042,8 @@ internal fun VoiceProfileManagementPanel(
         // 기본 제공 목소리는 맨 아래 — 내 목소리가 먼저 온다.
         // 내 목소리가 하나도 없어도 이 섹션은 항상 나온다.
         if (systemVoices.isNotEmpty()) {
-            // 기본 목소리 받기 진행은 **헤더 옆**에 둔다(2026-09-17 지시, iOS 와 같은 자리).
-            // 받는 동안 알람 설정이 막히므로(`AlarmTalkApp.whenAlarmVoiceReady`) 그 이유가 목록보다 먼저 보여야 한다.
-            val downloadProgress = voicePrefetchProgress()
-                ?.takeIf { (done, total) -> total > 0 && done < total }
-            VoiceCatalogSectionHeader(
-                title = stringResource(R.string.voices_system_voices_title),
-                trailing = downloadProgress?.let { (done, total) ->
-                    {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.voices_default_download_progress,
-                                com.alarmtalk.app.data.ClipReadiness.percent(done, total),
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-            )
+            // 받기 진행은 헤더가 아니라 **행마다** 보인다(2026-12-31 — 필요할 때 받는다).
+            VoiceCatalogSectionHeader(title = stringResource(R.string.voices_system_voices_title))
             VoiceCatalogGroup(
                 systemVoices.map { profile ->
                     {
@@ -2075,12 +2051,12 @@ internal fun VoiceProfileManagementPanel(
                             name = com.alarmtalk.app.data.systemVoiceDisplayName(context, profile.id, profile.name),
                             isPlaying = playingGreetingVoiceId == profile.id,
                             onPreview = { playGreeting(profile) },
+                            download = systemVoiceDownload(profile.id),
                         )
                     }
                 },
             )
         }
-        // 기본 목소리 받기 진행은 위 헤더 옆으로 옮겼다(2026-09-17).
     }
 
 

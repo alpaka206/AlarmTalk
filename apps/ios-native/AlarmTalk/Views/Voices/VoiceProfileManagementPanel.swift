@@ -13,7 +13,7 @@ struct VoiceProfileManagementPanel: View {
     @EnvironmentObject private var alarmStore: LocalAlarmStore
     @EnvironmentObject private var billing: BillingViewModel
     @EnvironmentObject private var subscriptions: SubscriptionManager
-    /// 기본 목소리 받기 진행을 헤더 옆에 보여 주려고 본다(앱 전역 인스턴스).
+    /// 기본 목소리 행의 받기 버튼이 받기를 걸고, 받는 중인지 본다(앱 전역 인스턴스).
     @EnvironmentObject private var stockClipPrefetcher: StockClipPrefetcher
 
     @Binding var route: VoicesRoute
@@ -57,6 +57,10 @@ struct VoiceProfileManagementPanel: View {
     /// 사전렌더(알람 음성 준비) 상태 — 목소리 id → 상태. 5초 폴링으로 채운다.
     @State private var prerenderStatuses: [String: VoicePrerenderStatus] = [:]
     @State private var downloadProgress: [String: (done: Int, total: Int)] = [:]
+    /// 기본 목소리마다 폰에 받았는가(목소리 탭 행의 받기 버튼·퍼센트) — 아래 `.task` 가 센다.
+    @State private var systemVoiceProgress: [String: (done: Int, total: Int)] = [:]
+    /// 이 계정이 받겠다고 한 기본 목소리(`StockClipPrefetcher.wantedVoiceIDs`).
+    @State private var wantedSystemVoices: Set<String> = []
 
     /// 시스템(스톡) 목소리 = 무료에서도 쓰는 기본 목소리. 내 목소리와 분리해 노출.
     private var systemVoices: [VoiceProfile] {
@@ -193,6 +197,18 @@ struct VoiceProfileManagementPanel: View {
                 let allDownloaded = next.values.allSatisfy { $0.done >= $0.total }
                 if next.isEmpty || (allDownloaded && !stockClipPrefetcher.isRunning) { return }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
+        // 기본 목소리 받기 진행 — 받는 중이면 1초, 아니면 5초마다 센다(메인 밖, 캐시 디렉터리 한 번). 이 탭이 떠 있는 동안만 돈다.
+        .task(id: auth.session?.user.id ?? "-") {
+            while !Task.isCancelled {
+                let next = await StockClipPrefetcher.defaultVoiceProgressByVoiceOffMain() ?? [:]
+                guard !Task.isCancelled else { return }
+                let wanted = StockClipPrefetcher.wantedVoiceIDs(userID: auth.session?.user.id)
+                if !Self.sameProgress(systemVoiceProgress, next) { systemVoiceProgress = next }
+                if wanted != wantedSystemVoices { wantedSystemVoices = wanted }
+                let downloading = next.contains { wanted.contains($0.key) && $0.value.done < $0.value.total }
+                try? await Task.sleep(nanoseconds: downloading ? 1_000_000_000 : 5_000_000_000)
             }
         }
         // 이름만 고친다.
@@ -473,27 +489,19 @@ struct VoiceProfileManagementPanel: View {
 
     // MARK: - 기본(시스템) 목소리
 
-    /// 기본 목소리를 **받는 중일 때만** 헤더 옆에 붙는 진행 표시(2026-09-17 지시).
-    ///
-    /// 받기 화면을 '백그라운드에서 계속' 으로 닫으면 진행을 볼 곳이 없는데, 그동안 알람 설정은
-    /// 막혀 있다(`MainTabsView.openEditorIfVoiceReady`). 막힌 이유가 여기서 보여야 한다.
-    /// 안드로이드 `VoiceProfileManagementPanel` 의 기본 목소리 헤더와 같은 자리다.
-    private var defaultVoiceDownloadBadge: AnyView? {
-        guard case let .running(done, total) = stockClipPrefetcher.state, total > 0, done < total else {
-            return nil
-        }
-        return AnyView(
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.mini)
-                    .tint(theme.palette.primary)
-                Text(String(localized: "받는 중 \(ClipReadiness.percent(done: done, total: total))%"))
-                    .font(theme.typography.labelMedium)
-                    .foregroundStyle(theme.palette.onSurfaceVariant)
-                    .monospacedDigit()
-            }
-            .accessibilityElement(children: .combine)
+    /// 기본 목소리 행의 받기 상태 — 받겠다고 했고 받기가 도는 중이면 퍼센트, 아니면 받기 버튼, 다 받았으면 nil.
+    /// 진행은 헤더가 아니라 **행마다** 보인다(2026-12-31 — 필요할 때 받는다). 안드로이드 `systemVoiceDownloadState` 짝.
+    private func systemVoiceDownload(_ voiceID: String) -> VoiceDownloadState? {
+        VoiceDownloadState.of(
+            progress: systemVoiceProgress[voiceID],
+            downloading: wantedSystemVoices.contains(voiceID) && stockClipPrefetcher.isRunning
         )
+    }
+
+    private func downloadSystemVoice(_ voiceID: String) {
+        stockClipPrefetcher.request(voiceID: voiceID)
+        wantedSystemVoices.insert(voiceID)
+        stockClipPrefetcher.start(session: auth.session, ownedVoiceProfileIDs: voice.ownedVoiceProfileIDs)
     }
 
     /// ⚠ **시트 뒤에 숨기지 말 것.** 안드로이드는 기본 목소리 4종을 목록에 그대로 펼친다.
@@ -503,7 +511,7 @@ struct VoiceProfileManagementPanel: View {
     /// '호칭' TextField 도 여기 두지 않는다(안드로이드에 없다). 호칭은 등록 플로우에서 받는다.
     @ViewBuilder
     private var systemVoicesSection: some View {
-        VoiceSectionCard(title: String(localized: "voice.section.default", defaultValue: "기본 목소리"), trailing: defaultVoiceDownloadBadge) {
+        VoiceSectionCard(title: String(localized: "voice.section.default", defaultValue: "기본 목소리")) {
             ForEach(Array(systemVoices.enumerated()), id: \.element.id) { index, profile in
                 if index > 0 {
                     AlarmSettingDivider(leadingInset: 16)
@@ -514,6 +522,8 @@ struct VoiceProfileManagementPanel: View {
                 VoiceCatalogRow(
                     name: profile.displayName,
                     isPlaying: voice.previewingGreetingVoiceId == profile.id,
+                    download: systemVoiceDownload(profile.id),
+                    onDownload: { downloadSystemVoice(profile.id) },
                     onPreview: {
                         Task { await voice.previewGreeting(voiceId: profile.id, session: auth.session) }
                     }

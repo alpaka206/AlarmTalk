@@ -1364,9 +1364,8 @@ struct AlarmEditorSheet: View {
         // 안드로이드 `systemVoiceStillDownloading` 짝(`docs/spec/voice-and-message.md` 「알람마다 필요한 목소리만 본다」).
         if StockClipPrefetcher.isStillDownloading(voiceID: option.id) {
             prefetcher.request(voiceID: option.id)
-            if !prefetcher.isRunning {
-                prefetcher.start(session: auth.session, ownedVoiceProfileIDs: voiceStudio.ownedVoiceProfileIDs)
-            }
+            // 돌고 있어도 부른다 — 그 회차가 이 목소리를 받지 않기로 했으면(필요할 때 받는다) `start` 가 넓혀 다시 시작한다.
+            prefetcher.start(session: auth.session, ownedVoiceProfileIDs: voiceStudio.ownedVoiceProfileIDs)
             preparationPendingVoiceOption = resumingAfterPreparation ? nil : option
             preparationVoiceID = option.id
             return

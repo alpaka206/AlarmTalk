@@ -101,7 +101,8 @@ struct VoiceSetupView: View {
             // 돌다 실패해 재시도를 기다리는 중·끝난 뒤 캐시가 빈 경우)에는 새로 돌린다 —
             // 이미 받은 클립은 건너뛰므로 다시 돌려도 손해가 없다.
             if let voiceID { prefetcher.request(voiceID: voiceID) }
-            if case .running = prefetcher.state { return }
+            // 돌고 있는 회차가 이 목소리를 받지 않기로 했으면(필요할 때 받는다) `start` 가 넓혀 다시 시작한다.
+            if case .running = prefetcher.state { prefetcher.start(session: auth.session); return }
             prefetcher.cancel()
             prefetcher.start(session: auth.session)
         }
