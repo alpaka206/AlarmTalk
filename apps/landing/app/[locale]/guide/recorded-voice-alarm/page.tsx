@@ -21,14 +21,14 @@ const PAGE = "guide/recorded-voice-alarm";
 export const generateStaticParams = koOnlyStaticParams;
 const TITLE = "녹음한 목소리를 알람 소리로 쓰는 방법(갤럭시·아이폰)";
 const DESCRIPTION =
-  "엄마 목소리, 내 목소리처럼 녹음한 소리로 알람을 맞추는 방법을 갤럭시·구글 시계·아이폰·알람톡으로 나눠 정리했어요. 녹음 길이와 미리 파일을 저장해야 하는지도 비교해요.";
+  "엄마 목소리, 내 목소리처럼 녹음한 소리로 알람을 맞추는 방법을 갤럭시·구글 시계·아이폰으로 나눠 정리했어요. 녹음 길이와 미리 파일을 저장해야 하는지 비교하고, 알람톡에서 그 목소리로 깨는 법도 알려 드려요.";
 
 /**
  * 글을 처음 낸 날·본문을 마지막으로 고친 날(git 기록 기준). 본문(제목·표·순서·질문)을 고치면 MODIFIED 를 그날로 올린다 —
  * 구조화 데이터와 화면의 날짜가 같은 값을 쓴다. 코드만 바꾼 날에는 올리지 않는다.
  */
-const PUBLISHED = "2026-12-24";
-const MODIFIED = "2026-12-24";
+const PUBLISHED: string = "2026-12-24";
+const MODIFIED: string = "2026-12-31";
 
 /** 화면에 보이는 날짜(한국어 본문이라 한국어로만 적는다). */
 function koreanDate(iso: string): string {
@@ -57,12 +57,6 @@ export async function generateMetadata({
 
 const METHODS = [
   {
-    name: "알람톡(Android·iPhone)",
-    how: "알람을 만들 때 목소리에서 '직접 녹음'을 골라 앱 안에서 바로 녹음",
-    length: "알람마다 30초까지",
-    file: "필요 없음",
-  },
-  {
     name: "갤럭시 시계",
     how: "알람음 설정에서 휴대전화에 저장한 소리 파일을 고름",
     length: "파일 길이대로",
@@ -85,15 +79,15 @@ const METHODS = [
 const QUESTIONS = [
   {
     q: "녹음은 몇 초까지 되나요?",
-    a: "알람톡의 직접 녹음은 알람마다 30초까지예요. 아이폰 벨소리도 30초까지라 긴 녹음은 앞부분만 쓰게 돼요. 갤럭시·구글 시계는 저장한 파일 길이대로 울려요.",
+    a: "아이폰 벨소리는 30초까지라 긴 녹음은 앞부분만 쓰게 돼요. 갤럭시·구글 시계는 저장한 파일 길이대로 울려요.",
   },
   {
     q: "녹음 파일을 미리 저장해 둬야 하나요?",
-    a: "갤럭시·구글 시계·아이폰은 소리 파일이나 벨소리를 먼저 만들어 둬야 해요. 알람톡은 알람을 만드는 화면에서 바로 녹음하니 따로 저장할 파일이 없어요.",
+    a: "네. 갤럭시·구글 시계·아이폰은 소리 파일이나 벨소리를 먼저 만들어 둬야 해요. 알람톡은 녹음 파일을 알람음으로 쓰지 않고, 목소리를 등록해 문구를 읽게 해요.",
   },
   {
     q: "녹음한 목소리로 다른 말도 듣고 싶어요.",
-    a: "녹음 알람은 녹음한 소리를 그대로 틀어 줘요. 그 목소리로 날씨나 내가 쓴 문장까지 듣고 싶다면 알람톡 플러스에서 목소리를 등록하면 돼요. 본인 목소리이거나 허락받은 목소리만 등록할 수 있어요.",
+    a: "휴대전화 기본 알람은 녹음한 소리를 그대로 틀어 줘요. 그 목소리로 날씨나 응원 문구까지 듣고 싶다면 알람톡 플러스에서 목소리를 등록하면 돼요. 12초에서 2분 사이로 녹음하거나 음성 파일을 올리고, 본인 목소리이거나 허락받은 목소리만 등록할 수 있어요.",
   },
 ] as const;
 
@@ -151,16 +145,16 @@ export default async function RecordedVoiceAlarmGuide({
 
           <div className="mt-8 grid gap-3 rounded-3xl border border-line bg-surface p-6 text-[17px] leading-[1.7] text-text-body md:p-7">
             <p>
-              <strong className="text-text">알람톡</strong>에서는 알람을 만들 때 &lsquo;직접 녹음&rsquo;으로 30초까지
-              녹음하면 그 소리로 울려요. 무료이고 파일을 따로 저장할 필요가 없어요.
-            </p>
-            <p>
               <strong className="text-text">갤럭시·구글 시계</strong>는 휴대전화에 저장해 둔 녹음 파일을 알람음으로
               고를 수 있어요.
             </p>
             <p>
               <strong className="text-text">아이폰 기본 알람</strong>은 벨소리 목록에서 고르기 때문에, 녹음을 쓰려면
               GarageBand로 30초 이하의 벨소리를 먼저 만들어야 해요.
+            </p>
+            <p>
+              <strong className="text-text">알람톡</strong>은 녹음한 소리를 그대로 틀지 않고, 그 목소리를 등록해 날씨나
+              응원 같은 문구를 읽게 해요(플러스). 등록할 목소리가 없으면 기본 목소리로 무료로 바로 쓸 수 있어요.
             </p>
           </div>
 
@@ -188,15 +182,18 @@ export default async function RecordedVoiceAlarmGuide({
             </table>
           </div>
 
-          <h2 className="mt-14 text-[24px] font-bold tracking-[-0.01em] text-text">알람톡에서 녹음 알람 만들기</h2>
+          <h2 className="mt-14 text-[24px] font-bold tracking-[-0.01em] text-text">알람톡에서 그 목소리로 깨기</h2>
           <ol className="mt-5 list-decimal space-y-2 pl-6 text-[17px] leading-[1.7] text-text-body">
-            <li>알람톡을 열고 알람 탭에서 새 알람을 만들어요.</li>
-            <li>목소리에서 &lsquo;직접 녹음&rsquo;을 골라요.</li>
-            <li>30초 안에서 듣고 싶은 말을 녹음해요. 마음에 들 때까지 다시 녹음할 수 있어요.</li>
-            <li>시간을 정하고 저장하면, 알람이 울릴 때 녹음한 소리가 그대로 반복돼요.</li>
+            <li>알람톡을 열고 목소리 탭에서 목소리를 만들어요.</li>
+            <li>
+              12초에서 2분 사이로 녹음하거나 음성 파일을 올려요. 내 목소리나 그 사람에게 허락받은 목소리만 등록할 수
+              있어요.
+            </li>
+            <li>결제하기 전에도 그 목소리로 만든 인사 한 문장을 들어 볼 수 있어요. 알람에 쓰려면 플러스에서 저장해요.</li>
+            <li>새 알람에서 그 목소리와 문구(날씨, 운세, 응원, 약)를 고르고 저장하면, 울릴 때 그 목소리가 읽어 줘요.</li>
           </ol>
           <p className="mt-4 text-[15px] leading-[1.7] text-text-muted">
-            녹음은 휴대전화 안에만 저장되고, 인터넷이 끊겨도 제 시각에 울려요.
+            알람은 휴대전화 안에서 울려서 인터넷이 끊겨도 제 시각에 울려요.
           </p>
           <div className="mt-6">
             <StoreBadges />

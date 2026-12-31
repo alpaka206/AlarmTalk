@@ -65,6 +65,9 @@ struct AlarmEditorSheet: View {
 
     /// 목소리 고르기 시트.
     @State var voiceSheetOpen = false
+    /// 이 폰에 (지금 언어로) **아직 다 받지 못한** 기본 목소리 — 목소리 목록에 올리지 않는다(`voiceProfileOptions`).
+    /// 편집기가 떠 있는 동안 다시 세므로 뒤에서 다 받으면 목록에 나타난다. 안드로이드 `AlarmTalkApp` 의 `systemVoiceDownload` 짝.
+    @State var undownloadedSystemVoiceIDs: Set<String> = []
 
     @State var draft: AlarmEditDraft = .newDefault()
     @State var didLoadInitial = false
@@ -228,6 +231,23 @@ struct AlarmEditorSheet: View {
                     )
                 }
             )
+            // `chrome` 은 타입 검사 한도에 닿아 있어(2026-12-31 — 거기 하나 더 걸자 '합리적인 시간 안에 검사할 수 없다') 여기 건다.
+            .task(id: auth.session?.user.id ?? "-") { await pollSystemVoiceDownloads() }
+    }
+
+    /// 기본 목소리마다 폰에 다 받았는가 — 편집기가 떠 있는 동안만, 다 받을 때까지 2초마다 센다(메인 밖, 캐시 디렉터리 한 번).
+    /// 안드로이드 `AlarmTalkApp.EditorRoute` 의 같은 고리와 같은 주기다. 결과는 `undownloadedSystemVoiceIDs`.
+    func pollSystemVoiceDownloads() async {
+        while !Task.isCancelled {
+            let counted = await StockClipPrefetcher.defaultVoiceProgressByVoiceOffMain()
+            guard !Task.isCancelled else { return }
+            let next = Set((counted ?? [:]).keys.filter {
+                StockClipPrefetcher.isStillDownloading(voiceID: $0, progress: counted)
+            })
+            if next != undownloadedSystemVoiceIDs { undownloadedSystemVoiceIDs = next }
+            if counted != nil && next.isEmpty { return }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
     }
 
     private var content: some View {
@@ -1248,9 +1268,9 @@ struct AlarmEditorSheet: View {
     /// `voiceOptions` 에서만 붙인다 — 섞으면 "고를 목소리가 하나도 없다" 판정이
     /// 영영 거짓이 되어 '목소리 탭에서 만들기' 안내가 사라진다.
     ///
-    /// ⚠ **기본(시스템) 목소리 4종을 전부 노출한다.** 예전에는 '기본으로 설정해 둔 1개'
-    /// 만 보여줬는데, 이제 4개를 미리 받아 두므로 알람마다 자유롭게 고를 수 있어야 한다
-    /// (안드로이드 `VoiceAudioCard.kt:104-107` 주석).
+    /// ⚠ **기본(시스템) 목소리는 이 폰에 다 받은 것만 올린다**(2026-12-31 오너). 기본 목소리는 필요할 때 받으므로(목소리 탭의
+    /// 받기 버튼) 받지 않은 목소리를 늘어놓으면 고를 때마다 준비 화면으로 간다. 이 알람이 고른 목소리는 남긴다. 안내 줄은 없다
+    /// (`showsSystemVoiceInPicker`, 안드로이드 `showsSystemVoiceInEditorPicker`).
     var voiceProfileOptions: [VoiceSelectionSheet.Option] {
         // ⚠ **무료면 내 목소리를 아예 보이지 않는다**(2026-11-09 오너: "잠금 표시도 할 필요 없이 노출할 필요 자체가 없어").
         //   예전 iOS 는 자물쇠를 달아 두고 누르면 이용권 알럿을 띄웠다. 무료는 기본 목소리만 쓸 수 있으니(서버 `tts.ts`) 고를 수
@@ -1270,16 +1290,39 @@ struct AlarmEditorSheet: View {
             }
         let system = voiceStudio.profiles
             .filter { $0.isReadyForAlarmSelection && isSystemVoice($0) }
+            .filter {
+                Self.showsSystemVoiceInPicker(
+                    id: $0.id,
+                    selectedID: voiceStudio.selectedProfileID,
+                    undownloadedIDs: undownloadedSystemVoiceIDs
+                )
+            }
             .map { VoiceSelectionSheet.Option(id: $0.id, name: $0.displayName, detail: String(localized: "alarm.editor.defaultVoice", defaultValue: "기본 목소리")) }
         return own + system
     }
 
-    /// 목소리 시트가 실제로 그리는 목록 = 프로필들 + **마지막에 '직접 녹음'**.
+    /// 편집기 목소리 목록에 이 기본 목소리를 올리는가 — 다 받은 것(`undownloadedIDs` 에 없음)이거나 이 알람이 고른 것.
+    /// 덜 받았는지는 `StockClipPrefetcher.isStillDownloading` 이 정한다(그 판정을 여기 다시 쓰지 않는다).
+    static func showsSystemVoiceInPicker(id: String, selectedID: String?, undownloadedIDs: Set<String>) -> Bool {
+        id == selectedID || !undownloadedIDs.contains(id)
+    }
+
+    /// 목록 끝에 **'직접 녹음' 을 두는가** — 이미 녹음으로 우는 알람을 열었을 때만(2026-12-31 오너 — 편집기에서 뺐다,
+    /// `docs/spec/alarm-editor.md`). 새 알람·다른 갈래 알람에는 두지 않는다. 그 알람은 녹음을 그대로 두거나 다시 녹음할 수
+    /// 있고, 다른 목소리로 바꿔 저장하면 사라진다. 알람 전용 행도 소스가 `localAudio` 로 저장되므로 재생 방식을 함께 본다.
+    /// 안드로이드 `ui/editor/VoiceAudioCard.kt` 의 `offersRecordingOption` 짝.
+    static func offersRecordingOption(for alarm: LocalAlarmRecord?) -> Bool {
+        guard let alarm else { return false }
+        return alarm.playModeEnum != .alarmOnly && alarm.voiceSourceEnum == .localAudio
+    }
+
+    /// 목소리 시트가 실제로 그리는 목록 = 프로필들 + (녹음으로 우는 알람이면) **마지막에 '직접 녹음'**.
     ///
     /// ⚠ 별도 세그먼트로 되돌리지 말 것 — 안드로이드도 한 목록이다
     /// (`VoiceAudioCard.kt` 의 `options = profileOptions + recordingOption`).
     var voiceOptions: [VoiceSelectionSheet.Option] {
-        voiceProfileOptions + [
+        guard Self.offersRecordingOption(for: editingAlarm) else { return voiceProfileOptions }
+        return voiceProfileOptions + [
             VoiceSelectionSheet.Option(
                 id: Self.recordingOptionID,
                 name: String(localized: "직접 녹음"),

@@ -534,9 +534,18 @@ final class StockClipPrefetcher: ObservableObject {
         language: String = AppLanguage.current,
         manifest: StockClipListResponse? = StockClipManifestStore.load()
     ) -> Bool {
-        guard isSystemVoiceId(voiceID),
-              let progress = voiceProgress(voiceID: voiceID, language: language, manifest: manifest) else { return false }
-        return progress.done < progress.total
+        guard isSystemVoiceId(voiceID) else { return false }
+        return isStillDownloading(
+            voiceID: voiceID,
+            progress: voiceProgress(voiceID: voiceID, language: language, manifest: manifest).map { [voiceID: $0] }
+        )
+    }
+
+    /// 같은 판정을 **이미 센 진행률**로 한다 — 편집기 목소리 목록이 목소리마다 디스크를 다시 읽지 않게
+    /// (`defaultVoiceProgressByVoiceOffMain` 으로 한 번 센 값). 모르면(nil·목록에 없음) false.
+    static func isStillDownloading(voiceID: String, progress: [String: (done: Int, total: Int)]?) -> Bool {
+        guard isSystemVoiceId(voiceID), let counted = progress?[voiceID] else { return false }
+        return counted.done < counted.total
     }
 
     /// 그 목소리를 **먼저** 받게 적는다. 도는 회차는 배치마다 순서를 다시 읽으므로 곧바로 따른다. 돌고 있지 않으면 부른 쪽이

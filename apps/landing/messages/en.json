@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "AlarmTalk: Voice Alarm Clock App for Android & iPhone",
-    "description": "AlarmTalk is an alarm clock app that wakes you with a voice. Record up to 30 seconds per alarm or use a default voice for free, and hear today’s weather too."
+    "description": "AlarmTalk is an alarm clock app that wakes you with a voice. Default voices read today’s weather, a fortune or encouragement for free, and on Plus a voice you register wakes you."
   },
   "nav": {
     "features": "Features",
@@ -11,7 +11,7 @@
   },
   "hero": {
     "headline": "Not an alarm.\n<who></who> voice wakes you.",
-    "description": "AlarmTalk is an alarm clock app that wakes you with a voice.\nUse your own recording or one of the default voices.",
+    "description": "AlarmTalk is an alarm clock app that wakes you with a voice.\nUse a default voice or a voice you register.",
     "phone": {
       "countdown": "Rings in 9 hours 21 minutes.",
       "meridiem": "AM",
@@ -103,7 +103,7 @@
       },
       {
         "q": "Can I use my own recording as the alarm sound?",
-        "a": "Yes, and it’s free. When you make an alarm, choose Record it under Voice and record up to 30 seconds. When the alarm rings, it repeats your recording exactly as it is. The recording belongs to that one alarm, so it can’t read other text. To hear new messages in that voice, register the voice on Plus."
+        "a": "AlarmTalk doesn’t record a separate alarm sound. On the free plan, the default voices read ready-made lines (weather, fortune, encouragement, meds). To wake up to someone you love, or to your own voice, register that voice on Plus. You can only register your own voice or a voice you have that person’s permission to use."
       },
       {
         "q": "Does it ring in silent mode or Do Not Disturb?",
@@ -115,7 +115,7 @@
       },
       {
         "q": "How is it different from my phone’s built-in alarm?",
-        "a": "AlarmTalk wakes you with a voice instead of an alarm tone. You can record up to 30 seconds while making the alarm, and the default voices read the day’s weather, a fortune, encouragement or a reminder to take your meds. On Plus, the voice you register reads new messages too."
+        "a": "AlarmTalk wakes you with a voice instead of an alarm tone. The default voices read the day’s weather, a fortune, encouragement or a reminder to take your meds. On Plus, the voice you register reads new messages too."
       },
       {
         "q": "Are there ads on the free plan?",
@@ -131,7 +131,7 @@
       },
       {
         "q": "Do my alarms move to a new phone?",
-        "a": "AlarmTalk can’t transfer alarms to a new phone. Alarms and the recordings you make for them are stored only on the phone, not on our servers, so please make them again on the new one. If old alarms show up in the list, delete them and make new ones to be safe. If you subscribe to Plus, install the app on the new phone with the same store account and tap Restore purchases. Your registered voice and plan come back."
+        "a": "AlarmTalk can’t transfer alarms to a new phone. Alarms are stored only on the phone, not on our servers, so please make them again on the new one. If old alarms show up in the list, delete them and make new ones to be safe. If you subscribe to Plus, install the app on the new phone with the same store account and tap Restore purchases. Your registered voice and plan come back."
       },
       {
         "q": "When does typing my own line use a count?",
@@ -140,7 +140,7 @@
     ]
   },
   "footer": {
-    "tagline": "AlarmTalk is an alarm clock app that wakes you with a voice. Use your own recording or one of the default voices.",
+    "tagline": "AlarmTalk is an alarm clock app that wakes you with a voice. Use a default voice or a voice you register.",
     "product": "Product",
     "legal": "Legal",
     "linkVoices": "Features",
@@ -253,7 +253,6 @@
     "rows": {
       "alarms": "Alarms",
       "builtin": "Default voices",
-      "recorded": "Recorded alarm (plays as recorded)",
       "presets": "Weather · fortune · meds · encouragement messages",
       "languages": "Korean · English · Japanese",
       "ads": "Banner ads",
@@ -265,7 +264,6 @@
       "monthly": "Once a month",
       "manualFree": "3/mo with default voices",
       "manualPlus": "30/mo",
-      "recorded30": "Up to 30 sec per alarm",
       "adsFree": "Below the lists",
       "adsNone": "None"
     },

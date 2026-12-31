@@ -775,6 +775,37 @@ class AlarmEditorStateTest {
     )
 
     /** 버킷 회전으로 저장된 알람 행. [voiceRandomContext] 만 바꿔 옛 행/새 행을 만든다. */
+    @Test
+    fun editorPickerHidesUndownloadedSystemVoicesButKeepsSelected() {
+        // 2026-12-31 오너 — 편집기 목소리 목록에는 이 폰에 다 받은 기본 목소리만 올린다.
+        val mina = "70000000-0000-4000-9000-00000000000a"
+        val siwoo = "70000000-0000-4000-9000-00000000000b"
+        val progress = mapOf(mina to (19 to 19), siwoo to (3 to 19))
+        assertTrue(showsSystemVoiceInEditorPicker(mina, selectedProfileId = null, progress = progress))
+        assertFalse(showsSystemVoiceInEditorPicker(siwoo, selectedProfileId = mina, progress = progress))
+        // 이 알람이 고른 목소리는 덜 받았어도 남긴다(기존 알람·＋ 관문이 고른 목소리).
+        assertTrue(showsSystemVoiceInEditorPicker(siwoo, selectedProfileId = siwoo, progress = progress))
+        // 판정은 `systemVoiceStillDownloading` 그대로 — 아직 못 셌으면 숨기지 않는다.
+        assertTrue(showsSystemVoiceInEditorPicker(siwoo, selectedProfileId = null, progress = null))
+    }
+
+    @Test
+    fun recordingOptionOnlyForAlarmAlreadyUsingRecording() {
+        // 2026-12-31 오너 — '직접 녹음' 을 편집기에서 뺐다. 이미 녹음으로 우는 알람만 그대로 연다.
+        assertFalse(offersRecordingOption(null))
+        val recording = bucketAlarmEntity(voiceRandomContext = null, bucketId = "cheer").copy(
+            voiceSource = VoiceSources.LOCAL_AUDIO,
+            voiceProfileId = null,
+            localAudioUri = "file://recording.m4a",
+            bucketId = null,
+        )
+        assertTrue(offersRecordingOption(recording))
+        // 목소리(TTS) 알람에는 두지 않는다.
+        assertFalse(offersRecordingOption(bucketAlarmEntity(voiceRandomContext = "cheer", bucketId = "cheer")))
+        // 알람 전용 행도 소스가 LOCAL_AUDIO 로 저장된다 — 녹음 알람이 아니다.
+        assertFalse(offersRecordingOption(recording.copy(playMode = AlarmPlayModes.ALARM_ONLY, localAudioUri = null)))
+    }
+
     private fun bucketAlarmEntity(voiceRandomContext: String?, bucketId: String) = AlarmEntity(
         id = "a",
         label = "bucket",

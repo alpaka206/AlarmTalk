@@ -35,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alarmtalk.app.data.AlarmAudioLimits
+import com.alarmtalk.app.data.AlarmEntity
+import com.alarmtalk.app.data.AlarmPlayModes
 import com.alarmtalk.app.data.VoiceSources
 import com.alarmtalk.app.data.systemVoiceDisplayName
 import com.alarmtalk.app.network.VoiceProfile
@@ -55,9 +57,38 @@ internal fun preferredInitialVoiceProfileId(
         ?: systemVoiceIds.firstOrNull()
 }
 
+/**
+ * 편집기 목소리 목록에 **이 기본 목소리를 올리는가** — 이 폰에 지금 언어로 다 받은 것만 올린다(2026-12-31 오너,
+ * `docs/spec/voice-and-message.md` 「필요할 때 받는다」). 판정은 [systemVoiceStillDownloading] 그대로다(모르면 올린다).
+ * 이 알람이 이미 고른 목소리는 덜 받았어도 남긴다 — 목록에서 사라지면 고른 것이 무엇인지 안 보인다.
+ */
+internal fun showsSystemVoiceInEditorPicker(
+    profileId: String,
+    selectedProfileId: String?,
+    progress: Map<String, Pair<Int, Int>>?,
+): Boolean = profileId == selectedProfileId || !systemVoiceStillDownloading(profileId, progress)
+
+/**
+ * 목소리 목록 끝에 **'직접 녹음' 을 두는가** — 이미 녹음으로 우는 알람을 열었을 때만(2026-12-31 오너 — 편집기에서 뺐다,
+ * `docs/spec/alarm-editor.md`). 새 알람·다른 갈래 알람에는 두지 않는다. 그 알람은 녹음을 그대로 두거나 다시 녹음할 수 있고,
+ * 다른 목소리로 바꿔 저장하면 사라진다. 알람 전용 행도 소스가 `LOCAL_AUDIO` 로 저장되므로 재생 방식을 함께 본다.
+ * iOS 짝은 `AlarmEditorSheet.offersRecordingOption`.
+ */
+internal fun offersRecordingOption(alarm: AlarmEntity?): Boolean =
+    alarm != null &&
+        alarm.playMode != AlarmPlayModes.ALARM_ONLY &&
+        alarm.voiceSource == VoiceSources.LOCAL_AUDIO
+
 @Composable
 internal fun VoiceAudioCard(
     editor: AlarmEditorState,
+    /** 목록 끝에 '직접 녹음' 을 두는가 — [offersRecordingOption]. */
+    offersRecording: Boolean = false,
+    /**
+     * 기본 목소리마다 (받은 수 to 전체) — 덜 받은 기본 목소리는 목록에 올리지 않는다([showsSystemVoiceInEditorPicker]).
+     * 편집기가 떠 있는 동안 다시 세므로 뒤에서 다 받으면 목록에 나타난다.
+     */
+    systemVoiceDownload: Map<String, Pair<Int, Int>>? = null,
     /** 이 목소리가 아직 준비 안 됐는가(사전렌더 클립 미수신). true 면 고르지 못하게 막는다. */
     onNeedsClipPreparation: (String) -> Boolean = { false },
     /** 준비 화면으로 보낸다. */
@@ -158,10 +189,11 @@ internal fun VoiceAudioCard(
     val readySystemProfiles = voiceProfiles.filter {
         (it.status == null || it.status == "ready") && it.isSystem == true
     }
-    // 기본(시스템) 목소리는 전부 노출한다. 예전에는 '기본으로 설정해 둔 1개'만 보여줬는데,
-    // 이제 4개를 모두 미리 받아 두므로 알람마다 자유롭게 고를 수 있어야 한다.
-    // 목록이 길어져도 선택 시트가 내부 스크롤을 갖고 있다(WakerSelectionSheet).
-    val visibleSystemProfiles = readySystemProfiles
+    // 기본(시스템) 목소리는 **이 폰에 다 받은 것만** 올린다(2026-12-31 오너). 기본 목소리는 필요할 때 받으므로(목소리 탭의
+    // 받기 버튼) 받지 않은 목소리를 늘어놓으면 고를 때마다 준비 화면으로 간다. 이 알람이 고른 목소리는 남긴다. 안내 줄은 없다.
+    val visibleSystemProfiles = readySystemProfiles.filter {
+        showsSystemVoiceInEditorPicker(it.id, editor.voiceProfileId, systemVoiceDownload)
+    }
     val profileOptions = readyOwnProfiles.map {
         VoiceProfileOption(
             id = it.id,
@@ -187,7 +219,7 @@ internal fun VoiceAudioCard(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 목소리 선택 행 — 내 목소리·기본 + '직접 녹음'(시트 마지막)을 한 목록에서 고른다.
+        // 목소리 선택 행 — 내 목소리·기본(+ 녹음으로 우는 알람이면 '직접 녹음', 시트 마지막)을 한 목록에서 고른다.
         // on/off 토글이 이 행 안에 있고(알람음 행과 대칭), 목소리를 고르면 자동으로 켜진다.
         val recordingOption = VoiceProfileOption(
             id = VoiceSources.LOCAL_AUDIO,
@@ -215,7 +247,7 @@ internal fun VoiceAudioCard(
             border = wakerCardBorder(),
         ) {
             VoiceProfileSelector(
-                options = profileOptions + recordingOption,
+                options = if (offersRecording) profileOptions + recordingOption else profileOptions,
                 selectedId = selectorSelectedId,
                 settlingName = settlingSelectedName,
                 onSelect = { option ->
