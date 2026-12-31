@@ -15,9 +15,11 @@ configurations:
 # App Store Connect 집계뿐이었다(2026-08-11 추가).
 # 추가할 때 **오픈소스 고지 목록도 함께 갱신한다** — `Views/Settings/OssLicensesView.swift`.
 packages:
+  # ⚠ 버전을 못 박는다(공급망 — 광고 SDK 와 같다). 2026-12-31 8.58.4 → 9.38.0. 올릴 때는 CHANGELOG 의 기본값 변경
+  #   (수집 범위·세션 판정)을 읽고, 바뀐 것은 `AlarmTalkLog.startCrashReporting` 에 명시해 옛 동작을 지킨다.
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa
-    from: "8.0.0"
+    exactVersion: "9.38.0"
   # 보상형 광고(`docs/spec/ad-rewards.md` §5) — Google Mobile Ads + UMP(동의). 안드로이드의 `play-services-ads`·
   # `user-messaging-platform` 과 같은 자리다. 둘 다 Google 의 비공개 SDK 라 오픈소스 고지 목록에는 넣지 않는다
   # (안드로이드 `OssLicensesScreen` 이 play-services 를 빼는 것과 같다 — `OssLicensesView` 주석).

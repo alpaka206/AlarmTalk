@@ -265,7 +265,8 @@ enum AlarmTalkLog {
         logger.info("\(event, privacy: .public)")
         let crumb = Breadcrumb(level: .info, category: category)
         crumb.message = event
-        crumb.data = data
+        // 9.24 부터 `data` 세터는 사라질 예정이다 — 한 칸씩 넣는다.
+        for (key, value) in data { crumb.setData(value: value, key: key) }
         SentrySDK.addBreadcrumb(crumb)
     }
 
@@ -277,10 +278,8 @@ enum AlarmTalkLog {
             logger.warning("\(message, privacy: .public): \(String(describing: error), privacy: .public)")
             let crumb = Breadcrumb(level: .warning, category: category)
             crumb.message = redactUserURIs(message)
-            crumb.data = [
-                "exception": String(describing: type(of: error)),
-                "detail": redactUserURIs(String(describing: error)),
-            ]
+            crumb.setData(value: String(describing: type(of: error)), key: "exception")
+            crumb.setData(value: redactUserURIs(String(describing: error)), key: "detail")
             SentrySDK.addBreadcrumb(crumb)
             return
         }
@@ -387,6 +386,12 @@ enum AlarmTalkLog {
             #if DEBUG
             options.debug = true
             #endif
+            // ⚠ **9.x 가 바꾼 기본값은 여기서 못 박는다**(2026-12-31 8.58.4 → 9.38.0, `project.yml` 의 고정 버전).
+            // - 크래시 근처 메모리 내용(스택 포인터·레지스터가 가리키는 문자열)을 싣지 않는다. 8.x 는 늘 실었고 9.24 가
+            //   개인정보 때문에 끄는 쪽으로 바꿨다. 옛 동작으로 되돌리지 않는다 — 사용자가 친 문구·토큰이 거기 섞일 수 있다.
+            options.enableMemoryIntrospection = false
+            // - 오프라인 동안 쌓아 두는 봉투 수. 9.38 이 30 → 100 으로 올렸다. 기기에 남기는 양을 8.x 그대로 둔다.
+            options.maxCacheItems = 30
             // 안드로이드 `beforeSend` 와 같은 안전망 — `sendDefaultPii = false` 로도
             // 못 막는 경로가 있다. 플랫폼 예외(파일 없음·권한 없음 등) 메시지에는 사용자가
             // 고른 파일의 **전체 경로**가 들어가고, 그게 예외 value 로 그대로 전송된다.
@@ -395,7 +400,10 @@ enum AlarmTalkLog {
                     event.message = SentryMessage(formatted: redactUserURIs(formatted))
                 }
                 event.exceptions?.forEach { exception in
-                    exception.value = redactUserURIs(exception.value)
+                    // 9.0 부터 `value` 가 nullable 이다(사유 없는 NSException).
+                    if let value = exception.value {
+                        exception.value = redactUserURIs(value)
+                    }
                 }
                 return event
             }
