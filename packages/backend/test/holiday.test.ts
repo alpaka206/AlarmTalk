@@ -60,6 +60,19 @@ describe('computeHolidays — KR (음력/양력)', () => {
   });
 });
 
+describe('computeHolidays — KR 설날/추석 3일은 요청 언어와 무관하다', () => {
+  // 앱은 기기 언어를 `lang` 으로 보낸다. 이름은 언어마다 바뀌므로('Korean New Year') 이름으로 찾으면 영어·일본어 기기의
+  // KR 사용자가 사흘 중 첫날만 받는다(2026-12-31 전 실제로 그랬다 — KASI 키가 없는 환경에서는 '공휴일엔 알람 끄기' 가 이틀 울렸다).
+  for (const language of ['ko', 'en', 'ja']) {
+    it(`lang=${language} 도 2026 설날 02-16~18·추석 09-24~26 을 모두 준다`, () => {
+      const dates = computeHolidays({ country: 'KR', from: '2026-01-01', to: '2026-12-31', language }).map((h) => h.date);
+      for (const d of ['2026-02-16', '2026-02-17', '2026-02-18', '2026-09-24', '2026-09-25', '2026-09-26']) {
+        expect(dates).toContain(d);
+      }
+    });
+  }
+});
+
 describe('computeHolidays — KR 설날/추석 3일 윈도우 (#489 seed 다년)', () => {
   // 각 해의 정답 윈도우(전날·당일·다음날). 추석 당일은 항상 가운데.
   const cases: Array<{
