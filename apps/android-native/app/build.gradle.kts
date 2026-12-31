@@ -1,9 +1,10 @@
 import java.io.File
 import java.util.Properties
+import javax.inject.Inject
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // Kotlin 은 AGP 9 의 내장 Kotlin 이 돌린다 — `org.jetbrains.kotlin.android` 를 다시 걸지 말 것(AGP 9 는 그 플러그인과 함께 쓰면 빌드를 막는다).
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
     // FCM: google-services.json(app/src/{dev,prod}/) 을 읽어 Firebase 초기화 리소스를 생성.
@@ -22,11 +23,32 @@ plugins {
 // 자동 반영되고, 앱만 옛 문안을 들고 있는 상태가 생기지 않는다.
 val legalDocsDir = rootProject.file("../../docs/legal")
 
-val copyLegalDocs = tasks.register<Copy>("copyLegalDocs") {
-    from(legalDocsDir) {
-        include("privacy-policy.ko.md", "terms-of-service.ko.md")
+//
+// AGP 9 는 소스 세트에 Provider(빌드 폴더)를 직접 더하지 못하게 한다 — 출력 폴더를 가진 작업을 변형 API 에 생성 자산으로
+// 넘긴다(아래 `androidComponents`). 작업 의존도 그 연결이 함께 건다. 앱 안의 경로는 그대로 `assets/legal/*.md` 다.
+abstract class CopyLegalDocs : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val docs: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val fs: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        fs.sync {
+            from(docs)
+            into(outputDir.dir("legal"))
+        }
     }
-    into(layout.buildDirectory.dir("generated/assets/legal/legal"))
+}
+
+val copyLegalDocs = tasks.register<CopyLegalDocs>("copyLegalDocs") {
+    docs.from(File(legalDocsDir, "privacy-policy.ko.md"), File(legalDocsDir, "terms-of-service.ko.md"))
+    outputDir.set(layout.buildDirectory.dir("generated/assets/legal"))
 }
 
 /**
@@ -88,7 +110,7 @@ val devDebugKeystoreProps = rootProject.file("dev-debug-keystore.properties")
 
 android {
     namespace = "com.alarmtalk.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.alarmtalk.app"
@@ -109,8 +131,6 @@ android {
     androidResources {
         localeFilters += listOf("ko", "en", "ja")
     }
-
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/assets/legal"))
 
     buildFeatures {
         compose = true
@@ -266,7 +286,7 @@ composeCompiler {
 // ⚠ **토큰이 있을 때만 한다.** 환경 변수 `SENTRY_AUTH_TOKEN` 이 없으면 플러그인은 어느 변형에도 작업을 걸지
 //   않는다(UUID 도 심지 않는다) — 빌드는 그대로 되고 원격으로 나가는 것이 없다. 로컬·CI 의 평소 빌드가 그렇다.
 // ⚠ **SDK 버전을 바꾸지 않는다** — 자동 설치를 끈다. SDK 는 아래 dependencies 의 `sentry-android-core` 한 줄이
-//   정한다. 플러그인 판(5.12.2)을 고른 이유는 루트 build.gradle.kts 에 있다.
+//   정한다(루트 build.gradle.kts 의 플러그인 판과 무관하다).
 // ⚠ **앱 코드를 바꾸지 않는다** — 바이트코드 계측(트레이싱)을 끈다. 소스 컨텍스트·네이티브 심볼·의존성 보고도
 //   싣지 않고, 플러그인 자체의 사용 통계(telemetry)도 보내지 않는다.
 // 디버그 빌드 유형은 언제나 제외한다 — dev 디버그 빌드는 이 플러그인이 없을 때와 같다.
@@ -289,8 +309,10 @@ sentry {
     telemetry.set(false)
 }
 
-tasks.named("preBuild").configure {
-    dependsOn(copyLegalDocs)
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(copyLegalDocs, CopyLegalDocs::outputDir)
+    }
 }
 
 // ⚠ Robolectric 은 기본으로 **테스트가 도는 중에** 안드로이드 런타임 jar(android-all-instrumented, 약 170MB)를
@@ -301,9 +323,9 @@ tasks.named("preBuild").configure {
 //   그 판을 여기에 더한다(오프라인이라 없으면 곧바로 실패해 알려 준다).
 // - 판 이름 끝의 `-i7` 은 Robolectric 버전이 정한다. Robolectric 을 올리면 이 값도 함께 맞춘다.
 val robolectricAndroidAll = "14-robolectric-10818077-i7"
-val robolectricRuntime: Configuration by configurations.creating
+val robolectricRuntime: Configuration = configurations.create("robolectricRuntime")
 val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
-val copyRobolectricJars by tasks.registering(Copy::class) {
+val copyRobolectricJars = tasks.register<Copy>("copyRobolectricJars") {
     from(robolectricRuntime)
     into(robolectricJarsDir)
 }
