@@ -43,7 +43,8 @@ object AlarmTalkLog {
      * Google 로그인이 **사용자 행동**으로 끝난 상태코드 — 결함이 아니다(2026-09-22, ANDROID-P).
      * 12501 `SIGN_IN_CANCELLED`(뒤로가기·시트 닫기), 12502 `SIGN_IN_CURRENTLY_IN_PROGRESS`(버튼 연타),
      * 16 `CommonStatusCodes.CANCELED`(계정 선택 창을 닫아 `resultCode=0` 으로 돌아온 경우 — 2026-10-16, ANDROID-1G).
-     * 구글 로그인 화면은 2026-12-30 에 없앴다(로그인 없음) — 옛 계정의 연결 끊기(`revokeGoogleAccess`)만 남아 이 판정은 거의 쓰이지 않는다.
+     * 구글 로그인 화면은 2026-12-30 에, 옛 계정의 구글 연결 끊기는 2026-12-31 에 없앴다 — 이 상태코드를 내는
+     * 호출이 앱에 더 없다. 같은 숫자를 다른 Play 서비스 `ApiException` 이 낼 수 있어(16 = `CANCELED`) 판정은 그대로 둔다.
      */
     private val GOOGLE_SIGN_IN_USER_ACTION_CODES = setOf(16, 12501, 12502)
 

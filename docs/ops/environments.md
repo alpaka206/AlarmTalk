@@ -127,8 +127,9 @@ OAuth client ID와 Sentry DSN은 일반적으로 앱에 포함될 수 있는 공
 
 ## Google 로그인 (옛 앱 전용 — 1.5 로그인 없애기 3단계 뒤 지운다)
 
-1.5 앱에는 구글 로그인이 없다. 서버의 `GOOGLE_CLIENT_ID` 는 옛 앱(1.4.x)의 로그인 검증에만 쓰인다. 1.5 앱은 옛 구글 로그인 계정을 익명
-계정으로 바꾸기 직전 그 기기의 구글 연결을 끊는(`revokeAccess`) 데만 Google 로그인 SDK 를 쓰고, 클라이언트 ID 는 넘기지 않는다.
+1.5 앱에는 구글 로그인이 없고 Google 로그인 SDK(`play-services-auth`)도 없다(2026-12-31 — 옛 계정의 구글 연결 끊기도 지웠다). 서버의
+`GOOGLE_CLIENT_ID` 는 옛 앱(1.4.x)의 로그인 검증에만 쓰인다. 옛 구글 로그인 계정에 남은 구글 승인은 3단계 뒤 OAuth 클라이언트를 지울 때
+무효가 된다(`docs/qa/dev-test-handoff.md` 1-1 의 6).
 
 Firebase Auth를 쓰지 않는다. 앱은 Google Sign-In에서 ID token을 받고, 백엔드가 그 Google ID token을 직접 검증한다. (Firebase는 푸시 발송(FCM)에만 쓴다.)
 
@@ -176,8 +177,9 @@ release 빌드는 R8 이 클래스·메서드 이름을 줄인다(이슈 제목�
      에 `io.sentry.ProguardUuids=<UUID>` 줄이 있다.
   3. Sentry 의 `alarmtalk-android` 프로젝트 설정의 ProGuard(디버그 파일) 목록에 같은 UUID 가 있다.
   4. 그 릴리스에서 처음 올라온 이벤트의 스택이 원래 클래스·메서드 이름으로 보인다.
-- ⚠ 플러그인을 6.x 로 올리지 않는다 — 이 저장소의 Gradle(8.10.2)에서는 올리기 작업을 만들다 `NoSuchMethodError` 로
-  빌드가 죽는다. 토큰이 없으면 그 작업을 만들지 않아 평소 빌드는 통과하므로 릴리스 날에야 드러난다.
+- 플러그인은 6.x 다(2026-12-31, Gradle 9 로 옮기며). 5.x 에 묶어 두었던 이유 — 6.x 가 옛 Gradle(8.10)에 없는 `Exec` API 를 불러
+  올리기 작업을 만들다 `NoSuchMethodError` 로 죽었다 — 는 Gradle 9 에서 없어졌다. ⚠ 토큰이 없으면 그 작업을 만들지 않아 평소 빌드로는
+  확인되지 않는다 — 판을 바꾸면 위 1번(올리기 작업이 돌았는가)을 다음 릴리스 빌드에서 꼭 본다.
 
 ## 알람 동작 원칙
 

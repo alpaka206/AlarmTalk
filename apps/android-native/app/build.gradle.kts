@@ -1,9 +1,10 @@
 import java.io.File
 import java.util.Properties
+import javax.inject.Inject
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // Kotlin 은 AGP 9 의 내장 Kotlin 이 돌린다 — `org.jetbrains.kotlin.android` 를 다시 걸지 말 것(AGP 9 는 그 플러그인과 함께 쓰면 빌드를 막는다).
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
     // FCM: google-services.json(app/src/{dev,prod}/) 을 읽어 Firebase 초기화 리소스를 생성.
@@ -22,11 +23,32 @@ plugins {
 // 자동 반영되고, 앱만 옛 문안을 들고 있는 상태가 생기지 않는다.
 val legalDocsDir = rootProject.file("../../docs/legal")
 
-val copyLegalDocs = tasks.register<Copy>("copyLegalDocs") {
-    from(legalDocsDir) {
-        include("privacy-policy.ko.md", "terms-of-service.ko.md")
+//
+// AGP 9 는 소스 세트에 Provider(빌드 폴더)를 직접 더하지 못하게 한다 — 출력 폴더를 가진 작업을 변형 API 에 생성 자산으로
+// 넘긴다(아래 `androidComponents`). 작업 의존도 그 연결이 함께 건다. 앱 안의 경로는 그대로 `assets/legal/*.md` 다.
+abstract class CopyLegalDocs : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val docs: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val fs: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        fs.sync {
+            from(docs)
+            into(outputDir.dir("legal"))
+        }
     }
-    into(layout.buildDirectory.dir("generated/assets/legal/legal"))
+}
+
+val copyLegalDocs = tasks.register<CopyLegalDocs>("copyLegalDocs") {
+    docs.from(File(legalDocsDir, "privacy-policy.ko.md"), File(legalDocsDir, "terms-of-service.ko.md"))
+    outputDir.set(layout.buildDirectory.dir("generated/assets/legal"))
 }
 
 /**
@@ -88,7 +110,10 @@ val devDebugKeystoreProps = rootProject.file("dev-debug-keystore.properties")
 
 android {
     namespace = "com.alarmtalk.app"
-    compileSdk = 36
+    // 37.2(부 판) — Compose 1.13(BoM 2026.12)이 37.1 이상을 요구한다(AAR 메타데이터 검사). targetSdk 와는 따로다.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.alarmtalk.app"
@@ -109,8 +134,6 @@ android {
     androidResources {
         localeFilters += listOf("ko", "en", "ja")
     }
-
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/assets/legal"))
 
     buildFeatures {
         compose = true
@@ -266,7 +289,7 @@ composeCompiler {
 // ⚠ **토큰이 있을 때만 한다.** 환경 변수 `SENTRY_AUTH_TOKEN` 이 없으면 플러그인은 어느 변형에도 작업을 걸지
 //   않는다(UUID 도 심지 않는다) — 빌드는 그대로 되고 원격으로 나가는 것이 없다. 로컬·CI 의 평소 빌드가 그렇다.
 // ⚠ **SDK 버전을 바꾸지 않는다** — 자동 설치를 끈다. SDK 는 아래 dependencies 의 `sentry-android-core` 한 줄이
-//   정한다. 플러그인 판(5.12.2)을 고른 이유는 루트 build.gradle.kts 에 있다.
+//   정한다(루트 build.gradle.kts 의 플러그인 판과 무관하다).
 // ⚠ **앱 코드를 바꾸지 않는다** — 바이트코드 계측(트레이싱)을 끈다. 소스 컨텍스트·네이티브 심볼·의존성 보고도
 //   싣지 않고, 플러그인 자체의 사용 통계(telemetry)도 보내지 않는다.
 // 디버그 빌드 유형은 언제나 제외한다 — dev 디버그 빌드는 이 플러그인이 없을 때와 같다.
@@ -289,8 +312,10 @@ sentry {
     telemetry.set(false)
 }
 
-tasks.named("preBuild").configure {
-    dependsOn(copyLegalDocs)
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(copyLegalDocs, CopyLegalDocs::outputDir)
+    }
 }
 
 // ⚠ Robolectric 은 기본으로 **테스트가 도는 중에** 안드로이드 런타임 jar(android-all-instrumented, 약 170MB)를
@@ -301,9 +326,9 @@ tasks.named("preBuild").configure {
 //   그 판을 여기에 더한다(오프라인이라 없으면 곧바로 실패해 알려 준다).
 // - 판 이름 끝의 `-i7` 은 Robolectric 버전이 정한다. Robolectric 을 올리면 이 값도 함께 맞춘다.
 val robolectricAndroidAll = "14-robolectric-10818077-i7"
-val robolectricRuntime: Configuration by configurations.creating
+val robolectricRuntime: Configuration = configurations.create("robolectricRuntime")
 val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
-val copyRobolectricJars by tasks.registering(Copy::class) {
+val copyRobolectricJars = tasks.register<Copy>("copyRobolectricJars") {
     from(robolectricRuntime)
     into(robolectricJarsDir)
 }
@@ -314,7 +339,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
 
     implementation(composeBom)
 
@@ -322,15 +347,15 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.core:core-ktx:1.18.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     // 앱 프로세스 포그라운드 복귀 감지(ProcessLifecycleOwner) — 복귀 시 계정 확인 워커를 건다.
-    implementation("androidx.lifecycle:lifecycle-process:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-process:2.11.1")
     // FCM(플랜·목소리·계정 신호) — 앱이 백그라운드/종료여도 data push 를 받는다. BoM 으로 버전 통일.
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
-    implementation("androidx.navigation:navigation-compose:2.9.8")
+    implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.room:room-ktx:2.8.5")
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.security:security-crypto:1.1.0")
@@ -344,15 +369,20 @@ dependencies {
     // 매니페스트의 `SystemForegroundService` 타입 합치기(`dataSync`)는 그대로 필요하다 — 라이브러리 매니페스트에
     // 타입이 없다.
     implementation("androidx.work:work-runtime-ktx:2.12.0")
-    implementation("com.android.billingclient:billing-ktx:8.3.0")
+    implementation("com.android.billingclient:billing-ktx:9.2.1")
     // Google Play In-App Updates(신 Play SDK). Play 설치본에서만 실제 트리거되고
     // debug/사이드로드에선 no-op(콜백에서 예외 방어). 구 com.google.android.play:core 미사용.
     implementation("com.google.android.play:app-update:2.1.0")
-    // 구글 로그인은 없앴다(2026-12-30, 로그인 없음). 옛 구글 로그인 계정을 익명 계정으로 바꾸기 직전에 그 기기의
-    // 구글 연결을 끊는(`revokeAccess`) 한 번만 쓴다 — `ui/main/InstallSession.kt` 의 `revokeGoogleAccess`.
-    implementation("com.google.android.gms:play-services-auth:21.6.0")
-    // ⚠ 앱 코드는 위치 API 를 쓰지 않지만 지우지 말 것 — billing 8 이 이걸 19.0.0 으로
-    // 끌어온다. 이 줄이 그 전이 의존을 최신(21.x)으로 올려 두고 있어, 지우면 APK 에서 빠지는 게
+    // ⚠ 앱 코드는 Fragment 를 쓰지 않지만 지우지 말 것 — play-services-base(광고·위치·결제가 끌어온다)가 fragment 1.1.0 을
+    // 끌어온다. 예전에는 play-services-auth 가 1.5.7 로 올려 두었는데 그걸 지우자 1.1.0 으로 내려가, release lint 가
+    // `registerForActivityResult`(ui/app/InAppUpdateManager.kt)에 InvalidFragmentVersionForActivityResult 오류를 냈다 —
+    // 1.3.0 아래의 Fragment 는 액티비티 결과 요청 코드를 망가뜨린다(2026-12-31 `:app:dependencies` 로 확인).
+    implementation("androidx.fragment:fragment-ktx:1.9.2")
+    // play-services-auth(구글 로그인 SDK)는 없다(2026-12-31). 로그인은 2026-12-30 에 없앴고, 마지막으로 남았던 옛 계정의
+    // 구글 연결 끊기(`revokeAccess`)도 지웠다 — 남은 구글 승인은 OAuth 클라이언트를 지울 때 무효가 된다
+    // (`docs/spec/session-and-auth.md` 「옛 로그인 계정 → 익명 계정」). 되살리지 말 것.
+    // ⚠ 앱 코드는 위치 API 를 쓰지 않지만 지우지 말 것 — billing 8·9 가 이걸 19.0.0 으로
+    // 끌어온다(9.2.1 도 그대로 — 2026-12-31 `:app:dependencies` 로 확인). 이 줄이 그 전이 의존을 최신(21.x)으로 올려 두고 있어, 지우면 APK 에서 빠지는 게
     // 아니라 19.0.0 으로 내려간다(2026-09-29 `:app:dependencies` 전후 비교로 확인).
     implementation("com.google.android.gms:play-services-location:21.4.0")
     // 보상형 광고 — 무료 사용자의 직접 입력 한 번(`docs/spec/ad-rewards.md`).
@@ -361,9 +391,9 @@ dependencies {
     // 광고 동의(UMP) — 광고 SDK 가 이미 끌어오는 판(3.2.0)을 직접 쓰므로 명시한다(`ads/RewardedAds.kt`).
     implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     implementation("io.sentry:sentry-android-core:8.69.1")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.12.0")
-    implementation("com.squareup.retrofit2:retrofit:2.12.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:5.5.1")
+    implementation("com.squareup.retrofit2:converter-gson:3.0.0")
+    implementation("com.squareup.retrofit2:retrofit:3.0.0")
 
     ksp("androidx.room:room-compiler:2.8.5")
 

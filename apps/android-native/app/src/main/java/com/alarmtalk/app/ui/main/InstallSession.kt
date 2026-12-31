@@ -1,6 +1,5 @@
 package com.alarmtalk.app
 
-import android.content.Context
 import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.alarmtalk.app.core.AlarmTalkLog
@@ -14,15 +13,10 @@ import com.alarmtalk.app.network.AuthUser
 import com.alarmtalk.app.network.InstallRequest
 import com.alarmtalk.app.network.apiFailureOf
 import com.alarmtalk.app.network.apiFailureText
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 
 /*
  * **로그인 없음 — 설치 식별자로 세션을 받는다**(2026-12-30, `docs/spec/session-and-auth.md`
@@ -39,9 +33,6 @@ import kotlin.coroutines.resume
  */
 
 private const val TAG = "InstallSession"
-
-/** 구글 연결 끊기를 기다리는 상한 — 끊기는 최선 노력이라 앱 시작을 오래 붙잡지 않는다. */
-private const val GOOGLE_REVOKE_TIMEOUT_MS = 5_000L
 
 /**
  * 세션이 없거나 아직 이 설치에 붙지 않았으면 받는다. 이미 붙은 세션이면 아무것도 하지 않는다(null).
@@ -94,10 +85,8 @@ private suspend fun MainViewModel.runInstallSession(forceInstall: Boolean) {
     // 저장된 세션이 있는데 이 설치에 붙지 않았다 = 로그인하던 옛 앱에서 업데이트했다. 저장소에 세션이 없으면(워커가 401 로
     // 비웠다) 바꿀 토큰이 없으니 곧바로 install 이다.
     if (!forceInstall && stored != null && !authSessionStore.isInstallLinked()) {
-        // 구글: 서버에는 구글 토큰이 없다 — 바꾸기 **전에** 이 기기의 구글 로그인 연결을 끊는다(최선 노력).
-        if (stored.provider == AuthSessionStore.PROVIDER_GOOGLE) {
-            revokeGoogleAccess(app)
-        }
+        // 구글 연결은 앱이 끊지 않는다(2026-12-31 오너 — 그 한 곳 때문에 옛 play-services-auth 를 붙들고 있었다). 남은 구글
+        // 승인은 3단계 뒤 구글 로그인 OAuth 클라이언트를 지울 때 무효가 된다(`docs/spec/session-and-auth.md` 「옛 로그인 계정 → 익명 계정」).
         val adopted = runCatching {
             api.adoptInstall(AlarmTalkApiClient.bearer(stored.token), request)
         }
@@ -251,30 +240,4 @@ internal suspend fun MainViewModel.leaveAccountAndStartFresh(departing: AuthSess
  */
 internal suspend fun MainViewModel.applyMovedAccountSession(token: String, user: AuthUser) {
     applyInstallSession(authSession, token, user, AUTH_METHOD_ACCOUNT_MOVE)
-}
-
-/**
- * 옛 구글 로그인 계정을 익명 계정으로 바꾸기 직전, 이 기기의 구글 로그인 연결을 끊는다(`revokeAccess`). 그 기기에 구글
- * 로그인이 남아 있지 않으면 실패한다 — 최선 노력이라 결과를 보지 않는다(사용자가 구글 계정 설정의 '연결된 앱' 에서 지운다).
- * play-services-auth 는 이것 하나에만 쓴다.
- */
-internal suspend fun revokeGoogleAccess(context: Context) {
-    runCatching {
-        val client = GoogleSignIn.getClient(
-            context,
-            GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().build(),
-        )
-        withTimeoutOrNull(GOOGLE_REVOKE_TIMEOUT_MS) {
-            suspendCancellableCoroutine { continuation ->
-                client.revokeAccess().addOnCompleteListener { task ->
-                    if (!task.isSuccessful) Log.i(TAG, "Google revokeAccess did not succeed", task.exception)
-                    if (continuation.isActive) continuation.resume(Unit)
-                }
-            }
-        }
-        runCatching { client.signOut() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Log.w(TAG, "Google revokeAccess failed", error)
-    }
 }
