@@ -5773,18 +5773,18 @@
         }
       }
     },
-    "이 알람에 쓸 목소리를 받고 있어요. 이 목소리부터 먼저 받아요. (%lld%%)\n다른 기본 목소리도 이어서 받아요." : {
+    "이 알람에 쓸 목소리를 받고 있어요. (%lld%%)\n인터넷에 연결된 상태에서 잠시 기다려 주세요." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Downloading the voice for this alarm first. (%lld%%)\nThe other default voices keep downloading after it."
+            "value" : "Downloading the voice for this alarm. (%lld%%)\nPlease stay connected to the internet for a moment."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このアラームで使う声を先にダウンロードしています。(%lld%%)\nほかの基本の声も続けてダウンロードします。"
+            "value" : "このアラームで使う声をダウンロードしています。(%lld%%)\nインターネットに接続したまま少しお待ちください。"
           }
         }
       },
