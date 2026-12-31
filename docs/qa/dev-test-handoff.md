@@ -119,7 +119,8 @@
 - 미룬 메이저 업데이트(2026-12-31 판 올림 뒤 남은 것): **AGP 9·compileSdk 37**(그래야 Compose 1.12+·core 1.19+·lifecycle 2.11·
   navigation 2.10 — 지금은 dependabot 이 무시하게 해 두었다, 옮기면 `.github/dependabot.yml` 의 gradle ignore 를 지운다), Kotlin 2.4+,
   Billing 9(결제 흐름이라 실결제 확인과 함께), play-services-auth 22(옛 계정 바꾸기의 구글 연결 끊기 한 곳 — 로그인 없애기 3단계 뒤 의존째
-  지운다), Retrofit 3·OkHttp 5, sentry-cocoa 9, date-holidays 4. 광고 25·UMP 4·Firebase BoM 35 는 올렸다.
+  지운다), Retrofit 3·OkHttp 5, sentry-cocoa 9. 광고 25·UMP 4·Firebase BoM 35·date-holidays 4 는 올렸다(date-holidays 4 는 시간대 계산기를
+  moment-timezone 으로 못 박았다 — 워커에는 Temporal 이 없다, `src/lib/holidays.ts`).
 - Android 스낵바 색을 문장에서 되짚는 `SnackbarSeverity` 를 '문구 + 종류' 로 넘기기 — 57곳이라 이번에 미뤘다.
 - 생성 음성(`generated-tts/`)이 DB 행 없이 R2 에 남는 경로 찾기.
 - 직접 입력 오디오 교체 판정을 기기 시계 없이(서버가 세대를 싣고 앱이 비교).
