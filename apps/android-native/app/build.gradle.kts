@@ -373,9 +373,9 @@ dependencies {
     // Google Play In-App Updates(신 Play SDK). Play 설치본에서만 실제 트리거되고
     // debug/사이드로드에선 no-op(콜백에서 예외 방어). 구 com.google.android.play:core 미사용.
     implementation("com.google.android.play:app-update:2.1.0")
-    // 구글 로그인은 없앴다(2026-12-30, 로그인 없음). 옛 구글 로그인 계정을 익명 계정으로 바꾸기 직전에 그 기기의
-    // 구글 연결을 끊는(`revokeAccess`) 한 번만 쓴다 — `ui/main/InstallSession.kt` 의 `revokeGoogleAccess`.
-    implementation("com.google.android.gms:play-services-auth:21.6.0")
+    // play-services-auth(구글 로그인 SDK)는 없다(2026-12-31). 로그인은 2026-12-30 에 없앴고, 마지막으로 남았던 옛 계정의
+    // 구글 연결 끊기(`revokeAccess`)도 지웠다 — 남은 구글 승인은 OAuth 클라이언트를 지울 때 무효가 된다
+    // (`docs/spec/session-and-auth.md` 「옛 로그인 계정 → 익명 계정」). 되살리지 말 것.
     // ⚠ 앱 코드는 위치 API 를 쓰지 않지만 지우지 말 것 — billing 8·9 가 이걸 19.0.0 으로
     // 끌어온다(9.2.1 도 그대로 — 2026-12-31 `:app:dependencies` 로 확인). 이 줄이 그 전이 의존을 최신(21.x)으로 올려 두고 있어, 지우면 APK 에서 빠지는 게
     // 아니라 19.0.0 으로 내려간다(2026-09-29 `:app:dependencies` 전후 비교로 확인).

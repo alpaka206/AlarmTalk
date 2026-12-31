@@ -713,8 +713,8 @@ class AuthSessionStore internal constructor(
     companion object {
         const val PROVIDER_APP = "app"
         /**
-         * 옛 구글 로그인 세션(로그인은 2026-12-30 에 없앴다). 이 값이 적힌 세션을 익명 계정으로 바꾸기 전에 기기의 구글 연결을
-         * 끊는다(`revokeGoogleAccess`). 새로 적는 곳은 없다.
+         * 옛 구글 로그인 세션(로그인은 2026-12-30 에 없앴다). 새로 적는 곳은 없다. 바꾸기 전에 기기의 구글 연결을 끊던
+         * 일도 2026-12-31 에 지웠다.
          */
         const val PROVIDER_GOOGLE = "google"
 
