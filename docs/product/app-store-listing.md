@@ -73,13 +73,13 @@ ko 의 `/ko/…` 두 칸은 한 번 이동(308)한 뒤 열린다. 한국어 정�
 **ko** — 본안 (88자 · 196바이트 · 16개, 먼저 시도)
 
 ```text
-alarmtalk,alarm-talk,알람,목소리,목소리알람,음성알람,녹음알람,날씨알람,운세알람,기상알람,모닝알람,응원알람,복약알람,말하는알람,알람시계,알람앱
+alarmtalk,alarm-talk,알람,목소리,목소리알람,음성알람,가족목소리,날씨알람,운세알람,기상알람,모닝알람,응원알람,복약알람,말하는알람,알람시계,알람앱
 ```
 
 대체안 (48자 · 92바이트 · 8개, 본안이 거절되거나 잘려 저장될 때)
 
 ```text
-alarmtalk,alarm-talk,알람,목소리,목소리알람,음성알람,녹음알람,날씨알람
+alarmtalk,alarm-talk,알람,목소리,목소리알람,음성알람,가족목소리,날씨알람
 ```
 
 **en-US** — 본안 (92자 · 98바이트 · 13개, 먼저 시도)
@@ -93,13 +93,13 @@ alarmtalk,alarm-talk,알람,목소리,목소리알람,음성알람,녹음알람,
 **ja** — 본안 (84자 · 206바이트 · 15개, 먼저 시도)
 
 ```text
-alarmtalk,アラーム,ボイス,音声,録音,声アラーム,音声アラーム,録音アラーム,天気アラーム,運勢アラーム,目覚ましアプリ,アラームアプリ,起床,朝,おはよう
+alarmtalk,アラーム,ボイス,音声,録音,声アラーム,音声アラーム,家族の声,天気アラーム,運勢アラーム,目覚ましアプリ,アラームアプリ,起床,朝,おはよう
 ```
 
 대체안 (44자 · 100바이트 · 8개, 본안이 거절되거나 잘려 저장될 때)
 
 ```text
-alarmtalk,アラーム,ボイス,音声,録音,声アラーム,音声アラーム,録音アラーム
+alarmtalk,アラーム,ボイス,音声,録音,声アラーム,音声アラーム,家族の声
 ```
 
 - **검색어는 서비스를 말하는 낱말로 채운다 — '목소리'·'알람' 과 '<기능>알람'**(2026-10-11 오너 결정). 관계 낱말(아빠·남친·
@@ -125,19 +125,19 @@ alarmtalk,アラーム,ボイス,音声,録音,声アラーム,音声アラー�
 **ko** (82/170)
 
 ```text
-익숙한 목소리로 시작하는 아침. 기본 목소리 알람과 녹음 알람은 무료로 쓰고, 등록한 목소리가 새 문장을 읽어 주는 기능은 이용권으로 더해 보세요.
+익숙한 목소리로 시작하는 아침. 기본 목소리 알람은 무료로 쓰고, 등록한 목소리가 새 문장을 읽어 주는 기능은 이용권으로 더해 보세요.
 ```
 
 **en-US** (133/170)
 
 ```text
-Start the day with a familiar voice. Default-voice and recorded alarms are free; a plan adds a registered voice reading new messages.
+Start the day with a familiar voice. Default-voice alarms are free; a plan adds a registered voice reading new messages.
 ```
 
 **ja** (65/170)
 
 ```text
-なじみの声で始まる朝。基本の声のアラームと録音アラームは無料。登録した声が新しいメッセージを読み上げる機能はプランで追加できます。
+なじみの声で始まる朝。基本の声のアラームは無料。登録した声が新しいメッセージを読み上げる機能はプランで追加できます。
 ```
 
 ## 설명 — (F) v1.5 레코드(로그인 없음)
@@ -147,24 +147,23 @@ Start the day with a familiar voice. Default-voice and recorded alarms are free;
 바뀌므로 1.5 가 게재될 때 함께 나간다. 심사 메모에 '로그인 없음 — 첫 실행에 약관 동의만 받는다' 를 적는다(심사관용 데모 계정이
 더는 필요 없다). 개인정보 라벨 변경은 `docs/legal/store-disclosures.ko.md` §0-1.
 
-### ko (2663/4000)
+### ko (2560/4000)
 
 ```text
 좋아하는 목소리로 깨는 아침.
 
 알람톡(AlarmTalk · アラームトーク)은 목소리로 깨워 주는 알람이에요.
-• 무료: 기본 목소리 4종이 날씨·운세 같은 문구를 읽어 주고, 알람마다 30초까지 녹음해 두면 그 녹음 그대로 울려요.
+• 무료: 기본 목소리 4종이 기상 인사·날씨·운세·응원·약 같은 준비된 문구를 읽어 줘요.
 • 플러스: 내 목소리나 허락받은 목소리를 등록하면, AI 음성 합성으로 그 목소리가 녹음에 없던 새 문장도 읽어 줘요.
 수학 문제나 흔들기 같은 해제 미션 없이, 듣고 싶은 목소리로 일어나요.
 
-■ 무료: 기본 목소리와 녹음 알람
+■ 무료: 기본 목소리 알람
 • 알람은 요일마다 반복하거나 한 번만 울리게 만들 수 있어요.
 • 기본 목소리 4종(시우·미나·도현·애니)이 앱 언어(한국어·영어·일본어)로 알람을 읽어 줘요. 목소리 대신 알람음으로 울리게 할 수도 있어요.
 • 문구는 날씨·운세·응원·약 중에서 골라요.
   ◦ 날씨: 그날 날씨(맑음·비·눈·미세먼지·더위·추위 등)에 맞는 문구. 지역은 대한민국·일본·미국의 지역 목록에서 골라요.
   ◦ 운세: 성별·생년월일·태어난 시간으로 고르는, 재미로 보는 오늘의 운세
   ◦ 응원·약: 울릴 때마다 미리 준비된 다음 문구로 바뀌어요.
-• 녹음 알람: 알람마다 최대 30초까지 녹음하면 울릴 때 녹음한 그대로 재생돼요. 그 알람에만 쓰는 소리라서 다른 문장을 읽게 할 수는 없어요.
 • 직접 입력: 내가 쓴 문장을 AI가 기본 목소리로 읽어 줘요. 새로 만들기는 월 3회예요. 무료 3회를 다 쓴 뒤 광고를 끝까지 보면 기본 목소리로 한 번 더 만들 수 있어요(광고로 받는 횟수는 한 달에 최대 10번).
 • 미리 들어 보기: 무료 계정도 결제 전에 녹음하거나 음성 파일을 올려 그 목소리로 만든 인사 한 문장을 들어 볼 수 있어요. 저장해서 알람에 쓰려면 플러스가 필요하고, 저장하지 않은 목소리와 녹음은 1시간 뒤 삭제돼요.
 • 무료 계정은 알람 목록과 목소리 목록 맨 아래에 배너 광고가 보여요. 알람이 울리는 화면에는 광고가 없어요.
@@ -207,13 +206,13 @@ Start the day with a familiar voice. Default-voice and recorded alarms are free;
 Apple 표준 사용권 계약(EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 ```
 
-### en-US (3831/4000)
+### en-US (3720/4000)
 
 ```text
 Wake up to a voice you love.
 
 AlarmTalk (알람톡 · アラームトーク) wakes you with a voice.
-• Free: default voices read messages like weather and fortune, and a recording plays exactly as recorded.
+• Free: four default voices read ready-made messages like weather, fortune and encouragement.
 • Plus: AI speech synthesis lets a voice you register read new messages it never recorded.
 No math, no shaking.
 
@@ -221,7 +220,6 @@ No math, no shaking.
 • Repeating or one-time alarms
 • Four default voices speak the app language (English, Korean or Japanese), or use an alarm sound
 • Messages: Weather (the day's weather, from rain to poor air; regions in Korea, Japan and the US), Fortune (for fun, from gender, birth date and time), Encouragement and Meds (each ring plays the next prepared one)
-• Recorded alarm: up to 30 seconds per alarm, played exactly as recorded; it can't read other text
 • Type it yourself: AI reads your text in a default voice (3 new a month). After those, watching an ad to the end gives one more (up to 10 a month)
 • Preview before paying: record or upload audio on a free account to hear one greeting in that voice. Saving it needs Plus; anything unsaved is deleted after 1 hour
 • Free accounts see banner ads below the alarm and voice lists, never on the ringing screen
@@ -258,24 +256,23 @@ Privacy Policy: https://alarm-talk.com/en/privacy/
 Apple Standard EULA: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 ```
 
-### ja (2500/4000)
+### ja (2403/4000)
 
 ```text
 好きな声で目覚める朝を。
 
 アラームトーク(AlarmTalk・알람톡)は、声で起こしてくれるアラームです。
-• 無料：基本の声4種類が天気・運勢などのメッセージを読み上げます。アラームごとに30秒まで録音すれば、録音したそのままの音で鳴ります。
+• 無料：基本の声4種類が、起床のあいさつ・天気・運勢・応援・薬など、あらかじめ用意されたメッセージを読み上げます。
 • プラス：自分の声や許可を得た声を登録すると、AI音声合成で、録音にない新しいメッセージもその声が読み上げます。
 計算問題やシェイクのようなミッションはなく、聞きたい声で目を覚ませます。
 
-■ 無料：基本の声と録音アラーム
+■ 無料：基本の声のアラーム
 • 曜日ごとの繰り返しも、1回だけのアラームも設定できます。
 • 基本の声4種類が、アプリの言語(日本語・韓国語・英語)でアラームを読み上げます。声の代わりにアラーム音で鳴らすこともできます。
 • メッセージは天気・運勢・応援・薬から選べます。
   ◦ 天気：その日の天気(晴れ・雨・雪・PM2.5・暑さ・寒さなど)に合わせたメッセージ。地域は韓国・日本・アメリカの地域一覧から選びます。
   ◦ 運勢：性別・生年月日・生まれた時間から選ぶ、お楽しみの今日の運勢
   ◦ 応援・薬：鳴るたびに、あらかじめ用意された次のメッセージに切り替わります。
-• 録音アラーム：アラームごとに最大30秒まで録音すると、鳴るときに録音したそのままの音が流れます。そのアラーム専用の音なので、別の文を読み上げさせることはできません。
 • 自分で入力：書いた文をAIが基本の声で読み上げます。新しく作れるのは月3回までです。無料の3回を使い切ったあと広告を最後まで見ると、基本の声でもう1回作れます(広告で受け取れるのは月10回まで)。
 • 試聴：無料アカウントでも、支払い前に録音するか音声ファイルをアップロードして、その声で作ったあいさつを1文試聴できます。保存してアラームに使うにはプラスが必要で、保存していない声と録音は1時間後に削除されます。
 • 無料アカウントでは、アラーム一覧と声の一覧の一番下にバナー広告が表示されます。アラームが鳴る画面には広告はありません。
@@ -342,9 +339,9 @@ alarmtalk,alarm-talk,alarm,voice,talking,custom,record,message,morning,ai,ringto
 |---|---|---|---|---|
 | 이름 | 30자 | 14 | 28 | 16 |
 | 부제 | 30자 | 15 | 27 | 10 |
-| 검색어 본안 — 글자 / 바이트 | K | 88 / 196 | 92 / 98 | 84 / 206 |
-| 검색어 대체안 — 글자 / 바이트 | 100바이트 | 48 / 92 | 92 / 98 | 44 / 100 |
-| 프로모션 — 상시판 | 170자 | 82 | 133 | 65 |
-| 설명 — (F) | 4000자 | 2663 | 3831 | 2500 |
+| 검색어 본안 — 글자 / 바이트 | K | 89 / 199 | 92 / 98 | 82 / 200 |
+| 검색어 대체안 — 글자 / 바이트 | 100바이트 | 49 / 95 | 92 / 98 | 42 / 94 |
+| 프로모션 — 상시판 | 170자 | 75 | 120 | 58 |
+| 설명 — (F) | 4000자 | 2560 | 3720 | 2403 |
 
 글자 수는 유니코드 코드 포인트 수(줄바꿈 1자), 바이트는 UTF-8 이다. 문구를 고치면 다시 센다.
