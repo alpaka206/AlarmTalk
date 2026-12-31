@@ -124,7 +124,7 @@ export function computeHolidays(opts: {
       // 예: 2027 설날 대체공휴일(02-09)이 02-08/09/10 이 되어 평일이 공휴일로 잡히고,
       // '공휴일엔 알람 끄기'가 엉뚱한 날 알람을 끈다.
       if (isKR && !h.substitute) {
-        const expanded = expandKRSeollalChuseok(date, h.name, h.type as HolidayType);
+        const expanded = expandKRSeollalChuseok(date, h.rule, h.name, h.type as HolidayType);
         if (expanded) {
           for (const e of expanded) {
             if (e.date < opts.from || e.date > opts.to) continue;
@@ -164,17 +164,22 @@ function shiftIsoDate(iso: string, deltaDays: number): string {
 
 /**
  * KR 설날/추석을 법정 3일 양력 연휴로 펼친다(아니면 null).
+ * 판정은 **이름이 아니라 규칙**으로 한다 — 이름은 요청 언어로 바뀐다('Korean New Year'·'Korean Thanksgiving'). 2026-12-31 전에는
+ * '설날'·'추석' 글자로 찾아서, 기기 언어가 영어·일본어인 KR 사용자(앱이 `lang` 으로 기기 언어를 보낸다)는 사흘 중 첫날만 받았다.
  * date-holidays 3.40 부터 둘 다 '전날부터 사흘'(설날 `1 day before korean 01-0-01 P3D`, 추석 `korean 8-0-14 P3D`)이라
  * 라이브러리 날짜(= 전날)에 +0/+1/+2 를 더하면 당일이 가운데 온다.
  * ⚠ 3.38 이하는 설날 날짜가 **당일**이었다(같은 P3D 라 기간으로는 못 가른다) — 그래서 package.json 의 하한을 3.40.1 로
  *   올렸다(지금은 4.0.1 — 2026-12-31 에 3.40.1 과 KR·JP·US 2026~2028 출력이 같음을 대조했다). 판을 내리면 설날이 하루 밀린다(holiday.test.ts 가 잡는다).
  */
+const KR_THREE_DAY_RULE = /\bkorean (?:01-0-01|8-0-14)\b/;
+
 function expandKRSeollalChuseok(
   libDate: string,
+  rule: string | undefined,
   name: string,
   type: HolidayType,
 ): HolidayItem[] | null {
-  if (!name.includes('설날') && !name.includes('추석')) return null;
+  if (!rule || !KR_THREE_DAY_RULE.test(rule)) return null;
   return [0, 1, 2].map((delta) => ({
     date: shiftIsoDate(libDate, delta),
     name,
