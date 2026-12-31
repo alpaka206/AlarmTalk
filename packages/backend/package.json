@@ -38,7 +38,7 @@
     "bcryptjs": "^3.0.3",
     "caldate": "^3.0.0",
     "date-holidays": "^4.0.1",
-    "hono": "^5.0.3",
+    "hono": "^5.0.6",
     "toucan-js": "^4.1.1",
     "wasm-media-encoders": "0.7.0"
   }
