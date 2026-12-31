@@ -386,9 +386,9 @@ dependencies {
     // 광고 동의(UMP) — 광고 SDK 가 이미 끌어오는 판(3.2.0)을 직접 쓰므로 명시한다(`ads/RewardedAds.kt`).
     implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     implementation("io.sentry:sentry-android-core:8.69.1")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.12.0")
-    implementation("com.squareup.retrofit2:retrofit:2.12.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:5.5.1")
+    implementation("com.squareup.retrofit2:converter-gson:3.0.0")
+    implementation("com.squareup.retrofit2:retrofit:3.0.0")
 
     ksp("androidx.room:room-compiler:2.8.5")
 
